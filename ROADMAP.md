@@ -19,12 +19,12 @@ Status legend: ✅ done (tested) · 🟡 in progress / partial · ⬜ not starte
 - ⬜ Browser E2E in CI
 
 ## M2 — Data engineering workflow 🟡
-Done: lite scheduler (cron, retries, backfills), Pandera contracts. Remaining below.
+Done: lite scheduler (cron, retries, backfills), Pandera contracts, dlt-based connectors, full
+profile with Dagster executing the same pipeline plugins (schedules/retries/backfills stay in the
+control plane, ADR-0017) and Marquez + OpenLineage HTTP export. Remaining below.
 
-Dagster (full profile) executing the same pipeline plugins; schedules, sensors, backfills, retries;
-dlt-based connectors (CSV/JSON/Parquet/HTTP/REST pagination/Postgres/MySQL); Pandera checks;
-Marquez + OpenLineage export; SQL transformation framework (dbt-core or SQLMesh, ADR pending);
-dev/test/prod catalogs.
+Event sensors (landing files, upstream table commits); MySQL e2e; SQL transformation framework
+(dbt-core or SQLMesh, ADR pending); dev/test/prod catalogs.
 
 ## M3 — Unified analytics workspace ⬜
 Trino 483 + Spark 4.1 against Polaris; cross-engine read/write compatibility tests; Marimo and

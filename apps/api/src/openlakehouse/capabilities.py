@@ -29,7 +29,15 @@ CAPABILITIES: list[dict[str, Any]] = [
         "Table lineage (pipeline-recorded) and OpenLineage events",
         "partial",
         "M2",
-        "Recorded by built-in pipelines; no external OpenLineage backend yet",
+        "Recorded by built-in pipelines (table level); exported to Marquez in the full profile",
+    ),
+    _c(
+        "explorer",
+        "Marquez lineage export",
+        "implemented",
+        "M2",
+        "Full profile: every stored OpenLineage event is also POSTed to Marquez (OLH_OPENLINEAGE_URL); "
+        "export failures are logged on the run and never fail it",
     ),
     _c("explorer", "Data quality results (Pandera contracts + built-in checks)", "implemented", "M2"),
     _c("pipelines", "Pipeline runs, steps, logs, history", "implemented", "M1"),
@@ -39,7 +47,15 @@ CAPABILITIES: list[dict[str, Any]] = [
         "Cron schedules, backfills, retries with back-off, cancellation of queued runs",
         "implemented",
         "M2",
-        "Lite scheduler; Dagster in the full profile is planned",
+        "Built-in scheduler is the trigger authority in both profiles (ADR-0015, ADR-0017)",
+    ),
+    _c(
+        "pipelines",
+        "Dagster execution (full profile)",
+        "implemented",
+        "M2",
+        "OLH_EXECUTOR=dagster: runs are launched as Dagster jobs (one op per step); the control plane stays "
+        "the run of record. Dagster schedules/sensors are not used",
     ),
     _c("pipelines", "Event sensors (new files, upstream table commits)", "planned", "M2"),
     _c(
@@ -76,3 +92,29 @@ CAPABILITIES: list[dict[str, Any]] = [
     _c("ops", "Prometheus / Grafana monitoring", "planned", "M6"),
     _c("ai", "MCP server and AI-assisted SQL", "planned", "M7"),
 ]
+
+
+# Rows whose availability depends on the deployment (profile), with the integration they need.
+_RUNTIME_ROWS = {"Dagster execution (full profile)": "dagster", "Marquez lineage export": "marquez"}
+
+
+def capabilities_with_runtime() -> list[dict[str, Any]]:
+    """The static registry plus, on deployment-dependent rows, ``active`` (configured here) and a
+    ``runtime`` object (executor, reachability). Other rows are returned unchanged."""
+    from .integrations import status
+
+    st = status()
+    out = []
+    for row in CAPABILITIES:
+        kind = _RUNTIME_ROWS.get(row["feature"])
+        if kind is None:
+            out.append(row)
+            continue
+        if kind == "dagster":
+            rt = {"executor": st["executor"], **st["dagster"]}
+            active = st["executor"] == "dagster"
+        else:
+            rt = {"endpoint": st["lineage_export"]["endpoint"], **st["lineage_export"]["marquez"]}
+            active = st["lineage_export"]["configured"]
+        out.append({**row, "active": active, "runtime": rt})
+    return out

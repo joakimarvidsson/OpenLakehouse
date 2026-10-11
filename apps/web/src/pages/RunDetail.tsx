@@ -229,6 +229,24 @@ export default function RunDetailPage() {
                     ],
                   ] as [string, ReactNode][])
                 : []),
+              ...(r.executor
+                ? ([
+                    [
+                      "Executor",
+                      <span data-testid="run-detail-executor">
+                        {r.executor === "dagster" ? "Dagster" : "In-process"}
+                        {r.external_url && r.external_run_id ? (
+                          <>
+                            {" · "}
+                            <a href={r.external_url} target="_blank" rel="noopener noreferrer" className="mono" data-testid="run-external-link">
+                              {r.external_run_id.slice(0, 8)}
+                            </a>
+                          </>
+                        ) : null}
+                      </span>,
+                    ],
+                  ] as [string, ReactNode][])
+                : []),
               ["Created", fmtDate(r.created_at)],
               ["Started", fmtDate(r.started_at)],
               ["Finished", fmtDate(r.finished_at)],

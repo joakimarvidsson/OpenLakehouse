@@ -20,8 +20,9 @@ licensing: [`docs/research/licensing.md`](docs/research/licensing.md).
 | [0012](docs/adr/0012-lineage-openlineage.md) | OpenLineage contract; Marquez (lite) / OpenMetadata (opt-in) | Accepted |
 | [0013](docs/adr/0013-modular-control-plane-and-lite-executor.md) | Modular monolith control plane, in-process lite executor, pipeline plugins | Accepted |
 | [0014](docs/adr/0014-catalog-enforced-access-and-vended-credentials.md) | Catalog-enforced access, vended scoped credentials, engine hardening | Accepted |
-| [0015](docs/adr/0015-lite-scheduler.md) | Built-in scheduler (cron, retries, backfills) for lite; Dagster for full | Accepted |
+| [0015](docs/adr/0015-lite-scheduler.md) | Built-in scheduler (cron, retries, backfills); amended by 0017: trigger authority in both profiles | Accepted (amended) |
 | [0016](docs/adr/0016-ingestion-connectors.md) | Ingestion connectors: dlt for extraction only, writes through the platform catalog; encrypted connection secrets | Accepted |
+| [0017](docs/adr/0017-dagster-executor-full-profile.md) | Full profile: Dagster executes runs (one op per step, shared step loop); control plane stays run of record and trigger authority; OpenLineage HTTP export to Marquez | Accepted |
 
 ## Decision log (small decisions not worth an ADR)
 - 2026-10-11 Pinned: Polaris 1.8.0, RustFS 1.0.1, Postgres 17.11, pyiceberg 0.12.0 (+pyiceberg-core), DuckDB 1.5.6.
@@ -29,4 +30,7 @@ licensing: [`docs/research/licensing.md`](docs/research/licensing.md).
 - 2026-10-11 Polaris root bootstrap credentials are passed via a temp file, not argv (admin tool logs argv).
 - 2026-10-11 Image builds accept an optional CA bundle build secret (`OLH_BUILD_CA_BUNDLE`) for TLS-intercepting proxies.
 - 2026-10-11 Lineage stored in the control plane DB + OpenLineage events until Marquez lands (M2).
+- 2026-10-11 Pinned for the full profile: Dagster 1.13.26 (dagster-webserver/-graphql 1.13.26, dagster-postgres 0.29.26) and Marquez 0.51.1 (API + web; newest published image as of 2026-10-11, released 2025-03-27 — release cadence still stalled, see ADR-0012).
+- 2026-10-11 Dagster instance storage uses `postgresql+psycopg2`: SQLAlchemy 2.1 maps `postgresql://` to psycopg 3, which dagster-postgres 0.29 does not handle ("the connection is closed").
+- 2026-10-11 Marquez runs with our own config (no OpenSearch, credentials from env, no request log) instead of the image's dev config.
 - 2026-10-11 Data quality in M1 uses built-in checks recorded per run; Pandera arrives with M2.

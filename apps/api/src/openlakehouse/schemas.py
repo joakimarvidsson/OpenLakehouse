@@ -8,6 +8,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from .db import PipelineRun, QueryHistory, User
+from .pipelines.dagster_client import external_url
 
 
 class UserOut(BaseModel):
@@ -59,6 +60,9 @@ class RunOut(BaseModel):
     schedule_id: str | None = None
     backfill_id: str | None = None
     backfill_index: int | None = None
+    executor: str | None = None
+    external_run_id: str | None = None
+    external_url: str | None = None
     steps: list[StepOut]
 
 
@@ -81,6 +85,9 @@ def run_out(r: PipelineRun) -> RunOut:
         schedule_id=r.schedule_id,
         backfill_id=r.backfill_id,
         backfill_index=r.backfill_index,
+        executor=r.executor,
+        external_run_id=r.external_run_id,
+        external_url=external_url(r.external_run_id),
         steps=[
             StepOut(
                 name=s.name,

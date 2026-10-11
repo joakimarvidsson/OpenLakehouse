@@ -6,9 +6,19 @@ command output proves them.
 ## Current state (2026-10-11)
 
 **Milestone:** M0 complete except CI execution (no remote repository yet); M1 complete; M2 in
-progress (lite orchestration + Pandera contracts done and accepted).
+progress (lite orchestration, Pandera contracts, connectors and the full profile with Dagster +
+Marquez done and accepted).
 
 ### Verified
+- Full profile (2026-10-11, ADR-0017): `OLH_ACC_PROFILE=full scripts/acceptance.sh` exit 0 with 176
+  unit, e2e 53 passed + 1 skipped (all lite suites unchanged + 6 in `test_06_full_profile`: manual,
+  cron-fired and automatic-retry runs execute as Dagster runs and Dagster's GraphQL reports
+  SUCCESS/FAILURE; a direct Dagster launch of a finished run is refused; Marquez lists the
+  `openlakehouse` jobs, the Iceberg datasets and the brz→slv→gld edges), 12 browser, restart, backup
+  and isolated restore. Default lite `scripts/acceptance.sh` re-run afterwards: exit 0 with 176 unit,
+  e2e 47 passed + 7 skipped (persistence compare + the 6 full-profile tests), 12 browser, restart,
+  isolated restore. Dagster 1.13.26 (dagster-postgres 0.29.26) and Marquez 0.51.1 (still the newest
+  image). Peak memory measured: ~2.2 GiB containers for the full stack (docs/operations.md).
 - Connectors UI (2026-10-11): Connections page (write-only secrets, test, delete guard) and an
   Ingest data flow (SQL/REST/file, landing upload, run now or save as schedule). Acceptance exit 0:
   153 unit, e2e 47 passed + 1 skipped, 12 browser, restart and isolated restore.
@@ -52,8 +62,10 @@ progress (lite orchestration + Pandera contracts done and accepted).
 
 ### Next (priority order)
 1. Push to the GitHub repository once the owner names it; enable CI.
-2. M2 remaining: connectors UI (connections page, ingest wizard); MySQL e2e; CDC/streaming; Dagster full profile running the same plugins; event sensors;
-   Marquez + OpenLineage HTTP transport; dev/test/prod catalogs; SQL transformation ADR.
+2. M2 remaining: MySQL e2e; CDC/streaming; event sensors (landing files, upstream commits — creating
+   control-plane runs, ADR-0017); dev/test/prod catalogs; SQL transformation ADR. Full-profile
+   follow-ups: Dagster asset view of plugin outputs; backups of the dagster/marquez databases (not
+   needed for recovery today); a browser test for the run → Dagster link.
 3. M3: Trino 483 + Spark 4.1 against Polaris, cross-engine write tests; notebooks; dashboards.
 
 ### Blockers / environment notes

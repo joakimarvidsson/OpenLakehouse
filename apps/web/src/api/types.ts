@@ -68,6 +68,12 @@ export interface Run {
   schedule_id?: string | null;
   backfill_id?: string | null;
   backfill_index?: number | null;
+  /** Execution backend (ADR-0017): "inprocess" (lite) or "dagster" (full profile). */
+  executor?: string | null;
+  /** Dagster run id once the run was launched/claimed on Dagster. */
+  external_run_id?: string | null;
+  /** Link to the run in the Dagster UI. */
+  external_url?: string | null;
 }
 
 export interface StartRunOptions {
@@ -420,8 +426,20 @@ export interface BackfillIn {
   retry_delay_s?: number;
 }
 
+export interface IntegrationStatus {
+  configured: boolean;
+  reachable: boolean | null;
+  url: string | null;
+  error: string | null;
+  version?: string | null;
+}
+
 export interface OrchestrationStatus {
+  /** "inprocess" (lite) or "dagster" (full profile). */
   executor: string;
+  dagster?: IntegrationStatus;
+  lineage_export?: { configured: boolean; endpoint: string | null; marquez: IntegrationStatus };
+  last_reconcile_error?: string | null;
   scheduler_alive: boolean;
   last_tick: string | null;
   last_error: string | null;

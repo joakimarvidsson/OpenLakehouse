@@ -1,0 +1,42 @@
+# Dagster instance for the OpenLakehouse full profile (ADR-0017). Mounted read-only at $DAGSTER_HOME
+# in dagster-code, dagster-webserver and dagster-daemon (all built from the API image).
+# Credentials come from the environment; nothing secret is stored here.
+storage:
+  postgres:
+    postgres_db:
+      hostname: {env: DAGSTER_PG_HOST}
+      port: 5432
+      username: {env: DAGSTER_PG_USER}
+      password: {env: DAGSTER_PG_PASSWORD}
+      db_name: {env: DAGSTER_PG_DB}
+      # SQLAlchemy 2.1 maps plain postgresql:// to psycopg 3; dagster-postgres expects psycopg2.
+      scheme: postgresql+psycopg2
+
+# The control plane launches runs over GraphQL; the daemon dequeues them, bounded like the lite executor.
+run_coordinator:
+  module: dagster._core.run_coordinator
+  class: QueuedRunCoordinator
+  config:
+    max_concurrent_runs: {env: DAGSTER_MAX_CONCURRENT_RUNS}
+
+# Runs execute as subprocesses of the gRPC code server (dagster-code), which has the plugins and
+# the control-plane/catalog settings.
+run_launcher:
+  module: dagster._core.launcher
+  class: DefaultRunLauncher
+
+# Detect run workers that die; the control plane then reconciles its run record (ADR-0017).
+run_monitoring:
+  enabled: true
+  start_timeout_seconds: 180
+  poll_interval_seconds: 15
+
+# Step logs are recorded by the control plane (pipeline_run_logs); Dagster keeps only its event log.
+compute_logs:
+  module: dagster._core.storage.noop_compute_log_manager
+  class: NoOpComputeLogManager
+
+telemetry:
+  enabled: false
+nux:
+  enabled: false

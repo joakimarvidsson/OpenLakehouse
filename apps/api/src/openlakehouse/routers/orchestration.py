@@ -1,4 +1,4 @@
-"""Schedules, backfills and run retries/cancellation (lite-profile orchestration)."""
+"""Schedules, backfills and run retries/cancellation (built-in scheduler; ADR-0015, ADR-0017)."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import desc, func, select, update
 from sqlalchemy.orm import Session, selectinload
 
+from .. import integrations
 from ..db import Backfill, PipelineRun, Schedule, get_db, utcnow
 from ..pipelines.cron import Cron, CronError, validate_timezone
 from ..pipelines.runner import runner
@@ -399,12 +400,17 @@ def cancel_run(run_id: str, p: Engineer, db: Annotated[Session, Depends(get_db)]
 def orchestration_status(p: Viewer, db: Annotated[Session, Depends(get_db)]) -> dict[str, Any]:
     sch = scheduler()
     counts = dict(db.execute(select(PipelineRun.status, func.count()).group_by(PipelineRun.status)).all())
+    st = integrations.status()
+    r = runner()
     return {
-        "executor": "lite (in-process)",
+        "executor": r.executor,
+        "dagster": st["dagster"],
+        "lineage_export": st["lineage_export"],
+        "last_reconcile_error": r.last_reconcile_error,
         "scheduler_alive": sch.alive,
         "last_tick": sch.last_tick,
         "last_error": sch.last_error,
-        "active_runs": sorted(runner().active()),
+        "active_runs": sorted(r.active()),
         "runs_by_status": counts,
         "schedules_enabled": db.scalar(select(func.count()).select_from(Schedule).where(Schedule.enabled.is_(True))),
         "backfills_running": db.scalar(select(func.count()).select_from(Backfill).where(Backfill.status == "running")),

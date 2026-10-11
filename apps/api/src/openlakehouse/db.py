@@ -90,6 +90,9 @@ class PipelineRun(Base):
     schedule_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     backfill_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     backfill_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Execution backend (ADR-0017): "inprocess" or "dagster"; the Dagster run id once launched/claimed.
+    executor: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    external_run_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     steps: Mapped[list[RunStep]] = relationship(
         back_populates="run", order_by="RunStep.position", cascade="all, delete-orphan"
     )

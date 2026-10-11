@@ -24,6 +24,10 @@ Use a single `compose.yaml` with **profiles**.
 - No HA. Scaling is vertical, or uses Trino and Spark workers on extra hosts by hand.
 - Backup and restore of Postgres and RustFS must be scripted.
 - The resource figures above are estimates and must be measured in CI (**unverified**).
+- Update 2026-10-11 (ADR-0013, ADR-0015, ADR-0017): as built, `lite` is Postgres, RustFS, Polaris,
+  API and UI (in-process executor + built-in scheduler); Dagster (code server, webserver, daemon) and
+  Marquez (API + web) are in `full`. Measured peak container memory: ~1.0 GiB lite components,
+  ~2.2 GiB full (see docs/operations.md).
 
 ## Alternatives
 - K8s and Helm first: better for production HA, but excludes the main target audience. Planned for a later phase.

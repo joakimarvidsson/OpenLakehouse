@@ -1,0 +1,6 @@
+# Code locations loaded by dagster-webserver and dagster-daemon (full profile).
+load_from:
+  - grpc_server:
+      host: dagster-code
+      port: 4000
+      location_name: openlakehouse

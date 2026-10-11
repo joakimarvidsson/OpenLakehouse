@@ -43,7 +43,14 @@ def ensure_admin() -> None:
         log.info("created initial admin user %r", s.admin_user)
 
 
+def check_settings() -> None:
+    s = get_settings()
+    if s.executor == "dagster" and not s.dagster_url:
+        raise RuntimeError("OLH_EXECUTOR=dagster requires OLH_DAGSTER_URL (the Dagster webserver)")
+
+
 def startup() -> None:
+    check_settings()
     upgrade()
     ensure_admin()
     for attempt in range(1, 31):
@@ -60,6 +67,7 @@ def startup() -> None:
     n = r.recover()
     if n:
         log.warning("marked %d interrupted pipeline run(s) as failed", n)
+    log.info("pipeline executor: %s", r.executor)
     if get_settings().scheduler_enabled:
         scheduler().start()
 

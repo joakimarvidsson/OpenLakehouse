@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -36,6 +37,20 @@ class Settings(BaseSettings):
     s3_region: str = "us-east-1"
     s3_root_user: str
     s3_root_password: SecretStr
+
+    # Execution backend (ADR-0017). "inprocess" (lite) runs pipelines on the API's thread pool;
+    # "dagster" (full profile) launches them as Dagster runs. The control plane stays the run of record.
+    executor: Literal["inprocess", "dagster"] = "inprocess"
+    dagster_url: str | None = Field(None, description="Dagster webserver base URL (GraphQL at /graphql)")
+    dagster_public_url: str | None = Field(None, description="Dagster UI URL for links shown to users")
+    dagster_location: str = "openlakehouse"
+    dagster_timeout_s: float = 10.0
+
+    # Lineage export (ADR-0012): every stored OpenLineage event is also POSTed here when set.
+    openlineage_url: str | None = Field(None, description="e.g. http://marquez:5000/api/v1/lineage")
+    openlineage_timeout_s: float = 5.0
+    marquez_url: str | None = Field(None, description="Marquez API base URL (reachability + links)")
+    marquez_public_url: str | None = None
 
     # Limits
     max_concurrent_runs: int = 2

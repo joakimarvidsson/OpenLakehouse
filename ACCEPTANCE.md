@@ -24,7 +24,7 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | 15 | Register the model | ⬜ | M4 |
 | 16 | Execute batch inference | ⬜ | M4 |
 | 17 | Display results in a dashboard | ⬜ | M3 |
-| 18 | Inspect table and pipeline lineage | ✅ | `test_lineage_and_quality` |
+| 18 | Inspect table and pipeline lineage | ✅ | `test_lineage_and_quality`; full profile also in Marquez: `test_06_full_profile.py::test_marquez_has_jobs_datasets_and_lineage` |
 | 19 | Query platform metadata through MCP | ⬜ | M7 |
 | 20 | Restart the platform and verify persistence | ✅ | `scripts/acceptance.sh` → restart → `tests/e2e/test_03_persistence.py` |
 | 21 | Restore from a backup in an isolated environment | ✅ | `scripts/acceptance.sh` → `scripts/backup.sh` + `scripts/restore.sh` → `test_03_persistence.py` against the restored stack |
@@ -49,6 +49,10 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | Ingestion connectors: REST API with page-number, cursor, Link-header and offset pagination; bearer auth | ✅ | `test_05_connectors.py::test_ingest_rest_*` (synthetic fixture API), `test_connectors_rest.py` |
 | Ingestion connectors: CSV/Parquet uploads to the landing zone, JSONL over HTTP, additive schema evolution with drift warning | ✅ | `test_05_connectors.py::test_ingest_files_from_landing_and_http`, `test_connectors_files.py` |
 | Connection secrets: write-only, encrypted, absent from responses/logs/errors/audit; viewer cannot create | ✅ | `test_05_connectors.py::test_connection_*`, `apps/api/tests/test_connections.py` |
+| Full profile: runs execute on Dagster (manual, cron-fired, automatic retry) with the control plane as run of record; Dagster reports SUCCESS/FAILURE | ✅ | `tests/e2e/test_06_full_profile.py` (`OLH_ACC_PROFILE=full scripts/acceptance.sh`), `packages/orchestration-dagster/tests/test_jobs.py` |
+| Full profile: a Dagster job refuses a run that is not queued (atomic claim); launch failures and lost Dagster runs are reconciled | ✅ | `test_06_full_profile.py::test_dagster_refuses_a_run_that_is_not_queued`, `apps/api/tests/test_execution.py` |
+| Full profile: OpenLineage events exported over HTTP to Marquez (jobs, Iceberg datasets, lineage edges); export failures never fail a run | ✅ | `test_06_full_profile.py::test_marquez_has_jobs_datasets_and_lineage`, `apps/api/tests/test_openlineage_http.py` |
+| Full profile: the lite e2e suites (01–05), browser tests, restart, backup and isolated restore pass unchanged | ✅ | `OLH_ACC_PROFILE=full scripts/acceptance.sh` |
 | MySQL source | 🟡 | URL/driver/redaction unit-tested only (`test_failing_sql_connection_test_does_not_leak_password[mysql]`); no MySQL service in the e2e stack |
 
 ## Financial safety gates (apply from M5)
@@ -63,4 +67,5 @@ uv run pytest apps domains packages -q    # unit tests (no services needed)
 scripts/test-e2e.sh              # e2e + security suites (containerised runner on the platform network)
 uv run pytest tests/browser      # browser E2E (needs Chromium; see tests/browser/README)
 scripts/acceptance.sh            # everything above + restart + backup/isolated-restore, from scratch
+OLH_ACC_PROFILE=full scripts/acceptance.sh   # same on the full profile (Dagster + Marquez) + test_06
 ```

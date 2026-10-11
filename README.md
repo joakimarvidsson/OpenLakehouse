@@ -74,6 +74,8 @@ See [ARCHITECTURE.md](ARCHITECTURE.md), the [ADRs](DECISIONS.md) and the
   short-lived, path-scoped credential vending.
 - **Engines**: DuckDB 1.5 today; Trino and Spark in the full profile (M3).
 - **Control plane**: FastAPI, PostgreSQL, Alembic; pipelines as plugins (`domains/*`).
+- **Orchestration**: built-in scheduler (cron, retries, backfills). `./olh up --profile full` runs
+  pipelines on Dagster 1.13 and exports OpenLineage to Marquez 0.51 (ADR-0017).
 - **UI**: React + TypeScript single workspace.
 
 ## Security

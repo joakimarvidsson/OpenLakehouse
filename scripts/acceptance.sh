@@ -3,12 +3,17 @@
 #   unit tests → fresh deploy (new secrets) → e2e + security → browser → restart → persistence check
 #   → backup → isolated restore ("olh-acc-restore") → persistence check on the restored stack.
 # Only the olh-acc* projects are created/destroyed; your main deployment is untouched.
+# OLH_ACC_PROFILE=full deploys the full profile (Dagster executor + Marquez, ADR-0017) and runs the
+# full-profile e2e suite too; the default stays lite. The isolated restore check always uses lite.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 export OLH_PROJECT="${OLH_ACC_PROJECT:-olh-acc}" OLH_NETWORK="${OLH_ACC_PROJECT:-olh-acc}"
 export OLH_ENV_FILE="$ROOT/.env.$OLH_PROJECT"
 OFFSET="${OLH_ACC_PORT_OFFSET:-200}"
+ACC_PROFILE="${OLH_ACC_PROFILE:-lite}"
+case "$ACC_PROFILE" in lite|full) ;; *) echo "OLH_ACC_PROFILE must be lite or full" >&2; exit 2 ;; esac
+export OLH_PROFILE="$ACC_PROFILE" OLH_E2E_PROFILE="$ACC_PROFILE"
 RESTORE="$OLH_PROJECT-restore"
 REPORTS="$ROOT/reports"; mkdir -p "$REPORTS"
 FP="$REPORTS/acceptance-fingerprint.json"; rm -f "$FP"
@@ -25,7 +30,7 @@ trap cleanup EXIT
 log "unit tests"
 uv run pytest apps domains packages -q
 
-log "fresh deploy ($OLH_PROJECT)"
+log "fresh deploy ($OLH_PROJECT, profile $ACC_PROFILE)"
 cleanup
 OLH_BUILD_CA_BUNDLE="${OLH_BUILD_CA_BUNDLE:-$(grep -s '^OLH_BUILD_CA_BUNDLE=' .env | cut -d= -f2 || true)}" ./olh init >/dev/null
 cat >> "$OLH_ENV_FILE" <<ENV
@@ -34,8 +39,13 @@ OLH_API_PORT=$((8000 + OFFSET))
 OLH_POLARIS_PORT=$((8181 + OFFSET))
 OLH_S3_PORT=$((9000 + OFFSET))
 OLH_S3_CONSOLE_PORT=$((9001 + OFFSET))
+OLH_DAGSTER_PORT=$((3000 + OFFSET))
+OLH_MARQUEZ_PORT=$((5000 + OFFSET))
+OLH_MARQUEZ_WEB_PORT=$((3001 + OFFSET))
 ENV
 ./olh up
+log "deployed profile: $ACC_PROFILE"
+./olh status
 
 log "end-to-end + security"
 OLH_E2E_REPORT=acc-e2e scripts/test-e2e.sh
@@ -62,4 +72,4 @@ scripts/restore.sh "$ARCHIVE" --name "$RESTORE" --port-offset $((OFFSET + 100))
 OLH_ENV_FILE="$ROOT/.env.$RESTORE" OLH_NETWORK="$RESTORE" OLH_E2E_FINGERPRINT="$FP" OLH_E2E_REPORT=acc-restore \
   scripts/test-e2e.sh tests/e2e/test_03_persistence.py
 rm -f "$ARCHIVE"
-log "ALL ACCEPTANCE STEPS PASSED"
+log "ALL ACCEPTANCE STEPS PASSED (profile $ACC_PROFILE)"

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Run the end-to-end + security suites against a running stack (./olh up) from a container
 # attached to the platform network. Usage: scripts/test-e2e.sh [pytest args]
+# OLH_E2E_PROFILE (default: OLH_PROFILE from the env file, else lite) enables the full-profile suite.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ENV_FILE="${OLH_ENV_FILE:-$ROOT/.env}"
@@ -23,6 +24,7 @@ trap '"${FIXTURES[@]}" down --remove-orphans >/dev/null 2>&1 || true' EXIT
 docker run --rm --network "$OLH_NETWORK" \
   -e OLH_ADMIN_USER -e OLH_ADMIN_PASSWORD -e OLH_POLARIS_ROOT_ID -e OLH_POLARIS_ROOT_SECRET -e OLH_POLARIS_REALM \
   -e OLH_PG_USER -e OLH_PG_PASSWORD \
+  -e OLH_E2E_PROFILE="${OLH_E2E_PROFILE:-${OLH_PROFILE:-lite}}" \
   -e OLH_E2E_API="${OLH_E2E_API:-http://web:8080/api}" ${OLH_E2E_FINGERPRINT:+-e OLH_E2E_FINGERPRINT=/reports/$(basename "$OLH_E2E_FINGERPRINT")} \
   --user "$(id -u):$(id -g)" -v "$ROOT/tests:/src/tests:ro" -v "$ROOT/reports:/reports" \
   openlakehouse/e2e:dev -v --junitxml="/reports/${OLH_E2E_REPORT:-e2e}-junit.xml" "$@"

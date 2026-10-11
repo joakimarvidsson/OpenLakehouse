@@ -9,7 +9,7 @@ dependencies = []
 package = false
 
 [tool.uv.workspace]
-members = ["apps/api", "domains/markets", "packages/sdk-python", "packages/connectors"]
+members = ["apps/api", "domains/markets", "packages/sdk-python", "packages/connectors", "packages/orchestration-dagster"]
 
 [dependency-groups]
 dev = [
@@ -21,6 +21,7 @@ dev = [
   "openlakehouse-markets",
   "openlakehouse-connectors",
   "openlakehouse-sdk",
+  "openlakehouse-orchestration-dagster",
 ]
 
 [tool.uv.sources]
@@ -28,6 +29,7 @@ openlakehouse-api = { workspace = true }
 openlakehouse-markets = { workspace = true }
 openlakehouse-connectors = { workspace = true }
 openlakehouse-sdk = { workspace = true }
+openlakehouse-orchestration-dagster = { workspace = true }
 
 [tool.ruff]
 line-length = 120
@@ -42,7 +44,13 @@ ignore = ["S101", "S608", "B008"]
 "apps/api/src/openlakehouse/routers/platform.py" = ["S603", "S607"]  # fixed-argv nvidia-smi probe
 
 [tool.pytest.ini_options]
-testpaths = ["apps/api/tests", "domains/markets/tests", "packages/sdk-python/tests", "packages/connectors/tests"]
+testpaths = [
+  "apps/api/tests",
+  "domains/markets/tests",
+  "packages/sdk-python/tests",
+  "packages/connectors/tests",
+  "packages/orchestration-dagster/tests",
+]
 markers = [
   "e2e: requires a running OpenLakehouse stack (./olh up)",
   "browser: requires Playwright + Chromium",

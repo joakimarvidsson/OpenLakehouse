@@ -9,7 +9,9 @@ A single background thread ticks every ``OLH_SCHEDULER_TICK_S`` seconds and
 Missed fire times (platform down) are coalesced: an overdue schedule fires once, then its next
 fire time is computed from *now*. A schedule whose previous run is still queued or running is
 skipped for that tick (``skipped_count``), so runs of one schedule never overlap.
-The full profile hands these responsibilities to Dagster (ADR-0007, ADR-0015).
+The scheduler is the trigger authority in both profiles (ADR-0017): with ``OLH_EXECUTOR=dagster`` it
+dispatches runs to Dagster instead of the local thread pool and also reconciles launched runs with
+Dagster's run status on every tick. Dagster's own schedules and sensors are not used.
 """
 
 from __future__ import annotations
@@ -23,6 +25,7 @@ from sqlalchemy import desc, select
 from ..config import get_settings
 from ..db import Backfill, PipelineRun, Schedule, session_scope, utcnow
 from .cron import Cron
+from .dagster_client import DagsterError
 from .runner import PipelineRunner, runner
 
 log = logging.getLogger(__name__)
@@ -102,6 +105,11 @@ class Scheduler:
 
     def tick(self) -> None:
         self.last_tick = utcnow()
+        if self.runner.executor == "dagster":
+            try:
+                self.runner.reconcile()
+            except DagsterError as e:
+                log.warning("reconciliation with Dagster skipped this tick: %s", e)
         self.runner.dispatch_due()
         self._fire_schedules()
         self._advance_backfills()

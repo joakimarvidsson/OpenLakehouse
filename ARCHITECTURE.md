@@ -27,6 +27,41 @@ flowchart LR
 All ports bind to `127.0.0.1` by default (`OLH_BIND`). Remote access must go through a TLS
 reverse proxy (documented in M6); services speak plain HTTP on the internal network.
 
+## Full profile additions (ADR-0017)
+
+`./olh up --profile full` adds Dagster as the pipeline executor and Marquez as the OpenLineage
+backend. The control plane stays the run of record and the only trigger authority (schedules,
+retries, backfills); only dispatch changes.
+
+```mermaid
+flowchart LR
+  api[api<br/>control plane + scheduler] -->|GraphQL launchRun / runsOrError / terminateRun| dweb[dagster-webserver]
+  dweb -->|queued runs| dd[dagster-daemon<br/>QueuedRunCoordinator]
+  dd -->|gRPC start run| dcode[dagster-code<br/>code location: one job per pipeline]
+  dcode -->|run worker subprocess:<br/>claim → steps → finish| pg[(postgres<br/>openlakehouse db)]
+  dcode -->|PyIceberg / DuckDB| polaris[Polaris + RustFS]
+  dcode -->|OpenLineage HTTP| mq[marquez API]
+  api -->|OpenLineage HTTP<br/>(in-process runs)| mq
+  dweb & dd & dcode -->|instance storage| pgd[(postgres<br/>dagster db)]
+  mq --> pgm[(postgres<br/>marquez db)]
+  mweb[marquez-web] --> mq
+```
+
+| Service | Image | Port (host, `OLH_BIND`) | Purpose |
+|---|---|---|---|
+| db-init | `postgres:17.11-alpine` | – | One-shot: creates the `dagster`/`marquez` databases on existing volumes (idempotent) |
+| dagster-code | `openlakehouse/api` (same image) | – | Dagster gRPC code location (`openlakehouse_dagster.definitions`); run workers execute here |
+| dagster-webserver | `openlakehouse/api` | 3000 | Dagster UI + GraphQL used by the control plane |
+| dagster-daemon | `openlakehouse/api` | – | Run queue (concurrency `OLH_MAX_CONCURRENT_RUNS`) and run monitoring |
+| marquez | `marquezproject/marquez:0.51.1` | 5000 | OpenLineage backend (lineage API) |
+| marquez-web | `marquezproject/marquez-web:0.51.1` | 3001 | Marquez lineage UI |
+
+Execution flow: `PipelineRunner.dispatch` → `launchRun(job=<pipeline>, run_config.ops.olh_claim.run_id)`
+→ daemon dequeues → code server spawns the run worker → `olh_claim` atomically moves the run
+`queued → running` (refusing anything else) → one op per plugin step via the shared
+`RunExecution.run_step` → `olh_finish`. A failing step records the failure and queues the retry before
+the op fails. The scheduler reconciles launched runs with Dagster's run status every tick.
+
 ## Control plane modules (`apps/api/src/openlakehouse`)
 - `config` – settings from `OLH_*` env vars.
 - `db` + `migrations/` – SQLAlchemy models and Alembic migrations (applied at startup).
@@ -37,7 +72,12 @@ reverse proxy (documented in M6); services speak plain HTTP on the internal netw
 - `lakehouse.query` – DuckDB engines attached to Polaris, SQL guard, cancellation/timeouts.
 - `lakehouse.tables` – table creation with default properties (ADR-0002), schema evolution helpers.
 - `pipelines.base` – plugin contract (Pipeline, Step, Param, StepContext).
-- `pipelines.runner` – persisted in-process executor, quality + lineage + OpenLineage recording.
+- `pipelines.execution` – the step loop shared by both executors (atomic claim, step bookkeeping,
+  quality + lineage + OpenLineage recording, failure with retry policy).
+- `pipelines.runner` – dispatch: in-process thread pool (lite) or Dagster launch + reconciliation (full).
+- `pipelines.scheduler` – cron schedules, delayed retries, backfills (trigger authority in both profiles).
+- `pipelines.dagster_client` / `pipelines.openlineage` – Dagster GraphQL client; OpenLineage HTTP transport.
+- `integrations` – cached reachability of Dagster/Marquez for health, capabilities and orchestration status.
 - `routers/*` – REST API (`/api/openapi.json`).
 - `ops.objects` – S3 object backup/restore.
 
@@ -77,5 +117,6 @@ row filters/column masks (unsupported), TLS termination (M6).
 (`OLH_PROJECT`, `OLH_NETWORK`, ports) — the restore test uses this.
 
 ## Planned additions (full profile)
-Trino 483 and Spark 4.1 (M3), Dagster (M2), MLflow (M4), Marquez/OpenLineage (M2),
-Keycloak (M6), Prometheus/OTel/Grafana (M6), Ollama + MCP server (M7). See ROADMAP.md.
+Trino 483 and Spark 4.1 (M3), MLflow (M4), Keycloak (M6), Prometheus/OTel/Grafana (M6),
+Ollama + MCP server (M7), event sensors (M2, ADR-0017). Dagster and Marquez are in place (above).
+See ROADMAP.md.

@@ -14,10 +14,12 @@ COPY apps/api/pyproject.toml apps/api/pyproject.toml
 COPY domains/markets/pyproject.toml domains/markets/pyproject.toml
 COPY packages/sdk-python/pyproject.toml packages/sdk-python/pyproject.toml
 COPY packages/connectors/pyproject.toml packages/connectors/pyproject.toml
+COPY packages/orchestration-dagster/pyproject.toml packages/orchestration-dagster/pyproject.toml
 COPY apps/api/src apps/api/src
 COPY domains/markets/src domains/markets/src
 COPY packages/sdk-python/src packages/sdk-python/src
 COPY packages/connectors/src packages/connectors/src
+COPY packages/orchestration-dagster/src packages/orchestration-dagster/src
 RUN uv sync --frozen --no-dev --all-packages --no-editable
 # Bake DuckDB extensions so the runtime never downloads code.
 RUN mkdir -p /opt/duckdb/extensions && /opt/venv/bin/python -c "\
@@ -29,8 +31,9 @@ FROM python:3.13.16-slim-bookworm
 LABEL org.opencontainers.image.title="openlakehouse-api" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.source="https://github.com/openlakehouse/openlakehouse"
+# /var/lib/openlakehouse/dagster is DAGSTER_HOME for the full profile's Dagster services (same image).
 RUN groupadd --system --gid 10001 olh && useradd --system --uid 10001 --gid olh --home /var/lib/openlakehouse olh \
- && mkdir -p /var/lib/openlakehouse && chown olh:olh /var/lib/openlakehouse
+ && mkdir -p /var/lib/openlakehouse/dagster && chown -R olh:olh /var/lib/openlakehouse
 COPY --from=build /opt/venv /opt/venv
 COPY --from=build --chmod=0555 /opt/duckdb /opt/duckdb
 ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 OLH_DATA_DIR=/var/lib/openlakehouse \

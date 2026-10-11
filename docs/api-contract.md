@@ -24,11 +24,15 @@ Timestamps are ISO-8601 UTC strings. Errors are `{"detail": "..."}` with the HTT
 ## Health / overview / compute / capabilities
 - `GET /health/live` → `{status:"ok"}` (no auth)
 - `GET /health` → `{status:"ok"|"degraded", services:[{name, status:"up"|"down", detail, latency_ms}]}`
+  (full profile adds `dagster` and `marquez` entries; they are probed only when configured)
 - `GET /overview` → `{services, recent_runs:[Run], tables:[TableFreshness], recent_queries:[QueryHistory], alerts:[{level:"error"|"warning"|"info", message, at, link?}], resources:Compute}`
   - `TableFreshness = {namespace, table, layer:"bronze"|"silver"|"gold"|"platform"|"other", last_updated, current_snapshot_id, total_records}`
 - `GET /compute` → `{cpu_count, cpu_percent, load_avg:[1,5,15], mem_total, mem_used, disk_total, disk_used, gpus:[{index, name, memory_total, memory_used, utilization}], gpu_note, workers:[{name, kind, status, running}], queue:{running, queued}, limits:{max_concurrent_runs, query_timeout_s, max_result_rows}}`
 - `GET /capabilities` → `[{area, feature, status:"implemented"|"partial"|"planned"|"unsupported", milestone, note}]`
-  The UI uses this to mark sections/controls that are not yet available.
+  The UI uses this to mark sections/controls that are not yet available. Deployment-dependent rows
+  (`"Dagster execution (full profile)"`, `"Marquez lineage export"`) also carry `active` (enabled in this
+  deployment) and `runtime`: Dagster `{executor:"inprocess"|"dagster", configured, reachable, version, url, error}`,
+  Marquez `{endpoint, configured, reachable, url, error}` (`reachable` is null when not configured; cached ~10 s).
 
 ## Projects
 - `GET /projects` → `[Project]`; `Project = {id, name, description, template, created_by, created_at}`
@@ -68,7 +72,11 @@ Timestamps are ISO-8601 UTC strings. Errors are `{"detail": "..."}` with the HTT
 - `GET /pipelines/runs/{id}/logs?after=0` → `[{seq, at, level, step, message}]`
 - `POST /pipelines/runs/{id}/retry` (engineer+) → new `Run` with the same params, `retry_of` set (409 if queued/running)
 - `POST /pipelines/runs/{id}/cancel` (engineer+) → `Run` — queued runs only (e.g. a pending retry); 409 otherwise
-- `Run = {id, pipeline, status:"queued"|"running"|"succeeded"|"failed"|"cancelled", params, triggered_by, created_at, started_at, finished_at, error, trigger:"manual"|"schedule"|"retry"|"backfill", attempt, max_retries, retry_of, not_before, schedule_id, backfill_id, backfill_index, steps:[{name, status, started_at, finished_at, rows_in, rows_out, snapshot_id, message}]}`
+- `Run = {id, pipeline, status:"queued"|"running"|"succeeded"|"failed"|"cancelled", params, triggered_by, created_at, started_at, finished_at, error, trigger:"manual"|"schedule"|"retry"|"backfill", attempt, max_retries, retry_of, not_before, schedule_id, backfill_id, backfill_index, executor:"inprocess"|"dagster"|null, external_run_id, external_url, steps:[{name, status, started_at, finished_at, rows_in, rows_out, snapshot_id, message}]}`
+- Execution backend (ADR-0017): with `OLH_EXECUTOR=dagster` (full profile) a run stays `queued` until the
+  Dagster job claims it; `external_run_id` is the Dagster run id (set at launch) and `external_url` links to
+  the Dagster UI (`OLH_DAGSTER_PUBLIC_URL`). Run logs include `Launched as Dagster run <id>`. Statuses, steps,
+  logs, retries and cancellation are the same in both profiles; cancelling a launched run also terminates it in Dagster.
 - Automatic retries: a failed run with `attempt <= max_retries` queues attempt+1 with `not_before = now + retry_delay_s * 2^(attempt-1)` (capped at 1 h).
 
 ## Schedules and backfills (lite scheduler, ADR-0015)
@@ -83,7 +91,8 @@ Timestamps are ISO-8601 UTC strings. Errors are `{"detail": "..."}` with the HTT
 - `GET /backfills?limit=50` → `[Backfill]`; `GET /backfills/{id}` → `Backfill` with `runs`
 - `POST /backfills/{id}/cancel` (engineer+) → stops new windows, cancels queued runs
 - `Backfill = {id, pipeline, status:"running"|"succeeded"|"failed"|"cancelled", start_param, end_param, windows:[[start,end]], params, max_retries, completed, total, error, created_by, created_at, finished_at, runs:[Run]}`
-- `GET /orchestration/status` → `{executor, scheduler_alive, last_tick, last_error, active_runs, runs_by_status, schedules_enabled, backfills_running}`
+- `GET /orchestration/status` → `{executor:"inprocess"|"dagster", dagster:{configured, reachable, version, url, error}, lineage_export:{configured, endpoint, marquez:{configured, reachable, url, error}}, last_reconcile_error, scheduler_alive, last_tick, last_error, active_runs, runs_by_status, schedules_enabled, backfills_running}`
+  (`executor` was the free-text `"lite (in-process)"` before ADR-0017; `active_runs` lists in-process runs, or runs being launched on Dagster)
 
 ## Connections and landing files (ingestion connectors, ADR-0016)
 - `GET /connections` → `[Connection]`; `GET /connections/{id}` → `Connection` (viewer+)
@@ -105,6 +114,11 @@ Timestamps are ISO-8601 UTC strings. Errors are `{"detail": "..."}` with the HTT
 
 ## Lineage
 - `GET /lineage` → `LineageGraph = {nodes:[{id, label, kind:"table"|"source"|"step", layer?}], edges:[{source, target, pipeline, run_id}]}`
+- `GET /lineage/openlineage?limit=200` → stored OpenLineage 2-0-2 RunEvents, newest first. Job `{namespace:"openlakehouse", name:"<pipeline>.<step>"}`;
+  `run.runId` is a per-step UUID (uuid5 of the pipeline run id and step) with a `parent` facet pointing at the
+  pipeline run (`run.runId` = the control-plane run id as a UUID, job `<pipeline>`); datasets in namespace
+  `polaris://<catalog>` (sources: namespace `source`). When `OLH_OPENLINEAGE_URL` is set each event is also POSTed
+  there (full profile: Marquez `/api/v1/lineage`); export failures appear as WARN run-log lines and never fail a run.
 
 ## Admin
 - `GET /users` / `POST /users {username, password, role, display_name?}` / `PATCH /users/{id} {role?, disabled?, password?}` (admin)

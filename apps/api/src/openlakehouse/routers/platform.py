@@ -14,7 +14,8 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import desc, select, text
 from sqlalchemy.orm import Session, selectinload
 
-from ..capabilities import CAPABILITIES
+from .. import integrations
+from ..capabilities import capabilities_with_runtime
 from ..config import get_settings
 from ..db import PipelineRun, QueryHistory, get_db, get_engine
 from ..lakehouse.catalog import access_for, get_catalog, layer_of, table_detail
@@ -40,6 +41,12 @@ def _probe(name: str, fn) -> dict[str, Any]:
     return {"name": name, "status": status, "detail": detail, "latency_ms": int((time.perf_counter() - t0) * 1000)}
 
 
+def _reachable(info: dict[str, Any]) -> str:
+    if not info["reachable"]:
+        raise RuntimeError(info["error"] or "unreachable")
+    return f"version {info['version']}" if info.get("version") else "reachable"
+
+
 def service_health() -> list[dict[str, Any]]:
     s = get_settings()
 
@@ -61,12 +68,18 @@ def service_health() -> list[dict[str, Any]]:
         get_catalog("read").list_namespaces()
         return f"catalog '{s.catalog}' readable"
 
-    return [
+    out = [
         _probe("postgres", pg),
         _probe("polaris", polaris),
         _probe("object-storage", s3),
         _probe("lakehouse-catalog", catalog),
     ]
+    # Full-profile services are only probed when configured.
+    st = integrations.status()
+    for name, info in (("dagster", st["dagster"]), ("marquez", st["lineage_export"]["marquez"])):
+        if info["configured"]:
+            out.append(_probe(name, lambda info=info: _reachable(info)))
+    return out
 
 
 @router.get("/health")
@@ -125,6 +138,13 @@ def compute_info() -> dict[str, Any]:
         "gpu_note": note,
         "workers": [
             {"name": "api-local-executor", "kind": "in-process thread pool", "status": "up", "running": q["running"]}
+            if s.executor == "inprocess"
+            else {
+                "name": "dagster",
+                "kind": "Dagster run workers (code server)",
+                "status": "up" if integrations.status()["dagster"]["reachable"] else "down",
+                "running": q["running"],
+            }
         ],
         "queue": q,
         "limits": {
@@ -142,7 +162,7 @@ def compute(p: Viewer) -> dict[str, Any]:
 
 @router.get("/capabilities")
 def capabilities(p: Viewer) -> list[dict[str, Any]]:
-    return CAPABILITIES
+    return capabilities_with_runtime()
 
 
 @router.get("/overview")

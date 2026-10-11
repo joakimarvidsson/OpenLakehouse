@@ -29,6 +29,23 @@ sqlglot, tomlkit (MIT); gitpython, gitdb, smmap, semver (BSD-3-Clause); giturlpa
 requirements-parser (Apache-2.0); simplejson (MIT OR AFL-2.1); orjson (Apache-2.0 OR MIT, with
 MPL-2.0 file-level parts — weak copyleft, used unmodified, so no obligation beyond notices).
 
+### Full profile: Dagster and Marquez (2026-10-11, ADR-0017)
+Checked from installed package metadata (PyPI) and the image labels/repositories:
+- `dagster`, `dagster-graphql`, `dagster-webserver`, `dagster-pipes`, `dagster-shared` 1.13.26 and
+  `dagster-postgres` 0.29.26: Apache-2.0. Part of the API image (workspace member
+  `packages/orchestration-dagster`); only the full profile runs them.
+- Marquez API and web images `marquezproject/marquez{,-web}:0.51.1`: Apache-2.0 (unmodified images,
+  configuration mounted at runtime).
+- New transitive Python packages: backoff, coloredlogs, docstring-parser, filelock, gql, graphene,
+  graphql-core, graphql-relay, humanfriendly, platformdirs, tabulate, tomli, universal-pathlib (MIT);
+  grpcio, grpcio-health-checking, multidict, propcache, requests-toolbelt, toposort, watchdog, yarl
+  (Apache-2.0); structlog (MIT OR Apache-2.0); antlr4-python3-runtime, jinja2, protobuf (BSD);
+  pathlib-abc (PSF-2.0); tqdm (MPL-2.0 AND MIT — weak copyleft, used unmodified).
+- **psycopg2-binary 2.9.13: LGPL-3.0 with exceptions** (pulled in by dagster-postgres). Used as an
+  unmodified, dynamically loaded library, which LGPL permits in an Apache-2.0 distribution; the
+  binary wheel also bundles libpq (PostgreSQL License) and OpenSSL (Apache-2.0). Notices must ship
+  with images we distribute. Flagged here because it is the only LGPL component so far.
+
 ## What AGPL means for us
 
 AGPL-3.0 §13 adds a network-use clause to the GPL. If you **modify** the program and let users interact with it over a network, you must offer those users the source of *your modified version*. The copyleft reaches the AGPL program and works based on it. It does not reach independent programs that only talk to it over HTTP or a socket (the "mere aggregation" and separate-program reading).

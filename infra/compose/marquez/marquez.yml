@@ -1,0 +1,32 @@
+# Marquez API configuration for the OpenLakehouse full profile (ADR-0012, ADR-0017).
+# Replaces the image's development config (which hard-codes credentials and enables OpenSearch).
+server:
+  applicationConnectors:
+    - type: http
+      port: 5000
+      httpCompliance: RFC7230_LEGACY
+  requestLog:
+    appenders: []
+  adminConnectors:
+    - type: http
+      port: 5001
+
+db:
+  driverClass: org.postgresql.Driver
+  url: jdbc:postgresql://${POSTGRES_HOST}:5432/${POSTGRES_DB}
+  user: ${POSTGRES_USER}
+  password: ${POSTGRES_PASSWORD}
+
+migrateOnStartup: true
+
+graphql:
+  enabled: true
+
+# Full-text search needs OpenSearch; not deployed (lineage and listing APIs work without it).
+search:
+  enabled: false
+
+logging:
+  level: WARN
+  appenders:
+    - type: console
