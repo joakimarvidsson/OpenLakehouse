@@ -22,6 +22,13 @@ Evidence for the flagged items:
 - MinIO: E (ecosyste.ms) license `agpl-3.0`. The README says "THIS REPOSITORY IS NO LONGER MAINTAINED".
 - Grafana and Garage: E license `agpl-3.0`.
 
+### Python dependencies added for ingestion connectors (2026-10-11, ADR-0016)
+`dlt` 1.31.0 (Apache-2.0) and `PyMySQL` 1.2.3 (MIT), checked from installed package metadata. New
+transitive packages: croniter, humanize, pathvalidate, pendulum, pytz, rich-argparse, setuptools,
+sqlglot, tomlkit (MIT); gitpython, gitdb, smmap, semver (BSD-3-Clause); giturlparse, jsonpath-ng,
+requirements-parser (Apache-2.0); simplejson (MIT OR AFL-2.1); orjson (Apache-2.0 OR MIT, with
+MPL-2.0 file-level parts — weak copyleft, used unmodified, so no obligation beyond notices).
+
 ## What AGPL means for us
 
 AGPL-3.0 §13 adds a network-use clause to the GPL. If you **modify** the program and let users interact with it over a network, you must offer those users the source of *your modified version*. The copyleft reaches the AGPL program and works based on it. It does not reach independent programs that only talk to it over HTTP or a socket (the "mere aggregation" and separate-program reading).

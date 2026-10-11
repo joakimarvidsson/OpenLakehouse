@@ -13,9 +13,11 @@ COPY pyproject.toml uv.lock ./
 COPY apps/api/pyproject.toml apps/api/pyproject.toml
 COPY domains/markets/pyproject.toml domains/markets/pyproject.toml
 COPY packages/sdk-python/pyproject.toml packages/sdk-python/pyproject.toml
+COPY packages/connectors/pyproject.toml packages/connectors/pyproject.toml
 COPY apps/api/src apps/api/src
 COPY domains/markets/src domains/markets/src
 COPY packages/sdk-python/src packages/sdk-python/src
+COPY packages/connectors/src packages/connectors/src
 RUN uv sync --frozen --no-dev --all-packages --no-editable
 # Bake DuckDB extensions so the runtime never downloads code.
 RUN mkdir -p /opt/duckdb/extensions && /opt/venv/bin/python -c "\
@@ -31,7 +33,8 @@ RUN groupadd --system --gid 10001 olh && useradd --system --uid 10001 --gid olh 
  && mkdir -p /var/lib/openlakehouse && chown olh:olh /var/lib/openlakehouse
 COPY --from=build /opt/venv /opt/venv
 COPY --from=build --chmod=0555 /opt/duckdb /opt/duckdb
-ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 OLH_DATA_DIR=/var/lib/openlakehouse
+ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 OLH_DATA_DIR=/var/lib/openlakehouse \
+    RUNTIME__DLTHUB_TELEMETRY=false RUNTIME__LOG_LEVEL=WARNING
 USER 10001:10001
 WORKDIR /var/lib/openlakehouse
 EXPOSE 8000

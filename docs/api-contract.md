@@ -85,9 +85,28 @@ Timestamps are ISO-8601 UTC strings. Errors are `{"detail": "..."}` with the HTT
 - `Backfill = {id, pipeline, status:"running"|"succeeded"|"failed"|"cancelled", start_param, end_param, windows:[[start,end]], params, max_retries, completed, total, error, created_by, created_at, finished_at, runs:[Run]}`
 - `GET /orchestration/status` → `{executor, scheduler_alive, last_tick, last_error, active_runs, runs_by_status, schedules_enabled, backfills_running}`
 
+## Connections and landing files (ingestion connectors, ADR-0016)
+- `GET /connections` → `[Connection]`; `GET /connections/{id}` → `Connection` (viewer+)
+- `POST /connections` `{name, kind:"postgres"|"mysql"|"http"|"s3", description?, config, secret?}` (engineer+) → `Connection` (201; 409 duplicate name; 422 invalid config, credentials in config/URL, or missing secret)
+- `PATCH /connections/{id}` any of `{description, config, secret, clear_secret}` (engineer+); kind and name are immutable
+- `DELETE /connections/{id}` (engineer+) → 204 (409 while a schedule's params reference it)
+- `POST /connections/{id}/test` (engineer+) → `{ok, message, elapsed_ms}` — real connectivity check; message redacted
+- `Connection = {id, name, kind, description, config, has_secret, created_by, created_at, updated_at}`. The secret is write-only and never returned, logged or audited.
+- `config` per kind: postgres/mysql `{host, port?, database, username, sslmode?}` (secret = password);
+  http `{base_url, headers?, auth?:{type:"none"|"bearer"|"api_key"|"basic", name?, location?:"header"|"query", username?}, test_path?}` (secret = token/key/password; credential-like header names are rejected);
+  s3 `{bucket, access_key_id, endpoint_url?, region?, path_style?}` (secret = secret access key).
+- `POST /files/landing` multipart `file` + optional form `folder` (engineer+) → `{path:"landing/<folder>/<name>", size}` (201; 413 over `OLH_LANDING_MAX_BYTES`, default 200 MiB; 422 bad name/extension — csv, json, jsonl, ndjson, parquet)
+- `GET /files/landing?folder=` (engineer+) → `[{path, size, modified}]`
+- Connector pipelines (run like any pipeline via `POST /pipelines/{name}/runs`; params validated at submission, 422 on error; targets must be `brz_*`; modes `append|replace|merge` with `merge_keys`):
+  - `ingest_sql` `{connection, table | query, target_namespace, target_table, mode?, merge_keys?, incremental_column?, chunk_size?}` — watermark in table property `olh.watermark.<column>`
+  - `ingest_rest` `{connection | base_url, path, query_params?(JSON), records?(JSONPath), paginator?:"auto"|"none"|"page_number"|"offset"|"cursor"|"link_header"|"json_link", paginator_options?(JSON), max_pages?, target_namespace, target_table, mode?, merge_keys?}`
+  - `ingest_file` `{source:"landing/<path>"|"s3://bucket/key"|"http(s)://...", connection?, format?:"auto"|"csv"|"json"|"jsonl"|"parquet", csv_delimiter?, target_namespace, target_table, mode?, merge_keys?}` — `*` allowed in the last path segment
+  - Bronze rows carry `_source` (credential-free URI), `_batch_id` (run id), `_ingested_at`; schema drift is a warn-only quality result.
+
 ## Lineage
 - `GET /lineage` → `LineageGraph = {nodes:[{id, label, kind:"table"|"source"|"step", layer?}], edges:[{source, target, pipeline, run_id}]}`
 
 ## Admin
 - `GET /users` / `POST /users {username, password, role, display_name?}` / `PATCH /users/{id} {role?, disabled?, password?}` (admin)
 - `GET /audit?limit=100` (admin) → `[{id, at, username, action, resource, outcome:"allowed"|"denied"|"error", detail}]`
+- 2026-10-11 Pinned: dlt[sql-database] 1.31.0 (extraction only), PyMySQL 1.2.3 (ADR-0016).

@@ -9,6 +9,13 @@ command output proves them.
 progress (lite orchestration + Pandera contracts done and accepted).
 
 ### Verified
+- M2 ingestion connectors (2026-10-11, ADR-0016): `scripts/acceptance.sh` exit 0 with 153 unit,
+  e2e 47 passed + 1 skipped (incl. 14 in `test_05_connectors`: Postgres append → incremental →
+  merge, REST page-number/cursor/Link-header/offset + bearer connection, landing CSV/Parquet uploads,
+  JSONL over HTTP, schema-drift warning, RBAC and secret non-disclosure in responses/logs/errors/audit),
+  9 browser, restart, backup and isolated restore. `packages/connectors` registers `ingest_sql`,
+  `ingest_rest`, `ingest_file` (dlt 1.31.0 for extraction only; writes through the writer catalog).
+  MySQL is unit-tested only (no MySQL service in the stack).
 - M2 increment (2026-10-11): `scripts/acceptance.sh` exit 0 with 76 unit, e2e 33 passed + 1 skipped
   (includes `test_04_orchestration`: retries with back-off, cancelling a pending retry, manual
   retry, cron schedule fires and never overlaps, pause/trigger, backfill windows run in order,
@@ -42,8 +49,7 @@ progress (lite orchestration + Pandera contracts done and accepted).
 
 ### Next (priority order)
 1. Push to the GitHub repository once the owner names it; enable CI.
-2. M2 remaining: dlt-based connectors (files, HTTP/REST with pagination, Postgres/MySQL) with
-   encrypted connection secrets; Dagster full profile running the same plugins; event sensors;
+2. M2 remaining: connectors UI (connections page, ingest wizard); MySQL e2e; CDC/streaming; Dagster full profile running the same plugins; event sensors;
    Marquez + OpenLineage HTTP transport; dev/test/prod catalogs; SQL transformation ADR.
 3. M3: Trino 483 + Spark 4.1 against Polaris, cross-engine write tests; notebooks; dashboards.
 

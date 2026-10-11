@@ -12,8 +12,17 @@ DOCKER_BUILDKIT=1 docker build -q "${SECRET_ARGS[@]}" --build-arg "API_IMAGE=ope
   -t openlakehouse/e2e:dev -f "$ROOT/tests/Dockerfile" "$ROOT/tests" >/dev/null
 mkdir -p "$ROOT/reports"
 if [[ $# -eq 0 ]]; then set -- tests/e2e; fi
-docker run --rm --network "${OLH_NETWORK:-openlakehouse}" \
+# Synthetic source fixtures (test-only compose project on the platform network); removed on exit.
+export OLH_NETWORK="${OLH_NETWORK:-openlakehouse}"
+export OLH_FIXTURES_PROJECT="${OLH_NETWORK}-fixtures"
+FIXTURES=(docker compose -f "$ROOT/infra/compose/docker-compose.test.yml")
+"${FIXTURES[@]}" up -d --wait --wait-timeout 120 >/dev/null
+trap '"${FIXTURES[@]}" down --remove-orphans >/dev/null 2>&1 || true' EXIT
+# OLH_PG_* let the connector suite create a synthetic source database and a least-privilege reader
+# role on the platform Postgres; values are passed by name only and never printed.
+docker run --rm --network "$OLH_NETWORK" \
   -e OLH_ADMIN_USER -e OLH_ADMIN_PASSWORD -e OLH_POLARIS_ROOT_ID -e OLH_POLARIS_ROOT_SECRET -e OLH_POLARIS_REALM \
+  -e OLH_PG_USER -e OLH_PG_PASSWORD \
   -e OLH_E2E_API="${OLH_E2E_API:-http://web:8080/api}" ${OLH_E2E_FINGERPRINT:+-e OLH_E2E_FINGERPRINT=/reports/$(basename "$OLH_E2E_FINGERPRINT")} \
   --user "$(id -u):$(id -g)" -v "$ROOT/tests:/src/tests:ro" -v "$ROOT/reports:/reports" \
   openlakehouse/e2e:dev -v --junitxml="/reports/${OLH_E2E_REPORT:-e2e}-junit.xml" "$@"

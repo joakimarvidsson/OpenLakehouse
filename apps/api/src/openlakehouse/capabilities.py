@@ -42,7 +42,15 @@ CAPABILITIES: list[dict[str, Any]] = [
         "Lite scheduler; Dagster in the full profile is planned",
     ),
     _c("pipelines", "Event sensors (new files, upstream table commits)", "planned", "M2"),
-    _c("pipelines", "Ingestion connectors (files, HTTP, databases), CDC, streaming", "planned", "M2"),
+    _c(
+        "pipelines",
+        "Ingestion connectors (SQL, REST, files)",
+        "implemented",
+        "M2",
+        "ingest_sql (PostgreSQL/MySQL), ingest_rest (paginated JSON APIs), ingest_file (CSV/JSON/Parquet from "
+        "landing zone, S3, HTTP) into Bronze; encrypted connection secrets. MySQL covered by unit tests only",
+    ),
+    _c("pipelines", "Change data capture (Debezium) and streaming ingestion", "planned", "M2"),
     _c("workspace", "Projects", "implemented", "M1"),
     _c("workspace", "Notebooks (Marimo / JupyterLab)", "planned", "M3"),
     _c("workspace", "Files and Git-connected projects", "planned", "M3"),

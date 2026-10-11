@@ -43,6 +43,16 @@ reverse proxy (documented in M6); services speak plain HTTP on the internal netw
 
 Domain plugins (`domains/*`) register pipelines via the `openlakehouse.pipelines` entry point.
 
+- `connections` + `routers/connections` – registry of external sources (postgres/mysql/http/s3) with
+  write-only, Fernet-encrypted secrets and redaction helpers (ADR-0016).
+- `landing` + `routers/files` – engineer-only uploads to `s3://<bucket>/landing/` for file ingestion.
+
+Ingestion connectors (`packages/connectors`, ADR-0016) register `ingest_sql`, `ingest_rest` and
+`ingest_file`: dlt sources extract in-process (no dlt destination/state), and Bronze writes go through
+the writer catalog principal with `_source/_batch_id/_ingested_at`, additive schema evolution and
+drift warnings. E2E sources are synthetic: a demo database on the platform Postgres and the
+`synthetic-api` fixture (`infra/compose/docker-compose.test.yml`, test runs only).
+
 ## Lakehouse layout
 - Catalog `lakehouse` (Polaris, INTERNAL) at `s3://lakehouse/warehouse/lakehouse`.
 - Namespaces by layer prefix: `brz_*` (raw, append-only), `slv_*` (validated/conformed),

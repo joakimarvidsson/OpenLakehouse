@@ -45,6 +45,11 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | Retries with back-off, backfills, cancellation | ✅ | `tests/e2e/test_04_orchestration.py` |
 | Declarative data contracts (Pandera) block bad Silver/Gold writes | ✅ | `apps/api/tests/test_quality.py`, `domains/markets/tests/test_rules.py`, `test_lineage_and_quality` |
 | Deterministic synthetic fixtures | ✅ | `domains/markets/tests/test_synthetic.py` |
+| Ingestion connectors: Postgres table/query → Bronze (append, incremental watermark, merge on key) | ✅ | `tests/e2e/test_05_connectors.py::test_ingest_sql_*`, `packages/connectors/tests/test_connectors_sql.py` |
+| Ingestion connectors: REST API with page-number, cursor, Link-header and offset pagination; bearer auth | ✅ | `test_05_connectors.py::test_ingest_rest_*` (synthetic fixture API), `test_connectors_rest.py` |
+| Ingestion connectors: CSV/Parquet uploads to the landing zone, JSONL over HTTP, additive schema evolution with drift warning | ✅ | `test_05_connectors.py::test_ingest_files_from_landing_and_http`, `test_connectors_files.py` |
+| Connection secrets: write-only, encrypted, absent from responses/logs/errors/audit; viewer cannot create | ✅ | `test_05_connectors.py::test_connection_*`, `apps/api/tests/test_connections.py` |
+| MySQL source | 🟡 | URL/driver/redaction unit-tested only (`test_failing_sql_connection_test_does_not_leak_password[mysql]`); no MySQL service in the e2e stack |
 
 ## Financial safety gates (apply from M5)
 No real-money trading, transfers, staking or live submissions by default; separate paper/live

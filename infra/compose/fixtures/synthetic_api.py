@@ -1,0 +1,99 @@
+"""Deterministic synthetic JSON API used only by the connector e2e tests (stdlib, no dependencies).
+
+Serves the same 250 generated records through several pagination styles plus two small files:
+
+  /v1/page/items?page=1&per_page=40     {"data": [...], "page": n, "total_pages": t}
+  /v1/offset/items?offset=0&limit=40    {"items": [...], "total": 250}
+  /v1/cursor/items?cursor=&limit=40     {"results": [...], "next_cursor": "c40" | null}
+  /v1/link/items?page=1                 [...] with a `Link: <...>; rel="next"` header
+  /v1/auth/items                        like /v1/page/items, requires `Authorization: Bearer olh-fixture-*`
+  /files/items.csv, /files/items.jsonl  the first 120 records as files
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+import json
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+N = 250
+CATEGORIES = ("alpha", "beta", "gamma", "delta")
+
+
+def record(i: int) -> dict:
+    return {
+        "id": i,
+        "name": f"item-{i:04d}",
+        "category": CATEGORIES[i % len(CATEGORIES)],
+        "price": round(1 + (i * 37 % 1000) / 10, 2),
+        "in_stock": i % 3 != 0,
+        "dims": {"w": i % 17, "h": i % 11},
+        "tags": [f"t{i % 5}", f"t{i % 7}"],
+        "updated_at": f"2024-{1 + i % 12:02d}-{1 + i % 28:02d}T00:00:00Z",
+    }
+
+
+RECORDS = [record(i) for i in range(1, N + 1)]
+
+
+class Handler(BaseHTTPRequestHandler):
+    def _send(self, status: int, body: bytes, ctype: str = "application/json", headers: dict | None = None) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _json(self, obj, headers: dict | None = None) -> None:
+        self._send(200, json.dumps(obj).encode(), headers=headers)
+
+    def do_GET(self) -> None:  # noqa: N802 — http.server API
+        u = urlparse(self.path)
+        q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        num = lambda k, d: int(q.get(k, d))  # noqa: E731
+        if u.path == "/health":
+            return self._json({"ok": True})
+        if u.path in ("/v1/page/items", "/v1/auth/items"):
+            if u.path == "/v1/auth/items" and not self.headers.get("Authorization", "").startswith(
+                "Bearer olh-fixture-"
+            ):
+                return self._send(401, b'{"error": "unauthorized"}')
+            page, per = num("page", 1), num("per_page", 40)
+            pages = -(-N // per)
+            return self._json({"data": RECORDS[(page - 1) * per : page * per], "page": page, "total_pages": pages})
+        if u.path == "/v1/offset/items":
+            off, lim = num("offset", 0), num("limit", 40)
+            return self._json({"items": RECORDS[off : off + lim], "total": N})
+        if u.path == "/v1/cursor/items":
+            start, lim = int(q.get("cursor", "c0")[1:] or 0), num("limit", 40)
+            nxt = f"c{start + lim}" if start + lim < N else None
+            return self._json({"results": RECORDS[start : start + lim], "next_cursor": nxt})
+        if u.path == "/v1/link/items":
+            page, per = num("page", 1), 40
+            headers = {}
+            if page * per < N:
+                host = self.headers.get("Host", "synthetic-api:8000")
+                headers["Link"] = f'<http://{host}/v1/link/items?page={page + 1}>; rel="next"'
+            return self._json(RECORDS[(page - 1) * per : page * per], headers)
+        if u.path == "/files/items.csv":
+            buf = io.StringIO()
+            w = csv.writer(buf)
+            w.writerow(["id", "name", "category", "price", "in_stock"])
+            for r in RECORDS[:120]:
+                w.writerow([r["id"], r["name"], r["category"], r["price"], str(r["in_stock"]).lower()])
+            return self._send(200, buf.getvalue().encode(), "text/csv")
+        if u.path == "/files/items.jsonl":
+            body = "\n".join(json.dumps(r) for r in RECORDS[:120]).encode()
+            return self._send(200, body, "application/x-ndjson")
+        return self._send(404, b'{"error": "not found"}')
+
+    def log_message(self, fmt: str, *args) -> None:  # keep the fixture quiet
+        pass
+
+
+if __name__ == "__main__":
+    ThreadingHTTPServer(("0.0.0.0", 8000), Handler).serve_forever()  # noqa: S104 — container-internal fixture

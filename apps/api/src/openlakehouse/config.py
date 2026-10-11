@@ -44,6 +44,8 @@ class Settings(BaseSettings):
     query_timeout_s: int = 300
     max_result_rows: int = 10_000
     export_max_rows: int = 5_000_000
+    landing_max_bytes: int = 200 * 1024 * 1024  # matches the web proxy client_max_body_size
+    connector_max_download_bytes: int = 1024 * 1024 * 1024
 
     @property
     def warehouse_location(self) -> str:

@@ -9,7 +9,8 @@
 ```
 Settings live in `.env`: ports (`OLH_*_PORT`), bind address (`OLH_BIND`, default 127.0.0.1),
 limits (`OLH_MAX_CONCURRENT_RUNS`, `OLH_QUERY_TIMEOUT_S`, `OLH_MAX_RESULT_ROWS`), Polaris heap
-(`OLH_POLARIS_HEAP`). Behind a TLS-intercepting proxy set `OLH_BUILD_CA_BUNDLE` for image builds.
+(`OLH_POLARIS_HEAP`), connector limits (`OLH_LANDING_MAX_BYTES`, default 200 MiB — keep it at or
+below the web proxy's `client_max_body_size`; `OLH_CONNECTOR_MAX_DOWNLOAD_BYTES`, default 1 GiB). Behind a TLS-intercepting proxy set `OLH_BUILD_CA_BUNDLE` for image builds.
 
 ## Persistence
 Docker volumes `<project>_pg-data` (control plane + Polaris metadata), `<project>_rustfs-data`
@@ -33,8 +34,10 @@ Do not run snapshot expiry/orphan cleanup while a backup is running.
 - Catalog service principals: `docker compose -p openlakehouse -f infra/compose/docker-compose.yml exec api openlakehouse-api rotate-catalog-credentials`
   (or `POST /api/admin/rotate-catalog-credentials` as admin). Engines reconnect automatically.
 - User passwords: Settings → Users (admin) or `PATCH /api/users/{id}`.
+- Connection secrets (ingestion sources): `PATCH /api/connections/{id}` with a new `secret`
+  (engineer+); schedules keep working because they reference connections by name.
 - `OLH_JWT_SECRET`: changing it logs everyone out and makes stored service secrets unreadable;
-  after changing it, run the rotation command above.
+  after changing it, run the rotation command above and re-enter every connection secret.
 - Polaris root / RustFS root / Postgres passwords: change in `.env` and in the respective service
   (procedure to be scripted in M6).
 
