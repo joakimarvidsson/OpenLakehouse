@@ -4,6 +4,11 @@ Runs are persisted in Postgres (status, steps, logs, quality, lineage) so histor
 restarts. Runs left ``running``/``queued`` by a crash are marked failed at startup.
 The full profile will delegate execution to Dagster (see ADR-0007); this executor stays as the
 dependency-free option for the lite profile.
+
+Retries are new runs linked by ``retry_of`` (the first run of the chain) with ``attempt`` counting
+up, delayed by ``not_before`` with exponential back-off. Delayed and restart-surviving queued runs
+are dispatched by the scheduler loop (``scheduler.py``). One API process per deployment is assumed:
+dispatch is de-duplicated in-process.
 """
 
 from __future__ import annotations
@@ -13,7 +18,7 @@ import threading
 import traceback
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from importlib.metadata import entry_points
 from typing import Any
 
@@ -34,6 +39,8 @@ from ..db import (
 from ..lakehouse.catalog import get_catalog
 from ..lakehouse.query import query_service
 from .base import Pipeline, StepOutcome
+
+MAX_RETRY_DELAY_S = 3600
 
 log = logging.getLogger(__name__)
 
@@ -142,11 +149,11 @@ class PipelineRunner:
         log.info("pipelines available: %s", sorted(self.pipelines))
 
     def recover(self) -> int:
-        """Fail runs orphaned by a previous crash/restart."""
+        """Fail runs orphaned by a previous crash/restart. Queued runs are kept and re-dispatched."""
         with session_scope() as db:
             res = db.execute(
                 update(PipelineRun)
-                .where(PipelineRun.status.in_(["queued", "running"]))
+                .where(PipelineRun.status == "running")
                 .values(
                     status="failed",
                     finished_at=utcnow(),
@@ -162,20 +169,98 @@ class PipelineRunner:
             queued = len(db.scalars(select(PipelineRun.id).where(PipelineRun.status == "queued")).all())
         return {"running": running, "queued": queued}
 
-    def submit(self, name: str, params: dict[str, Any] | None, user: str) -> str:
+    def submit(
+        self,
+        name: str,
+        params: dict[str, Any] | None,
+        user: str,
+        *,
+        trigger: str = "manual",
+        max_retries: int = 0,
+        retry_delay_s: int = 60,
+        schedule_id: str | None = None,
+        backfill_id: str | None = None,
+        backfill_index: int | None = None,
+        db: Any = None,
+    ) -> str:
+        """Create a queued run and dispatch it. Pass ``db`` to create it inside a caller's transaction
+        (the caller commits; dispatch then happens on the next scheduler tick)."""
         p = self.pipelines.get(name)
         if p is None:
             raise KeyError(name)
         resolved = p.resolve_params(params)
-        with session_scope() as db:
-            run = PipelineRun(pipeline=name, params=resolved, triggered_by=user, status="queued")
-            for i, st in enumerate(p.steps):
-                run.steps.append(RunStep(position=i, name=st.name, status="pending"))
+        run = PipelineRun(
+            pipeline=name,
+            params=resolved,
+            triggered_by=user,
+            status="queued",
+            trigger=trigger,
+            max_retries=max_retries,
+            retry_delay_s=retry_delay_s,
+            schedule_id=schedule_id,
+            backfill_id=backfill_id,
+            backfill_index=backfill_index,
+        )
+        for i, st in enumerate(p.steps):
+            run.steps.append(RunStep(position=i, name=st.name, status="pending"))
+        if db is not None:
             db.add(run)
-            db.commit()
+            db.flush()
+            return run.id
+        with session_scope() as s:
+            s.add(run)
+            s.commit()
             run_id = run.id
-        self._pool.submit(self._execute, run_id)
+        self.dispatch(run_id)
         return run_id
+
+    def dispatch(self, run_id: str) -> bool:
+        """Hand a queued run to the worker pool unless it is already there."""
+        with self._lock:
+            if run_id in self._active:
+                return False
+            self._active.add(run_id)
+        self._pool.submit(self._execute_guarded, run_id)
+        return True
+
+    def active(self) -> set[str]:
+        with self._lock:
+            return set(self._active)
+
+    def dispatch_due(self) -> int:
+        """Dispatch queued runs whose ``not_before`` has passed (retries, runs queued before a restart)."""
+        now = utcnow()
+        with session_scope() as db:
+            ids = db.scalars(
+                select(PipelineRun.id)
+                .where(PipelineRun.status == "queued")
+                .where((PipelineRun.not_before.is_(None)) | (PipelineRun.not_before <= now))
+                .order_by(PipelineRun.created_at)
+            ).all()
+        return sum(1 for i in ids if i not in self.active() and self.dispatch(i))
+
+    def cancel(self, run_id: str) -> bool:
+        """Cancel a run that has not started yet (e.g. a pending retry). Running runs are not interrupted."""
+        with session_scope() as db:
+            res = db.execute(
+                update(PipelineRun)
+                .where(PipelineRun.id == run_id, PipelineRun.status == "queued")
+                .values(status="cancelled", finished_at=utcnow(), error="Cancelled before start")
+            )
+            db.execute(
+                update(RunStep).where(RunStep.run_id == run_id, RunStep.status == "pending").values(status="skipped")
+            )
+            db.commit()
+            return bool(res.rowcount)
+
+    def _execute_guarded(self, run_id: str) -> None:
+        try:
+            self._execute(run_id)
+        except Exception:  # noqa: BLE001 — never let a worker thread die silently
+            log.exception("run %s crashed outside step handling", run_id)
+        finally:
+            with self._lock:
+                self._active.discard(run_id)
 
     def _set_run(self, run_id: str, **values: Any) -> None:
         with session_scope() as db:
@@ -189,13 +274,25 @@ class PipelineRunner:
 
     def _execute(self, run_id: str) -> None:
         with session_scope() as db:
+            # Claim the run atomically: a cancelled or already-started run is left alone.
+            claimed = db.execute(
+                update(PipelineRun)
+                .where(PipelineRun.id == run_id, PipelineRun.status == "queued")
+                .values(status="running", started_at=utcnow())
+            ).rowcount
+            db.commit()
+            if not claimed:
+                return
             run = db.get(PipelineRun, run_id)
             assert run is not None
-            name, params = run.pipeline, dict(run.params)
-        p = self.pipelines[name]
-        self._set_run(run_id, status="running", started_at=utcnow())
+            name, params, attempt = run.pipeline, dict(run.params), run.attempt
+        p = self.pipelines.get(name)
         ctx = _Context(run_id, name, params)
-        ctx.log(f"Run started: pipeline={name} params={params}")
+        if p is None:
+            ctx.log(f"Pipeline {name} is no longer installed", "ERROR")
+            self._set_run(run_id, status="failed", finished_at=utcnow(), error=f"Unknown pipeline {name}")
+            return
+        ctx.log(f"Run started: pipeline={name} attempt={attempt} params={params}")
         failed_step: str | None = None
         try:
             for st in p.steps:
@@ -234,7 +331,44 @@ class PipelineRunner:
                     .values(status="skipped")
                 )
                 db.commit()
-            self._set_run(run_id, status="failed", finished_at=utcnow(), error=f"{failed_step}: {e}"[:4000])
+            self._fail_and_maybe_retry(run_id, f"{failed_step}: {e}"[:4000], ctx)
+
+    def _fail_and_maybe_retry(self, run_id: str, error: str, ctx: _Context) -> None:
+        """Mark the run failed and, in the same transaction, queue the next attempt if retries remain."""
+        retry_id: str | None = None
+        with session_scope() as db:
+            run = db.get(PipelineRun, run_id)
+            assert run is not None
+            run.status, run.finished_at, run.error = "failed", utcnow(), error
+            if run.attempt <= run.max_retries and run.pipeline in self.pipelines:
+                delay = min(run.retry_delay_s * 2 ** (run.attempt - 1), MAX_RETRY_DELAY_S)
+                nxt = PipelineRun(
+                    pipeline=run.pipeline,
+                    params=dict(run.params),
+                    triggered_by=run.triggered_by,
+                    status="queued",
+                    trigger="retry",
+                    attempt=run.attempt + 1,
+                    max_retries=run.max_retries,
+                    retry_delay_s=run.retry_delay_s,
+                    retry_of=run.retry_of or run.id,
+                    not_before=utcnow() + timedelta(seconds=delay),
+                    schedule_id=run.schedule_id,
+                    backfill_id=run.backfill_id,
+                    backfill_index=run.backfill_index,
+                )
+                for i, st in enumerate(self.pipelines[run.pipeline].steps):
+                    nxt.steps.append(RunStep(position=i, name=st.name, status="pending"))
+                db.add(nxt)
+                db.flush()
+                retry_id = nxt.id
+                note = (
+                    f"Retry scheduled in {delay}s: run {retry_id} (attempt {run.attempt + 1} of {run.max_retries + 1})"
+                )
+            db.commit()
+        if retry_id:
+            ctx.current_step = None
+            ctx.log(note, "WARN")
 
 
 _runner: PipelineRunner | None = None

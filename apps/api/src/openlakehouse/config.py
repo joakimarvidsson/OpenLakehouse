@@ -39,6 +39,8 @@ class Settings(BaseSettings):
 
     # Limits
     max_concurrent_runs: int = 2
+    scheduler_enabled: bool = True
+    scheduler_tick_s: float = 5.0
     query_timeout_s: int = 300
     max_result_rows: int = 10_000
     export_max_rows: int = 5_000_000

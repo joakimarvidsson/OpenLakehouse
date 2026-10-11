@@ -38,11 +38,15 @@ def admin_password() -> str:
 @pytest.fixture(scope="session")
 def viewer_credentials(admin_password) -> tuple[str, str]:
     api = f"{UI}/api"
-    tok = httpx.post(f"{api}/auth/login", json={"username": os.environ.get("OLH_ADMIN_USER", "admin"),
-                                                 "password": admin_password}).json()["access_token"]
+    tok = httpx.post(
+        f"{api}/auth/login", json={"username": os.environ.get("OLH_ADMIN_USER", "admin"), "password": admin_password}
+    ).json()["access_token"]
     name, pw = f"ui_viewer_{uuid.uuid4().hex[:6]}", f"pw-{uuid.uuid4().hex}"
-    r = httpx.post(f"{api}/users", headers={"Authorization": f"Bearer {tok}"},
-                   json={"username": name, "password": pw, "role": "viewer"})
+    r = httpx.post(
+        f"{api}/users",
+        headers={"Authorization": f"Bearer {tok}"},
+        json={"username": name, "password": pw, "role": "viewer"},
+    )
     r.raise_for_status()
     return name, pw
 
@@ -51,7 +55,8 @@ def viewer_credentials(admin_password) -> tuple[str, str]:
 def browser():
     with sync_playwright() as p:
         exe = os.environ.get("OLH_CHROMIUM") or (
-            "/opt/pw-browsers/chromium" if Path("/opt/pw-browsers/chromium").exists() else None)
+            "/opt/pw-browsers/chromium" if Path("/opt/pw-browsers/chromium").exists() else None
+        )
         b = p.chromium.launch(executable_path=exe) if exe else p.chromium.launch()
         yield b
         b.close()

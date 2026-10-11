@@ -51,6 +51,14 @@ class RunOut(BaseModel):
     started_at: datetime | None
     finished_at: datetime | None
     error: str | None
+    trigger: str = "manual"
+    attempt: int = 1
+    max_retries: int = 0
+    retry_of: str | None = None
+    not_before: datetime | None = None
+    schedule_id: str | None = None
+    backfill_id: str | None = None
+    backfill_index: int | None = None
     steps: list[StepOut]
 
 
@@ -65,6 +73,14 @@ def run_out(r: PipelineRun) -> RunOut:
         started_at=r.started_at,
         finished_at=r.finished_at,
         error=r.error,
+        trigger=r.trigger,
+        attempt=r.attempt,
+        max_retries=r.max_retries,
+        retry_of=r.retry_of,
+        not_before=r.not_before,
+        schedule_id=r.schedule_id,
+        backfill_id=r.backfill_id,
+        backfill_index=r.backfill_index,
         steps=[
             StepOut(
                 name=s.name,

@@ -17,7 +17,8 @@ from .db import User, session_scope
 from .lakehouse.polaris import bootstrap_lakehouse
 from .migrate import upgrade
 from .pipelines.runner import runner
-from .routers import admin, auth, catalog, lineage, pipelines, platform, sql
+from .pipelines.scheduler import scheduler
+from .routers import admin, auth, catalog, lineage, orchestration, pipelines, platform, sql
 from .security import audit, hash_password
 
 log = logging.getLogger("openlakehouse")
@@ -59,12 +60,15 @@ def startup() -> None:
     n = r.recover()
     if n:
         log.warning("marked %d interrupted pipeline run(s) as failed", n)
+    if get_settings().scheduler_enabled:
+        scheduler().start()
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     startup()
     yield
+    scheduler().stop()
 
 
 def create_app(run_startup: bool = True) -> FastAPI:
@@ -76,7 +80,16 @@ def create_app(run_startup: bool = True) -> FastAPI:
         openapi_url="/api/openapi.json",
         lifespan=lifespan if run_startup else None,
     )
-    for r in (platform.router, auth.router, catalog.router, sql.router, pipelines.router, lineage.router, admin.router):
+    for r in (
+        platform.router,
+        auth.router,
+        catalog.router,
+        sql.router,
+        pipelines.router,
+        orchestration.router,
+        lineage.router,
+        admin.router,
+    ):
         app.include_router(r, prefix="/api")
 
     @app.exception_handler(ForbiddenError)

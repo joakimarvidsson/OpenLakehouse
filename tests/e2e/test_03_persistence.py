@@ -55,7 +55,7 @@ def test_time_travel_survives(admin):
         "/sql/execute",
         json={
             "sql": "SELECT count(*) FROM lakehouse.gld_markets.fct_daily_features "
-        f"AT (VERSION => {oldest['snapshot_id']})"
+            f"AT (VERSION => {oldest['snapshot_id']})"
         },
     )
     assert r["rows"][0][0] > 0

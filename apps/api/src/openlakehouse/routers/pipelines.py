@@ -48,12 +48,16 @@ def list_pipelines(p: Viewer, db: Annotated[Session, Depends(get_db)]) -> list[d
 
 class RunIn(BaseModel):
     params: dict[str, Any] = Field(default_factory=dict)
+    max_retries: int = Field(0, ge=0, le=10)
+    retry_delay_s: int = Field(60, ge=0, le=3600)
 
 
 @router.post("/{name}/runs", response_model=RunOut, status_code=202)
 def start_run(name: str, body: RunIn, p: Engineer, db: Annotated[Session, Depends(get_db)]) -> RunOut:
     try:
-        run_id = runner().submit(name, body.params, p.username)
+        run_id = runner().submit(
+            name, body.params, p.username, max_retries=body.max_retries, retry_delay_s=body.retry_delay_s
+        )
     except KeyError:
         raise HTTPException(404, f"Unknown pipeline {name}") from None
     except (ValueError, TypeError) as e:
