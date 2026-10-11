@@ -23,7 +23,7 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | 14 | Track and compare in MLflow | ⬜ | M4 |
 | 15 | Register the model | ⬜ | M4 |
 | 16 | Execute batch inference | ⬜ | M4 |
-| 17 | Display results in a dashboard | ⬜ | M3 |
+| 17 | Display results in a dashboard | ✅ | Lite + full: `tests/browser/test_dashboards.py::test_template_dashboard_renders_charts_and_refreshes` (Markets overview template created on demand; 4 KPIs, line and bar charts drawn on canvas with data, volatility table; Refresh updates the stamp; a symbol parameter narrows every widget), `test_build_a_widget_in_the_ui_and_viewer_reads_it`; `tests/e2e/test_09_dashboards_maintenance.py::test_template_refresh_matches_direct_sql` (widget results = direct SQL on Gold) |
 | 18 | Inspect table and pipeline lineage | ✅ | `test_lineage_and_quality`; full profile also in Marquez: `test_06_full_profile.py::test_marquez_has_jobs_datasets_and_lineage` |
 | 19 | Query platform metadata through MCP | ⬜ | M7 |
 | 20 | Restart the platform and verify persistence | ✅ | `scripts/acceptance.sh` → restart → `tests/e2e/test_03_persistence.py` |
@@ -38,6 +38,10 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | Notebook origin denies unauthenticated access (incl. websocket); marimo/agent ports unreachable from the platform network | ✅ | `test_08_notebooks.py::test_notebook_origin_requires_a_notebook_session`, `test_marimo_and_agent_ports_are_not_reachable_from_the_platform_network` |
 | Notebook names / path traversal / planted symlinks rejected | ✅ | `test_08_notebooks.py::test_notebook_rbac_and_names`, `apps/api/tests/test_notebooks.py`, `packages/notebooks/tests/test_store.py` |
 | Notebooks survive restart, backup and isolated restore | ✅ | `test_03_persistence.py` fingerprint (notebook names + content hashes) in `scripts/acceptance.sh` |
+| Dashboards: viewers view cached results only (no edit/refresh); analysts refresh with their own role and cannot edit others' dashboards | ✅ | `test_09_dashboards_maintenance.py::test_viewer_can_view_but_not_edit_or_refresh`, `test_analyst_cannot_edit_an_engineers_dashboard_but_refreshes_with_own_role`, browser `test_build_a_widget_in_the_ui_and_viewer_reads_it` |
+| Dashboards: write SQL rejected at save and at refresh (also via a saved query changed later), denial audited; parameters bound, injection harmless (DuckDB and Trino) | ✅ | `test_09_dashboards_maintenance.py::test_writes_are_rejected_at_save_and_at_refresh`, `test_parameter_injection_is_harmless`, `test_trino_widget_binds_parameters` (full), `apps/api/tests/test_dashboards.py` |
+| Table maintenance: engineer-only, validated, dry run changes nothing; expiry keeps 5 snapshots and the data; compaction reduces files (pyiceberg lite, Spark full) with data and old snapshots unchanged; planted orphan kept while young, removed after the window, referenced files kept | ✅ | `test_09_dashboards_maintenance.py::test_maintenance_*`, `test_dry_run_*`, `test_expire_*`, `test_compaction_*`, `test_orphan_cleanup_*`, `apps/api/tests/test_maintenance.py` |
+| Dashboards survive restart, backup and isolated restore | ✅ | `test_03_persistence.py` fingerprint (dashboard names, widget counts, owners) in `scripts/acceptance.sh` |
 | Time travel to a previous snapshot | ✅ | `test_incremental_run_and_time_travel` |
 | Incremental processing (watermark) and idempotent re-runs | ✅ | `test_incremental_run_and_time_travel`, `test_rerun_is_idempotent` |
 | Read-only catalog principal cannot create/drop/commit | ✅ | `test_reader_principal_cannot_modify_catalog` |

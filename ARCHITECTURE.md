@@ -102,6 +102,12 @@ the op fails. The scheduler reconciles launched runs with Dagster's run status e
 - `pipelines.dagster_client` / `pipelines.openlineage` – Dagster GraphQL client; OpenLineage HTTP transport.
 - `integrations` – cached reachability of Dagster/Marquez for health, capabilities and orchestration status.
 - `notebooks` + `routers/notebooks` – notebook RBAC, notebook tokens/cookie, agent client (ADR-0019).
+- `dashboards` + `routers/dashboards` – dashboards, widgets, typed parameters, refresh with the caller's role and the
+  SQL guard, Postgres result cache, scheduled refresh from the scheduler tick (ADR-0020). The web renders widgets
+  with Apache ECharts (lazy chunk).
+- `maintenance` – built-in `table_maintenance` pipeline: snapshot expiry (pyiceberg + file deletion), orphan-file
+  cleanup, compaction via pyiceberg overwrite (lite) or `lakehouse.spark_engine` → Spark Connect
+  `rewrite_data_files` (full); per-table history in `table_maintenance_log` (ADR-0021).
 - `routers/*` – REST API (`/api/openapi.json`).
 - `ops.objects` – S3 object backup/restore.
 
@@ -154,7 +160,7 @@ row filters/column masks (unsupported), TLS termination (M6).
 
 ## Environments
 `OLH_ENVIRONMENT` (dev/test/prod) is reserved for per-environment catalogs and bucket prefixes
-(M2). Today isolation between environments is achieved by separate compose projects
+(M2). Today `test` only relaxes the orphan-cleanup safety floor (ADR-0021; used by `scripts/acceptance.sh`). Today isolation between environments is achieved by separate compose projects
 (`OLH_PROJECT`, `OLH_NETWORK`, ports) — the restore test uses this.
 
 ## Planned additions (full profile)

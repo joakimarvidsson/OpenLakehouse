@@ -110,6 +110,44 @@ the **Notebooks** page; the editor runs on the notebook origin `http://<OLH_BIND
 - Full profile (`OLH_ACC_PROFILE=full scripts/acceptance.sh`, same sampling): notebooks peak 296 MiB; whole stack
   peak ~4.3 GiB (4352 MiB; trino 972, dagster-code 766, spark 684 MiB are the largest).
 
+## Dashboards (ADR-0020)
+Dashboards live in the control-plane database (tables `dashboards`, `dashboard_widgets`, `dashboard_results`), so
+they are in every `pg_dump` backup and survive restarts. Widgets run with the role of whoever refreshes; viewers see
+the cached result of the last refresh. Settings: `OLH_DASHBOARD_CACHE_TTL_S` (3600, per-dashboard `cache_ttl_s`
+overrides it), `OLH_DASHBOARD_MAX_ROWS` (5000 rows stored per widget). Scheduled refreshes (`refresh_cron`) run in the
+scheduler tick, one dashboard at a time, as the owner; a disabled owner or one demoted below analyst stops them
+(`last_refresh_error` says why). The Markets overview template is created only when someone clicks it.
+
+## Table maintenance (ADR-0021)
+Iceberg tables accumulate snapshots and small files with every commit. Maintenance is the built-in pipeline
+`table_maintenance` (Pipelines page, or **Data Explorer → table → Maintenance**). Engineers only; **dry run by
+default**; nothing is scheduled automatically.
+
+Runbook:
+1. Look first: Data Explorer → Maintenance shows snapshots, data files, average file size and the last run. Start a
+   dry run (default) and read the run log / history: what would be expired, rewritten, deleted.
+2. Back up if the old snapshots matter (`./olh backup`): **expired snapshots are gone from time travel and from
+   every later backup**. Never run with `dry_run=false` while `./olh backup` is copying the bucket.
+3. Run for real, one operation at a time for large tables, e.g.
+   `{"tables": "gld_markets.*", "operations": "rewrite_data_files,expire_snapshots", "dry_run": false}`.
+   Order within a run: compaction → expiry → orphan cleanup, so the files compaction replaced are deleted by expiry
+   once no retained snapshot needs them.
+4. Orphan cleanup (`remove_orphan_files`) deletes only objects under the table location that no snapshot or metadata
+   references **and** that are older than `orphan_older_than_hours` (default 72 h). The server never allows less than
+   `OLH_MAINTENANCE_ORPHAN_MIN_AGE_S` (default and minimum 3600 s outside test deployments), so files of writes in
+   progress survive. Run it rarely (weekly) and never during a backup or a restore.
+5. Compaction: lite profile rewrites each partition with many small files through pyiceberg in one atomic commit
+   (memory-bound: partitions over `OLH_MAINTENANCE_COMPACTION_MAX_ROWS`, 20 M rows, are refused — use the full
+   profile); full profile calls Spark `rewrite_data_files` (`compaction_engine=auto` picks Spark when
+   `OLH_SPARK_CONNECT_URL`/`OLH_SPARK_CONNECT_TOKEN` are set). A concurrent commit to the same table makes the
+   compaction commit fail without changing data; re-run it.
+6. Failures are per table/operation (history status `failed`, error in `detail`); the run fails if any did. Nothing
+   is partially deleted on a refused orphan scan (e.g. the listing does not contain the table's own data files).
+
+Recommended cadence for pipeline-written tables: weekly `rewrite_data_files,expire_snapshots` (retain 5, older than
+5 days), monthly `remove_orphan_files`. `scripts/acceptance.sh` deploys with `OLH_ENVIRONMENT=test` and a 10 s orphan
+floor so the e2e test can remove a freshly planted file; never set those in production.
+
 ## Persistence
 Docker volumes `<project>_pg-data` (control plane + Polaris metadata), `<project>_rustfs-data`
 (warehouse objects), `<project>_api-data`, `<project>_notebooks-data` (notebook files). Startup is ordered by health checks; database
@@ -129,7 +167,8 @@ notebook files (`notebooks.tar`).
 It does **not** contain `.env`. Restores go to an isolated compose project (own network, volumes,
 ports) using the same `.env` secrets, so the original deployment keeps running. To replace the
 main deployment: `./olh destroy`, then restore with `--name openlakehouse --port-offset 0`.
-Do not run snapshot expiry/orphan cleanup while a backup is running.
+Do not run table maintenance with `dry_run=false` (snapshot expiry, orphan cleanup) while a backup is running;
+snapshots expired before a backup are not in it (see Table maintenance).
 `scripts/acceptance.sh` exercises backup + isolated restore automatically.
 
 ## Credential rotation

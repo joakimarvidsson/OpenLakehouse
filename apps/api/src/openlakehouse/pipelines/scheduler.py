@@ -4,7 +4,8 @@ A single background thread ticks every ``OLH_SCHEDULER_TICK_S`` seconds and
 
 1. dispatches queued runs that are due (retries whose back-off elapsed, runs queued before a restart),
 2. fires schedules whose ``next_run_at`` has passed,
-3. advances backfills one window at a time.
+3. advances backfills one window at a time,
+4. queues refreshes of dashboards whose refresh cron is due (as the dashboard owner, ADR-0020).
 
 Missed fire times (platform down) are coalesced: an overdue schedule fires once, then its next
 fire time is computed from *now*. A schedule whose previous run is still queued or running is
@@ -114,6 +115,14 @@ class Scheduler:
         self._fire_schedules()
         self._advance_backfills()
         self.runner.dispatch_due()
+        self._refresh_dashboards()
+
+    @staticmethod
+    def _refresh_dashboards() -> None:
+        """Dashboards with a refresh cron (ADR-0020) are refreshed as their owner on a small worker pool."""
+        from ..dashboards import fire_due_refreshes
+
+        fire_due_refreshes()
 
     def _fire_schedules(self) -> None:
         now = utcnow()

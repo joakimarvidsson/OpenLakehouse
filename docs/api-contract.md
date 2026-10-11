@@ -52,6 +52,11 @@ Timestamps are ISO-8601 UTC strings. Errors are `{"detail": "..."}` with the HTT
 - `GET /catalog/tables/{ns}/{table}/profile` → `{row_count, columns:[{name, type, null_count, distinct_approx, min, max, mean}]}`
 - `GET /catalog/tables/{ns}/{table}/quality` → `[{check, status:"passed"|"failed"|"warning", observed, expected, run_id, at}]`
 - `GET /catalog/tables/{ns}/{table}/lineage` → `LineageGraph`
+- `GET /catalog/tables/{ns}/{table}/maintenance?limit=20` (viewer+) → `{table, snapshot_count, oldest_snapshot_ms, data_files,
+  delete_files, total_size_bytes, avg_file_size_bytes, records, refs:[{name, snapshot_id, type:"branch"|"tag"}],
+  metadata_log_entries, last_maintenance:History|null, history:[History], orphan_min_age_s, pipeline:"table_maintenance",
+  can_run}` with `History = {operation, dry_run, status:"succeeded"|"failed", run_id, at, detail:{...}}` (ADR-0021).
+  `last_maintenance` is the newest succeeded non-dry operation.
 - `GET /catalog/tables/{ns}/{table}/access` → `{enforced_by:"polaris", grants:[{role, privileges:[...]}], note}`
 - `GET /catalog/search?q=` → `[{kind:"table"|"column"|"namespace", namespace, table?, column?, type?}]`
 
@@ -74,7 +79,8 @@ Timestamps are ISO-8601 UTC strings. Errors are `{"detail": "..."}` with the HTT
 - `POST /sql/{query_id}/cancel` → `{cancelled:bool}` (owner or admin; works for both engines; Trino queries are
   cancelled on the coordinator)
 - `GET /sql/history?limit=50` → `[QueryHistory = {id, sql, status:"running"|"succeeded"|"failed"|"cancelled", engine, elapsed_ms, row_count, error, username, started_at}]`
-- `GET /sql/saved` → `[{id, name, sql, description, created_by, created_at}]`; `POST /sql/saved` `{name, sql, description?}`; `DELETE /sql/saved/{id}`
+- `GET /sql/saved` → `[{id, name, sql, description, created_by, created_at, updated_at}]`; `POST /sql/saved` `{name, sql, description?}`;
+  `PATCH /sql/saved/{id}` `{name?, sql?, description?}` (owner or admin); `DELETE /sql/saved/{id}`
 - `POST /sql/export` `{sql, format:"csv"|"parquet"}` → file download (Content-Disposition) — runs on DuckDB
 - `GET /sql/schema` → `{catalog:"lakehouse", tables:[{namespace, table, columns:[{name, type}]}]}` (for autocomplete)
 
@@ -92,6 +98,14 @@ Timestamps are ISO-8601 UTC strings. Errors are `{"detail": "..."}` with the HTT
   the Dagster UI (`OLH_DAGSTER_PUBLIC_URL`). Run logs include `Launched as Dagster run <id>`. Statuses, steps,
   logs, retries and cancellation are the same in both profiles; cancelling a launched run also terminates it in Dagster.
 - Automatic retries: a failed run with `attempt <= max_retries` queues attempt+1 with `not_before = now + retry_delay_s * 2^(attempt-1)` (capped at 1 h).
+
+### Built-in pipeline `table_maintenance` (ADR-0021)
+`POST /pipelines/table_maintenance/runs` (engineer+, like every run) with params `tables` (`<ns>.<table>`, wildcards
+`* ? [..]`), `operations` (comma list of `rewrite_data_files`, `expire_snapshots`, `remove_orphan_files`; default all, run in
+that order), `dry_run` (default **true**), `retain_last` (5, ≥ 1), `older_than_hours` (120), `orphan_older_than_hours`
+(72; below the server floor, 1 h outside test deployments → 422), `target_file_size_mb` (128), `min_input_files` (5),
+`compaction_engine` (`auto`|`pyiceberg`|`spark`; `spark` without Spark Connect → run fails). Invalid params → 422 at
+submit. Each table/operation is recorded in the table's maintenance history; the run fails if any operation failed.
 
 ## Schedules and backfills (lite scheduler, ADR-0015)
 - `GET /schedules` → `[Schedule]`; `GET /schedules/{id}`; `GET /schedules/{id}/runs?limit=50` → `[Run]`
@@ -156,6 +170,31 @@ at most the `engineer` role (admin routes → 403), are refused by `.../session`
 reports the capped role. SDK: `openlakehouse_sdk.notebook.connect()` inside notebooks; `Client.notebooks()`,
 `create_notebook()`, `notebook()`, `save_notebook()`, `delete_notebook()`, `run_notebook()`, `read_table()` (Arrow,
 via `/sql/export`), `whoami()`, `sql(..., engine=)`.
+
+## Dashboards (ADR-0020)
+Roles: viewer+ read; analyst+ create, edit/delete their own, refresh any; engineer+ edit/delete any.
+- `GET /dashboards?project=` → `[Summary = {id, name, project, description, template, widget_count, created_by, created_at,
+  updated_at, last_refreshed_at, refresh_cron, can_edit}]`
+- `POST /dashboards` (analyst+) `{name, project?, description?, layout?, parameters?:[Param], cache_ttl_s?:0..604800,
+  refresh_cron?, refresh_timezone?:"UTC", widgets?:[WidgetIn]}` → `Dashboard` (201). 422 for invalid widgets (e.g. not a
+  single SELECT, undeclared `$param`), bad cron/timezone.
+- `GET /dashboards/{id}` → `Dashboard = Summary & {layout, parameters, cache_ttl_s, refresh_timezone, next_refresh_at,
+  last_refresh_error, widgets:[Widget]}`; `PATCH /dashboards/{id}` (same fields, all optional); `DELETE` → 204
+- `POST /dashboards/{id}/widgets` `WidgetIn` → `Widget` (201); `PATCH /dashboards/{id}/widgets/{wid}`; `DELETE` → 204
+  - `WidgetIn = {title, sql? | saved_query_id?, engine:"duckdb"|"trino", chart:ChartSpec, position:{x:0..11, y, w:1..12, h:1..12}}`
+  - `ChartSpec = {type:"table"|"bar"|"line"|"area"|"scatter"|"kpi", x?, y:[field ≤ 8], series?, aggregation:"none"|"sum"|"avg"|
+    "min"|"max"|"count", stacked}`; `Widget = WidgetIn & {id, saved_query_name, updated_at}`
+  - `Param = {name:[a-z][a-z0-9_]{0,31}, type:"string"|"number"|"integer"|"date"|"boolean", label?, default?, options?}`;
+    widget SQL references parameters as `$name`; values are bound by the engine (prepared statement), never spliced.
+- `GET /dashboards/{id}/results?params=<JSON object>` (viewer+) → `{dashboard_id, params, last_refreshed_at,
+  results:{<widget id>: Result}}` — cached results only, never runs SQL.
+- `POST /dashboards/{id}/refresh` (analyst+; viewers 403) `{params?:{}, force?:true, widget_ids?:[...]}` → same shape.
+  Runs the widgets with the caller's role and the SQL guard; `force:false` reuses unexpired cached results.
+  Unknown params / uncoercible values → 422. Audited as `dashboard.refresh` (`denied` when a widget was rejected).
+  - `Result = {widget_id, status:"ok"|"error"|"rejected", columns, rows (≤ 5000), row_count, truncated, error,
+    elapsed_ms, refreshed_at, refreshed_by, refreshed_role, cached, expires_at}`
+- `GET /dashboard-templates` → `[{name, title, description, widgets}]`; `POST /dashboard-templates/{name}` (analyst+)
+  `{name?, project?}` → `Dashboard` (201). Template `markets-overview`; nothing is created automatically.
 
 ## Lineage
 - `GET /lineage` → `LineageGraph = {nodes:[{id, label, kind:"table"|"source"|"step", layer?}], edges:[{source, target, pipeline, run_id}]}`

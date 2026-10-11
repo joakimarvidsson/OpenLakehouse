@@ -39,6 +39,8 @@ def fingerprint(admin) -> dict:
         )
         for p in fp["projects"]
     }
+    # Dashboards and their widgets live in the control-plane database (ADR-0020).
+    fp["dashboards"] = sorted([d["name"], d["widget_count"], d["created_by"]] for d in admin.ok("GET", "/dashboards"))
     return fp
 
 

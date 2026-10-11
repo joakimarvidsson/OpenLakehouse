@@ -17,6 +17,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
     create_engine,
 )
 from sqlalchemy.engine import Engine
@@ -179,6 +180,7 @@ class SavedQuery(Base):
     description: Mapped[str] = mapped_column(Text, default="")
     created_by: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class AuditEvent(Base):
@@ -274,3 +276,80 @@ class Connection(Base):
     created_by: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Dashboard(Base):
+    """A grid of chart widgets over SQL (ADR-0020). Results are computed with the refreshing user's role."""
+
+    __tablename__ = "dashboards"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(128))
+    project: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    description: Mapped[str] = mapped_column(Text, default="")
+    layout: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    parameters: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    template: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    cache_ttl_s: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    refresh_cron: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    refresh_timezone: Mapped[str] = mapped_column(String(64), default="UTC")
+    next_refresh_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    last_refreshed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_refresh_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    widgets: Mapped[list[DashboardWidget]] = relationship(
+        back_populates="dashboard", order_by="DashboardWidget.position_index", cascade="all, delete-orphan"
+    )
+
+
+class DashboardWidget(Base):
+    __tablename__ = "dashboard_widgets"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    dashboard_id: Mapped[str] = mapped_column(ForeignKey("dashboards.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(128))
+    saved_query_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    sql: Mapped[str | None] = mapped_column(Text, nullable=True)
+    engine: Mapped[str] = mapped_column(String(16), default="duckdb")
+    chart: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    position: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    position_index: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    dashboard: Mapped[Dashboard] = relationship(back_populates="widgets")
+
+
+class DashboardResult(Base):
+    """Cached result of one widget for one set of parameter values (expires after the dashboard's TTL)."""
+
+    __tablename__ = "dashboard_results"
+    __table_args__ = (UniqueConstraint("widget_id", "params_key", name="uq_dashboard_results_widget_params"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    widget_id: Mapped[str] = mapped_column(ForeignKey("dashboard_widgets.id", ondelete="CASCADE"), index=True)
+    params_key: Mapped[str] = mapped_column(String(64))
+    params: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    status: Mapped[str] = mapped_column(String(16), default="ok")
+    columns: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    rows: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    row_count: Mapped[int] = mapped_column(Integer, default=0)
+    truncated: Mapped[bool] = mapped_column(Boolean, default=False)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    elapsed_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    refreshed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    refreshed_by: Mapped[str] = mapped_column(String(64))
+    refreshed_role: Mapped[str] = mapped_column(String(16))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class MaintenanceRecord(Base):
+    """One table-maintenance operation (or dry run) on one Iceberg table (ADR-0021)."""
+
+    __tablename__ = "table_maintenance_log"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    table_ident: Mapped[str] = mapped_column(String(256), index=True)
+    run_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    operation: Mapped[str] = mapped_column(String(32))
+    dry_run: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[str] = mapped_column(String(16))
+    detail: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)

@@ -534,6 +534,162 @@ function AccessTab({ t }: { t: TableDetail }) {
   );
 }
 
+const MAINT_OPS = [
+  { id: "rewrite_data_files", label: "Compact small files" },
+  { id: "expire_snapshots", label: "Expire snapshots" },
+  { id: "remove_orphan_files", label: "Remove orphan files" },
+];
+
+function MaintenanceTab({ t }: { t: TableDetail }) {
+  const qc = useQueryClient();
+  const ident = `${t.namespace}.${t.name}`;
+  const q = useQuery({ queryKey: ["maintenance", t.namespace, t.name], queryFn: () => api.tableMaintenance(t.namespace, t.name) });
+  const [ops, setOps] = useState<string[]>(MAINT_OPS.map((o) => o.id));
+  const [dryRun, setDryRun] = useState(true);
+  const [retain, setRetain] = useState(5);
+  const [olderH, setOlderH] = useState(120);
+  const [orphanH, setOrphanH] = useState(72);
+  const run = useMutation({
+    mutationFn: () =>
+      api.startRun("table_maintenance", {
+        tables: ident,
+        operations: ops.join(","),
+        dry_run: dryRun,
+        retain_last: retain,
+        older_than_hours: olderH,
+        orphan_older_than_hours: orphanH,
+      }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["maintenance", t.namespace, t.name] }),
+  });
+  return (
+    <QueryView q={q}>
+      {(m) => (
+        <div className="stack" data-testid="maintenance-panel">
+          <div className="maint-stats">
+            <KeyValues items={[["Snapshots", <span key="s" data-testid="maintenance-snapshots">{fmtNumber(m.snapshot_count)}</span>]]} />
+            <KeyValues items={[["Data files", <span key="f" data-testid="maintenance-files">{fmtNumber(m.data_files)}</span>]]} />
+            <KeyValues items={[["Avg file size", <span key="a" data-testid="maintenance-avg-size">{fmtBytes(m.avg_file_size_bytes)}</span>]]} />
+            <KeyValues items={[["Delete files", fmtNumber(m.delete_files)]]} />
+            <KeyValues
+              items={[
+                [
+                  "Last maintenance",
+                  <span key="l" data-testid="maintenance-last">
+                    {m.last_maintenance ? `${m.last_maintenance.operation} ${fmtRelative(m.last_maintenance.at)}` : "never"}
+                  </span>,
+                ],
+              ]}
+            />
+          </div>
+          <p className="muted small">
+            Expiring snapshots removes them from time travel and from later backups. Branch heads and tagged snapshots ({m.refs.map((r) => r.name).join(", ") || "none"}) are never
+            expired; orphan files younger than {fmtNumber(Math.round(m.orphan_min_age_s / 60))} min are never deleted.
+          </p>
+          {m.can_run && (
+            <Card title="Run maintenance">
+              <form
+                className="form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  run.mutate();
+                }}
+              >
+                <div className="row-wrap">
+                  {MAINT_OPS.map((o) => (
+                    <label key={o.id} className="field field-inline">
+                      <input
+                        type="checkbox"
+                        checked={ops.includes(o.id)}
+                        onChange={(e) => setOps((cur) => (e.target.checked ? [...cur, o.id] : cur.filter((x) => x !== o.id)))}
+                        data-testid={`maintenance-op-${o.id}`}
+                      />
+                      <span>{o.label}</span>
+                    </label>
+                  ))}
+                  <label className="field field-inline">
+                    <input type="checkbox" checked={dryRun} onChange={(e) => setDryRun(e.target.checked)} data-testid="maintenance-dry-run" />
+                    <span>Dry run (report only)</span>
+                  </label>
+                </div>
+                <div className="row-wrap">
+                  <label className="field">
+                    <span>Keep last snapshots</span>
+                    <input type="number" min={1} value={retain} onChange={(e) => setRetain(Number(e.target.value))} data-testid="maintenance-retain" />
+                  </label>
+                  <label className="field">
+                    <span>Expire older than (h)</span>
+                    <input type="number" min={0} step="any" value={olderH} onChange={(e) => setOlderH(Number(e.target.value))} />
+                  </label>
+                  <label className="field">
+                    <span>Orphans older than (h)</span>
+                    <input type="number" min={1} step="any" value={orphanH} onChange={(e) => setOrphanH(Number(e.target.value))} />
+                  </label>
+                </div>
+                {run.isError && (
+                  <div className="err small" role="alert">
+                    {errorMessage(run.error)}
+                  </div>
+                )}
+                {run.data && (
+                  <p className="small" data-testid="maintenance-run-link">
+                    Started <Link to={`/pipelines/runs/${run.data.id}`}>run {run.data.id.slice(0, 8)}</Link>.
+                  </p>
+                )}
+                <div className="form-actions">
+                  <button type="submit" className="btn btn-primary" disabled={ops.length === 0 || run.isPending} data-testid="maintenance-run">
+                    <Icon name="play" /> {dryRun ? "Dry run" : "Run maintenance"}
+                  </button>
+                </div>
+              </form>
+            </Card>
+          )}
+          {m.history.length > 0 && (
+            <div className="table-scroll">
+              <table className="list" data-testid="maintenance-history">
+                <thead>
+                  <tr>
+                    <th scope="col">When</th>
+                    <th scope="col">Operation</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Result</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {m.history.map((h, i) => (
+                    <tr key={i}>
+                      <td title={h.at}>{fmtRelative(h.at)}</td>
+                      <td>
+                        {h.operation}
+                        {h.dry_run && <span className="chip chip-muted ml">dry run</span>}
+                      </td>
+                      <td>
+                        <StatusChip status={h.status} />
+                      </td>
+                      <td className="small mono-wrap">
+                        {Object.entries(h.detail)
+                          .filter(([, v]) => typeof v === "number" || typeof v === "string")
+                          .slice(0, 6)
+                          .map(([k, v]) => `${k}=${String(v)}`)
+                          .join(" · ")}
+                        {h.run_id && (
+                          <>
+                            {" "}
+                            <Link to={`/pipelines/runs/${h.run_id}`}>run</Link>
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+    </QueryView>
+  );
+}
+
 const TABS = [
   { id: "overview", label: "Overview" },
   { id: "schema", label: "Schema" },
@@ -543,6 +699,7 @@ const TABS = [
   { id: "quality", label: "Quality" },
   { id: "lineage", label: "Lineage" },
   { id: "access", label: "Access" },
+  { id: "maintenance", label: "Maintenance" },
 ];
 
 function TableView({ ns, table }: { ns: string; table: string }) {
@@ -616,6 +773,7 @@ function TableView({ ns, table }: { ns: string; table: string }) {
             <LineageTab t={t} />
           </CapabilityGate>
         )}
+        {tab === "maintenance" && <MaintenanceTab t={t} />}
         {tab === "access" && (
           <CapabilityGate keys={["security:catalog-enforced", "access"]} title="Access control" fallback="available">
             <AccessTab t={t} />

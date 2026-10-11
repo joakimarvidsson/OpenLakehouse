@@ -59,7 +59,7 @@ class SqlConfig(_Strict):
     @field_validator("host")
     @classmethod
     def _host(cls, v: str) -> str:
-        if not _HOST_RE.match(v):
+        if not _HOST_RE.fullmatch(v):
             raise ValueError("host must be a hostname or IP address")
         return v
 
@@ -94,7 +94,7 @@ class HttpConfig(_Strict):
     @classmethod
     def _headers(cls, v: dict[str, str]) -> dict[str, str]:
         for k in v:
-            if not re.match(r"^[A-Za-z0-9\-]{1,64}$", k):
+            if not re.fullmatch(r"[A-Za-z0-9\-]{1,64}", k):
                 raise ValueError(f"invalid header name {k!r}")
             if _SENSITIVE_HEADER.search(k):
                 raise ValueError(f"header {k!r} looks like a credential; use auth + the connection secret instead")

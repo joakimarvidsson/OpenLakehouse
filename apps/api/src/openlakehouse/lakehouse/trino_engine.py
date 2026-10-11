@@ -168,6 +168,28 @@ def check_trino(sql: str, access: Access) -> tuple[str, str]:
     return _check_tree(tree, access), _route(body, access)
 
 
+def bind_parameters(sql: str, params: dict[str, Any]) -> tuple[str, list[Any]]:
+    """Turn ``$name`` placeholders (outside string literals and quoted identifiers) into positional ``?``
+    parameters for a Trino prepared statement. Returns the rewritten SQL and the values in order."""
+    toks = _tokens(sql)
+    out, values, last = [], [], 0
+    for t in toks:
+        if t.token_type == TokenType.VAR and t.text.startswith("$") and len(t.text) > 1:
+            name = t.text[1:]
+            if name not in params:
+                raise SqlRejected(f"Unknown parameter ${name}")
+            out.append(sql[last : t.start])
+            out.append("?")
+            values.append(params[name])
+            last = t.end + 1
+    out.append(sql[last:])
+    return "".join(out), values
+
+
+def trino_parameters(sql: str) -> set[str]:
+    return {t.text[1:] for t in _tokens(sql) if t.token_type == TokenType.VAR and t.text.startswith("$")}
+
+
 def _route(sql: str, access: Access) -> str:
     """For write access, point ``lakehouse.`` references at the writer catalog (token positions, so
     the rest of the statement is sent byte for byte)."""
@@ -240,8 +262,12 @@ class TrinoService:
         query_id: str | None = None,
         timeout_s: int | None = None,
         username: str | None = None,
+        params: dict[str, Any] | None = None,
     ) -> QueryResult:
         stype, routed = check_trino(sql, access)
+        values: list[Any] = []
+        if params is not None:
+            routed, values = bind_parameters(routed, params)
         s = get_settings()
         qid = query_id or uuid.uuid4().hex
         limit = max(1, min(limit, s.max_result_rows))
@@ -254,7 +280,10 @@ class TrinoService:
         t0 = time.perf_counter()
         timer.start()
         try:
-            cur.execute(routed)
+            if values:
+                cur.execute(routed, values)
+            else:
+                cur.execute(routed)
             desc = cur.description or []
             rows = cur.fetchmany(limit + 1) if desc else []
             if len(rows) > limit:

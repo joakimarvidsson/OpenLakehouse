@@ -7,6 +7,13 @@ import type {
   Compute,
   Connection,
   ConnectionIn,
+  Dashboard,
+  DashboardParam,
+  DashboardResults,
+  DashboardSummary,
+  DashboardTemplate,
+  WidgetIn,
+  TableMaintenance,
   ConnectionPatch,
   ConnectionTestResult,
   Engine,
@@ -93,6 +100,29 @@ export const api = {
   exportQuery: (sql: string, format: "csv" | "parquet") =>
     download("/sql/export", { sql, format }, `query-result.${format}`),
   sqlSchema: () => request<SqlSchema>("/sql/schema"),
+
+  dashboards: (project?: string) => request<DashboardSummary[]>("/dashboards", { query: { project } }),
+  dashboard: (id: string) => request<Dashboard>(`/dashboards/${enc(id)}`),
+  createDashboard: (body: { name: string; project?: string | null; description?: string; parameters?: DashboardParam[] }) =>
+    request<Dashboard>("/dashboards", { method: "POST", body }),
+  updateDashboard: (
+    id: string,
+    body: Partial<{ name: string; description: string; parameters: DashboardParam[]; refresh_cron: string | null }>,
+  ) => request<Dashboard>(`/dashboards/${enc(id)}`, { method: "PATCH", body }),
+  deleteDashboard: (id: string) => request<void>(`/dashboards/${enc(id)}`, { method: "DELETE" }),
+  addWidget: (id: string, body: WidgetIn) => request<Dashboard>(`/dashboards/${enc(id)}/widgets`, { method: "POST", body }),
+  updateWidget: (id: string, widgetId: string, body: Partial<WidgetIn>) =>
+    request<Dashboard>(`/dashboards/${enc(id)}/widgets/${enc(widgetId)}`, { method: "PATCH", body }),
+  deleteWidget: (id: string, widgetId: string) =>
+    request<void>(`/dashboards/${enc(id)}/widgets/${enc(widgetId)}`, { method: "DELETE" }),
+  dashboardResults: (id: string, params: Record<string, unknown>) =>
+    request<DashboardResults>(`/dashboards/${enc(id)}/results`, { query: { params: JSON.stringify(params) } }),
+  refreshDashboard: (id: string, params: Record<string, unknown>, force = true) =>
+    request<DashboardResults>(`/dashboards/${enc(id)}/refresh`, { method: "POST", body: { params, force } }),
+  dashboardTemplates: () => request<DashboardTemplate[]>("/dashboard-templates"),
+  createDashboardFromTemplate: (name: string, body: { name?: string; project?: string | null } = {}) =>
+    request<Dashboard>(`/dashboard-templates/${enc(name)}`, { method: "POST", body }),
+  tableMaintenance: (ns: string, table: string) => request<TableMaintenance>(`${tablePath(ns, table)}/maintenance`),
 
   pipelines: () => request<Pipeline[]>("/pipelines"),
   startRun: (name: string, params: Record<string, unknown>, opts: StartRunOptions = {}) =>

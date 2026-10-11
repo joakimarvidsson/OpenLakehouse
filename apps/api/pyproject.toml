@@ -25,10 +25,15 @@ dependencies = [
   "pandera[pandas]==0.34.1",
   "sqlglot==30.22.0",
   "trino==0.340.0",
+  "pyspark-client==4.1.3",
 ]
 
 [project.scripts]
 openlakehouse-api = "openlakehouse.cli:main"
+
+# Built-in platform pipelines (ADR-0021); domain packages register theirs the same way.
+[project.entry-points."openlakehouse.pipelines"]
+table_maintenance = "openlakehouse.maintenance:pipeline"
 
 [build-system]
 requires = ["hatchling==1.32.4"]

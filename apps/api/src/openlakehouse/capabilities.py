@@ -18,7 +18,15 @@ CAPABILITIES: list[dict[str, Any]] = [
     _c("lakehouse", "Snapshots and time travel", "implemented", "M1"),
     _c("lakehouse", "Bronze/Silver/Gold namespaces", "implemented", "M1"),
     _c("lakehouse", "Schema evolution (additive)", "partial", "M1", "Additive columns via pipelines"),
-    _c("lakehouse", "Table maintenance (compaction, snapshot expiry)", "planned", "M3"),
+    _c(
+        "lakehouse",
+        "Table maintenance (compaction, snapshot expiry, orphan files)",
+        "implemented",
+        "M3",
+        "Built-in table_maintenance pipeline (engineers, dry run by default, never auto-scheduled): snapshot "
+        "expiry that keeps tagged/branch heads, orphan cleanup older than 72 h (floor 1 h), compaction with "
+        "pyiceberg (lite) or Spark rewrite_data_files (full) (ADR-0021)",
+    ),
     _c("sql", "Interactive SQL on DuckDB", "implemented", "M1"),
     _c("sql", "Query history, saved queries, CSV/Parquet export, cancellation", "implemented", "M1"),
     _c(
@@ -92,7 +100,16 @@ CAPABILITIES: list[dict[str, Any]] = [
         "planned",
     ),
     _c("workspace", "Files and Git-connected projects", "planned", "M3"),
-    _c("dashboards", "Dashboards and visualisations", "planned", "M3"),
+    _c(
+        "dashboards",
+        "Dashboards and visualisations",
+        "implemented",
+        "M3",
+        "Native dashboards: SQL/saved-query widgets (KPI, line, area, bar, scatter, table) rendered with "
+        "Apache ECharts, typed parameters bound by the engine, refresh as the viewer's role with a Postgres "
+        "result cache and optional cron refresh; Markets overview template on demand (ADR-0020). Superset: "
+        "optional future",
+    ),
     _c("ml", "Experiment tracking and model registry (MLflow)", "planned", "M4"),
     _c("ml", "Feature pipelines, training, batch inference", "planned", "M4"),
     _c("compute", "Host CPU/memory/disk/GPU reporting, run queue", "implemented", "M1"),

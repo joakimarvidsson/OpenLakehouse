@@ -9,6 +9,8 @@ from typing import Literal
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+ORPHAN_MIN_AGE_FLOOR_S = 3600
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="OLH_", extra="ignore")
@@ -58,6 +60,9 @@ class Settings(BaseSettings):
     trino_ro_password: SecretStr | None = Field(None, description="Password of the Trino user olh_ro")
     trino_rw_password: SecretStr | None = Field(None, description="Password of the Trino user olh_rw")
     spark_connect_url: str | None = Field(None, description="Spark Connect endpoint, e.g. sc://spark:15002")
+    spark_connect_token: SecretStr | None = Field(
+        None, description="Spark Connect bearer token (table maintenance uses Spark's rewrite_data_files)"
+    )
     engine_secrets_dir: Path = Path("/run/olh-engines")
 
     # Notebooks (ADR-0019). The agent in the notebook container stores/runs notebooks; users open the marimo
@@ -70,6 +75,15 @@ class Settings(BaseSettings):
     notebook_token_ttl_s: int = 4 * 3600
     notebook_run_timeout_s: int = 300
     notebook_cookie_secure: bool = False
+
+    # Dashboards (ADR-0020): cached widget results expire after this many seconds unless a dashboard sets its own TTL.
+    dashboard_cache_ttl_s: int = 3600
+    dashboard_max_rows: int = 5000
+
+    # Table maintenance (ADR-0021). Orphan files younger than this are never deleted, whatever a run asks for.
+    # The floor is 1 hour; lower values are honoured only with OLH_ENVIRONMENT=test (acceptance runs).
+    maintenance_orphan_min_age_s: int = 3600
+    maintenance_compaction_max_rows: int = 20_000_000
 
     # Limits
     max_concurrent_runs: int = 2
@@ -84,6 +98,14 @@ class Settings(BaseSettings):
     @property
     def warehouse_location(self) -> str:
         return f"s3://{self.warehouse_bucket}/warehouse/{self.catalog}"
+
+    @property
+    def orphan_min_age_s(self) -> int:
+        """Effective safety floor for orphan-file cleanup (never below 1 hour outside test deployments)."""
+        floor = self.maintenance_orphan_min_age_s
+        if self.environment != "test":
+            floor = max(floor, ORPHAN_MIN_AGE_FLOOR_S)
+        return max(floor, 1)
 
     @property
     def duckdb_extension_dir(self) -> Path | None:

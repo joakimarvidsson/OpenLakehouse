@@ -98,6 +98,15 @@ def check_allowed(sql: str, access: Access) -> str:
     raise SqlRejected(f"{t.name} statements are not permitted through the SQL service")
 
 
+def named_parameters(sql: str) -> set[str]:
+    """Names of the ``$name`` parameters a single DuckDB statement uses (string literals are ignored)."""
+    try:
+        stmts = duckdb.extract_statements(sql)
+    except duckdb.ParserException as e:
+        raise SqlRejected(f"SQL parse error: {e}") from None
+    return set().union(*(set(getattr(s, "named_parameters", set()) or set()) for s in stmts)) if stmts else set()
+
+
 def _jsonable(v: Any) -> Any:
     if v is None or isinstance(v, (bool, int, str)):
         return v
@@ -199,8 +208,16 @@ class QueryService:
         return self._engine(access).cursor()
 
     def execute(
-        self, sql: str, access: Access, limit: int, query_id: str | None = None, timeout_s: int | None = None
+        self,
+        sql: str,
+        access: Access,
+        limit: int,
+        query_id: str | None = None,
+        timeout_s: int | None = None,
+        params: dict[str, Any] | None = None,
     ) -> QueryResult:
+        """Run one guarded statement. ``params`` are bound by DuckDB to ``$name`` placeholders (prepared
+        statement values, never spliced into the SQL text)."""
         stype = check_allowed(sql, access)
         qid = query_id or uuid.uuid4().hex
         limit = max(1, min(limit, get_settings().max_result_rows))
@@ -212,7 +229,10 @@ class QueryService:
         timer.start()
         try:
             try:
-                cur.execute(sql)
+                if params:
+                    cur.execute(sql, params)
+                else:
+                    cur.execute(sql)
             except duckdb.InvalidInputException as e:
                 if "interrupted" in str(e).lower():
                     raise TimeoutError("Query cancelled or timed out") from None
