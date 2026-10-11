@@ -57,7 +57,7 @@ CAPABILITIES: list[dict[str, Any]] = [
         "Not enforceable consistently across engines yet; do not rely on UI hiding",
     ),
     _c("ops", "One-command deploy, health checks, persistent volumes", "implemented", "M1"),
-    _c("ops", "Backup and restore", "partial", "M1", "Scripted; automated restore test in CI planned"),
+    _c("ops", "Backup and restore", "implemented", "M1", "Isolated restore verified by scripts/acceptance.sh"),
     _c("ops", "Prometheus / Grafana monitoring", "planned", "M6"),
     _c("ai", "MCP server and AI-assisted SQL", "planned", "M7"),
 ]

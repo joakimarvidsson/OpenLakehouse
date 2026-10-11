@@ -22,7 +22,8 @@ services:
       - pg-data:/var/lib/postgresql/data
       - ./postgres/init.sql:/docker-entrypoint-initdb.d/00-init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${OLH_PG_USER:-olh} -d openlakehouse"]
+      # TCP check: during first-run init the temporary server listens on the unix socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${OLH_PG_USER:-olh} -d polaris"]
       interval: 3s
       timeout: 5s
       retries: 30
@@ -117,7 +118,7 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       polaris: { condition: service_healthy }
-    env_file: ../../.env
+    env_file: ${OLH_ENV_FILE:-../../.env}
     environment:
       OLH_DATABASE_URL: postgresql+psycopg://${OLH_PG_USER:-olh}:${OLH_PG_PASSWORD}@postgres:5432/openlakehouse
       OLH_POLARIS_URL: http://polaris:8181

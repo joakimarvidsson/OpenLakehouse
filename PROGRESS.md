@@ -6,35 +6,39 @@ command output proves them.
 ## Current state (2026-10-11)
 
 **Milestone:** M0 complete except CI execution (no remote repository yet); M1 vertical slice
-working and tested.
+passes full acceptance (deploy, e2e, security, browser, restart, backup, isolated restore).
 
 ### Verified
-- Fresh deploy of postgres 17.11 + RustFS 1.0.1 + Polaris 1.8.0 (JDBC) + API via Docker Compose
-  (`./olh up`), with health-ordered startup and idempotent bootstrap.
-- `uv run pytest apps domains` → 50 passed (SQL guard, auth/JWT/RBAC, secret encryption,
-  synthetic fixtures determinism, Gold feature math against hand-computed values).
-- `scripts/test-e2e.sh` against a clean stack → 24 passed: health, auth, project, namespace,
-  Bronze→Silver→Gold pipeline, Silver validity, SQL, incremental watermark run, time travel,
-  idempotent re-run, PyIceberg-vs-DuckDB cross-read, lineage/quality/OpenLineage, profile/search,
-  CSV/Parquet export, overview/capabilities, and 9 security tests bypassing the UI
-  (RBAC, SQL write attempts, engine escape hatches, audit, disabled users, reader principal vs
-  Polaris REST, bad catalog creds, anonymous S3, vended credential scope).
+- `scripts/acceptance.sh` passes end to end from scratch (exit 0, 2026-10-11): unit tests →
+  fresh deploy (separate `olh-acc` project) → e2e + security → browser → data fingerprint →
+  full restart + fingerprint compare → `scripts/backup.sh` → `scripts/restore.sh` into an
+  isolated `olh-acc-restore` stack (own network, ports, volumes) + fingerprint compare.
+- Counts in that run: 53 unit passed; e2e 25 passed, 1 skipped (the persistence compare, which
+  only runs once a fingerprint exists); browser 7 passed; fingerprint/restart/restore 2+2+2 passed.
+- Fresh deploy of postgres 17.11 + RustFS 1.0.1 + Polaris 1.8.0 (JDBC) + API + web via Docker
+  Compose (`./olh up`), with health-ordered startup and idempotent bootstrap.
+- e2e covers: health, auth, project, namespace, Bronze→Silver→Gold pipeline, Silver validity,
+  SQL, incremental watermark run, time travel, idempotent re-run, PyIceberg-vs-DuckDB cross-read,
+  lineage/quality/OpenLineage, profile/search, CSV/Parquet export, overview/capabilities, and
+  9 security tests bypassing the UI (RBAC, SQL write attempts, engine escape hatches, audit,
+  disabled users, reader principal vs Polaris REST, bad catalog creds, anonymous S3, vended
+  credential scope).
 - RustFS STS credential vending through Polaris works: vended read credentials can read the
   table prefix only and cannot write (test_02_security).
 - Polaris root credentials no longer appear in bootstrap logs (passed via file).
 
-### In progress
-- Unified web UI (`apps/web`) — being built against `docs/api-contract.md`.
-- Browser tests (`tests/browser`), restart persistence and isolated restore via
-  `scripts/acceptance.sh` — written, to be run once the web image builds.
+### Fixed during acceptance
+- api `env_file` now follows `OLH_ENV_FILE` so isolated stacks use their own secrets.
+- Postgres healthcheck uses TCP against the `polaris` DB, so Polaris bootstrap no longer races
+  the init-script temporary server.
+- Fingerprint is recorded after browser tests (which create projects/runs).
 
 ### Next (priority order)
-1. Run `scripts/acceptance.sh` end to end; fix failures; commit.
-2. Push to the GitHub repository once the owner names it; enable CI.
-3. M2: Dagster integration (full profile) using the pipeline plugin contract; schedules,
+1. Push to the GitHub repository once the owner names it; enable CI.
+2. M2: Dagster integration (full profile) using the pipeline plugin contract; schedules,
    backfills, retries; dlt connectors (files, HTTP/REST, Postgres/MySQL); Pandera checks;
    Marquez + OpenLineage HTTP transport.
-4. M3: Trino 483 + Spark 4.1 against Polaris, cross-engine write tests; notebooks; dashboards.
+3. M3: Trino 483 + Spark 4.1 against Polaris, cross-engine write tests; notebooks; dashboards.
 
 ### Blockers / environment notes
 - No GitHub repository attached yet; waiting for the owner to choose one. Everything is

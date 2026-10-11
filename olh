@@ -13,6 +13,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 COMPOSE_FILE="$ROOT/infra/compose/docker-compose.yml"
 ENV_FILE="${OLH_ENV_FILE:-$ROOT/.env}"
+export OLH_ENV_FILE="$ENV_FILE"
 PROFILE="${OLH_PROFILE:-lite}"
 PROJECT="${OLH_PROJECT:-openlakehouse}"
 export OLH_NETWORK="${OLH_NETWORK:-$PROJECT}"

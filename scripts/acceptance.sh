@@ -38,11 +38,15 @@ ENV
 ./olh up
 
 log "end-to-end + security"
-OLH_E2E_FINGERPRINT="$FP" OLH_E2E_REPORT=acc-e2e scripts/test-e2e.sh
+OLH_E2E_REPORT=acc-e2e scripts/test-e2e.sh
 
 log "browser"
 set -a; source "$OLH_ENV_FILE"; set +a
 OLH_UI_URL="http://127.0.0.1:$OLH_WEB_PORT" uv run pytest tests/browser -v --junitxml="$REPORTS/acc-browser-junit.xml"
+
+log "record data fingerprint"
+OLH_E2E_FINGERPRINT="$FP" OLH_E2E_REPORT=acc-fingerprint scripts/test-e2e.sh tests/e2e/test_03_persistence.py
+test -s "$FP"
 
 log "restart and verify persistence"
 ./olh down

@@ -36,6 +36,7 @@ OLH_S3_PORT=$((9000 + OFFSET))
 OLH_S3_CONSOLE_PORT=$((9001 + OFFSET))
 ENV
 set -a; source "$ENV_FILE"; set +a
+export OLH_ENV_FILE="$ENV_FILE"
 compose() { docker compose -p "$NAME" --env-file "$ENV_FILE" -f "$ROOT/infra/compose/docker-compose.yml" "$@"; }
 
 echo "[restore] starting storage and database for '$NAME'"

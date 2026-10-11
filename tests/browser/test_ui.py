@@ -51,7 +51,9 @@ def test_run_pipeline_and_view_logs(page: Page, admin_password):
     expect(page.get_by_test_id("run-steps")).to_contain_text("build_gold")
     expect(page.get_by_test_id("run-logs")).to_contain_text("Run succeeded")
     page.get_by_test_id("nav-pipelines").click()
-    expect(page.get_by_test_id("run-row").first.get_by_test_id("run-status")).to_have_text(re.compile("succeeded", re.I))
+    expect(page.get_by_test_id("run-row").first.get_by_test_id("run-status")).to_have_text(
+        re.compile("succeeded", re.I)
+    )
 
 
 def test_explore_gold_table(page: Page, admin_password):
@@ -74,8 +76,9 @@ def test_sql_editor(page: Page, admin_password):
     editor.click()
     page.keyboard.press("ControlOrMeta+a")
     page.keyboard.press("Delete")
-    editor.type("SELECT symbol, count(*) AS n FROM lakehouse.gld_markets.fct_daily_features GROUP BY symbol "
-                "ORDER BY symbol")
+    editor.type(
+        "SELECT symbol, count(*) AS n FROM lakehouse.gld_markets.fct_daily_features GROUP BY symbol ORDER BY symbol"
+    )
     page.get_by_test_id("sql-run").click()
     expect(page.get_by_test_id("results-table")).to_contain_text("SYN")
     expect(page.get_by_test_id("sql-row-count")).to_contain_text(re.compile(r"\d+"))
