@@ -51,7 +51,7 @@ configuration; explicit permissions; immutable audit records. Tests will assert 
 ## How to run
 ```bash
 uv sync                          # dev tools + packages
-uv run pytest apps domains -q    # unit tests (no services needed)
+uv run pytest apps domains packages -q    # unit tests (no services needed)
 ./olh up                         # deploy
 scripts/test-e2e.sh              # e2e + security suites (containerised runner on the platform network)
 uv run pytest tests/browser      # browser E2E (needs Chromium; see tests/browser/README)

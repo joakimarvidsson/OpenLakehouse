@@ -28,8 +28,8 @@ docs/               ADRs, research, API contract, operations
 ## Commands
 ```bash
 uv sync                                   # Python env for all workspace packages + dev tools
-uv run ruff check apps domains tests      # lint
-uv run pytest apps domains -q             # unit tests
+uv run ruff check apps domains packages tests      # lint
+uv run pytest apps domains packages -q             # unit tests
 cd apps/web && npm ci && npm test && npm run build
 ./olh up / ./olh down / ./olh status      # deploy / stop / health
 scripts/test-e2e.sh                       # e2e against running stack

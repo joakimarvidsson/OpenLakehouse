@@ -23,7 +23,7 @@ cleanup() {
 trap cleanup EXIT
 
 log "unit tests"
-uv run pytest apps domains -q
+uv run pytest apps domains packages -q
 
 log "fresh deploy ($OLH_PROJECT)"
 cleanup

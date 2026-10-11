@@ -57,7 +57,7 @@ More in [docs/operations.md](docs/operations.md).
 
 ```bash
 uv sync                                  # Python workspace + dev tools (uv 0.11)
-uv run pytest apps domains -q            # unit tests
+uv run pytest apps domains packages -q            # unit tests
 cd apps/web && npm ci && npm test        # web unit tests
 ./olh up && scripts/test-e2e.sh          # end-to-end + security tests against the running stack
 scripts/acceptance.sh                    # full acceptance from scratch: deploy, e2e, browser, restart,
