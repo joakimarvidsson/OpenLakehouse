@@ -430,3 +430,50 @@ export interface OrchestrationStatus {
   schedules_enabled: number;
   backfills_running: number;
 }
+
+export type ConnectionKind = "postgres" | "mysql" | "http" | "s3";
+
+/** A registered external source. The secret is write-only: responses only carry `has_secret`. */
+export interface Connection {
+  id: string;
+  name: string;
+  kind: ConnectionKind;
+  description: string;
+  config: Record<string, unknown>;
+  has_secret: boolean;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ConnectionIn {
+  name: string;
+  kind: ConnectionKind;
+  description?: string;
+  config: Record<string, unknown>;
+  secret?: string;
+}
+
+export interface ConnectionPatch {
+  description?: string;
+  config?: Record<string, unknown>;
+  secret?: string;
+  clear_secret?: boolean;
+}
+
+export interface ConnectionTestResult {
+  ok: boolean;
+  message: string;
+  elapsed_ms: number;
+}
+
+export interface LandingFile {
+  path: string;
+  size: number;
+  modified: string | null;
+}
+
+export interface LandingUpload {
+  path: string;
+  size: number;
+}

@@ -5,9 +5,15 @@ import type {
   BackfillIn,
   Capability,
   Compute,
+  Connection,
+  ConnectionIn,
+  ConnectionPatch,
+  ConnectionTestResult,
   Engine,
   ExecuteResult,
   Health,
+  LandingFile,
+  LandingUpload,
   LineageGraph,
   LoginResponse,
   Namespace,
@@ -103,6 +109,20 @@ export const api = {
   backfill: (id: string) => request<Backfill>(`/backfills/${enc(id)}`),
   createBackfill: (body: BackfillIn) => request<Backfill>("/backfills", { method: "POST", body }),
   cancelBackfill: (id: string) => request<Backfill>(`/backfills/${enc(id)}/cancel`, { method: "POST" }),
+
+  connections: () => request<Connection[]>("/connections"),
+  createConnection: (body: ConnectionIn) => request<Connection>("/connections", { method: "POST", body }),
+  updateConnection: (id: string, body: ConnectionPatch) =>
+    request<Connection>(`/connections/${enc(id)}`, { method: "PATCH", body }),
+  deleteConnection: (id: string) => request<void>(`/connections/${enc(id)}`, { method: "DELETE" }),
+  testConnection: (id: string) => request<ConnectionTestResult>(`/connections/${enc(id)}/test`, { method: "POST" }),
+  landingFiles: (folder?: string) => request<LandingFile[]>("/files/landing", { query: { folder } }),
+  uploadLanding: (file: File, folder?: string) => {
+    const form = new FormData();
+    form.append("file", file);
+    if (folder) form.append("folder", folder);
+    return request<LandingUpload>("/files/landing", { method: "POST", body: form });
+  },
 
   users: () => request<User[]>("/users"),
   createUser: (body: { username: string; password: string; role: Role; display_name?: string }) =>

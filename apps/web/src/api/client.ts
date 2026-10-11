@@ -93,7 +93,10 @@ async function rawRequest(path: string, opts: RequestOptions = {}): Promise<Resp
   const token = getToken();
   if (token && !opts.anonymous) headers.Authorization = `Bearer ${token}`;
   let body: BodyInit | undefined;
-  if (opts.body !== undefined) {
+  if (opts.body instanceof FormData) {
+    // Multipart upload: the browser sets Content-Type with the boundary.
+    body = opts.body;
+  } else if (opts.body !== undefined) {
     headers["Content-Type"] = "application/json";
     body = JSON.stringify(opts.body);
   }

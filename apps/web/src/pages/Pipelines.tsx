@@ -245,6 +245,11 @@ export default function PipelinesPage() {
         actions={
           <>
             {!canRun && <span className="muted small">Running pipelines requires the engineer role.</span>}
+            {canRun && (
+              <Link to="/connections?ingest=1" className="btn btn-sm" data-testid="pipelines-ingest-link">
+                <Icon name="upload" /> Ingest data
+              </Link>
+            )}
             <Link to="/schedules" className="btn btn-sm" data-testid="pipelines-schedules-link">
               <Icon name="clock" /> Schedules &amp; backfills
             </Link>

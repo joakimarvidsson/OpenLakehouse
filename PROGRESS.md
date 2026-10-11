@@ -9,6 +9,9 @@ command output proves them.
 progress (lite orchestration + Pandera contracts done and accepted).
 
 ### Verified
+- Connectors UI (2026-10-11): Connections page (write-only secrets, test, delete guard) and an
+  Ingest data flow (SQL/REST/file, landing upload, run now or save as schedule). Acceptance exit 0:
+  153 unit, e2e 47 passed + 1 skipped, 12 browser, restart and isolated restore.
 - M2 ingestion connectors (2026-10-11, ADR-0016): `scripts/acceptance.sh` exit 0 with 153 unit,
   e2e 47 passed + 1 skipped (incl. 14 in `test_05_connectors`: Postgres append → incremental →
   merge, REST page-number/cursor/Link-header/offset + bearer connection, landing CSV/Parquet uploads,
