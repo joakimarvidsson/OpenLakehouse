@@ -17,7 +17,7 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | 8 | Generate reusable Gold features | ✅ | `test_bronze_silver_gold_tables_exist`, `domains/markets/tests/test_features_sql.py` |
 | 9 | Query the resulting dataset in SQL | ✅ | `test_sql_query_gold`, browser test |
 | 10 | Open the dataset in a Python notebook | ⬜ | M3 |
-| 11 | Run the query through an independent engine | 🟡 | `test_second_engine_reads_same_table` (PyIceberg/Arrow reader vs DuckDB). Trino/Spark in M3 |
+| 11 | Run the query through an independent engine | ✅ | Full profile: `tests/e2e/test_07_engines.py::test_trino_is_listed_and_reads_gold_like_duckdb` (Trino via the API = DuckDB on Gold), `test_time_travel_by_snapshot_id_agrees` (DuckDB, Trino, Spark), `scripts/acceptance.sh` Spark batch job (`./olh spark-submit`), `tests/browser/test_ui.py::test_sql_editor_on_trino`; lite: `test_second_engine_reads_same_table` (PyIceberg/Arrow vs DuckDB) |
 | 12 | Schedule a pipeline and inspect execution logs | ✅ | `test_04_orchestration.py::test_cron_schedule_fires_and_does_not_overlap`, `test_run_medallion_pipeline`, `tests/browser/test_orchestration.py` |
 | 13 | Train a baseline ML model | ⬜ | M4 |
 | 14 | Track and compare in MLflow | ⬜ | M4 |
@@ -41,7 +41,10 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | Engine escape hatches (local files, HTTP, ATTACH, SET, COPY, secrets) blocked | ✅ | `test_engine_escape_hatches_blocked` |
 | Disabled users lose access immediately | ✅ | `test_disabled_user_loses_access_immediately` |
 | Denials audited | ✅ | `test_denials_are_audited` |
-| Two engines write-interoperate on one table | ⬜ | M3 (DuckDB ↔ Spark/Trino); DuckDB→PyIceberg verified manually only |
+| Two engines write-interoperate on one table | ✅ | Full profile, `tests/e2e/test_07_engines.py`: `test_spark_writes_duckdb_and_trino_read` (create, append, schema evolution), `test_trino_writes_spark_and_duckdb_read` (CTAS + INSERT), `test_duckdb_and_pyiceberg_writes_spark_reads` |
+| Writes through an engine's read-only catalog are rejected by Polaris / vended credentials (Trino, Spark) | ✅ | `test_07_engines.py::test_polaris_rejects_writes_through_trino_read_only_catalog`, `test_spark_read_only_catalog_rejected_by_polaris` |
+| Trino SQL through the API: same guard rules as DuckDB, denials audited, cancellation | ✅ | `test_07_engines.py::test_api_trino_guard[*]`, `test_api_trino_denials_are_audited`, `test_api_trino_cancel`, `apps/api/tests/test_trino_guard.py` |
+| Trino service-user ACL and Spark Connect token enforced | ✅ | `test_07_engines.py::test_trino_access_control_for_service_users`, `test_spark_connect_requires_token` |
 | Retries with back-off, backfills, cancellation | ✅ | `tests/e2e/test_04_orchestration.py` |
 | Declarative data contracts (Pandera) block bad Silver/Gold writes | ✅ | `apps/api/tests/test_quality.py`, `domains/markets/tests/test_rules.py`, `test_lineage_and_quality` |
 | Deterministic synthetic fixtures | ✅ | `domains/markets/tests/test_synthetic.py` |

@@ -52,6 +52,14 @@ class Settings(BaseSettings):
     marquez_url: str | None = Field(None, description="Marquez API base URL (reachability + links)")
     marquez_public_url: str | None = None
 
+    # Additional engines (full profile, ADR-0018). Trino is used by the SQL service when configured;
+    # the API renders the engines' catalog credentials into ``engine_secrets_dir/<engine>/``.
+    trino_url: str | None = Field(None, description="Trino coordinator, e.g. https://trino:8443")
+    trino_ro_password: SecretStr | None = Field(None, description="Password of the Trino user olh_ro")
+    trino_rw_password: SecretStr | None = Field(None, description="Password of the Trino user olh_rw")
+    spark_connect_url: str | None = Field(None, description="Spark Connect endpoint, e.g. sc://spark:15002")
+    engine_secrets_dir: Path = Path("/run/olh-engines")
+
     # Limits
     max_concurrent_runs: int = 2
     scheduler_enabled: bool = True

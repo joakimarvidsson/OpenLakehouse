@@ -30,27 +30,52 @@ overridden in `.env` (e.g. to export OpenLineage to another backend). UIs: Dagst
 (5000), all bound to `OLH_BIND`. Neither Dagster nor Marquez has authentication: never expose them
 beyond the host without the reverse proxy + SSO planned for M6.
 
-Memory, measured with `docker stats` (20 s samples) during `OLH_ACC_PROFILE=full scripts/acceptance.sh`
-(e2e suite, synthetic data) on a 4 vCPU / 16 GB sandbox, peak per container:
+Engines (full profile, ADR-0018). `./olh up --profile full` appends `OLH_TRINO_RO_PASSWORD`,
+`OLH_TRINO_RW_PASSWORD` and `OLH_SPARK_CONNECT_TOKEN` to `.env` when missing and sets
+`OLH_TRINO_URL=https://trino:8443` and `OLH_SPARK_CONNECT_URL=sc://spark:15002` for the API. The API
+renders the engines' Polaris credentials, Trino's password file and its self-signed certificate into
+the `trino-secrets` / `spark-secrets` volumes at start; Trino and Spark wait for them.
+- Trino: HTTPS on `OLH_TRINO_PORT` (8443, bound to `OLH_BIND`), users `olh_ro` / `olh_rw` with the
+  passwords from `.env`. The certificate is self-signed: get it with
+  `docker compose cp trino:/etc/trino/olh-secrets/tls-cert.pem .` and pass it to your client
+  (`trino --server https://127.0.0.1:8443 --truststore-path ...` or the Python client's `verify=`).
+  Heap 2 GiB (`infra/compose/trino/jvm.config`), `query.max-memory` 1 GB. `DROP TABLE` through
+  Trino fails while Polaris' `drop-with-purge` is disabled; drop through DuckDB or Spark.
+- Spark: the Connect server is reachable on the platform network only and requires the token
+  (`Authorization: Bearer`). Batch jobs: `./olh spark-submit /opt/olh/jobs/engine_check.py` runs a
+  one-off container with the same catalogs (`lakehouse` read-only, `lakehouse_rw` writer). Driver
+  memory `OLH_SPARK_DRIVER_MEMORY` (default 1g).
+- Rotation: `openlakehouse-api rotate-catalog-credentials` also rotates the engine principals; restart
+  `trino` and `spark` afterwards. Changing the Trino passwords in `.env` needs `./olh up --profile full`
+  (API re-renders `password.db`, refreshed by Trino within a minute).
+
+Memory, measured with `docker stats` (20 s samples) during
+`OLH_ACC_PROFILE=full scripts/acceptance.sh` (e2e suite incl. the engine tests, synthetic data) on a
+4 vCPU / 16 GB sandbox, peak per container (2026-10-11, with Trino and Spark):
 
 | Container | Peak RSS | Profile |
 |---|---|---|
-| polaris | 381 MiB | lite |
-| rustfs | 260 MiB | lite |
-| api | 222 MiB | lite |
-| postgres | 132 MiB | lite |
-| web | 12 MiB | lite |
-| dagster-code (incl. run workers) | 520 MiB | full |
-| marquez | 329 MiB | full |
-| dagster-daemon | 204 MiB | full |
-| dagster-webserver | 139 MiB | full |
-| marquez-web | 64 MiB | full |
+| polaris | 406 MiB | lite |
+| rustfs | 337 MiB | lite |
+| api | 294 MiB | lite |
+| postgres | 131 MiB | lite |
+| web | 9 MiB | lite |
+| trino (heap cap 2 GiB) | 1072 MiB | full |
+| spark (Connect server, driver 1 GiB) | 781 MiB | full |
+| spark-submit job container (one-off) | 494 MiB | full |
+| dagster-code (incl. run workers) | 790 MiB | full |
+| marquez | 359 MiB | full |
+| dagster-daemon | 218 MiB | full |
+| dagster-webserver | 155 MiB | full |
+| marquez-web | 28 MiB | full |
 
-The whole full stack peaked at ~2.2 GiB of container memory (host "used" ≤ 3.7 GiB); the lite
-components account for ~1.0 GiB of that. Real pipelines need more: each Dagster run worker is a separate Python process that loads
-the plugins (~300–500 MiB plus the data it processes), up to `OLH_MAX_CONCURRENT_RUNS` at once.
-Recommended minimum: **lite 4 GB RAM, full 8 GB RAM** (ADR-0010's 32 GB figure is for the later
-full profile with Trino/Spark). Marquez heap: `OLH_MARQUEZ_HEAP` (default 384m).
+The whole full stack peaked at ~4.3 GiB of container memory at one time (sum per sample: 4436 MiB);
+the lite components account for ~1.2 GiB of that. Trino can grow to its 2 GiB heap plus ~0.5 GiB
+off-heap under real queries (`query.max-memory` 1 GB). Real pipelines need more: each Dagster run
+worker is a separate Python process that loads the plugins (~300–500 MiB plus the data it
+processes), up to `OLH_MAX_CONCURRENT_RUNS` at once. Recommended minimum: **lite 4 GB RAM, full
+12 GB RAM** (16 GB comfortable; ADR-0010's 32 GB figure leaves room for notebooks and ML in M3/M4).
+Marquez heap: `OLH_MARQUEZ_HEAP` (default 384m).
 
 Backups (`./olh backup`) cover the control-plane and Polaris databases and the warehouse bucket. The
 `dagster` and `marquez` databases are not backed up: the control plane is the run of record and keeps

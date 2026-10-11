@@ -76,7 +76,12 @@ def service_health() -> list[dict[str, Any]]:
     ]
     # Full-profile services are only probed when configured.
     st = integrations.status()
-    for name, info in (("dagster", st["dagster"]), ("marquez", st["lineage_export"]["marquez"])):
+    for name, info in (
+        ("dagster", st["dagster"]),
+        ("marquez", st["lineage_export"]["marquez"]),
+        ("trino", st["trino"]),
+        ("spark", st["spark"]),
+    ):
         if info["configured"]:
             out.append(_probe(name, lambda info=info: _reachable(info)))
     return out

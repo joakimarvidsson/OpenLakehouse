@@ -14,10 +14,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
+from .. import integrations
 from ..config import get_settings
 from ..db import QueryHistory, SavedQuery, get_db, session_scope
 from ..lakehouse.catalog import access_for, get_catalog
 from ..lakehouse.query import CATALOG_ALIAS, SqlRejected, query_service
+from ..lakehouse.trino_engine import READ_STATEMENT_TYPES, TrinoFailure, trino_service
 from ..schemas import QueryHistoryOut, history_out
 from ..security import Analyst, audit
 
@@ -35,24 +37,42 @@ class ExecuteIn(BaseModel):
 
 @router.get("/engines")
 def engines(p: Analyst) -> list[dict[str, Any]]:
+    tr = integrations.status()["trino"]
+    write = access_for(p) == "write"
     return [
         {
             "name": "duckdb",
             "available": True,
+            "default": True,
+            "dialect": "duckdb",
+            "catalogs": [CATALOG_ALIAS],
+            "writes": write,
             "description": "DuckDB (in-process) on Iceberg tables via the Polaris REST catalog",
         },
         {
             "name": "trino",
-            "available": False,
-            "description": "Trino distributed SQL — planned for the full profile (milestone M3)",
+            "available": bool(tr["configured"] and tr["reachable"]),
+            "configured": tr["configured"],
+            "version": tr["version"],
+            "error": tr["error"] if tr["configured"] else None,
+            "default": False,
+            "dialect": "trino",
+            "catalogs": [CATALOG_ALIAS],
+            "writes": write,
+            "description": "Trino distributed SQL (full profile) on the same Iceberg tables; read-only catalog "
+            "for analysts, writes through the writer catalog for engineers",
         },
     ]
 
 
+def _available(engine: str) -> None:
+    if engine == "trino" and not trino_service().configured():
+        raise HTTPException(400, "Engine 'trino' is not available in this deployment (full profile only)")
+
+
 @router.post("/execute")
 async def execute(body: ExecuteIn, p: Analyst) -> dict[str, Any]:
-    if body.engine != "duckdb":
-        raise HTTPException(400, f"Engine {body.engine!r} is not available in this deployment")
+    _available(body.engine)
     if body.query_id and not QID.match(body.query_id):
         raise HTTPException(422, "query_id must be 8-64 chars [A-Za-z0-9-]")
     access = access_for(p)
@@ -65,11 +85,14 @@ async def execute(body: ExecuteIn, p: Analyst) -> dict[str, Any]:
         qid = hist.id
     status, err, res = "failed", None, None
     try:
-        res = await run_in_threadpool(query_service().execute, body.sql, access, body.limit, qid)
+        if body.engine == "trino":
+            res = await run_in_threadpool(trino_service().execute, body.sql, access, body.limit, qid, None, p.username)
+        else:
+            res = await run_in_threadpool(query_service().execute, body.sql, access, body.limit, qid)
         status = "succeeded"
     except SqlRejected as e:
         err = str(e)
-        audit("sql.execute", "denied", p.username, body.sql[:500], err)
+        audit("sql.execute", "denied", p.username, f"[{body.engine}] {body.sql[:490]}", err)
         raise HTTPException(
             403 if "require" in err or "not permitted" in err or "must target" in err else 400, err
         ) from None
@@ -83,6 +106,12 @@ async def execute(body: ExecuteIn, p: Analyst) -> dict[str, Any]:
             audit("sql.execute", "denied", p.username, body.sql[:500], err[:500])
             raise HTTPException(403, err) from None
         raise HTTPException(400, err) from None
+    except TrinoFailure as e:
+        err = str(e)
+        if e.denied:
+            audit("sql.execute", "denied", p.username, f"[trino] {body.sql[:490]}", err[:500])
+            raise HTTPException(403, err) from None
+        raise HTTPException(400, err) from None
     finally:
         with session_scope() as db:
             h = db.get(QueryHistory, qid)
@@ -91,8 +120,8 @@ async def execute(body: ExecuteIn, p: Analyst) -> dict[str, Any]:
                 if res is not None:
                     h.elapsed_ms, h.row_count = res.elapsed_ms, res.row_count
                 db.commit()
-    if res.statement_type != "select":
-        audit("sql.write", "allowed", p.username, body.sql[:500])
+    if res.statement_type not in READ_STATEMENT_TYPES:
+        audit("sql.write", "allowed", p.username, f"[{res.engine}] {body.sql[:490]}")
     return {
         "query_id": res.query_id,
         "engine": res.engine,
@@ -112,7 +141,8 @@ def cancel(query_id: str, p: Analyst, db: Annotated[Session, Depends(get_db)]) -
         raise HTTPException(404, "Unknown query")
     if h.username != p.username and not p.has_role("admin"):
         raise HTTPException(403, "Only the query owner or an admin can cancel it")
-    return {"cancelled": query_service().cancel(query_id)}
+    svc = trino_service() if h.engine == "trino" else query_service()
+    return {"cancelled": svc.cancel(query_id)}
 
 
 @router.get("/history", response_model=list[QueryHistoryOut])

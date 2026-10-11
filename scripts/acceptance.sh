@@ -4,7 +4,8 @@
 #   → backup → isolated restore ("olh-acc-restore") → persistence check on the restored stack.
 # Only the olh-acc* projects are created/destroyed; your main deployment is untouched.
 # OLH_ACC_PROFILE=full deploys the full profile (Dagster executor + Marquez, ADR-0017) and runs the
-# full-profile e2e suite too; the default stays lite. The isolated restore check always uses lite.
+# full-profile e2e suites too (Dagster/Marquez, Trino/Spark engines) and a spark-submit job; the default
+# stays lite. The isolated restore check always uses lite.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
@@ -42,6 +43,7 @@ OLH_S3_CONSOLE_PORT=$((9001 + OFFSET))
 OLH_DAGSTER_PORT=$((3000 + OFFSET))
 OLH_MARQUEZ_PORT=$((5000 + OFFSET))
 OLH_MARQUEZ_WEB_PORT=$((3001 + OFFSET))
+OLH_TRINO_PORT=$((8443 + OFFSET))
 ENV
 ./olh up
 log "deployed profile: $ACC_PROFILE"
@@ -49,6 +51,12 @@ log "deployed profile: $ACC_PROFILE"
 
 log "end-to-end + security"
 OLH_E2E_REPORT=acc-e2e scripts/test-e2e.sh
+
+if [[ "$ACC_PROFILE" == "full" ]]; then
+  log "spark batch job runner (spark-submit in a one-off container)"
+  ./olh spark-submit /opt/olh/jobs/engine_check.py | tee "$REPORTS/acc-spark-submit.log"
+  grep -Eq '^OLH_ENGINE_CHECK table=lakehouse.gld_markets.fct_daily_features rows=[1-9][0-9]* ' "$REPORTS/acc-spark-submit.log"
+fi
 
 log "browser"
 set -a; source "$OLH_ENV_FILE"; set +a

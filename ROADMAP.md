@@ -26,10 +26,12 @@ control plane, ADR-0017) and Marquez + OpenLineage HTTP export. Remaining below.
 Event sensors (landing files, upstream table commits); MySQL e2e; SQL transformation framework
 (dbt-core or SQLMesh, ADR pending); dev/test/prod catalogs.
 
-## M3 — Unified analytics workspace ⬜
+## M3 — Unified analytics workspace 🟡
 Trino 483 + Spark 4.1 against Polaris; cross-engine read/write compatibility tests; Marimo and
 JupyterLab notebooks with platform SDK; dashboards (native charts + optional Superset 6.1);
 table maintenance jobs (compaction, snapshot expiry).
+Done (ADR-0018): Trino 483 + Spark 4.1 on Polaris in the full profile, Trino in the SQL service,
+Spark Connect + batch jobs, cross-engine read/write tests (`tests/e2e/test_07_engines.py`).
 
 ## M4 — Machine learning ⬜
 MLflow 3.x tracking/registry (Postgres + RustFS artefacts); training adapters (sklearn, LightGBM,

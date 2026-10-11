@@ -25,3 +25,6 @@ The Lite profile must run on a laptop or small VM (≤ 8 GB RAM). The Full profi
 - **StarRocks / Doris**: fast MPP engines with Iceberg REST support, but 4–8 GB minimum and a second "warehouse" mental model. Deferred as an optional Full engine.
 - **Spark-only**: too heavy for Lite and poor at interactive BI.
 - **Sail / DataFusion**: promising Rust engines. Watch.
+
+## Update (2026-10-11)
+Implemented as described in [ADR-0018](0018-trino-and-spark-engines.md): Trino 483 serves HTTPS with password users and two catalogs (reader/writer principals) per Polaris catalog; Spark 4.1.3 + Iceberg 1.12.0 runs as a Spark Connect server and batch job runner.

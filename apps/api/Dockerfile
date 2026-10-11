@@ -32,8 +32,11 @@ LABEL org.opencontainers.image.title="openlakehouse-api" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.source="https://github.com/openlakehouse/openlakehouse"
 # /var/lib/openlakehouse/dagster is DAGSTER_HOME for the full profile's Dagster services (same image).
+# /run/olh-engines/{trino,spark}: mount points of the engine-secret volumes the API renders (full profile,
+# ADR-0018); created here so new volumes inherit olh ownership.
 RUN groupadd --system --gid 10001 olh && useradd --system --uid 10001 --gid olh --home /var/lib/openlakehouse olh \
- && mkdir -p /var/lib/openlakehouse/dagster && chown -R olh:olh /var/lib/openlakehouse
+ && mkdir -p /var/lib/openlakehouse/dagster /run/olh-engines/trino /run/olh-engines/spark \
+ && chown -R olh:olh /var/lib/openlakehouse /run/olh-engines
 COPY --from=build /opt/venv /opt/venv
 COPY --from=build --chmod=0555 /opt/duckdb /opt/duckdb
 ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 OLH_DATA_DIR=/var/lib/openlakehouse \

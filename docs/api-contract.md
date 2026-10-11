@@ -24,11 +24,13 @@ Timestamps are ISO-8601 UTC strings. Errors are `{"detail": "..."}` with the HTT
 ## Health / overview / compute / capabilities
 - `GET /health/live` → `{status:"ok"}` (no auth)
 - `GET /health` → `{status:"ok"|"degraded", services:[{name, status:"up"|"down", detail, latency_ms}]}`
+  (full profile also probes dagster, marquez, trino and spark when configured)
   (full profile adds `dagster` and `marquez` entries; they are probed only when configured)
 - `GET /overview` → `{services, recent_runs:[Run], tables:[TableFreshness], recent_queries:[QueryHistory], alerts:[{level:"error"|"warning"|"info", message, at, link?}], resources:Compute}`
   - `TableFreshness = {namespace, table, layer:"bronze"|"silver"|"gold"|"platform"|"other", last_updated, current_snapshot_id, total_records}`
 - `GET /compute` → `{cpu_count, cpu_percent, load_avg:[1,5,15], mem_total, mem_used, disk_total, disk_used, gpus:[{index, name, memory_total, memory_used, utilization}], gpu_note, workers:[{name, kind, status, running}], queue:{running, queued}, limits:{max_concurrent_runs, query_timeout_s, max_result_rows}}`
 - `GET /capabilities` → `[{area, feature, status:"implemented"|"partial"|"planned"|"unsupported", milestone, note}]`
+  — deployment-dependent rows (Dagster, Marquez, Trino, Spark) add `active` and `runtime` (`{configured, reachable, ...}`)
   The UI uses this to mark sections/controls that are not yet available. Deployment-dependent rows
   (`"Dagster execution (full profile)"`, `"Marquez lineage export"`) also carry `active` (enabled in this
   deployment) and `runtime`: Dagster `{executor:"inprocess"|"dagster", configured, reachable, version, url, error}`,
@@ -54,14 +56,26 @@ Timestamps are ISO-8601 UTC strings. Errors are `{"detail": "..."}` with the HTT
 - `GET /catalog/search?q=` → `[{kind:"table"|"column"|"namespace", namespace, table?, column?, type?}]`
 
 ## SQL
-- `GET /sql/engines` → `[{name:"duckdb", available:true, description}, {name:"trino", available:false, ...}]`
-- `POST /sql/execute` `{sql, engine?:"duckdb", limit?:1000}` → `ResultSet & {query_id, engine, elapsed_ms, truncated, statement_type}`
-  - `ResultSet = {columns:[{name, type}], rows:[[...]], row_count}`
-  - Tables are addressed as `lakehouse.<namespace>.<table>`; time travel: `... AT (VERSION => <snapshot_id>)`.
-- `POST /sql/{query_id}/cancel` → `{cancelled:bool}`
+- `GET /sql/engines` (analyst+) → `[Engine]`, `Engine = {name:"duckdb"|"trino", available, default, dialect, catalogs:["lakehouse"],
+  writes:bool (this user may write), description}`; trino adds `configured` (full profile), `version`, `error`.
+  DuckDB is always available; Trino when `OLH_TRINO_URL` is configured and the coordinator answers (ADR-0018).
+- `POST /sql/execute` `{sql, engine?:"duckdb"|"trino", limit?:1000, query_id?}` → `ResultSet & {query_id, engine, elapsed_ms, truncated, statement_type}`
+  - `ResultSet = {columns:[{name, type}], rows:[[...]], row_count}` — same shape for both engines (column types are each
+    engine's type names).
+  - Tables are addressed as `lakehouse.<namespace>.<table>` in both engines; time travel: DuckDB
+    `... AT (VERSION => <snapshot_id>)`, Trino `... FOR VERSION AS OF <snapshot_id>`.
+  - `engine:"trino"` when Trino is not configured → 400. Guard (both engines): one statement; reads for analysts;
+    writes (CREATE TABLE [AS], INSERT, UPDATE, DELETE, MERGE, DROP, ALTER TABLE, CREATE/DROP SCHEMA) only for
+    engineer+ and only into `lakehouse.*`; session/transaction/procedure statements, other catalogs (`system`),
+    table functions and explicit table locations → 403. Trino: `statement_type` ∈ select|describe|show|explain|create|
+    insert|update|delete|merge|drop|alter; engineers' `lakehouse.` references run on the writer catalog
+    `lakehouse_rw` (may also be named explicitly); analysts naming `lakehouse_rw` → 403. Catalog/storage denials
+    (Polaris) → 403; cancellation or timeout → 408.
+- `POST /sql/{query_id}/cancel` → `{cancelled:bool}` (owner or admin; works for both engines; Trino queries are
+  cancelled on the coordinator)
 - `GET /sql/history?limit=50` → `[QueryHistory = {id, sql, status:"running"|"succeeded"|"failed"|"cancelled", engine, elapsed_ms, row_count, error, username, started_at}]`
 - `GET /sql/saved` → `[{id, name, sql, description, created_by, created_at}]`; `POST /sql/saved` `{name, sql, description?}`; `DELETE /sql/saved/{id}`
-- `POST /sql/export` `{sql, format:"csv"|"parquet"}` → file download (Content-Disposition)
+- `POST /sql/export` `{sql, format:"csv"|"parquet"}` → file download (Content-Disposition) — runs on DuckDB
 - `GET /sql/schema` → `{catalog:"lakehouse", tables:[{namespace, table, columns:[{name, type}]}]}` (for autocomplete)
 
 ## Pipelines

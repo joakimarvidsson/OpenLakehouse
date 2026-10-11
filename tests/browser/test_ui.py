@@ -6,6 +6,7 @@ import os
 import re
 import uuid
 
+import pytest
 from playwright.sync_api import Page, expect
 
 from .conftest import UI, login
@@ -83,6 +84,28 @@ def test_sql_editor(page: Page, admin_password):
     expect(page.get_by_test_id("results-table")).to_contain_text("SYN")
     expect(page.get_by_test_id("sql-row-count")).to_contain_text(re.compile(r"\d+"))
     expect(page.get_by_test_id("history-list")).to_contain_text("fct_daily_features")
+
+
+@pytest.mark.skipif(os.environ.get("OLH_E2E_PROFILE") != "full", reason="Trino runs in the full profile only")
+def test_sql_editor_on_trino(page: Page, admin_password):
+    """Full profile (ADR-0018): pick Trino in the engine selector and run the same query."""
+    login(page, ADMIN, admin_password)
+    page.get_by_test_id("nav-sql").click()
+    page.get_by_test_id("sql-engine").select_option("trino")
+    expect(page.get_by_test_id("sql-engine-note")).to_contain_text("FOR VERSION AS OF")
+    expect(page.get_by_test_id("sql-export-csv")).to_be_disabled()
+    editor = page.get_by_test_id("sql-editor").locator(".cm-content")
+    editor.click()
+    page.keyboard.press("ControlOrMeta+a")
+    page.keyboard.press("Delete")
+    editor.type(
+        "SELECT symbol, count(*) AS n FROM lakehouse.gld_markets.fct_daily_features GROUP BY symbol ORDER BY symbol"
+    )
+    page.get_by_test_id("sql-run").click()
+    expect(page.get_by_test_id("results-table")).to_contain_text("SYN")
+    expect(page.get_by_test_id("sql-result-engine")).to_have_text("trino")
+    page.get_by_test_id("sql-engine").select_option("duckdb")
+    expect(page.get_by_test_id("sql-export-csv")).to_be_enabled()
 
 
 def test_viewer_cannot_run_pipelines_or_sql(page: Page, viewer_credentials):

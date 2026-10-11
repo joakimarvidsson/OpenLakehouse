@@ -23,6 +23,8 @@ dependencies = [
   "numpy==2.5.4",
   "pandas==3.0.6",
   "pandera[pandas]==0.34.1",
+  "sqlglot==30.22.0",
+  "trino==0.340.0",
 ]
 
 [project.scripts]

@@ -10,6 +10,7 @@ import { Icon } from "../components/Icon";
 import { ResultTable } from "../components/ResultTable";
 import { Dialog, EmptyState, ErrorState, QueryView, Spinner, StatusChip, Tabs } from "../components/ui";
 import { hasRole, useUser } from "../lib/auth";
+import { canExport, engineLabel, engineNote } from "../lib/engines";
 import { fmtDuration, fmtNumber, fmtRelative, uuid } from "../lib/format";
 import { readLocal, writeLocal } from "../lib/storage";
 
@@ -433,9 +434,8 @@ export default function SqlEditorPage() {
             }} data-testid="sql-engine" disabled={!!running}>
               {engines.data ? (
                 engines.data.map((e) => (
-                  <option key={e.name} value={e.name} disabled={!e.available} title={e.description ?? undefined}>
-                    {e.name}
-                    {e.available ? "" : " (not available yet)"}
+                  <option key={e.name} value={e.name} disabled={!e.available} title={e.error ?? e.description ?? undefined}>
+                    {engineLabel(e)}
                   </option>
                 ))
               ) : (
@@ -457,13 +457,18 @@ export default function SqlEditorPage() {
           <button type="button" className="btn" onClick={() => setSaving(true)} data-testid="sql-save" disabled={!canRun}>
             <Icon name="save" /> Save
           </button>
-          <button type="button" className="btn" onClick={() => void doExport("csv")} disabled={!canRun || !!exporting} data-testid="sql-export-csv">
+          <button type="button" className="btn" onClick={() => void doExport("csv")} disabled={!canRun || !!exporting || !canExport(engine)} title={canExport(engine) ? undefined : "Export runs on DuckDB; switch the engine to export"} data-testid="sql-export-csv">
             <Icon name="download" /> {exporting === "csv" ? "Exporting…" : "CSV"}
           </button>
-          <button type="button" className="btn" onClick={() => void doExport("parquet")} disabled={!canRun || !!exporting} data-testid="sql-export-parquet">
+          <button type="button" className="btn" onClick={() => void doExport("parquet")} disabled={!canRun || !!exporting || !canExport(engine)} title={canExport(engine) ? undefined : "Export runs on DuckDB; switch the engine to export"} data-testid="sql-export-parquet">
             <Icon name="download" /> {exporting === "parquet" ? "Exporting…" : "Parquet"}
           </button>
         </div>
+        {canRun && engines.data && (
+          <div className="muted small sql-engine-note" data-testid="sql-engine-note">
+            {engineNote(engines.data.find((e) => e.name === engine), hasRole(user, "engineer"))}
+          </div>
+        )}
         {!canRun && (
           <div className="banner banner-warn" role="status">
             Your role ({user.role}) cannot run SQL. The analyst role or higher is required.
@@ -476,7 +481,7 @@ export default function SqlEditorPage() {
             schema={nsSchema}
             onRun={() => void run()}
             onChange={(v) => writeLocal(DRAFT_KEY, v)}
-            placeholder={`-- Write SQL. Tables: ${schemaQ.data?.catalog ?? "lakehouse"}.<namespace>.<table>\n-- Time travel: ... AT (VERSION => <snapshot_id>)`}
+            placeholder={`-- Write SQL. Tables: ${schemaQ.data?.catalog ?? "lakehouse"}.<namespace>.<table>\n-- Time travel: ... ${engine === "trino" ? "FOR VERSION AS OF <snapshot_id>" : "AT (VERSION => <snapshot_id>)"}`}
           />
         </div>
         <div className="sql-results" aria-live="polite">
@@ -495,7 +500,7 @@ export default function SqlEditorPage() {
                   <span className="muted">Rows</span> <strong data-testid="sql-row-count">{fmtNumber(result.row_count)}</strong>
                 </span>
                 <span className="stat">
-                  <span className="muted">Engine</span> <strong>{result.engine}</strong>
+                  <span className="muted">Engine</span> <strong data-testid="sql-result-engine">{result.engine}</strong>
                 </span>
                 <span className="stat">
                   <span className="muted">Statement</span> <strong>{result.statement_type}</strong>

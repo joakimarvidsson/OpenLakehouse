@@ -39,7 +39,8 @@ def main() -> None:
         from .lakehouse.polaris import rotate_service_credentials
 
         print("rotated:", ", ".join(rotate_service_credentials()))
-        print("Restart the api service so engines reconnect with the new secrets.")
+        print("Restart the api service so engines reconnect with the new secrets; in the full profile also")
+        print("restart trino and spark, which read their re-rendered catalog credentials at start.")
 
 
 if __name__ == "__main__":

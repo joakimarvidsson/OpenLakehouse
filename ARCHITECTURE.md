@@ -70,6 +70,8 @@ the op fails. The scheduler reconciles launched runs with Dagster's run status e
   grants and service principals; credential rotation.
 - `lakehouse.catalog` – PyIceberg REST catalogs per access level; table metadata.
 - `lakehouse.query` – DuckDB engines attached to Polaris, SQL guard, cancellation/timeouts.
+- `lakehouse.engines` / `lakehouse.trino_engine` – per-engine Polaris principals and rendered engine
+  secrets; Trino SQL guard, catalog routing and client (ADR-0018).
 - `lakehouse.tables` – table creation with default properties (ADR-0002), schema evolution helpers.
 - `pipelines.base` – plugin contract (Pipeline, Step, Param, StepContext).
 - `pipelines.execution` – the step loop shared by both executors (atomic claim, step bookkeeping,
@@ -92,6 +94,23 @@ Ingestion connectors (`packages/connectors`, ADR-0016) register `ingest_sql`, `i
 the writer catalog principal with `_source/_batch_id/_ingested_at`, additive schema evolution and
 drift warnings. E2E sources are synthetic: a demo database on the platform Postgres and the
 `synthetic-api` fixture (`infra/compose/docker-compose.test.yml`, test runs only).
+
+## Additional engines (full profile, ADR-0018)
+Trino 483 and Spark 4.1 work on the same Polaris tables as DuckDB and PyIceberg. Each engine has
+two catalogs on the one Polaris catalog: `lakehouse` (reader principal, read-only by Polaris grants and
+vended credentials) and `lakehouse_rw` (writer principal). Principals per engine
+(`olh_trino_reader/writer`, `olh_spark_reader/writer`) are in the same principal roles as the
+control plane's; their secrets are rendered by the API into the `trino-secrets` / `spark-secrets`
+volumes at start.
+
+| Engine | Where | Users / auth | Catalogs |
+|---|---|---|---|
+| DuckDB | in the API process | API RBAC | `lakehouse` (reader or writer principal per role) |
+| Trino | `trino` container, HTTPS 8443 | password users `olh_ro` (analysts), `olh_rw` (engineers) via the API; file ACL | `lakehouse`, `lakehouse_rw` |
+| Spark | `spark` container: Spark Connect `sc://spark:15002` (bearer token) and `./olh spark-submit` jobs | Connect token = engineer-level | `lakehouse`, `lakehouse_rw` |
+
+The SQL service (`POST /api/sql/execute`, `engine: duckdb|trino`) applies the same rules to both
+engines; engineer Trino SQL naming `lakehouse.` is routed to `lakehouse_rw`.
 
 ## Lakehouse layout
 - Catalog `lakehouse` (Polaris, INTERNAL) at `s3://lakehouse/warehouse/lakehouse`.
@@ -117,6 +136,6 @@ row filters/column masks (unsupported), TLS termination (M6).
 (`OLH_PROJECT`, `OLH_NETWORK`, ports) — the restore test uses this.
 
 ## Planned additions (full profile)
-Trino 483 and Spark 4.1 (M3), MLflow (M4), Keycloak (M6), Prometheus/OTel/Grafana (M6),
-Ollama + MCP server (M7), event sensors (M2, ADR-0017). Dagster and Marquez are in place (above).
+Spark in notebooks and the UI (M3), MLflow (M4), Keycloak (M6), Prometheus/OTel/Grafana (M6),
+Ollama + MCP server (M7), event sensors (M2, ADR-0017). Dagster, Marquez, Trino and Spark are in place (above).
 See ROADMAP.md.

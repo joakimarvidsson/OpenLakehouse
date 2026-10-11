@@ -46,6 +46,19 @@ Checked from installed package metadata (PyPI) and the image labels/repositories
   binary wheel also bundles libpq (PostgreSQL License) and OpenSSL (Apache-2.0). Notices must ship
   with images we distribute. Flagged here because it is the only LGPL component so far.
 
+### Full profile: Trino and Spark engines (2026-10-11, ADR-0018)
+Checked from installed package metadata (PyPI), Maven Central POMs and the image repositories:
+- Trino image `trinodb/trino:483`: Apache-2.0 (unmodified image; configuration mounted read-only).
+- Spark base image `apache/spark:4.1.3-scala2.13-java21-python3-ubuntu`: Apache-2.0 (Ubuntu base
+  packages under their own licenses, used unmodified). Our image `openlakehouse/spark` adds
+  `org.apache.iceberg:iceberg-spark-runtime-4.1_2.13:1.12.0` and `iceberg-aws-bundle:1.12.0`
+  (Apache-2.0; the AWS bundle shades the AWS SDK v2, Apache-2.0). Images we distribute must carry
+  the bundled NOTICE files.
+- API Python dependencies: `trino` 0.340.0 (Apache-2.0), `sqlglot` 30.22.0 (MIT, now a direct
+  dependency); new transitive `lz4` 4.4.5 (BSD-3-Clause) and `tzlocal` 5.4.4 (MIT).
+- Test image only: `pyspark-client` 4.1.3 (Apache-2.0), `grpcio-status` 1.84.0 (Apache-2.0),
+  `googleapis-common-protos` 1.75.5 (Apache-2.0).
+
 ## What AGPL means for us
 
 AGPL-3.0 §13 adds a network-use clause to the GPL. If you **modify** the program and let users interact with it over a network, you must offer those users the source of *your modified version*. The copyleft reaches the AGPL program and works based on it. It does not reach independent programs that only talk to it over HTTP or a socket (the "mere aggregation" and separate-program reading).

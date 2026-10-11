@@ -5,6 +5,7 @@
 #   ./olh down      stop the platform, all profiles (data volumes are kept)
 #   ./olh status    show service health (all profiles)
 #   ./olh logs [s]  follow logs
+#   ./olh spark-submit APP [ARGS]  run a Spark batch job in a one-off container (full profile)
 #   ./olh backup    write a backup archive to ./backups
 #   ./olh restore F restore a backup archive (stops the platform first)
 #   ./olh destroy   stop and DELETE all data volumes (asks for confirmation)
@@ -47,6 +48,9 @@ if [[ "$PROFILE" == "full" ]]; then
   export OLH_OPENLINEAGE_URL="${OLH_OPENLINEAGE_URL:-http://marquez:5000/api/v1/lineage}"
   export OLH_MARQUEZ_URL="${OLH_MARQUEZ_URL:-http://marquez:5000}"
   export OLH_MARQUEZ_PUBLIC_URL="${OLH_MARQUEZ_PUBLIC_URL:-http://$BIND_:${MWPORT_:-3001}}"
+  # Additional engines on the same Polaris tables (ADR-0018).
+  export OLH_TRINO_URL="${OLH_TRINO_URL:-https://trino:8443}"
+  export OLH_SPARK_CONNECT_URL="${OLH_SPARK_CONNECT_URL:-sc://spark:15002}"
 fi
 
 compose() {
@@ -58,6 +62,17 @@ compose_all() {
 }
 
 rand() { python3 -c "import secrets;print(secrets.token_urlsafe($1))"; }
+
+# Secrets of the full profile's engines (ADR-0018). Appended to an existing .env when missing, so
+# deployments created before M3 can switch to the full profile without re-initialising.
+ensure_engine_secrets() {
+  local key
+  for key in OLH_TRINO_RO_PASSWORD OLH_TRINO_RW_PASSWORD OLH_SPARK_CONNECT_TOKEN; do
+    if ! grep -q "^$key=" "$ENV_FILE"; then
+      (umask 077; echo "$key=$(rand 30)" >>"$ENV_FILE")
+    fi
+  done
+}
 
 cmd_init() {
   if [[ -f "$ENV_FILE" ]]; then
@@ -85,6 +100,7 @@ OLH_NETWORK=${OLH_NETWORK}
 OLH_BUILD_CA_BUNDLE=${OLH_BUILD_CA_BUNDLE:-}
 OLH_PROFILE=${PROFILE}
 EOF
+  ensure_engine_secrets
   echo "Wrote $ENV_FILE"
   echo "Initial admin login: admin / $(grep OLH_ADMIN_PASSWORD "$ENV_FILE" | cut -d= -f2)"
 }
@@ -99,6 +115,7 @@ cmd_up() {
       echo "OLH_PROFILE=$CLI_PROFILE" >>"$ENV_FILE"
     fi
   fi
+  if [[ "$PROFILE" == "full" ]]; then ensure_engine_secrets; fi
   compose up -d --build --wait --wait-timeout 900
   # shellcheck disable=SC1090
   source "$ENV_FILE"
@@ -111,6 +128,8 @@ cmd_up() {
   if [[ "$PROFILE" == "full" ]]; then
     echo "  Dagster UI   : http://${OLH_BIND}:${OLH_DAGSTER_PORT:-3000} (executor for pipeline runs)"
     echo "  Marquez      : http://${OLH_BIND}:${OLH_MARQUEZ_WEB_PORT:-3001} (API :${OLH_MARQUEZ_PORT:-5000})"
+    echo "  Trino        : https://${OLH_BIND}:${OLH_TRINO_PORT:-8443} (self-signed; engine=trino in the SQL editor)"
+    echo "  Spark Connect: sc://spark:15002 on the platform network; batch jobs: ./olh spark-submit APP"
   fi
   echo "  Profile      : $PROFILE"
 }
@@ -128,6 +147,14 @@ cmd_destroy() {
   compose_all down -v
 }
 
+# One-off Spark container on the platform network with the same catalogs as the Spark Connect server
+# (credentials from the spark-secrets volume rendered by the api service, which must be running).
+cmd_spark_submit() {
+  [[ $# -ge 1 ]] || { echo "usage: ./olh spark-submit APP [ARGS...] (e.g. /opt/olh/jobs/engine_check.py)" >&2; exit 2; }
+  docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" --profile full \
+    run --rm --no-deps -T spark /opt/spark/bin/spark-submit "$@"
+}
+
 cmd_backup() { "$ROOT/scripts/backup.sh" "$@"; }
 cmd_restore() { "$ROOT/scripts/restore.sh" "$@"; }
 
@@ -141,5 +168,6 @@ case "${1:-help}" in
   restore) shift; cmd_restore "$@" ;;
   destroy) cmd_destroy ;;
   compose) shift; compose "$@" ;;
-  *) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' ;;
+  spark-submit) shift; cmd_spark_submit "$@" ;;
+  *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac

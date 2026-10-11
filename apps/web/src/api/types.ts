@@ -300,6 +300,15 @@ export interface Engine {
   name: string;
   available: boolean;
   description: string | null;
+  /** Deployment has the engine (full profile); `available` also needs it to be reachable. */
+  configured?: boolean;
+  version?: string | null;
+  error?: string | null;
+  default?: boolean;
+  dialect?: string;
+  catalogs?: string[];
+  /** Whether the current user's statements may write through this engine. */
+  writes?: boolean;
 }
 
 export interface SavedQuery {

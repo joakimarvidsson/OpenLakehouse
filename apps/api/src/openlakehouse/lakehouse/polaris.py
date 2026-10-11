@@ -8,8 +8,9 @@ Security model (enforced by Polaris, not by the UI):
 * ``olh_reader`` principal → principal role ``olh_readers`` → catalog role ``lakehouse_reader``
   (list/read metadata + TABLE_READ_DATA only). Used for ``analyst`` and ``viewer``.
 
-Engines (DuckDB, PyIceberg, later Trino/Spark) authenticate to Polaris with one of these
-principals, so a read-only user cannot commit to a table even through raw SQL. Data files are
+Engines (DuckDB, PyIceberg) authenticate to Polaris with one of these principals; Trino and Spark
+(full profile) have their own principals in the same principal roles (``lakehouse.engines``). So a
+read-only user cannot commit to a table even through raw SQL, whatever the engine. Data files are
 accessed with short-lived credentials vended by Polaris for the table location.
 """
 
@@ -227,11 +228,19 @@ def bootstrap_lakehouse(settings: Settings | None = None) -> None:
                 _store_credential(principal, admin.rotate_principal(principal), rotated=True)
         admin.assign_principal_role(principal, prole)
 
+    # Additional engines (full profile, ADR-0018): their own principals in the same principal roles.
+    from .engines import ensure_engine_secrets
+
+    ensure_engine_secrets(admin, s)
+
 
 def rotate_service_credentials() -> list[str]:
+    from .engines import ensure_engine_secrets
+
     admin = PolarisAdmin()
     rotated = []
     for principal in (WRITER, READER):
         _store_credential(principal, admin.rotate_principal(principal), rotated=True)
         rotated.append(principal)
+    rotated += ensure_engine_secrets(admin, rotate=True)
     return rotated

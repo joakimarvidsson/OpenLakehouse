@@ -1600,6 +1600,10 @@ table.grid tbody tr:hover td {
 .kbd-hint {
   font-size: 11px;
 }
+.sql-engine-note {
+  padding: 0 var(--sp-1);
+  overflow-wrap: anywhere;
+}
 .sql-editor-wrap {
   flex: 0 0 38%;
   min-height: 140px;

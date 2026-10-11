@@ -21,8 +21,22 @@ CAPABILITIES: list[dict[str, Any]] = [
     _c("lakehouse", "Table maintenance (compaction, snapshot expiry)", "planned", "M3"),
     _c("sql", "Interactive SQL on DuckDB", "implemented", "M1"),
     _c("sql", "Query history, saved queries, CSV/Parquet export, cancellation", "implemented", "M1"),
-    _c("sql", "Trino distributed SQL", "planned", "M3"),
-    _c("sql", "Spark", "planned", "M3"),
+    _c(
+        "sql",
+        "Trino distributed SQL",
+        "implemented",
+        "M3",
+        "Full profile: engine=trino in the SQL service; read-only catalog for analysts, writer catalog for "
+        "engineers, Polaris-enforced (ADR-0018). Cross-engine reads/writes verified against DuckDB and Spark",
+    ),
+    _c(
+        "sql",
+        "Spark",
+        "implemented",
+        "M3",
+        "Full profile: Spark 4.1 + Iceberg 1.12 as a Spark Connect server and spark-submit job runner on the "
+        "same Polaris tables (ADR-0018); not yet exposed in the UI or notebooks",
+    ),
     _c("explorer", "Catalog browser, schema, preview, profile, snapshots", "implemented", "M1"),
     _c(
         "explorer",
@@ -95,7 +109,12 @@ CAPABILITIES: list[dict[str, Any]] = [
 
 
 # Rows whose availability depends on the deployment (profile), with the integration they need.
-_RUNTIME_ROWS = {"Dagster execution (full profile)": "dagster", "Marquez lineage export": "marquez"}
+_RUNTIME_ROWS = {
+    "Dagster execution (full profile)": "dagster",
+    "Marquez lineage export": "marquez",
+    "Trino distributed SQL": "trino",
+    "Spark": "spark",
+}
 
 
 def capabilities_with_runtime() -> list[dict[str, Any]]:
@@ -113,8 +132,11 @@ def capabilities_with_runtime() -> list[dict[str, Any]]:
         if kind == "dagster":
             rt = {"executor": st["executor"], **st["dagster"]}
             active = st["executor"] == "dagster"
-        else:
+        elif kind == "marquez":
             rt = {"endpoint": st["lineage_export"]["endpoint"], **st["lineage_export"]["marquez"]}
             active = st["lineage_export"]["configured"]
+        else:
+            rt = dict(st[kind])
+            active = bool(rt["configured"])
         out.append({**row, "active": active, "runtime": rt})
     return out

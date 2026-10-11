@@ -7,9 +7,23 @@ command output proves them.
 
 **Milestone:** M0 complete except CI execution (no remote repository yet); M1 complete; M2 in
 progress (lite orchestration, Pandera contracts, connectors and the full profile with Dagster +
-Marquez done and accepted).
+Marquez done and accepted); M3 started (Trino + Spark engines done and accepted).
 
 ### Verified
+- M3 part 1, Trino + Spark (2026-10-11, ADR-0018): `OLH_ACC_PROFILE=full scripts/acceptance.sh` exit 0
+  with 269 unit, e2e 77 passed + 1 skipped (all earlier suites + 24 in `test_07_engines`: Trino via
+  the API matches DuckDB on Gold; Spark create/append/schema evolution read by DuckDB and Trino;
+  Trino CTAS + INSERT read by Spark and DuckDB; DuckDB + PyIceberg writes read by Spark and Trino;
+  time travel by snapshot id agrees in all three; writes through Trino's and Spark's read-only
+  catalogs rejected by Polaris/vended credentials; Trino ACL; Spark Connect token; API guard for
+  viewer/analyst/engineer; denials audited; cancellation), Spark batch job via `./olh spark-submit`
+  (`OLH_ENGINE_CHECK ... rows=1041 symbols=12`), 13 browser (incl. `test_sql_editor_on_trino`),
+  restart, backup and isolated restore. Default lite `scripts/acceptance.sh` afterwards: exit 0 with
+  269 unit, e2e 47 passed + 31 skipped (persistence compare + 6 full-profile + 24 engine tests), 12
+  browser + 1 skipped (Trino UI), restart, isolated restore. Web: 74 vitest passed. Peak memory with
+  Trino + Spark: ~4.3 GiB containers (docs/operations.md). Known gaps: `DROP TABLE` via Trino fails
+  (Polaris purge disabled), export runs on DuckDB only, Trino cert self-signed, Spark not yet in
+  notebooks/UI, Trino service users shared per role.
 - Full profile (2026-10-11, ADR-0017): `OLH_ACC_PROFILE=full scripts/acceptance.sh` exit 0 with 176
   unit, e2e 53 passed + 1 skipped (all lite suites unchanged + 6 in `test_06_full_profile`: manual,
   cron-fired and automatic-retry runs execute as Dagster runs and Dagster's GraphQL reports
@@ -66,7 +80,8 @@ Marquez done and accepted).
    control-plane runs, ADR-0017); dev/test/prod catalogs; SQL transformation ADR. Full-profile
    follow-ups: Dagster asset view of plugin outputs; backups of the dagster/marquez databases (not
    needed for recovery today); a browser test for the run → Dagster link.
-3. M3: Trino 483 + Spark 4.1 against Polaris, cross-engine write tests; notebooks; dashboards.
+3. M3: notebooks (Marimo/JupyterLab, Spark Connect as a backend); dashboards; table maintenance
+   (compaction/expiry on Spark); decide on Polaris drop-with-purge (Trino DROP TABLE); export via Trino.
 
 ### Blockers / environment notes
 - No GitHub repository attached yet; waiting for the owner to choose one. Everything is
