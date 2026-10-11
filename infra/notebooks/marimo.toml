@@ -1,0 +1,24 @@
+# marimo user configuration of the notebook server (read-only in the image; ADR-0019).
+[runtime]
+# Run notebooks when they are opened, so outputs appear without a manual "run all".
+auto_instantiate = true
+show_tracebacks = true
+
+[ai]
+# No AI providers: the notebook container has no egress and holds no credentials.
+enabled = false
+allow_provider_config = false
+
+[completion]
+copilot = false
+
+[package_management]
+# Installing packages from the UI is not supported (no egress); images pin every dependency.
+manager = "pip"
+
+[server]
+follow_symlink = false
+
+[save]
+autosave = "after_delay"
+autosave_delay = 1000

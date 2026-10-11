@@ -18,7 +18,19 @@ from .lakehouse.polaris import bootstrap_lakehouse
 from .migrate import upgrade
 from .pipelines.runner import runner
 from .pipelines.scheduler import scheduler
-from .routers import admin, auth, catalog, connections, files, lineage, orchestration, pipelines, platform, sql
+from .routers import (
+    admin,
+    auth,
+    catalog,
+    connections,
+    files,
+    lineage,
+    notebooks,
+    orchestration,
+    pipelines,
+    platform,
+    sql,
+)
 from .security import audit, hash_password
 
 log = logging.getLogger("openlakehouse")
@@ -98,6 +110,7 @@ def create_app(run_startup: bool = True) -> FastAPI:
         connections.router,
         files.router,
         lineage.router,
+        notebooks.router,
         admin.router,
     ):
         app.include_router(r, prefix="/api")

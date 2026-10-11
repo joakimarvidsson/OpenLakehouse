@@ -60,6 +60,17 @@ class Settings(BaseSettings):
     spark_connect_url: str | None = Field(None, description="Spark Connect endpoint, e.g. sc://spark:15002")
     engine_secrets_dir: Path = Path("/run/olh-engines")
 
+    # Notebooks (ADR-0019). The agent in the notebook container stores/runs notebooks; users open the marimo
+    # editor through the web container's notebook origin (``/notebooks/`` on its own port).
+    notebooks_agent_url: str | None = Field(None, description="Notebook agent, e.g. http://notebooks:2719")
+    notebooks_public_url: str | None = Field(
+        None, description="Base URL of the notebook origin as seen by browsers (default: same host, port below)"
+    )
+    notebooks_public_port: int = 8082
+    notebook_token_ttl_s: int = 4 * 3600
+    notebook_run_timeout_s: int = 300
+    notebook_cookie_secure: bool = False
+
     # Limits
     max_concurrent_runs: int = 2
     scheduler_enabled: bool = True

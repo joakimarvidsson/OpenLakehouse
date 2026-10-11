@@ -24,13 +24,13 @@ Timestamps are ISO-8601 UTC strings. Errors are `{"detail": "..."}` with the HTT
 ## Health / overview / compute / capabilities
 - `GET /health/live` → `{status:"ok"}` (no auth)
 - `GET /health` → `{status:"ok"|"degraded", services:[{name, status:"up"|"down", detail, latency_ms}]}`
-  (full profile also probes dagster, marquez, trino and spark when configured)
+  (also probes the notebook server, and in the full profile dagster, marquez, trino and spark, when configured)
   (full profile adds `dagster` and `marquez` entries; they are probed only when configured)
 - `GET /overview` → `{services, recent_runs:[Run], tables:[TableFreshness], recent_queries:[QueryHistory], alerts:[{level:"error"|"warning"|"info", message, at, link?}], resources:Compute}`
   - `TableFreshness = {namespace, table, layer:"bronze"|"silver"|"gold"|"platform"|"other", last_updated, current_snapshot_id, total_records}`
 - `GET /compute` → `{cpu_count, cpu_percent, load_avg:[1,5,15], mem_total, mem_used, disk_total, disk_used, gpus:[{index, name, memory_total, memory_used, utilization}], gpu_note, workers:[{name, kind, status, running}], queue:{running, queued}, limits:{max_concurrent_runs, query_timeout_s, max_result_rows}}`
 - `GET /capabilities` → `[{area, feature, status:"implemented"|"partial"|"planned"|"unsupported", milestone, note}]`
-  — deployment-dependent rows (Dagster, Marquez, Trino, Spark) add `active` and `runtime` (`{configured, reachable, ...}`)
+  — deployment-dependent rows (Dagster, Marquez, Trino, Spark, Notebooks) add `active` and `runtime` (`{configured, reachable, ...}`)
   The UI uses this to mark sections/controls that are not yet available. Deployment-dependent rows
   (`"Dagster execution (full profile)"`, `"Marquez lineage export"`) also carry `active` (enabled in this
   deployment) and `runtime`: Dagster `{executor:"inprocess"|"dagster", configured, reachable, version, url, error}`,
@@ -125,6 +125,37 @@ Timestamps are ISO-8601 UTC strings. Errors are `{"detail": "..."}` with the HTT
   - `ingest_rest` `{connection | base_url, path, query_params?(JSON), records?(JSONPath), paginator?:"auto"|"none"|"page_number"|"offset"|"cursor"|"link_header"|"json_link", paginator_options?(JSON), max_pages?, target_namespace, target_table, mode?, merge_keys?}`
   - `ingest_file` `{source:"landing/<path>"|"s3://bucket/key"|"http(s)://...", connection?, format?:"auto"|"csv"|"json"|"jsonl"|"parquet", csv_delimiter?, target_namespace, target_table, mode?, merge_keys?}` — `*` allowed in the last path segment
   - Bronze rows carry `_source` (credential-free URI), `_batch_id` (run id), `_ingested_at`; schema drift is a warn-only quality result.
+
+## Notebooks (marimo, ADR-0019)
+Notebooks belong to projects: `{project}` is a project name (URL-encoded) or id; `{name}` matches
+`[A-Za-z0-9][A-Za-z0-9_-]{0,63}` (stored as `<project dir>/<name>.py` on the notebooks volume).
+`NotebookFile = {project, project_dir, name, file, size, modified}` (`modified`: Unix seconds).
+- `GET /notebooks/{project}` (viewer+) → `[NotebookFile]`
+- `POST /notebooks/{project}` `{name, template?: "gold-features"|"blank", source?}` (engineer+) → 201 `NotebookFile`;
+  409 if it exists, 422 for invalid names/unknown templates
+- `GET /notebooks/{project}/{name}` (viewer+) → `NotebookFile & {source}`
+- `PUT /notebooks/{project}/{name}` `{source}` (engineer+) → `NotebookFile`; `POST .../rename` `{to}` (engineer+);
+  `DELETE /notebooks/{project}/{name}` (engineer+) → 204
+- `POST /notebooks/{project}/{name}/run` `{timeout_s?: 5..3600}` (viewer+, interactive login token only) → runs the
+  stored notebook headlessly in the notebook container **as the caller** →
+  `{project, name, user, ok, error, traceback, outputs:[{type, kind?:"dataframe"|"chart", mimetype, data, rows?, columns?}],
+  values:{<variable>: scalar | {kind:"dataframe", rows, columns}}, elapsed_ms, log, exit_code}`; HTTP 200 also when
+  the notebook failed (`ok:false`); 429 when `OLH_NOTEBOOK_MAX_RUNS` runs are in progress.
+- `POST /notebooks/{project}/{name}/session` (engineer+, interactive login token only) → sets the `olh_nb` cookie
+  (HttpOnly, SameSite=Strict, Path=/notebooks, notebook token) and returns
+  `{project, name, path:"/notebooks/?file=<dir>/<name>.py", url (OLH_NOTEBOOKS_PUBLIC_URL based, else null), port, expires_in}`.
+  Open `url`, or `<scheme>://<host>:<port><path>` (the notebook origin served by the web container).
+- `DELETE /notebook-server/session` (no auth) → 204, clears the cookie (called on sign-out)
+- `GET /notebook-server/status` (viewer+) → `{configured, reachable, error, public_url, public_port, can_edit}`
+- `GET /notebook-templates` (viewer+) → `[{name, title, description}]`
+- `GET /notebook-server/auth` (internal; nginx `auth_request`) → 204 + `X-OLH-User` when the `olh_nb` cookie holds a
+  valid notebook token of an active engineer+ user, 401 otherwise (403 for lower roles)
+
+Notebook tokens (`typ: "nb"` JWTs used by notebook code) are accepted as bearer tokens by every route but act with
+at most the `engineer` role (admin routes → 403), are refused by `.../session` and `.../run`, and `GET /auth/me`
+reports the capped role. SDK: `openlakehouse_sdk.notebook.connect()` inside notebooks; `Client.notebooks()`,
+`create_notebook()`, `notebook()`, `save_notebook()`, `delete_notebook()`, `run_notebook()`, `read_table()` (Arrow,
+via `/sql/export`), `whoami()`, `sql(..., engine=)`.
 
 ## Lineage
 - `GET /lineage` → `LineageGraph = {nodes:[{id, label, kind:"table"|"source"|"step", layer?}], edges:[{source, target, pipeline, run_id}]}`

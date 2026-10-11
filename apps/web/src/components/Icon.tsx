@@ -28,6 +28,8 @@ const PATHS: Record<string, string> = {
   plug: "M9 3v5M15 3v5M6 8h12v3a6 6 0 01-12 0zM12 17v4",
   upload: "M12 20V9M7 14l5-5 5 5M5 4h14",
   edit: "M4 20h4L19 9l-4-4L4 16zM13 7l4 4",
+  notebook: "M6 3h12v18H6zM9 3v18M12 8h4M12 12h4",
+  external: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
 };
 
 export function Icon({ name, size = 16, className }: { name: keyof typeof PATHS | string; size?: number; className?: string }) {

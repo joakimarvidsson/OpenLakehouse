@@ -74,6 +74,14 @@ ensure_engine_secrets() {
   done
 }
 
+# Token between the web container's notebook origin and the marimo server (ADR-0019). Appended to an existing
+# .env when missing (deployments created before notebooks existed).
+ensure_notebook_secret() {
+  if ! grep -q "^OLH_NOTEBOOK_SERVER_TOKEN=" "$ENV_FILE"; then
+    (umask 077; echo "OLH_NOTEBOOK_SERVER_TOKEN=$(rand 32)" >>"$ENV_FILE")
+  fi
+}
+
 cmd_init() {
   if [[ -f "$ENV_FILE" ]]; then
     echo ".env already exists; leaving it unchanged."
@@ -101,6 +109,7 @@ OLH_BUILD_CA_BUNDLE=${OLH_BUILD_CA_BUNDLE:-}
 OLH_PROFILE=${PROFILE}
 EOF
   ensure_engine_secrets
+  ensure_notebook_secret
   echo "Wrote $ENV_FILE"
   echo "Initial admin login: admin / $(grep OLH_ADMIN_PASSWORD "$ENV_FILE" | cut -d= -f2)"
 }
@@ -116,12 +125,14 @@ cmd_up() {
     fi
   fi
   if [[ "$PROFILE" == "full" ]]; then ensure_engine_secrets; fi
+  ensure_notebook_secret
   compose up -d --build --wait --wait-timeout 900
   # shellcheck disable=SC1090
   source "$ENV_FILE"
   echo
   echo "OpenLakehouse is up."
   echo "  Workspace UI : http://${OLH_BIND}:${OLH_WEB_PORT:-8080}"
+  echo "  Notebooks    : http://${OLH_BIND}:${OLH_NOTEBOOK_PORT:-8082}/notebooks/ (open them from the Notebooks page)"
   echo "  API (OpenAPI): http://${OLH_BIND}:${OLH_API_PORT:-8000}/api/docs"
   echo "  Polaris REST : http://${OLH_BIND}:${OLH_POLARIS_PORT:-8181}/api/catalog"
   echo "  RustFS S3    : http://${OLH_BIND}:${OLH_S3_PORT:-9000} (console :${OLH_S3_CONSOLE_PORT:-9001})"

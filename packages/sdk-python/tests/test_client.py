@@ -45,3 +45,114 @@ def test_run_pipeline_waits():
         return httpx.Response(200, json={"id": "r1", "status": next(states)})
 
     assert _client(handler).run_pipeline("p", wait=True, poll_s=0)["status"] == "succeeded"
+
+
+def test_token_from_env_and_file(monkeypatch, tmp_path):
+    seen = {}
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen["auth"] = req.headers["Authorization"]
+        return httpx.Response(200, json={"username": "u", "role": "viewer"})
+
+    monkeypatch.delenv("OLH_USER", raising=False)
+    monkeypatch.delenv("OLH_PASSWORD", raising=False)
+    monkeypatch.setenv("OLH_TOKEN", "envtok")
+    c = Client("http://x")
+    assert c._http.headers["Authorization"] == "Bearer envtok"
+    monkeypatch.delenv("OLH_TOKEN")
+    f = tmp_path / "tok"
+    f.write_text("filetok\n")
+    monkeypatch.setenv("OLH_TOKEN_FILE", str(f))
+    c = Client.from_env(base_url="http://x")
+    c._http._transport = httpx.MockTransport(handler)
+    assert c.whoami()["username"] == "u" and seen["auth"] == "Bearer filetok"
+    monkeypatch.delenv("OLH_TOKEN_FILE")
+    with pytest.raises(ValueError):
+        Client("http://x")
+
+
+def test_notebook_methods_quote_segments_and_send_bodies():
+    calls = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        calls.append((req.method, req.url.raw_path.decode(), req.content.decode()))
+        if req.method == "DELETE":
+            return httpx.Response(204)
+        return httpx.Response(200, json={"ok": True})
+
+    c = _client(handler)
+    c.notebooks("My Project")
+    c.create_notebook("p", "nb1")
+    c.notebook("p", "nb1")
+    c.save_notebook("p", "nb1", "x = 1")
+    c.run_notebook("p", "nb1", timeout_s=30)
+    c.delete_notebook("p", "nb1")
+    assert calls[0][:2] == ("GET", "/api/notebooks/My%20Project")
+    assert calls[1] == ("POST", "/api/notebooks/p", '{"name":"nb1","template":"gold-features"}')
+    assert calls[3][0] == "PUT" and '"source":"x = 1"' in calls[3][2]
+    assert calls[4] == ("POST", "/api/notebooks/p/nb1/run", '{"timeout_s":30}')
+    assert calls[5][:2] == ("DELETE", "/api/notebooks/p/nb1")
+    with pytest.raises(ApiError):
+        _client(lambda r: httpx.Response(403, json={"detail": "no"})).notebooks("../x")
+
+
+def test_read_table_validates_identifiers():
+    import io
+
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        assert req.url.path == "/api/sql/export"
+        assert b"SELECT * FROM lakehouse.gld_markets.fct_daily_features LIMIT 5" in req.content
+        buf = io.BytesIO()
+        pq.write_table(pa.table({"a": [1, 2]}), buf)
+        return httpx.Response(200, content=buf.getvalue())
+
+    t = _client(handler).read_table("gld_markets", "fct_daily_features", limit=5)
+    assert t.num_rows == 2
+    with pytest.raises(ValueError):
+        _client(handler).read_table("gld_markets; DROP", "x")
+
+
+def test_sql_sends_engine():
+    def handler(req: httpx.Request) -> httpx.Response:
+        assert b'"engine":"trino"' in req.content
+        return httpx.Response(
+            200,
+            json={"query_id": "q", "columns": [], "rows": [], "row_count": 0, "truncated": False, "elapsed_ms": 1},
+        )
+
+    assert _client(handler).sql("select 1", engine="trino").row_count == 0
+
+
+def test_notebook_connect_prefers_runner_token_then_request_cookie(monkeypatch):
+    from openlakehouse_sdk import notebook as nb
+
+    monkeypatch.delenv("OLH_TOKEN", raising=False)
+    monkeypatch.delenv("OLH_TOKEN_FILE", raising=False)
+    nb.set_token(None)
+    monkeypatch.setattr(nb, "_request_token", lambda: None)
+    with pytest.raises(RuntimeError, match="No OpenLakehouse session"):
+        nb.connect("http://x")
+    monkeypatch.setattr(nb, "_request_token", lambda: "cookietok")
+    assert nb.connect("http://x")._http.headers["Authorization"] == "Bearer cookietok"
+    nb.set_token("runtok")
+    try:
+        assert nb.connect("http://x")._http.headers["Authorization"] == "Bearer runtok"
+    finally:
+        nb.set_token(None)
+
+
+def test_request_token_reads_marimo_request_cookie(monkeypatch):
+    import sys
+    import types
+
+    from openlakehouse_sdk import notebook as nb
+
+    req = types.SimpleNamespace(cookies={"olh_nb": "fromcookie"})
+    fake = types.SimpleNamespace(app_meta=lambda: types.SimpleNamespace(request=req))
+    monkeypatch.setitem(sys.modules, "marimo", fake)
+    assert nb._request_token() == "fromcookie"
+    req.cookies = {}
+    assert nb._request_token() is None

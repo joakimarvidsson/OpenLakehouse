@@ -1,0 +1,33 @@
+[project]
+name = "openlakehouse-notebooks"
+version = "0.1.0"
+description = "OpenLakehouse notebook server image contents: marimo + SDK + data libraries, and the headless notebook runner"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+# Everything a notebook kernel can import. No platform packages (openlakehouse-api) and no catalog/storage
+# clients: kernels reach data only through the API with the user's token (ADR-0019).
+dependencies = [
+  "openlakehouse-sdk[arrow]",
+  "marimo==0.25.1",
+  "altair==6.3.0",
+  "pandas==3.0.6",
+  "pyarrow==26.0.0",
+  "duckdb==1.5.6",
+  "numpy==2.5.4",
+  "httpx==0.28.1",
+  "starlette==1.7.0",
+  "uvicorn==0.54.0",
+]
+
+[project.scripts]
+olh-notebooks = "openlakehouse_notebooks.server:main"
+
+[build-system]
+requires = ["hatchling==1.32.4"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/openlakehouse_notebooks"]
+
+[tool.uv.sources]
+openlakehouse-sdk = { workspace = true }

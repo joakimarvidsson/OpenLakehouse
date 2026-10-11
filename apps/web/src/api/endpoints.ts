@@ -16,6 +16,12 @@ import type {
   LandingUpload,
   LineageGraph,
   LoginResponse,
+  NotebookDetail,
+  NotebookFile,
+  NotebookRunResult,
+  NotebookServerStatus,
+  NotebookSession,
+  NotebookTemplate,
   Namespace,
   OrchestrationStatus,
   Overview,
@@ -109,6 +115,22 @@ export const api = {
   backfill: (id: string) => request<Backfill>(`/backfills/${enc(id)}`),
   createBackfill: (body: BackfillIn) => request<Backfill>("/backfills", { method: "POST", body }),
   cancelBackfill: (id: string) => request<Backfill>(`/backfills/${enc(id)}/cancel`, { method: "POST" }),
+
+  notebookStatus: () => request<NotebookServerStatus>("/notebook-server/status"),
+  notebookTemplates: () => request<NotebookTemplate[]>("/notebook-templates"),
+  notebooks: (project: string) => request<NotebookFile[]>(`/notebooks/${enc(project)}`),
+  notebook: (project: string, name: string) => request<NotebookDetail>(`/notebooks/${enc(project)}/${enc(name)}`),
+  createNotebook: (project: string, body: { name: string; template?: string }) =>
+    request<NotebookFile>(`/notebooks/${enc(project)}`, { method: "POST", body }),
+  renameNotebook: (project: string, name: string, to: string) =>
+    request<NotebookFile>(`/notebooks/${enc(project)}/${enc(name)}/rename`, { method: "POST", body: { to } }),
+  deleteNotebook: (project: string, name: string) =>
+    request<void>(`/notebooks/${enc(project)}/${enc(name)}`, { method: "DELETE" }),
+  runNotebook: (project: string, name: string) =>
+    request<NotebookRunResult>(`/notebooks/${enc(project)}/${enc(name)}/run`, { method: "POST", body: {} }),
+  openNotebook: (project: string, name: string) =>
+    request<NotebookSession>(`/notebooks/${enc(project)}/${enc(name)}/session`, { method: "POST" }),
+  endNotebookSession: () => request<void>("/notebook-server/session", { method: "DELETE", anonymous: true }),
 
   connections: () => request<Connection[]>("/connections"),
   createConnection: (body: ConnectionIn) => request<Connection>("/connections", { method: "POST", body }),

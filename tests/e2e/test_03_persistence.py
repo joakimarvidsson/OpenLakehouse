@@ -7,6 +7,7 @@ a stack restored from backup — must reproduce it exactly.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -30,6 +31,14 @@ def fingerprint(admin) -> dict:
     fp["succeeded_runs"] = sorted(r["id"] for r in runs if r["status"] == "succeeded")
     fp["users"] = sorted(u["username"] for u in admin.ok("GET", "/users"))
     fp["projects"] = sorted(p["name"] for p in admin.ok("GET", "/projects"))
+    # Notebook files live on their own volume (ADR-0019): names and content must survive restart/restore.
+    fp["notebooks"] = {
+        p: sorted(
+            [n["name"], hashlib.sha256(admin.ok("GET", f"/notebooks/{p}/{n['name']}")["source"].encode()).hexdigest()]
+            for n in admin.ok("GET", f"/notebooks/{p}")
+        )
+        for p in fp["projects"]
+    }
     return fp
 
 

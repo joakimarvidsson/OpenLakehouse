@@ -1,5 +1,6 @@
 # Rendered by the nginx image entrypoint (envsubst) into /etc/nginx/conf.d/default.conf.
-# Only variables defined in the environment are substituted: OLH_API_UPSTREAM, NGINX_LOCAL_RESOLVERS.
+# Only variables defined in the environment are substituted: OLH_API_UPSTREAM, NGINX_LOCAL_RESOLVERS,
+# OLH_NOTEBOOKS_UPSTREAM, OLH_NOTEBOOK_SERVER_TOKEN.
 
 server_tokens off;
 
@@ -63,5 +64,91 @@ server {
         include /etc/nginx/snippets/security-headers.conf;
         add_header Cache-Control "no-cache" always;
         try_files $uri $uri/ /index.html;
+    }
+}
+
+# Notebook origin (ADR-0019): the marimo editor under /notebooks/ on its own port, so notebook output
+# (arbitrary HTML/JS written by engineers) never runs on the workspace origin that holds the session token.
+# Every request, including the websocket upgrade, is authorised by the API from the HttpOnly `olh_nb`
+# cookie (auth_request); nginx then injects the marimo server token. The marimo port is not published.
+server {
+    listen 8081;
+    server_name _;
+
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;
+    resolver_timeout 5s;
+
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    location = /_olh_auth {
+        internal;
+        set $olh_api ${OLH_API_UPSTREAM};
+        # With a variable and a URI in proxy_pass, the URI below replaces the request URI.
+        proxy_pass $olh_api/api/notebook-server/auth;
+        proxy_http_version 1.1;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header Authorization "";
+        proxy_set_header Upgrade "";
+        proxy_set_header Connection "";
+        proxy_set_header Cookie $http_cookie;
+        proxy_set_header X-Original-URI $request_uri;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 10s;
+    }
+
+    location @nb_unauthorized {
+        default_type text/plain;
+        include /etc/nginx/snippets/notebook-headers.conf;
+        return 401 "Not signed in to notebooks. Open the notebook from the OpenLakehouse workspace (Notebooks page).\n";
+    }
+
+    location @nb_forbidden {
+        default_type text/plain;
+        include /etc/nginx/snippets/notebook-headers.conf;
+        return 403 "The notebook editor requires the engineer role. Use Run on the Notebooks page instead.\n";
+    }
+
+    location = /notebooks {
+        return 302 /notebooks/;
+    }
+
+    location /notebooks/ {
+        auth_request /_olh_auth;
+        auth_request_set $olh_user $upstream_http_x_olh_user;
+        error_page 401 = @nb_unauthorized;
+        error_page 403 = @nb_forbidden;
+
+        set $olh_nb ${OLH_NOTEBOOKS_UPSTREAM};
+        proxy_pass $olh_nb;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        # Replaces anything the browser sent: marimo only accepts requests carrying the server token.
+        proxy_set_header Authorization "Bearer ${OLH_NOTEBOOK_SERVER_TOKEN}";
+        proxy_set_header X-OLH-User $olh_user;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_connect_timeout 10s;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        proxy_buffering off;
+        client_max_body_size 50m;
+        proxy_hide_header X-Frame-Options;
+        proxy_hide_header Content-Security-Policy;
+        include /etc/nginx/snippets/notebook-headers.conf;
+    }
+
+    location / {
+        default_type text/plain;
+        include /etc/nginx/snippets/notebook-headers.conf;
+        return 404 "Not found\n";
     }
 }

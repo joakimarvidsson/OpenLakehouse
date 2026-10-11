@@ -55,11 +55,19 @@ def decrypt_secret(token: str) -> str:
     return _fernet().decrypt(token.encode()).decode()
 
 
+# Notebook tokens (ADR-0019) are capped at this role: code in a notebook (written by any engineer) can never
+# act as an admin, even when an admin runs or opens it.
+NOTEBOOK_MAX_ROLE = "engineer"
+NOTEBOOK_TOKEN_TYPE = "nb"  # noqa: S105 — token type marker, not a secret
+
+
 @dataclass(frozen=True)
 class Principal:
     id: str
     username: str
     role: str
+    # "session": interactive login token; "notebook": short-lived token handed to notebook code.
+    scope: str = "session"
 
     def has_role(self, minimum: str) -> bool:
         return ROLE_RANK[self.role] >= ROLE_RANK[minimum]
@@ -77,6 +85,44 @@ def issue_token(user: User) -> tuple[str, int]:
         "iss": "openlakehouse",
     }
     return jwt.encode(payload, s.jwt_secret.get_secret_value(), algorithm="HS256"), s.jwt_ttl_seconds
+
+
+def issue_notebook_token(p: Principal, ttl_seconds: int, purpose: str) -> str:
+    """Short-lived token for notebook code acting as ``p`` (``typ=nb``; role capped at engineer on use)."""
+    s = get_settings()
+    now = datetime.now(UTC)
+    payload = {
+        "sub": p.id,
+        "usr": p.username,
+        "role": p.role,
+        "typ": NOTEBOOK_TOKEN_TYPE,
+        "pur": purpose,
+        "iat": now,
+        "exp": now + timedelta(seconds=ttl_seconds),
+        "iss": "openlakehouse",
+    }
+    return jwt.encode(payload, s.jwt_secret.get_secret_value(), algorithm="HS256")
+
+
+def _effective_role(role: str, scope: str) -> str:
+    if scope == "notebook" and ROLE_RANK[role] > ROLE_RANK[NOTEBOOK_MAX_ROLE]:
+        return NOTEBOOK_MAX_ROLE
+    return role
+
+
+def principal_from_token(token: str, db: Session) -> Principal | None:
+    """Validate a token (session or notebook) and re-check the user; None when invalid/expired/disabled."""
+    try:
+        claims = jwt.decode(
+            token, get_settings().jwt_secret.get_secret_value(), algorithms=["HS256"], issuer="openlakehouse"
+        )
+    except jwt.PyJWTError:
+        return None
+    user = db.scalar(select(User).where(User.id == claims.get("sub")))
+    if user is None or user.disabled:
+        return None
+    scope = "notebook" if claims.get("typ") == NOTEBOOK_TOKEN_TYPE else "session"
+    return Principal(id=user.id, username=user.username, role=_effective_role(user.role, scope), scope=scope)
 
 
 def audit(
@@ -122,7 +168,8 @@ def current_principal(
     user = db.scalar(select(User).where(User.id == claims["sub"]))
     if user is None or user.disabled:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "User disabled or removed")
-    return Principal(id=user.id, username=user.username, role=user.role)
+    scope = "notebook" if claims.get("typ") == NOTEBOOK_TOKEN_TYPE else "session"
+    return Principal(id=user.id, username=user.username, role=_effective_role(user.role, scope), scope=scope)
 
 
 def require(minimum: str):
@@ -138,6 +185,21 @@ def require(minimum: str):
                 f"requires role {minimum}, has {p.role}",
             )
             raise HTTPException(status.HTTP_403_FORBIDDEN, f"Requires role '{minimum}' or higher")
+        return p
+
+    return _dep
+
+
+def require_session(minimum: str):
+    """Like ``require`` but refuses notebook tokens: actions only a person in the workspace may take
+    (opening notebook sessions, starting notebook runs), so notebook code cannot mint or extend tokens."""
+
+    inner = require(minimum)
+
+    def _dep(request: Request, p: Principal = Depends(inner)) -> Principal:  # noqa: B008
+        if p.scope != "session":
+            audit("authz", "denied", p.username, f"{request.method} {request.url.path}", "notebook token not allowed")
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Not allowed with a notebook token")
         return p
 
     return _dep

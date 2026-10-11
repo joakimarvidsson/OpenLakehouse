@@ -7,9 +7,23 @@ command output proves them.
 
 **Milestone:** M0 complete except CI execution (no remote repository yet); M1 complete; M2 in
 progress (lite orchestration, Pandera contracts, connectors and the full profile with Dagster +
-Marquez done and accepted); M3 started (Trino + Spark engines done and accepted).
+Marquez done and accepted); M3 in progress (Trino + Spark engines and marimo notebooks done and accepted).
 
 ### Verified
+- M3 part 2, notebooks (2026-10-11, ADR-0019): marimo 0.25.1 in a hardened `notebooks` container (lite
+  profile, internal-only network, non-root, read-only rootfs), editor on a separate notebook origin
+  (`OLH_NOTEBOOK_PORT`, default 8082) behind nginx `auth_request` with an HttpOnly `olh_nb` notebook token
+  (capped at engineer), notebook files per project via the API (viewer+ list/read/run, engineer+
+  create/save/rename/delete/edit), headless runs as the caller, `gold-features` template, Notebooks page.
+  Lite `scripts/acceptance.sh` exit 0: 316 unit, e2e 55 passed + 31 skipped (incl. 8 in `test_08_notebooks`:
+  template run returns the Gold row count as engineer and analyst; CTAS from viewer- and analyst-run notebooks
+  → 403; notebook tokens capped below admin; RBAC + path traversal names; unauthenticated/bogus/API-token
+  requests and websocket upgrade on `/notebooks/` → 401; marimo/agent ports unreachable), 14 browser + 1
+  skipped (incl. 2 notebook tests: create, open and render the template in the editor; viewer can run but not open or edit), restart, backup, isolated
+  restore (notebooks in the fingerprint). `OLH_ACC_PROFILE=full scripts/acceptance.sh` exit 0: 316 unit, e2e 85
+  passed + 1 skipped, 15 browser, restart, isolated restore. Notebook container peak 290 MiB (lite) / 296 MiB
+  (full); lite stack peak ~1.6 GiB. Known gaps: one shared kernel container (no per-user isolation, kernels can
+  read the marimo server token), JupyterLab not built, Spark not available in notebooks.
 - M3 part 1, Trino + Spark (2026-10-11, ADR-0018): `OLH_ACC_PROFILE=full scripts/acceptance.sh` exit 0
   with 269 unit, e2e 77 passed + 1 skipped (all earlier suites + 24 in `test_07_engines`: Trino via
   the API matches DuckDB on Gold; Spark create/append/schema evolution read by DuckDB and Trino;
@@ -80,7 +94,7 @@ Marquez done and accepted); M3 started (Trino + Spark engines done and accepted)
    control-plane runs, ADR-0017); dev/test/prod catalogs; SQL transformation ADR. Full-profile
    follow-ups: Dagster asset view of plugin outputs; backups of the dagster/marquez databases (not
    needed for recovery today); a browser test for the run → Dagster link.
-3. M3: notebooks (Marimo/JupyterLab, Spark Connect as a backend); dashboards; table maintenance
+3. M3: dashboards; notebooks follow-ups (per-user kernels/JupyterHub with OIDC in M6, Spark in notebooks); table maintenance
    (compaction/expiry on Spark); decide on Polaris drop-with-purge (Trino DROP TABLE); export via Trino.
 
 ### Blockers / environment notes

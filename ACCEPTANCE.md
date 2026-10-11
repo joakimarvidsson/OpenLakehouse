@@ -16,7 +16,7 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | 7 | Clean and transform into Silver | ✅ | `test_silver_is_clean` |
 | 8 | Generate reusable Gold features | ✅ | `test_bronze_silver_gold_tables_exist`, `domains/markets/tests/test_features_sql.py` |
 | 9 | Query the resulting dataset in SQL | ✅ | `test_sql_query_gold`, browser test |
-| 10 | Open the dataset in a Python notebook | ⬜ | M3 |
+| 10 | Open the dataset in a Python notebook | ✅ | Lite + full: `tests/browser/test_notebooks.py::test_create_open_and_render_template_notebook` (create from the template on the Notebooks page, open the marimo editor on the notebook origin, rendered Gold row count/table/Altair chart computed as the signed-in user), `tests/e2e/test_08_notebooks.py::test_template_notebook_runs_sql_on_gold_as_the_caller` (headless run returns the Gold row count) |
 | 11 | Run the query through an independent engine | ✅ | Full profile: `tests/e2e/test_07_engines.py::test_trino_is_listed_and_reads_gold_like_duckdb` (Trino via the API = DuckDB on Gold), `test_time_travel_by_snapshot_id_agrees` (DuckDB, Trino, Spark), `scripts/acceptance.sh` Spark batch job (`./olh spark-submit`), `tests/browser/test_ui.py::test_sql_editor_on_trino`; lite: `test_second_engine_reads_same_table` (PyIceberg/Arrow vs DuckDB) |
 | 12 | Schedule a pipeline and inspect execution logs | ✅ | `test_04_orchestration.py::test_cron_schedule_fires_and_does_not_overlap`, `test_run_medallion_pipeline`, `tests/browser/test_orchestration.py` |
 | 13 | Train a baseline ML model | ⬜ | M4 |
@@ -33,6 +33,11 @@ screenshot is never evidence. Test locations are relative to the repo root.
 ## Additional gates
 | Gate | Status | Test |
 |---|---|---|
+| Notebook code cannot write with a viewer/analyst role (CTAS → 403 from the API) | ✅ | `test_08_notebooks.py::test_notebook_code_cannot_write_with_a_non_writer_role[viewer,analyst]`, `tests/browser/test_notebooks.py::test_viewer_can_run_but_not_open_or_edit` |
+| Notebook tokens capped below admin; cannot mint sessions or runs | ✅ | `test_08_notebooks.py::test_notebook_tokens_are_capped_below_admin`, `apps/api/tests/test_notebooks.py` |
+| Notebook origin denies unauthenticated access (incl. websocket); marimo/agent ports unreachable from the platform network | ✅ | `test_08_notebooks.py::test_notebook_origin_requires_a_notebook_session`, `test_marimo_and_agent_ports_are_not_reachable_from_the_platform_network` |
+| Notebook names / path traversal / planted symlinks rejected | ✅ | `test_08_notebooks.py::test_notebook_rbac_and_names`, `apps/api/tests/test_notebooks.py`, `packages/notebooks/tests/test_store.py` |
+| Notebooks survive restart, backup and isolated restore | ✅ | `test_03_persistence.py` fingerprint (notebook names + content hashes) in `scripts/acceptance.sh` |
 | Time travel to a previous snapshot | ✅ | `test_incremental_run_and_time_travel` |
 | Incremental processing (watermark) and idempotent re-runs | ✅ | `test_incremental_run_and_time_travel`, `test_rerun_is_idempotent` |
 | Read-only catalog principal cannot create/drop/commit | ✅ | `test_reader_principal_cannot_modify_catalog` |

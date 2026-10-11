@@ -26,7 +26,7 @@ SRC="$(find "$WORK" -mindepth 1 -maxdepth 1 -type d | head -1)"
 
 ENV_FILE="$ROOT/.env.$NAME"
 umask 077
-grep -vE '^(OLH_(WEB|API|POLARIS|S3|S3_CONSOLE)_PORT|OLH_NETWORK)=' "$BASE_ENV" > "$ENV_FILE"
+grep -vE '^(OLH_(WEB|API|POLARIS|S3|S3_CONSOLE|NOTEBOOK)_PORT|OLH_NETWORK)=' "$BASE_ENV" > "$ENV_FILE"
 cat >> "$ENV_FILE" <<ENV
 OLH_NETWORK=$NAME
 OLH_WEB_PORT=$((8080 + OFFSET))
@@ -34,6 +34,7 @@ OLH_API_PORT=$((8000 + OFFSET))
 OLH_POLARIS_PORT=$((8181 + OFFSET))
 OLH_S3_PORT=$((9000 + OFFSET))
 OLH_S3_CONSOLE_PORT=$((9001 + OFFSET))
+OLH_NOTEBOOK_PORT=$((8082 + OFFSET))
 ENV
 set -a; source "$ENV_FILE"; set +a
 export OLH_ENV_FILE="$ENV_FILE"
@@ -50,6 +51,10 @@ echo "[restore] restoring warehouse objects"
 docker run --rm --network "$NAME" --user "$(id -u):$(id -g)" -v "$SRC/objects:/backup:ro" \
   -e OLH_S3_ROOT_USER -e OLH_S3_ROOT_PASSWORD -e OLH_WAREHOUSE_BUCKET -e OLH_S3_ENDPOINT=http://rustfs:9000 \
   "openlakehouse/api:${OLH_VERSION:-dev}" python -m openlakehouse.ops.objects restore /backup
+if [[ -f "$SRC/notebooks.tar" ]]; then
+  echo "[restore] restoring notebooks"
+  compose run --rm --no-deps -T notebooks tar -C /notebooks -xf - < "$SRC/notebooks.tar"
+fi
 echo "[restore] starting the platform"
 compose up -d --wait --no-build
 echo "[restore] done. Web UI: http://${OLH_BIND:-127.0.0.1}:$OLH_WEB_PORT  API: http://${OLH_BIND:-127.0.0.1}:$OLH_API_PORT/api"

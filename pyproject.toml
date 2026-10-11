@@ -9,7 +9,7 @@ dependencies = []
 package = false
 
 [tool.uv.workspace]
-members = ["apps/api", "domains/markets", "packages/sdk-python", "packages/connectors", "packages/orchestration-dagster"]
+members = ["apps/api", "domains/markets", "packages/sdk-python", "packages/connectors", "packages/orchestration-dagster", "packages/notebooks"]
 
 [dependency-groups]
 dev = [
@@ -22,6 +22,7 @@ dev = [
   "openlakehouse-connectors",
   "openlakehouse-sdk",
   "openlakehouse-orchestration-dagster",
+  "openlakehouse-notebooks",
 ]
 
 [tool.uv.sources]
@@ -30,6 +31,7 @@ openlakehouse-markets = { workspace = true }
 openlakehouse-connectors = { workspace = true }
 openlakehouse-sdk = { workspace = true }
 openlakehouse-orchestration-dagster = { workspace = true }
+openlakehouse-notebooks = { workspace = true }
 
 [tool.ruff]
 line-length = 120
@@ -50,6 +52,7 @@ testpaths = [
   "packages/sdk-python/tests",
   "packages/connectors/tests",
   "packages/orchestration-dagster/tests",
+  "packages/notebooks/tests",
 ]
 markers = [
   "e2e: requires a running OpenLakehouse stack (./olh up)",

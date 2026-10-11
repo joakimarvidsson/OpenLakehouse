@@ -504,3 +504,65 @@ export interface LandingUpload {
   path: string;
   size: number;
 }
+
+// ---------------------------------------------------------------- notebooks (ADR-0019)
+
+export interface NotebookFile {
+  project: string;
+  project_dir: string;
+  name: string;
+  file: string;
+  size: number;
+  modified: number;
+}
+
+export interface NotebookDetail extends NotebookFile {
+  source: string;
+}
+
+export interface NotebookTemplate {
+  name: string;
+  title: string;
+  description: string;
+}
+
+export interface NotebookSession {
+  project: string;
+  name: string;
+  path: string;
+  url: string | null;
+  port: number;
+  expires_in: number;
+}
+
+export interface NotebookOutput {
+  type: string;
+  kind?: string;
+  mimetype?: string;
+  data?: string;
+  rows?: number;
+  columns?: string[];
+  mark?: string;
+}
+
+export interface NotebookRunResult {
+  project: string;
+  name: string;
+  user: string;
+  ok: boolean;
+  error: string | null;
+  traceback?: string | null;
+  outputs: NotebookOutput[];
+  values: Record<string, unknown>;
+  elapsed_ms: number;
+  log?: string;
+}
+
+export interface NotebookServerStatus {
+  configured: boolean;
+  reachable: boolean | null;
+  error: string | null;
+  public_url: string | null;
+  public_port: number;
+  can_edit: boolean;
+}

@@ -2,12 +2,31 @@ from __future__ import annotations
 
 import io
 import os
+import re
 import time
 import uuid
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import quote
 
 import httpx
+
+_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
+
+
+def _seg(value: str) -> str:
+    return quote(value, safe="")
+
+
+def _token_from_env() -> str | None:
+    tok = os.environ.get("OLH_TOKEN")
+    if tok:
+        return tok.strip()
+    path = os.environ.get("OLH_TOKEN_FILE")
+    if path:
+        with open(path, encoding="utf-8") as f:
+            return f.read().strip() or None
+    return None
 
 
 class ApiError(RuntimeError):
@@ -38,7 +57,8 @@ class QueryResult:
 
 class Client:
     """Thin, typed-ish wrapper over the REST API. Base URL may point at the web UI (which proxies
-    ``/api``) or directly at the API service. Credentials default to OLH_USER / OLH_PASSWORD."""
+    ``/api``) or directly at the API service. Credentials default to OLH_TOKEN, then OLH_TOKEN_FILE,
+    then OLH_USER / OLH_PASSWORD."""
 
     def __init__(
         self,
@@ -51,6 +71,8 @@ class Client:
     ) -> None:
         base = (base_url or os.environ.get("OLH_URL", "http://127.0.0.1:8080")).rstrip("/")
         self._http = httpx.Client(base_url=f"{base}/api", timeout=timeout)
+        if token is None and not (username or password):
+            token = _token_from_env()
         if token is None:
             username = username or os.environ.get("OLH_USER")
             password = password or os.environ.get("OLH_PASSWORD")
@@ -60,6 +82,11 @@ class Client:
                 "access_token"
             ]
         self._http.headers["Authorization"] = f"Bearer {token}"
+
+    @classmethod
+    def from_env(cls, **kw: Any) -> Client:
+        """Client from OLH_URL plus OLH_TOKEN / OLH_TOKEN_FILE / OLH_USER+OLH_PASSWORD."""
+        return cls(**kw)
 
     def _request(self, method: str, path: str, auth: bool = True, raw: bool = False, **kw: Any) -> Any:
         r = self._http.request(method, path, **kw)
@@ -73,6 +100,10 @@ class Client:
             return r
         return r.json() if r.content else None
 
+    def whoami(self) -> dict[str, Any]:
+        """The user this client acts as (``GET /auth/me``)."""
+        return self._request("GET", "/auth/me")
+
     # --- catalog ---
     def namespaces(self) -> list[dict[str, Any]]:
         return self._request("GET", "/catalog/namespaces")
@@ -84,8 +115,12 @@ class Client:
         return self._request("GET", f"/catalog/tables/{namespace}/{name}")
 
     # --- sql ---
-    def sql(self, query: str, limit: int = 1000) -> QueryResult:
-        body = self._request("POST", "/sql/execute", json={"sql": query, "limit": limit, "query_id": uuid.uuid4().hex})
+    def sql(self, query: str, limit: int = 1000, engine: str = "duckdb") -> QueryResult:
+        body = self._request(
+            "POST",
+            "/sql/execute",
+            json={"sql": query, "limit": limit, "engine": engine, "query_id": uuid.uuid4().hex},
+        )
         return QueryResult(
             body["query_id"], body["columns"], body["rows"], body["row_count"], body["truncated"], body["elapsed_ms"]
         )
@@ -96,6 +131,38 @@ class Client:
 
         r = self._request("POST", "/sql/export", json={"sql": query, "format": "parquet"}, raw=True)
         return pq.read_table(io.BytesIO(r.content))
+
+    def read_table(self, namespace: str, name: str, limit: int | None = None):
+        """A table as a pyarrow.Table, read through the API with this client's identity and role (the API's
+        read path: reader catalog principal + vended read-only credentials for non-engineers)."""
+        for part in (namespace, name):
+            if not _IDENT.fullmatch(part):
+                raise ValueError(f"invalid identifier {part!r}")
+        q = f"SELECT * FROM lakehouse.{namespace}.{name}"
+        if limit is not None:
+            q += f" LIMIT {int(limit)}"
+        return self.sql_arrow(q)
+
+    # --- notebooks (ADR-0019) ---
+    def notebooks(self, project: str) -> list[dict[str, Any]]:
+        return self._request("GET", f"/notebooks/{_seg(project)}")
+
+    def notebook(self, project: str, name: str) -> dict[str, Any]:
+        return self._request("GET", f"/notebooks/{_seg(project)}/{_seg(name)}")
+
+    def create_notebook(self, project: str, name: str, template: str = "gold-features") -> dict[str, Any]:
+        return self._request("POST", f"/notebooks/{_seg(project)}", json={"name": name, "template": template})
+
+    def save_notebook(self, project: str, name: str, source: str) -> dict[str, Any]:
+        return self._request("PUT", f"/notebooks/{_seg(project)}/{_seg(name)}", json={"source": source})
+
+    def delete_notebook(self, project: str, name: str) -> None:
+        self._request("DELETE", f"/notebooks/{_seg(project)}/{_seg(name)}")
+
+    def run_notebook(self, project: str, name: str, timeout_s: int | None = None) -> dict[str, Any]:
+        """Execute a stored notebook headlessly in the notebook container, as this client's user."""
+        body = {"timeout_s": timeout_s} if timeout_s else {}
+        return self._request("POST", f"/notebooks/{_seg(project)}/{_seg(name)}/run", json=body)
 
     # --- pipelines ---
     def pipelines(self) -> list[dict[str, Any]]:

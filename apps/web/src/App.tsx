@@ -14,6 +14,7 @@ const RunDetailPage = lazy(() => import("./pages/RunDetail"));
 const SchedulesPage = lazy(() => import("./pages/Schedules"));
 const BackfillDetailPage = lazy(() => import("./pages/BackfillDetail"));
 const ConnectionsPage = lazy(() => import("./pages/Connections"));
+const NotebooksPage = lazy(() => import("./pages/Notebooks"));
 const ComputePage = lazy(() => import("./pages/Compute"));
 const SettingsPage = lazy(() => import("./pages/Settings"));
 const MachineLearningPage = lazy(() => import("./pages/Planned").then((m) => ({ default: m.MachineLearningPage })));
@@ -65,6 +66,7 @@ export function App() {
         <Route path="schedules" element={<Page><SchedulesPage /></Page>} />
         <Route path="schedules/backfills/:backfillId" element={<Page><BackfillDetailPage /></Page>} />
         <Route path="connections" element={<Page><ConnectionsPage /></Page>} />
+        <Route path="notebooks" element={<Page><NotebooksPage /></Page>} />
         <Route path="ml" element={<Page><MachineLearningPage /></Page>} />
         <Route path="dashboards" element={<Page><DashboardsPage /></Page>} />
         <Route path="compute" element={<Page><ComputePage /></Page>} />
