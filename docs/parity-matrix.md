@@ -1,0 +1,34 @@
+# Databricks capability parity (honest status)
+
+Statuses: **Implemented and tested** · **Partially implemented** · **Planned** · **Unsupported**.
+"Implemented and tested" requires an automated test listed in `ACCEPTANCE.md`. OpenLakehouse does
+not claim feature parity with commercial Databricks. Last reviewed: 2026-10-11 (M1 slice).
+
+| Databricks capability | OpenLakehouse equivalent | Status |
+|---|---|---|
+| Delta Lake tables, ACID commits | Apache Iceberg v2 via Polaris (atomic catalog commits) | Implemented and tested |
+| Time travel | Iceberg snapshots; `AT (VERSION => id)` in SQL; snapshot picker in UI | Implemented and tested |
+| Unity Catalog: catalogs/schemas/tables | Polaris catalog + namespaces (brz/slv/gld/plt/sbx) | Partially implemented (single catalog) |
+| Unity Catalog: grants | Polaris catalog roles, read vs write principals | Partially implemented (catalog-wide, per access level) |
+| Unity Catalog: row filters / column masks | – | Unsupported |
+| Credential vending / storage isolation | Polaris STS vending on RustFS, path-scoped, read-only for readers | Implemented and tested |
+| Auto Loader / ingestion | Pipeline plugins (synthetic markets source) | Partially implemented (connectors M2) |
+| Delta Live Tables / medallion pipelines | Plugin pipelines with steps, quality checks, quarantine, watermarks | Partially implemented (no declarative DSL, no schedules) |
+| Workflows / Jobs scheduling | Dagster (planned) | Planned (M2) |
+| Expectations / data quality | Built-in per-run checks; Pandera planned | Partially implemented |
+| Lineage | Pipeline-recorded table lineage + OpenLineage events | Partially implemented |
+| Databricks SQL editor | SQL editor: history, saved queries, export, cancel, autocomplete | Implemented and tested (API); UI covered by browser test |
+| SQL warehouses (serverless/distributed) | DuckDB (single node); Trino planned | Partially implemented |
+| Spark clusters | Spark 4.1 (planned) | Planned (M3) |
+| Notebooks | Marimo / JupyterLab (planned) | Planned (M3) |
+| Dashboards / AI/BI | Native charts / Superset (planned) | Planned (M3) |
+| MLflow tracking + registry | MLflow 3 (planned) | Planned (M4) |
+| Feature store | Gold feature tables today; Feast/point-in-time API planned | Partially implemented (tables only) |
+| Model serving | FastAPI/MLflow runtime (planned) | Planned (M4) |
+| Databricks Assistant / Genie | Local-LLM assistant (optional) | Planned (M7) |
+| MCP / agent access | MCP server, read-only default | Planned (M7) |
+| SSO (SAML/OIDC), SCIM | Keycloak OIDC | Planned (M6) |
+| Audit logs | Control-plane audit log | Implemented and tested |
+| System tables / monitoring | Health/compute endpoints; Prometheus/Grafana planned | Partially implemented |
+| Repos / Git folders | – | Planned (M3) |
+| Multi-cloud managed service, serverless compute, Photon | – | Unsupported (out of scope for self-hosted OSS) |

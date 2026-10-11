@@ -1,0 +1,22 @@
+# secrets & local state — never commit
+.env
+.env.*
+!.env.example
+backups/
+reports/
+*.dump
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+# node
+node_modules/
+apps/web/dist/
+apps/web/coverage/
+# data / models
+data/
+*.parquet
+mlruns/

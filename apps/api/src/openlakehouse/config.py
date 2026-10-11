@@ -1,0 +1,58 @@
+"""Runtime configuration, read from environment variables (prefix ``OLH_``)."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="OLH_", extra="ignore")
+
+    version: str = "dev"
+    environment: str = Field("dev", description="dev | test | prod; isolates catalog + bucket prefixes")
+
+    database_url: str = "postgresql+psycopg://olh:olh@localhost:5432/openlakehouse"
+    data_dir: Path = Path("/var/lib/openlakehouse")
+
+    # Auth
+    jwt_secret: SecretStr
+    jwt_ttl_seconds: int = 8 * 3600
+    admin_user: str = "admin"
+    admin_password: SecretStr | None = None
+
+    # Lakehouse
+    polaris_url: str = "http://polaris:8181"
+    polaris_mgmt_url: str = "http://polaris:8182"
+    polaris_realm: str = "OPENLAKEHOUSE"
+    polaris_root_id: str
+    polaris_root_secret: SecretStr
+    catalog: str = "lakehouse"
+    warehouse_bucket: str = "lakehouse"
+    s3_endpoint: str = "http://rustfs:9000"
+    s3_region: str = "us-east-1"
+    s3_root_user: str
+    s3_root_password: SecretStr
+
+    # Limits
+    max_concurrent_runs: int = 2
+    query_timeout_s: int = 300
+    max_result_rows: int = 10_000
+    export_max_rows: int = 5_000_000
+
+    @property
+    def warehouse_location(self) -> str:
+        return f"s3://{self.warehouse_bucket}/warehouse/{self.catalog}"
+
+    @property
+    def duckdb_extension_dir(self) -> Path | None:
+        p = Path("/opt/duckdb/extensions")
+        return p if p.exists() else None
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()  # type: ignore[call-arg]

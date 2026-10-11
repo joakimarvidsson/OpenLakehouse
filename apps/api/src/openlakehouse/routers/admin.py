@@ -1,0 +1,188 @@
+"""Projects, users, audit."""
+
+from __future__ import annotations
+
+import re
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import Response
+from pydantic import BaseModel, Field
+from sqlalchemy import desc, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from ..db import AuditEvent, Project, User, get_db
+from ..lakehouse.catalog import reset_catalog_cache
+from ..lakehouse.polaris import rotate_service_credentials
+from ..lakehouse.query import query_service
+from ..schemas import UserOut, user_out
+from ..security import ROLES, Admin, Engineer, Viewer, audit, hash_password
+
+router = APIRouter(tags=["admin"])
+
+TEMPLATES = [
+    {"name": "blank", "title": "Blank project", "description": "An empty project."},
+    {
+        "name": "markets-research",
+        "title": "Markets research",
+        "description": "Synthetic OHLCV medallion pipeline with Gold features (markets_medallion).",
+    },
+]
+NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.-]{0,127}$")
+
+
+class ProjectIn(BaseModel):
+    name: str = Field(min_length=1, max_length=128)
+    description: str = ""
+    template: str | None = None
+
+
+def _project(p: Project) -> dict[str, Any]:
+    return {
+        "id": p.id,
+        "name": p.name,
+        "description": p.description,
+        "template": p.template,
+        "created_by": p.created_by,
+        "created_at": p.created_at,
+    }
+
+
+@router.get("/projects/templates")
+def templates(p: Viewer) -> list[dict[str, str]]:
+    return TEMPLATES
+
+
+@router.get("/projects")
+def list_projects(p: Viewer, db: Annotated[Session, Depends(get_db)]) -> list[dict[str, Any]]:
+    return [_project(x) for x in db.scalars(select(Project).order_by(Project.name))]
+
+
+@router.post("/projects", status_code=201)
+def create_project(body: ProjectIn, p: Engineer, db: Annotated[Session, Depends(get_db)]) -> dict[str, Any]:
+    if not NAME.match(body.name):
+        raise HTTPException(422, "Invalid project name")
+    if body.template and body.template not in {t["name"] for t in TEMPLATES}:
+        raise HTTPException(422, f"Unknown template {body.template}")
+    proj = Project(name=body.name, description=body.description, template=body.template, created_by=p.username)
+    db.add(proj)
+    try:
+        db.commit()
+    except IntegrityError:
+        raise HTTPException(409, f"Project {body.name} already exists") from None
+    audit("project.create", "allowed", p.username, body.name)
+    return _project(proj)
+
+
+@router.get("/projects/{project_id}")
+def get_project(project_id: str, p: Viewer, db: Annotated[Session, Depends(get_db)]) -> dict[str, Any]:
+    proj = db.get(Project, project_id)
+    if proj is None:
+        raise HTTPException(404, "Project not found")
+    return _project(proj)
+
+
+@router.delete("/projects/{project_id}", status_code=204)
+def delete_project(project_id: str, p: Admin, db: Annotated[Session, Depends(get_db)]) -> Response:
+    proj = db.get(Project, project_id)
+    if proj is None:
+        raise HTTPException(404, "Project not found")
+    db.delete(proj)
+    db.commit()
+    audit("project.delete", "allowed", p.username, proj.name)
+    return Response(status_code=204)
+
+
+class UserIn(BaseModel):
+    username: str = Field(pattern=r"^[a-z][a-z0-9_.-]{1,63}$")
+    password: str = Field(min_length=12, max_length=256)
+    role: str
+    display_name: str = ""
+
+
+class UserPatch(BaseModel):
+    role: str | None = None
+    disabled: bool | None = None
+    password: str | None = Field(None, min_length=12, max_length=256)
+
+
+@router.get("/users", response_model=list[UserOut])
+def list_users(p: Admin, db: Annotated[Session, Depends(get_db)]) -> list[UserOut]:
+    return [user_out(u) for u in db.scalars(select(User).order_by(User.username))]
+
+
+@router.post("/users", response_model=UserOut, status_code=201)
+def create_user(body: UserIn, p: Admin, db: Annotated[Session, Depends(get_db)]) -> UserOut:
+    if body.role not in ROLES:
+        raise HTTPException(422, f"role must be one of {ROLES}")
+    u = User(
+        username=body.username,
+        display_name=body.display_name,
+        role=body.role,
+        password_hash=hash_password(body.password),
+    )
+    db.add(u)
+    try:
+        db.commit()
+    except IntegrityError:
+        raise HTTPException(409, "Username already exists") from None
+    audit("user.create", "allowed", p.username, body.username, f"role={body.role}")
+    return user_out(u)
+
+
+@router.patch("/users/{user_id}", response_model=UserOut)
+def update_user(user_id: str, body: UserPatch, p: Admin, db: Annotated[Session, Depends(get_db)]) -> UserOut:
+    u = db.get(User, user_id)
+    if u is None:
+        raise HTTPException(404, "User not found")
+    if body.role is not None:
+        if body.role not in ROLES:
+            raise HTTPException(422, f"role must be one of {ROLES}")
+        if u.id == p.id and body.role != "admin":
+            raise HTTPException(409, "You cannot remove your own admin role")
+        u.role = body.role
+    if body.disabled is not None:
+        if u.id == p.id and body.disabled:
+            raise HTTPException(409, "You cannot disable yourself")
+        u.disabled = body.disabled
+    if body.password:
+        u.password_hash = hash_password(body.password)
+    db.commit()
+    audit(
+        "user.update",
+        "allowed",
+        p.username,
+        u.username,
+        f"role={body.role} disabled={body.disabled} password={'changed' if body.password else 'unchanged'}",
+    )
+    return user_out(u)
+
+
+@router.get("/audit")
+def audit_log(
+    p: Admin, db: Annotated[Session, Depends(get_db)], limit: int = Query(100, ge=1, le=1000)
+) -> list[dict[str, Any]]:
+    rows = db.scalars(select(AuditEvent).order_by(desc(AuditEvent.id)).limit(limit))
+    return [
+        {
+            "id": r.id,
+            "at": r.at,
+            "username": r.username,
+            "action": r.action,
+            "resource": r.resource,
+            "outcome": r.outcome,
+            "detail": r.detail,
+        }
+        for r in rows
+    ]
+
+
+@router.post("/admin/rotate-catalog-credentials")
+def rotate(p: Admin) -> dict[str, Any]:
+    """Rotate the Polaris service principals' secrets (see docs/operations/credential-rotation.md)."""
+    rotated = rotate_service_credentials()
+    reset_catalog_cache()
+    query_service().reset()
+    audit("catalog.credentials.rotate", "allowed", p.username, ",".join(rotated))
+    return {"rotated": rotated}

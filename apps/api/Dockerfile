@@ -1,0 +1,36 @@
+# syntax=docker/dockerfile:1.7
+# OpenLakehouse API image. Build context: repository root.
+FROM python:3.13.16-slim-bookworm AS build
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy PIP_DISABLE_PIP_VERSION_CHECK=1
+# Optional: a CA bundle for builds behind a TLS-intercepting proxy (OLH_BUILD_CA_BUNDLE). Not kept in the image.
+RUN --mount=type=secret,id=build_ca,required=false \
+    if [ -s /run/secrets/build_ca ]; then cp /run/secrets/build_ca /tmp/ca.crt; fi
+ENV SSL_CERT_FILE=/tmp/ca.crt PIP_CERT=/tmp/ca.crt
+RUN if [ ! -s /tmp/ca.crt ]; then cp /etc/ssl/certs/ca-certificates.crt /tmp/ca.crt; fi \
+ && pip install --no-cache-dir uv==0.11.32
+WORKDIR /src
+COPY pyproject.toml uv.lock ./
+COPY apps/api/pyproject.toml apps/api/pyproject.toml
+COPY domains/markets/pyproject.toml domains/markets/pyproject.toml
+COPY apps/api/src apps/api/src
+COPY domains/markets/src domains/markets/src
+RUN uv sync --frozen --no-dev --all-packages --no-editable
+# Bake DuckDB extensions so the runtime never downloads code.
+RUN mkdir -p /opt/duckdb/extensions && /opt/venv/bin/python -c "\
+import duckdb; c = duckdb.connect(config={'extension_directory': '/opt/duckdb/extensions'}); \
+[c.execute(f'INSTALL {e}') for e in ('httpfs', 'avro', 'iceberg')]; \
+[c.execute(f'LOAD {e}') for e in ('httpfs', 'avro', 'iceberg')]"
+
+FROM python:3.13.16-slim-bookworm
+LABEL org.opencontainers.image.title="openlakehouse-api" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.source="https://github.com/openlakehouse/openlakehouse"
+RUN groupadd --system --gid 10001 olh && useradd --system --uid 10001 --gid olh --home /var/lib/openlakehouse olh \
+ && mkdir -p /var/lib/openlakehouse && chown olh:olh /var/lib/openlakehouse
+COPY --from=build /opt/venv /opt/venv
+COPY --from=build --chmod=0555 /opt/duckdb /opt/duckdb
+ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 OLH_DATA_DIR=/var/lib/openlakehouse
+USER 10001:10001
+WORKDIR /var/lib/openlakehouse
+EXPOSE 8000
+CMD ["openlakehouse-api", "serve", "--port", "8000"]

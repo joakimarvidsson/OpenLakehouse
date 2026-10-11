@@ -1,0 +1,150 @@
+"""Authentication (password + JWT), role-based authorization, secret encryption, audit."""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import logging
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Annotated
+
+import jwt
+from argon2 import PasswordHasher
+from argon2.exceptions import VerificationError
+from cryptography.fernet import Fernet
+from fastapi import Depends, HTTPException, Request, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .config import get_settings
+from .db import AuditEvent, User, get_db, session_scope
+
+log = logging.getLogger(__name__)
+
+ROLES = ("viewer", "analyst", "engineer", "admin")
+ROLE_RANK = {r: i for i, r in enumerate(ROLES)}
+
+_hasher = PasswordHasher()
+_bearer = HTTPBearer(auto_error=False)
+
+
+def hash_password(password: str) -> str:
+    return _hasher.hash(password)
+
+
+def verify_password(password_hash: str, password: str) -> bool:
+    try:
+        return _hasher.verify(password_hash, password)
+    except VerificationError:
+        return False
+
+
+def _fernet() -> Fernet:
+    secret = get_settings().jwt_secret.get_secret_value().encode()
+    key = hashlib.sha256(b"olh-secret-encryption:" + secret).digest()
+    return Fernet(base64.urlsafe_b64encode(key))
+
+
+def encrypt_secret(value: str) -> str:
+    return _fernet().encrypt(value.encode()).decode()
+
+
+def decrypt_secret(token: str) -> str:
+    return _fernet().decrypt(token.encode()).decode()
+
+
+@dataclass(frozen=True)
+class Principal:
+    id: str
+    username: str
+    role: str
+
+    def has_role(self, minimum: str) -> bool:
+        return ROLE_RANK[self.role] >= ROLE_RANK[minimum]
+
+
+def issue_token(user: User) -> tuple[str, int]:
+    s = get_settings()
+    now = datetime.now(UTC)
+    payload = {
+        "sub": user.id,
+        "usr": user.username,
+        "role": user.role,
+        "iat": now,
+        "exp": now + timedelta(seconds=s.jwt_ttl_seconds),
+        "iss": "openlakehouse",
+    }
+    return jwt.encode(payload, s.jwt_secret.get_secret_value(), algorithm="HS256"), s.jwt_ttl_seconds
+
+
+def audit(
+    action: str,
+    outcome: str,
+    username: str | None = None,
+    resource: str = "",
+    detail: str | None = None,
+    db: Session | None = None,
+) -> None:
+    """Append an audit record. Uses its own transaction so denials are recorded even on error."""
+    own = db is None
+    sess = session_scope() if own else db
+    try:
+        sess.add(AuditEvent(username=username, action=action, resource=resource[:512], outcome=outcome, detail=detail))
+        sess.commit()
+    except Exception:  # noqa: BLE001 — audit must never break the request path, but must be visible
+        log.exception("failed to write audit event %s %s", action, resource)
+        sess.rollback()
+    finally:
+        if own:
+            sess.close()
+
+
+def current_principal(
+    request: Request,
+    creds: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+    db: Annotated[Session, Depends(get_db)],
+) -> Principal:
+    if creds is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not authenticated")
+    try:
+        claims = jwt.decode(
+            creds.credentials,
+            get_settings().jwt_secret.get_secret_value(),
+            algorithms=["HS256"],
+            issuer="openlakehouse",
+        )
+    except jwt.PyJWTError:
+        audit("auth.token", "denied", resource=request.url.path, detail="invalid or expired token")
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or expired token") from None
+    # Re-check the user on every request so disabling a user or changing a role is immediate.
+    user = db.scalar(select(User).where(User.id == claims["sub"]))
+    if user is None or user.disabled:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "User disabled or removed")
+    return Principal(id=user.id, username=user.username, role=user.role)
+
+
+def require(minimum: str):
+    """FastAPI dependency factory enforcing a minimum role."""
+
+    def _dep(request: Request, p: Annotated[Principal, Depends(current_principal)]) -> Principal:
+        if not p.has_role(minimum):
+            audit(
+                "authz",
+                "denied",
+                p.username,
+                f"{request.method} {request.url.path}",
+                f"requires role {minimum}, has {p.role}",
+            )
+            raise HTTPException(status.HTTP_403_FORBIDDEN, f"Requires role '{minimum}' or higher")
+        return p
+
+    return _dep
+
+
+CurrentUser = Annotated[Principal, Depends(current_principal)]
+Viewer = Annotated[Principal, Depends(require("viewer"))]
+Analyst = Annotated[Principal, Depends(require("analyst"))]
+Engineer = Annotated[Principal, Depends(require("engineer"))]
+Admin = Annotated[Principal, Depends(require("admin"))]

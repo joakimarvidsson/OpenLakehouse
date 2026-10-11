@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Restore a backup archive into an ISOLATED deployment (separate compose project, network, volumes
+# and ports), leaving the running platform untouched.
+#
+#   scripts/restore.sh backups/olh-<ts>.tar.gz [--name olh-restore] [--port-offset 100]
+#
+# The restored deployment uses the same secrets file (.env, or OLH_ENV_FILE), because catalog
+# principal secrets are encrypted with OLH_JWT_SECRET and Polaris' root credentials live in the dump.
+# Tear it down with:  docker compose -p <name> -f infra/compose/docker-compose.yml down -v
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ARCHIVE="${1:?usage: restore.sh <archive.tar.gz> [--name N] [--port-offset N]}"; shift
+NAME="olh-restore"; OFFSET=100
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --name) NAME="$2"; shift 2 ;;
+    --port-offset) OFFSET="$2"; shift 2 ;;
+    *) echo "unknown option $1" >&2; exit 2 ;;
+  esac
+done
+[[ "$NAME" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "invalid --name" >&2; exit 2; }
+BASE_ENV="${OLH_ENV_FILE:-$ROOT/.env}"
+WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
+tar -C "$WORK" -xzf "$ARCHIVE"
+SRC="$(find "$WORK" -mindepth 1 -maxdepth 1 -type d | head -1)"
+
+ENV_FILE="$ROOT/.env.$NAME"
+umask 077
+grep -vE '^(OLH_(WEB|API|POLARIS|S3|S3_CONSOLE)_PORT|OLH_NETWORK)=' "$BASE_ENV" > "$ENV_FILE"
+cat >> "$ENV_FILE" <<ENV
+OLH_NETWORK=$NAME
+OLH_WEB_PORT=$((8080 + OFFSET))
+OLH_API_PORT=$((8000 + OFFSET))
+OLH_POLARIS_PORT=$((8181 + OFFSET))
+OLH_S3_PORT=$((9000 + OFFSET))
+OLH_S3_CONSOLE_PORT=$((9001 + OFFSET))
+ENV
+set -a; source "$ENV_FILE"; set +a
+compose() { docker compose -p "$NAME" --env-file "$ENV_FILE" -f "$ROOT/infra/compose/docker-compose.yml" "$@"; }
+
+echo "[restore] starting storage and database for '$NAME'"
+compose up -d --wait postgres rustfs
+for db in openlakehouse polaris; do
+  echo "[restore] restoring database $db"
+  compose exec -T postgres pg_restore -U "${OLH_PG_USER:-olh}" -d "$db" --clean --if-exists --no-owner \
+    < "$SRC/db/$db.dump"
+done
+echo "[restore] restoring warehouse objects"
+docker run --rm --network "$NAME" --user "$(id -u):$(id -g)" -v "$SRC/objects:/backup:ro" \
+  -e OLH_S3_ROOT_USER -e OLH_S3_ROOT_PASSWORD -e OLH_WAREHOUSE_BUCKET -e OLH_S3_ENDPOINT=http://rustfs:9000 \
+  "openlakehouse/api:${OLH_VERSION:-dev}" python -m openlakehouse.ops.objects restore /backup
+echo "[restore] starting the platform"
+compose up -d --wait --no-build
+echo "[restore] done. Web UI: http://${OLH_BIND:-127.0.0.1}:$OLH_WEB_PORT  API: http://${OLH_BIND:-127.0.0.1}:$OLH_API_PORT/api"

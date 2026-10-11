@@ -1,0 +1,59 @@
+# Acceptance gates
+
+A gate passes only when its automated test passes on a fresh deployment. Service start-up or a
+screenshot is never evidence. Test locations are relative to the repo root.
+
+## Required end-to-end demonstration (master prompt §14)
+
+| # | Step | Status | Automated by |
+|---|---|---|---|
+| 1 | Deploy from a fresh checkout | ✅ | `scripts/acceptance.sh` (`./olh init && ./olh up`) |
+| 2 | Sign into the unified interface | ✅ | `tests/browser/test_ui.py::test_login_and_navigate` |
+| 3 | Create a project | ✅ | `tests/e2e/test_01_slice.py::test_create_project`, browser test |
+| 4 | Register a catalog and schema | 🟡 | `test_register_schema` (namespace). Catalog is created by bootstrap; multi-catalog registration is M2 |
+| 5 | Ingest a synthetic stock-market dataset | ✅ | `test_run_medallion_pipeline` |
+| 6 | Commit raw data into Bronze Iceberg tables | ✅ | `test_bronze_silver_gold_tables_exist` |
+| 7 | Clean and transform into Silver | ✅ | `test_silver_is_clean` |
+| 8 | Generate reusable Gold features | ✅ | `test_bronze_silver_gold_tables_exist`, `domains/markets/tests/test_features_sql.py` |
+| 9 | Query the resulting dataset in SQL | ✅ | `test_sql_query_gold`, browser test |
+| 10 | Open the dataset in a Python notebook | ⬜ | M3 |
+| 11 | Run the query through an independent engine | 🟡 | `test_second_engine_reads_same_table` (PyIceberg/Arrow reader vs DuckDB). Trino/Spark in M3 |
+| 12 | Schedule a pipeline and inspect execution logs | 🟡 | Logs: `test_run_medallion_pipeline`. Scheduling: M2 |
+| 13 | Train a baseline ML model | ⬜ | M4 |
+| 14 | Track and compare in MLflow | ⬜ | M4 |
+| 15 | Register the model | ⬜ | M4 |
+| 16 | Execute batch inference | ⬜ | M4 |
+| 17 | Display results in a dashboard | ⬜ | M3 |
+| 18 | Inspect table and pipeline lineage | ✅ | `test_lineage_and_quality` |
+| 19 | Query platform metadata through MCP | ⬜ | M7 |
+| 20 | Restart the platform and verify persistence | ✅ | `scripts/acceptance.sh` → restart → `tests/e2e/test_03_persistence.py` |
+| 21 | Restore from a backup in an isolated environment | ✅ | `scripts/acceptance.sh` → `scripts/backup.sh` + `scripts/restore.sh` → `test_03_persistence.py` against the restored stack |
+| 22 | Reject an unauthorised operation | ✅ | `tests/e2e/test_02_security.py` (API, SQL, catalog, object storage) |
+
+## Additional gates
+| Gate | Status | Test |
+|---|---|---|
+| Time travel to a previous snapshot | ✅ | `test_incremental_run_and_time_travel` |
+| Incremental processing (watermark) and idempotent re-runs | ✅ | `test_incremental_run_and_time_travel`, `test_rerun_is_idempotent` |
+| Read-only catalog principal cannot create/drop/commit | ✅ | `test_reader_principal_cannot_modify_catalog` |
+| Vended credentials are read-only and path-scoped | ✅ | `test_vended_read_credentials_are_read_only_and_path_scoped` |
+| Anonymous object-storage access denied | ✅ | `test_anonymous_object_storage_denied` |
+| Engine escape hatches (local files, HTTP, ATTACH, SET, COPY, secrets) blocked | ✅ | `test_engine_escape_hatches_blocked` |
+| Disabled users lose access immediately | ✅ | `test_disabled_user_loses_access_immediately` |
+| Denials audited | ✅ | `test_denials_are_audited` |
+| Two engines write-interoperate on one table | ⬜ | M3 (DuckDB ↔ Spark/Trino); DuckDB→PyIceberg verified manually only |
+| Deterministic synthetic fixtures | ✅ | `domains/markets/tests/test_synthetic.py` |
+
+## Financial safety gates (apply from M5)
+No real-money trading, transfers, staking or live submissions by default; separate paper/live
+configuration; explicit permissions; immutable audit records. Tests will assert these defaults.
+
+## How to run
+```bash
+uv sync                          # dev tools + packages
+uv run pytest apps domains -q    # unit tests (no services needed)
+./olh up                         # deploy
+scripts/test-e2e.sh              # e2e + security suites (containerised runner on the platform network)
+uv run pytest tests/browser      # browser E2E (needs Chromium; see tests/browser/README)
+scripts/acceptance.sh            # everything above + restart + backup/isolated-restore, from scratch
+```

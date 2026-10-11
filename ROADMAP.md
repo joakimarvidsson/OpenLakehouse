@@ -1,0 +1,52 @@
+# Roadmap
+
+Status legend: ✅ done (tested) · 🟡 in progress / partial · ⬜ not started
+
+## M0 — Research and foundation 🟡
+- ✅ OSS comparison, licensing analysis, existing-project survey (`docs/research/`)
+- ✅ ADRs 0001–0014
+- ✅ Monorepo, uv workspace, Docker Compose foundation, backend + frontend skeleton, test framework
+- 🟡 CI (GitHub Actions workflow written; runs once a remote repository exists)
+- ⬜ Architecture diagrams beyond ARCHITECTURE.md mermaid
+
+## M1 — Working lakehouse 🟡
+- ✅ RustFS object storage, Polaris catalog (JDBC/Postgres persistence), Iceberg tables
+- ✅ DuckDB SQL over Polaris (vended credentials), time travel
+- ✅ Bronze/Silver/Gold markets pipeline with validation, quarantine, upsert, incremental watermark
+- ✅ Catalog + storage security tests that bypass the UI
+- ✅ Unified UI: Home, Workspace (projects), Data Explorer, SQL editor, Pipelines, Compute, Settings
+- 🟡 Restart persistence + isolated backup/restore verified by script; to be wired into CI
+- ⬜ Browser E2E in CI
+
+## M2 — Data engineering workflow ⬜
+Dagster (full profile) executing the same pipeline plugins; schedules, sensors, backfills, retries;
+dlt-based connectors (CSV/JSON/Parquet/HTTP/REST pagination/Postgres/MySQL); Pandera checks;
+Marquez + OpenLineage export; SQL transformation framework (dbt-core or SQLMesh, ADR pending);
+dev/test/prod catalogs.
+
+## M3 — Unified analytics workspace ⬜
+Trino 483 + Spark 4.1 against Polaris; cross-engine read/write compatibility tests; Marimo and
+JupyterLab notebooks with platform SDK; dashboards (native charts + optional Superset 6.1);
+table maintenance jobs (compaction, snapshot expiry).
+
+## M4 — Machine learning ⬜
+MLflow 3.x tracking/registry (Postgres + RustFS artefacts); training adapters (sklearn, LightGBM,
+XGBoost, CatBoost, PyTorch); GPU detection + CUDA images; feature pipeline framework with
+point-in-time retrieval; batch inference; deterministic reproducibility test.
+
+## M5 — Domain applications ⬜
+Numerai Classic (first), Signals, Crypto, markets research — synthetic fixtures for tests; live
+ingestion only with user-supplied credentials; submissions disabled by default.
+
+## M6 — Governance and operations ⬜
+Keycloak OIDC, service accounts/API tokens, per-user catalog principals, TLS reverse proxy,
+Prometheus/OTel/Grafana (opt-in, AGPL caveat), scheduled backups, recovery runbooks, SBOM +
+dependency/container/secret scanning.
+
+## M7 — AI-native ⬜
+Model-provider abstraction (Ollama default, optional), NL→SQL, explanations, MCP server
+(read-only by default, permission-scoped tools, backend-enforced writes).
+
+## M8 — Open-source release ⬜
+Docs, contributor guide, code of conduct, security policy, release workflow, versioned images,
+acceptance-test report, v1.0 only when gates pass.

@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Full acceptance run from scratch in an isolated compose project ("olh-acc" by default):
+#   unit tests → fresh deploy (new secrets) → e2e + security → browser → restart → persistence check
+#   → backup → isolated restore ("olh-acc-restore") → persistence check on the restored stack.
+# Only the olh-acc* projects are created/destroyed; your main deployment is untouched.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+export OLH_PROJECT="${OLH_ACC_PROJECT:-olh-acc}" OLH_NETWORK="${OLH_ACC_PROJECT:-olh-acc}"
+export OLH_ENV_FILE="$ROOT/.env.$OLH_PROJECT"
+OFFSET="${OLH_ACC_PORT_OFFSET:-200}"
+RESTORE="$OLH_PROJECT-restore"
+REPORTS="$ROOT/reports"; mkdir -p "$REPORTS"
+FP="$REPORTS/acceptance-fingerprint.json"; rm -f "$FP"
+log() { printf '\n=== [acceptance] %s ===\n' "$*"; }
+cleanup() {
+  if [[ "${OLH_ACC_KEEP:-0}" != "1" ]]; then
+    docker compose -p "$RESTORE" -f infra/compose/docker-compose.yml --env-file "$ROOT/.env.$RESTORE" down -v >/dev/null 2>&1 || true
+    ./olh compose down -v >/dev/null 2>&1 || true
+    rm -f "$OLH_ENV_FILE" "$ROOT/.env.$RESTORE"
+  fi
+}
+trap cleanup EXIT
+
+log "unit tests"
+uv run pytest apps domains -q
+
+log "fresh deploy ($OLH_PROJECT)"
+cleanup
+OLH_BUILD_CA_BUNDLE="${OLH_BUILD_CA_BUNDLE:-$(grep -s '^OLH_BUILD_CA_BUNDLE=' .env | cut -d= -f2 || true)}" ./olh init >/dev/null
+cat >> "$OLH_ENV_FILE" <<ENV
+OLH_WEB_PORT=$((8080 + OFFSET))
+OLH_API_PORT=$((8000 + OFFSET))
+OLH_POLARIS_PORT=$((8181 + OFFSET))
+OLH_S3_PORT=$((9000 + OFFSET))
+OLH_S3_CONSOLE_PORT=$((9001 + OFFSET))
+ENV
+./olh up
+
+log "end-to-end + security"
+OLH_E2E_FINGERPRINT="$FP" OLH_E2E_REPORT=acc-e2e scripts/test-e2e.sh
+
+log "browser"
+set -a; source "$OLH_ENV_FILE"; set +a
+OLH_UI_URL="http://127.0.0.1:$OLH_WEB_PORT" uv run pytest tests/browser -v --junitxml="$REPORTS/acc-browser-junit.xml"
+
+log "restart and verify persistence"
+./olh down
+./olh up
+OLH_E2E_FINGERPRINT="$FP" OLH_E2E_REPORT=acc-restart scripts/test-e2e.sh tests/e2e/test_03_persistence.py
+
+log "backup"
+ARCHIVE="$(scripts/backup.sh | tail -1)"
+echo "archive: $ARCHIVE"
+
+log "restore into isolated project ($RESTORE)"
+scripts/restore.sh "$ARCHIVE" --name "$RESTORE" --port-offset $((OFFSET + 100))
+OLH_ENV_FILE="$ROOT/.env.$RESTORE" OLH_NETWORK="$RESTORE" OLH_E2E_FINGERPRINT="$FP" OLH_E2E_REPORT=acc-restore \
+  scripts/test-e2e.sh tests/e2e/test_03_persistence.py
+rm -f "$ARCHIVE"
+log "ALL ACCEPTANCE STEPS PASSED"

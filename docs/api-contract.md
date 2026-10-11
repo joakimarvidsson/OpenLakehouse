@@ -1,0 +1,76 @@
+# OpenLakehouse control-plane API contract (v0, M1)
+
+The live, authoritative schema is the OpenAPI document served at `/api/openapi.json`
+(Swagger UI at `/api/docs`). This file is the human-readable summary used to build
+the web UI and SDK in parallel. All paths are under `/api`; all bodies are JSON;
+all endpoints except `POST /api/auth/login` and `GET /api/health/live` require
+`Authorization: Bearer <jwt>`.
+
+Timestamps are ISO-8601 UTC strings. Errors are `{"detail": "..."}` with the HTTP status
+(401 unauthenticated, 403 forbidden, 404 missing, 409 conflict, 422 validation, 400 bad SQL).
+
+## Roles
+
+`admin` > `engineer` > `analyst` > `viewer`.
+- viewer: read catalog metadata, run history, dashboards.
+- analyst: + run read-only SQL, previews, profiling, saved queries.
+- engineer: + run pipelines, create namespaces/projects, write SQL (DML/DDL on lakehouse tables).
+- admin: + users, audit log, settings.
+
+## Auth
+- `POST /auth/login` `{username, password}` → `{access_token, token_type:"bearer", expires_in, user}`
+- `GET /auth/me` → `User = {id, username, display_name, role, disabled, created_at}`
+
+## Health / overview / compute / capabilities
+- `GET /health/live` → `{status:"ok"}` (no auth)
+- `GET /health` → `{status:"ok"|"degraded", services:[{name, status:"up"|"down", detail, latency_ms}]}`
+- `GET /overview` → `{services, recent_runs:[Run], tables:[TableFreshness], recent_queries:[QueryHistory], alerts:[{level:"error"|"warning"|"info", message, at, link?}], resources:Compute}`
+  - `TableFreshness = {namespace, table, layer:"bronze"|"silver"|"gold"|"platform"|"other", last_updated, current_snapshot_id, total_records}`
+- `GET /compute` → `{cpu_count, cpu_percent, load_avg:[1,5,15], mem_total, mem_used, disk_total, disk_used, gpus:[{index, name, memory_total, memory_used, utilization}], gpu_note, workers:[{name, kind, status, running}], queue:{running, queued}, limits:{max_concurrent_runs, query_timeout_s, max_result_rows}}`
+- `GET /capabilities` → `[{area, feature, status:"implemented"|"partial"|"planned"|"unsupported", milestone, note}]`
+  The UI uses this to mark sections/controls that are not yet available.
+
+## Projects
+- `GET /projects` → `[Project]`; `Project = {id, name, description, template, created_by, created_at}`
+- `POST /projects` `{name, description?, template?}` (engineer+) → `Project`
+- `GET /projects/{id}` → `Project`; `DELETE /projects/{id}` (admin) → 204
+- `GET /projects/templates` → `[{name, title, description}]`
+
+## Catalog / Data Explorer
+- `GET /catalog/namespaces` → `[{name, layer, properties}]`
+- `POST /catalog/namespaces` `{name, properties?}` (engineer+) → `{name, layer, properties}`
+  Names must use a layer prefix: `brz_`, `slv_`, `gld_`, `plt_` (or `sbx_` sandbox).
+- `GET /catalog/namespaces/{ns}/tables` → `[{namespace, name, layer}]`
+- `GET /catalog/tables/{ns}/{table}` → `TableDetail = {namespace, name, layer, location, format_version, table_uuid, schema:[{id, name, type, required, doc}], partition_spec:[{source, transform, name}], sort_order:[...], properties:{}, current_snapshot_id, snapshots:[{snapshot_id, parent_id, timestamp, operation, summary:{}}], total_records, total_files, total_size_bytes, last_updated}`
+- `GET /catalog/tables/{ns}/{table}/preview?limit=100&snapshot_id=` → `ResultSet`
+- `GET /catalog/tables/{ns}/{table}/profile` → `{row_count, columns:[{name, type, null_count, distinct_approx, min, max, mean}]}`
+- `GET /catalog/tables/{ns}/{table}/quality` → `[{check, status:"passed"|"failed"|"warning", observed, expected, run_id, at}]`
+- `GET /catalog/tables/{ns}/{table}/lineage` → `LineageGraph`
+- `GET /catalog/tables/{ns}/{table}/access` → `{enforced_by:"polaris", grants:[{role, privileges:[...]}], note}`
+- `GET /catalog/search?q=` → `[{kind:"table"|"column"|"namespace", namespace, table?, column?, type?}]`
+
+## SQL
+- `GET /sql/engines` → `[{name:"duckdb", available:true, description}, {name:"trino", available:false, ...}]`
+- `POST /sql/execute` `{sql, engine?:"duckdb", limit?:1000}` → `ResultSet & {query_id, engine, elapsed_ms, truncated, statement_type}`
+  - `ResultSet = {columns:[{name, type}], rows:[[...]], row_count}`
+  - Tables are addressed as `lakehouse.<namespace>.<table>`; time travel: `... AT (VERSION => <snapshot_id>)`.
+- `POST /sql/{query_id}/cancel` → `{cancelled:bool}`
+- `GET /sql/history?limit=50` → `[QueryHistory = {id, sql, status:"running"|"succeeded"|"failed"|"cancelled", engine, elapsed_ms, row_count, error, username, started_at}]`
+- `GET /sql/saved` → `[{id, name, sql, description, created_by, created_at}]`; `POST /sql/saved` `{name, sql, description?}`; `DELETE /sql/saved/{id}`
+- `POST /sql/export` `{sql, format:"csv"|"parquet"}` → file download (Content-Disposition)
+- `GET /sql/schema` → `{catalog:"lakehouse", tables:[{namespace, table, columns:[{name, type}]}]}` (for autocomplete)
+
+## Pipelines
+- `GET /pipelines` → `[{name, title, description, domain, steps:[{name, description, inputs:[...], outputs:[...]}], params:[{name, type, default, description}], last_run:Run|null}]`
+- `POST /pipelines/{name}/runs` `{params?:{}}` (engineer+) → `Run` (202)
+- `GET /pipelines/runs?pipeline=&limit=50` → `[Run]`
+- `GET /pipelines/runs/{id}` → `Run`
+- `GET /pipelines/runs/{id}/logs?after=0` → `[{seq, at, level, step, message}]`
+- `Run = {id, pipeline, status:"queued"|"running"|"succeeded"|"failed", params, triggered_by, created_at, started_at, finished_at, error, steps:[{name, status, started_at, finished_at, rows_in, rows_out, snapshot_id, message}]}`
+
+## Lineage
+- `GET /lineage` → `LineageGraph = {nodes:[{id, label, kind:"table"|"source"|"step", layer?}], edges:[{source, target, pipeline, run_id}]}`
+
+## Admin
+- `GET /users` / `POST /users {username, password, role, display_name?}` / `PATCH /users/{id} {role?, disabled?, password?}` (admin)
+- `GET /audit?limit=100` (admin) → `[{id, at, username, action, resource, outcome:"allowed"|"denied"|"error", detail}]`

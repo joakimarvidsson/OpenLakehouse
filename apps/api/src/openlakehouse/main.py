@@ -1,0 +1,90 @@
+"""FastAPI application factory and startup sequence."""
+
+from __future__ import annotations
+
+import logging
+import time
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from pyiceberg.exceptions import ForbiddenError
+from sqlalchemy import select
+
+from . import __version__
+from .config import get_settings
+from .db import User, session_scope
+from .lakehouse.polaris import bootstrap_lakehouse
+from .migrate import upgrade
+from .pipelines.runner import runner
+from .routers import admin, auth, catalog, lineage, pipelines, platform, sql
+from .security import audit, hash_password
+
+log = logging.getLogger("openlakehouse")
+
+
+def ensure_admin() -> None:
+    s = get_settings()
+    with session_scope() as db:
+        if db.scalar(select(User).where(User.role == "admin").limit(1)) is not None:
+            return
+        if s.admin_password is None:
+            raise RuntimeError("No admin user exists and OLH_ADMIN_PASSWORD is not set")
+        db.add(
+            User(
+                username=s.admin_user,
+                display_name="Administrator",
+                role="admin",
+                password_hash=hash_password(s.admin_password.get_secret_value()),
+            )
+        )
+        db.commit()
+        log.info("created initial admin user %r", s.admin_user)
+
+
+def startup() -> None:
+    upgrade()
+    ensure_admin()
+    for attempt in range(1, 31):
+        try:
+            bootstrap_lakehouse()
+            break
+        except Exception as e:  # noqa: BLE001 — dependencies may still be starting
+            if attempt == 30:
+                raise
+            log.warning("lakehouse bootstrap attempt %d failed: %s", attempt, e)
+            time.sleep(2)
+    r = runner()
+    r.load()
+    n = r.recover()
+    if n:
+        log.warning("marked %d interrupted pipeline run(s) as failed", n)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    startup()
+    yield
+
+
+def create_app(run_startup: bool = True) -> FastAPI:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    app = FastAPI(
+        title="OpenLakehouse API",
+        version=__version__,
+        docs_url="/api/docs",
+        openapi_url="/api/openapi.json",
+        lifespan=lifespan if run_startup else None,
+    )
+    for r in (platform.router, auth.router, catalog.router, sql.router, pipelines.router, lineage.router, admin.router):
+        app.include_router(r, prefix="/api")
+
+    @app.exception_handler(ForbiddenError)
+    async def _forbidden(request: Request, exc: ForbiddenError) -> JSONResponse:
+        audit("catalog", "denied", None, f"{request.method} {request.url.path}", str(exc)[:500])
+        return JSONResponse({"detail": f"Catalog denied the operation: {exc}"}, status_code=403)
+
+    return app
+
+
+app = create_app()

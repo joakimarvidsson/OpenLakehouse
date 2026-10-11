@@ -1,0 +1,59 @@
+# Licensing analysis for OpenLakehouse
+
+Status: research note, 2026-10-11. **This is not legal advice.** Have counsel review it before the first public release.
+
+## Goal
+
+The OpenLakehouse **core** is the control plane, UI, Compose files, Helm charts later, and glue code. The goal is to license the core permissively (**Apache-2.0** recommended, to match Iceberg, Polaris, RustFS, Trino and Spark). Third-party services run as **separate, unmodified containers** pulled from upstream registries. We do not copy their code into our repo or our images.
+
+## License inventory (from the repo LICENSE or package metadata; see component-matrix.md for URLs)
+
+| Category | Components |
+|---|---|
+| **Permissive** (Apache-2.0 / MIT / BSD) | Iceberg, pyiceberg, iceberg-rust, Polaris, Lakekeeper, Gravitino, Unity Catalog OSS, Nessie, DuckDB (MIT), Trino, Spark, Doris, StarRocks, RustFS, SeaweedFS, Dagster, Prefect, Airflow, dbt-core (Apache-2.0), SQLMesh, dlt, Kafka, Flink, Debezium, MLflow, Feast, Ray, Marimo, JupyterLab/Hub (BSD-3), Superset, DataHub, Marquez, OpenLineage, GX Core, Pandera (MIT), Keycloak, Prometheus, OTel, Ollama (MIT), llama.cpp (MIT), vLLM, FastAPI (MIT), React (MIT), Vite (MIT), Postgres (PostgreSQL License) |
+| **Strong copyleft, network** (AGPL-3.0) | **Grafana** (AGPL since 2021, per [grafana.com/licensing](https://grafana.com/licensing/)), **MinIO** (AGPL and unmaintained), **Garage** (AGPL) |
+| **Source-available** (not OSI) | **Redpanda** core (BSL-1.1 with a "Streaming or Queuing Service" restriction), **Soda Core 4.x** (Elastic License 2.0), **OpenMetadata ingestion framework** (Collate Community License 1.0, which excludes competing SaaS/PaaS), the **dbt Fusion distribution** (proprietary plus ELv2 components; dbt-core itself is Apache-2.0) |
+| **Proprietary or freemium** | Ilum (listed as "Freemium, Proprietary"; no primary license file found), MinIO AIStor Free/Enterprise |
+
+Evidence for the flagged items:
+- Redpanda BSL: `https://raw.githubusercontent.com/redpanda-data/redpanda/dev/licenses/bsl.md`
+- Soda ELv2: `https://raw.githubusercontent.com/sodadata/soda-core/main/LICENSE`. PyPI `soda-core` 4.26.0 has `license: Proprietary`.
+- OpenMetadata: `https://raw.githubusercontent.com/open-metadata/OpenMetadata/main/ingestion/LICENSE` (Collate Community License). The root `LICENSE` is Apache-2.0. PyPI `openmetadata-ingestion` has carried the Collate license since at least 1.9.0.0.
+- MinIO: E (ecosyste.ms) license `agpl-3.0`. The README says "THIS REPOSITORY IS NO LONGER MAINTAINED".
+- Grafana and Garage: E license `agpl-3.0`.
+
+## What AGPL means for us
+
+AGPL-3.0 §13 adds a network-use clause to the GPL. If you **modify** the program and let users interact with it over a network, you must offer those users the source of *your modified version*. The copyleft reaches the AGPL program and works based on it. It does not reach independent programs that only talk to it over HTTP or a socket (the "mere aggregation" and separate-program reading).
+
+| Pattern | Risk to the Apache-2.0 core | Recommendation |
+|---|---|---|
+| Run the **unmodified upstream** `grafana/grafana` image as its own container. The core talks to it over HTTP and provisions it with JSON/YAML files. | **Low.** These are separate programs. Dashboards and provisioning files are our data, not derived code (dashboards we author can be Apache-2.0). | **Allowed.** It is opt-in in the Full profile. Document it in NOTICE/THIRD_PARTY. |
+| Shipping a Compose file that *references* an AGPL image (the user pulls it) | Low. We do not distribute the binary. | Allowed. Name the license in the docs. |
+| Publishing **our own** image that bundles Grafana, or redistributing Grafana binaries | Medium. We become an AGPL distributor and must provide the corresponding source for that image. | Avoid. Use upstream images. |
+| **Patching** Grafana (forks, rebranding, embedded code) and exposing it to users | **High.** We must publish the modified source under AGPL to all network users. | **Do not.** Use plugins and provisioning instead. (Plugin licensing varies, and the plugin SDK license is **unverified**.) |
+| Importing AGPL **libraries** into the control plane (Go/Python/JS) | **High.** This could make the core a derivative work. | **Prohibited.** Enforce with a CI license scanner. |
+| Embedding Grafana panels in the React UI through an iframe or links | Low. Separate program, HTTP interaction. | Allowed. |
+
+The same rules apply to Garage (if a user chooses it) and to any legacy MinIO deployment. Neither is a default.
+
+## What source-available licenses mean for us
+
+- **BSL / ELv2 / Collate CLA** forbid offering the software *as a competing hosted service*. A self-hosted user is usually fine. But OpenLakehouse aims to be "fully open source", and downstream MSPs and hosting partners **could** be the restricted party. We therefore keep these components **out of the default distribution**:
+  - Redpanda → **reject**; use Apache Kafka (KRaft).
+  - Soda Core 4.x → **reject**; use Pandera, with GX Core as an option (ADR-0011).
+  - OpenMetadata → allowed only as an **opt-in profile** with a visible notice. It is not the default lineage sink (ADR-0012).
+  - dbt: depend on **dbt-core (Apache-2.0)** only. Do not ship or require the Fusion distribution.
+
+## Policy proposal (to put in CONTRIBUTING.md later)
+
+1. Core code: **Apache-2.0** with a NOTICE file. Contributions under the DCO.
+2. Default profiles may include only permissive (OSI) components. AGPL services are allowed only as unmodified, separately run upstream images, and they must be opt-in.
+3. Source-available components need an ADR and an explicit opt-in flag (`--profile openmetadata`, etc.), plus a banner in the UI.
+4. CI runs a license scan (e.g., `pip-licenses`, `license-checker` for npm, and `syft`/`grype` SBOM for images). The build fails on AGPL/GPL/SSPL/BSL/ELv2 in **core** dependency trees.
+5. Recheck licenses every quarter. 2025–2026 already brought several changes: MinIO archived, Soda 4 moved to ELv2, the GX stewardship change, the dbt/Fivetran merger, and SQLMesh moving to the LF.
+
+## Open questions (unverified)
+- The license of Grafana plugin SDKs and whether bundling a custom Grafana plugin is affected.
+- Whether any Superset or JupyterHub extension we would add pulls in GPL code.
+- The exact ELv2 scope of the remaining dbt Fusion components after dbt Core v2 (Apache-2.0) shipped.

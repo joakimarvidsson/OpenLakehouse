@@ -1,0 +1,88 @@
+"""Drives the unified workspace like a user. Data shown must come from the live backend."""
+
+from __future__ import annotations
+
+import os
+import re
+import uuid
+
+from playwright.sync_api import Page, expect
+
+from .conftest import UI, login
+
+ADMIN = os.environ.get("OLH_ADMIN_USER", "admin")
+
+
+def test_login_rejects_bad_password(page: Page):
+    page.goto(f"{UI}/login")
+    page.get_by_test_id("login-username").fill(ADMIN)
+    page.get_by_test_id("login-password").fill("definitely-wrong")
+    page.get_by_test_id("login-submit").click()
+    expect(page.get_by_test_id("login-error")).to_be_visible()
+
+
+def test_login_and_navigate(page: Page, admin_password):
+    login(page, ADMIN, admin_password)
+    expect(page.get_by_test_id("service-list")).to_contain_text("polaris")
+    for nav in ("workspace", "data", "sql", "pipelines", "compute", "settings", "ml", "dashboards"):
+        page.get_by_test_id(f"nav-{nav}").click()
+        expect(page.get_by_test_id("error-state")).to_have_count(0)
+    page.get_by_test_id("nav-ml").click()
+    expect(page.get_by_test_id("capability-unavailable").first).to_be_visible()
+
+
+def test_create_project(page: Page, admin_password):
+    login(page, ADMIN, admin_password)
+    page.get_by_test_id("nav-workspace").click()
+    name = f"ui-project-{uuid.uuid4().hex[:6]}"
+    page.get_by_test_id("project-name").fill(name)
+    page.get_by_test_id("project-create").click()
+    expect(page.get_by_test_id("projects-table")).to_contain_text(name)
+
+
+def test_run_pipeline_and_view_logs(page: Page, admin_password):
+    login(page, ADMIN, admin_password)
+    page.get_by_test_id("nav-pipelines").click()
+    page.get_by_test_id("pipeline-run").first.click()
+    page.get_by_test_id("run-confirm").click()
+    row = page.get_by_test_id("run-row").first
+    expect(row.get_by_test_id("run-status")).to_have_text(re.compile("succeeded", re.I), timeout=300_000)
+    row.get_by_role("link").first.click()
+    expect(page.get_by_test_id("run-steps")).to_contain_text("build_gold")
+    expect(page.get_by_test_id("run-logs")).to_contain_text("Run succeeded")
+
+
+def test_explore_gold_table(page: Page, admin_password):
+    login(page, ADMIN, admin_password)
+    page.goto(f"{UI}/data/gld_markets/fct_daily_features")
+    page.get_by_test_id("tab-schema").click()
+    expect(page.get_by_test_id("schema-table")).to_contain_text("ret_1d_xs_rank")
+    page.get_by_test_id("tab-snapshots").click()
+    expect(page.get_by_test_id("snapshots-table")).to_be_visible()
+    page.get_by_test_id("tab-preview").click()
+    expect(page.get_by_test_id("query-table")).to_contain_text("SYN")
+    page.get_by_test_id("tab-lineage").click()
+    expect(page.locator(".react-flow__node").first).to_be_visible()
+
+
+def test_sql_editor(page: Page, admin_password):
+    login(page, ADMIN, admin_password)
+    page.get_by_test_id("nav-sql").click()
+    editor = page.get_by_test_id("sql-editor").locator(".cm-content")
+    editor.click()
+    page.keyboard.press("ControlOrMeta+a")
+    page.keyboard.press("Delete")
+    editor.type("SELECT symbol, count(*) AS n FROM lakehouse.gld_markets.fct_daily_features GROUP BY symbol "
+                "ORDER BY symbol")
+    page.get_by_test_id("sql-run").click()
+    expect(page.get_by_test_id("query-table")).to_contain_text("SYN")
+    expect(page.get_by_test_id("sql-row-count")).to_contain_text(re.compile(r"\d+"))
+    expect(page.get_by_test_id("history-list")).to_contain_text("fct_daily_features")
+
+
+def test_viewer_cannot_run_pipelines_or_sql(page: Page, viewer_credentials):
+    login(page, *viewer_credentials)
+    page.get_by_test_id("nav-pipelines").click()
+    run = page.get_by_test_id("pipeline-run").first
+    expect(run).to_be_disabled()
+    expect(page.get_by_test_id("nav-settings")).to_be_visible()

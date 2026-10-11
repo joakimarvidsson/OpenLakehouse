@@ -1,0 +1,61 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.3.0
+        with:
+          version: "0.11.32"
+      - run: uv sync --frozen
+      - run: uv run ruff check apps domains tests
+      - run: uv run pytest apps domains -q
+
+  web:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  acceptance:
+    needs: [python, web]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.3.0
+        with:
+          version: "0.11.32"
+      - run: uv sync --frozen
+      - run: uv run playwright install --with-deps chromium
+      - name: Full acceptance run (fresh deploy, e2e, security, browser, restart, backup, isolated restore)
+        run: scripts/acceptance.sh
+      - if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: acceptance-reports
+          path: reports/
