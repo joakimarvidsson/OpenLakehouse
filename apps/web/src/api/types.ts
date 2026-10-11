@@ -566,3 +566,137 @@ export interface NotebookServerStatus {
   public_port: number;
   can_edit: boolean;
 }
+
+// ------------------------------------------------------------------ dashboards (ADR-0020)
+
+export type ChartType = "table" | "bar" | "line" | "area" | "scatter" | "kpi";
+export type ChartAggregation = "none" | "sum" | "avg" | "min" | "max" | "count";
+
+export interface ChartSpec {
+  type: ChartType;
+  x?: string | null;
+  y: string[];
+  series?: string | null;
+  aggregation: ChartAggregation;
+  stacked?: boolean;
+}
+
+export interface WidgetPosition {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface DashboardParam {
+  name: string;
+  type: "string" | "number" | "integer" | "date" | "boolean";
+  label?: string;
+  default?: string | number | boolean | null;
+  options?: (string | number)[] | null;
+}
+
+export interface DashboardWidget {
+  id: string;
+  title: string;
+  saved_query_id: string | null;
+  saved_query_name?: string | null;
+  sql: string | null;
+  engine: "duckdb" | "trino";
+  chart: ChartSpec;
+  position: WidgetPosition;
+  updated_at?: string;
+}
+
+export interface DashboardSummary {
+  id: string;
+  name: string;
+  project: string | null;
+  description: string;
+  template: string | null;
+  widget_count: number;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  last_refreshed_at: string | null;
+  refresh_cron: string | null;
+  can_edit: boolean;
+}
+
+export interface Dashboard extends DashboardSummary {
+  layout: Record<string, unknown>;
+  parameters: DashboardParam[];
+  cache_ttl_s: number | null;
+  refresh_timezone: string;
+  next_refresh_at: string | null;
+  last_refresh_error: string | null;
+  widgets: DashboardWidget[];
+}
+
+export interface WidgetIn {
+  title: string;
+  sql?: string | null;
+  saved_query_id?: string | null;
+  engine?: "duckdb" | "trino";
+  chart: Partial<ChartSpec> & { type: ChartType };
+  position?: WidgetPosition;
+}
+
+export interface WidgetResult {
+  widget_id: string;
+  status: "ok" | "error" | "rejected";
+  columns: { name: string; type: string }[];
+  rows: Cell[][];
+  row_count: number;
+  truncated: boolean;
+  error: string | null;
+  elapsed_ms: number | null;
+  refreshed_at: string;
+  refreshed_by: string;
+  refreshed_role: string;
+  cached: boolean;
+  expires_at: string | null;
+}
+
+export interface DashboardResults {
+  dashboard_id: string;
+  params: Record<string, unknown>;
+  last_refreshed_at: string | null;
+  results: Record<string, WidgetResult>;
+}
+
+export interface DashboardTemplate {
+  name: string;
+  title: string;
+  description: string;
+  widgets: number;
+}
+
+// ------------------------------------------------------------------ table maintenance (ADR-0021)
+
+export interface MaintenanceEntry {
+  operation: string;
+  dry_run: boolean;
+  status: string;
+  run_id: string | null;
+  at: string;
+  detail: Record<string, unknown>;
+}
+
+export interface TableMaintenance {
+  table: string;
+  snapshot_count: number;
+  oldest_snapshot_ms: number | null;
+  data_files: number;
+  delete_files: number;
+  total_size_bytes: number;
+  avg_file_size_bytes: number;
+  records: number;
+  refs: { name: string; snapshot_id: string; type: string }[];
+  metadata_log_entries: number;
+  last_maintenance: MaintenanceEntry | null;
+  history: MaintenanceEntry[];
+  orphan_min_age_s: number;
+  pipeline: string;
+  can_run: boolean;
+}

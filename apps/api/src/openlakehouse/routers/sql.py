@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from .. import integrations
 from ..config import get_settings
-from ..db import QueryHistory, SavedQuery, get_db, session_scope
+from ..db import QueryHistory, SavedQuery, get_db, session_scope, utcnow
 from ..lakehouse.catalog import access_for, get_catalog
 from ..lakehouse.query import CATALOG_ALIAS, SqlRejected, query_service
 from ..lakehouse.trino_engine import READ_STATEMENT_TYPES, TrinoFailure, trino_service
@@ -169,6 +169,7 @@ def _saved(s: SavedQuery) -> dict[str, Any]:
         "description": s.description,
         "created_by": s.created_by,
         "created_at": s.created_at,
+        "updated_at": s.updated_at,
     }
 
 
@@ -182,6 +183,32 @@ def create_saved(body: SavedIn, p: Analyst, db: Annotated[Session, Depends(get_d
     s = SavedQuery(name=body.name, sql=body.sql, description=body.description, created_by=p.username)
     db.add(s)
     db.commit()
+    return _saved(s)
+
+
+class SavedPatch(BaseModel):
+    name: str | None = Field(None, min_length=1, max_length=128)
+    sql: str | None = Field(None, min_length=1, max_length=100_000)
+    description: str | None = None
+
+
+@router.patch("/saved/{saved_id}")
+def update_saved(
+    saved_id: str, body: SavedPatch, p: Analyst, db: Annotated[Session, Depends(get_db)]
+) -> dict[str, Any]:
+    """Owner (or admin) edits a saved query. Dashboards that use it pick the new SQL up at their next refresh,
+    where it is checked again (ADR-0020)."""
+    s = db.get(SavedQuery, saved_id)
+    if s is None:
+        raise HTTPException(404, "Not found")
+    if s.created_by != p.username and not p.has_role("admin"):
+        raise HTTPException(403, "Only the owner or an admin can change a saved query")
+    for k, v in body.model_dump(exclude_unset=True).items():
+        if v is not None:
+            setattr(s, k, v)
+    s.updated_at = utcnow()
+    db.commit()
+    audit("sql.saved.update", "allowed", p.username, f"saved query {s.id}", s.name)
     return _saved(s)
 
 

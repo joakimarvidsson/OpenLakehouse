@@ -7,9 +7,23 @@ command output proves them.
 
 **Milestone:** M0 complete except CI execution (no remote repository yet); M1 complete; M2 in
 progress (lite orchestration, Pandera contracts, connectors and the full profile with Dagster +
-Marquez done and accepted); M3 in progress (Trino + Spark engines and marimo notebooks done and accepted).
+Marquez done and accepted); M3 in progress (Trino + Spark engines, marimo notebooks, dashboards and table maintenance done and accepted).
 
 ### Verified
+- M3 part 3, dashboards + table maintenance (2026-10-11, ADR-0020, ADR-0021): native dashboards (SQL/saved-query
+  widgets, KPI/line/area/bar/scatter/table with Apache ECharts 6.1.0, typed `$param`s bound by DuckDB/Trino, refresh
+  with the caller's role and SQL guard, Postgres result cache with TTL, optional cron refresh as the owner, Markets
+  overview template on demand, Dashboards page) and the `table_maintenance` pipeline (snapshot expiry, orphan cleanup
+  with a 72 h window / 1 h floor, compaction via pyiceberg overwrite in lite and Spark `rewrite_data_files` in full,
+  dry run by default, engineers only, Data Explorer Maintenance tab). Also: `PATCH /sql/saved/{id}`; connection
+  name/host/header validation uses `fullmatch` (trailing-newline bug). Lite `scripts/acceptance.sh` exit 0 (log
+  `/tmp/claude-0/acc-m3p3-lite.log`): 375 unit, e2e 65 passed + 32 skipped (incl. 10 in `test_09`; the Trino widget
+  test is full-only), browser 16 passed + 1 skipped (incl. 2 dashboard tests), fingerprint/restart/restore 2+2+2.
+  `OLH_ACC_PROFILE=full scripts/acceptance.sh` exit 0 (`/tmp/claude-0/acc-m3p3-full.log`): 375 unit, e2e 96 passed
+  + 1 skipped (all 11 of `test_09`, compaction on Spark), spark-submit check, browser 17 passed, 2+2+2. Web: 89
+  vitest passed. Known gaps: results cache not keyed by role (fine while all roles read the same catalog; revisit
+  with per-user grants, M6); lite compaction is memory-bound (20 M rows/commit) and leaves an empty intermediate
+  delete snapshot for time travel; viewers cannot refresh; Superset not integrated.
 - M3 part 2, notebooks (2026-10-11, ADR-0019): marimo 0.25.1 in a hardened `notebooks` container (lite
   profile, internal-only network, non-root, read-only rootfs), editor on a separate notebook origin
   (`OLH_NOTEBOOK_PORT`, default 8082) behind nginx `auth_request` with an HttpOnly `olh_nb` notebook token
@@ -94,8 +108,9 @@ Marquez done and accepted); M3 in progress (Trino + Spark engines and marimo not
    control-plane runs, ADR-0017); dev/test/prod catalogs; SQL transformation ADR. Full-profile
    follow-ups: Dagster asset view of plugin outputs; backups of the dagster/marquez databases (not
    needed for recovery today); a browser test for the run → Dagster link.
-3. M3: dashboards; notebooks follow-ups (per-user kernels/JupyterHub with OIDC in M6, Spark in notebooks); table maintenance
-   (compaction/expiry on Spark); decide on Polaris drop-with-purge (Trino DROP TABLE); export via Trino.
+3. M3: notebooks follow-ups (per-user kernels/JupyterHub with OIDC in M6, Spark in notebooks); optional Superset 6.1;
+   dashboard follow-ups (drag-and-drop layout, cache keyed by principal with per-user grants); decide on Polaris
+   drop-with-purge (Trino DROP TABLE); export via Trino.
 
 ### Blockers / environment notes
 - No GitHub repository attached yet; waiting for the owner to choose one. Everything is

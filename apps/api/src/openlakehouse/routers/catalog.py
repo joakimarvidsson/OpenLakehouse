@@ -15,7 +15,7 @@ from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
-from ..db import LineageEdge, QualityResult, get_db
+from ..db import LineageEdge, MaintenanceRecord, QualityResult, get_db
 from ..lakehouse.catalog import access_for, get_catalog, layer_of, table_detail
 from ..lakehouse.polaris import PolarisAdmin
 from ..lakehouse.query import CATALOG_ALIAS, query_service
@@ -154,6 +154,45 @@ def quality(
         }
         for r in rows
     ]
+
+
+@router.get("/tables/{ns}/{table}/maintenance")
+def maintenance(
+    ns: str, table: str, p: Viewer, db: Annotated[Session, Depends(get_db)], limit: int = Query(20, ge=1, le=200)
+) -> dict[str, Any]:
+    """Maintenance view of a table (ADR-0021): snapshot/file statistics and recent maintenance operations.
+    Running maintenance is a ``table_maintenance`` pipeline run (engineers)."""
+    from .. import maintenance as mt
+
+    ident = _ident(ns, table)
+    stats = mt.table_stats(_load(ns, table, p))
+    rows = db.scalars(
+        select(MaintenanceRecord)
+        .where(MaintenanceRecord.table_ident == ident)
+        .order_by(desc(MaintenanceRecord.at))
+        .limit(limit)
+    ).all()
+    history = [
+        {
+            "operation": r.operation,
+            "dry_run": r.dry_run,
+            "status": r.status,
+            "run_id": r.run_id,
+            "at": r.at,
+            "detail": r.detail,
+        }
+        for r in rows
+    ]
+    last = next((h for h in history if not h["dry_run"] and h["status"] == "succeeded"), None)
+    return {
+        "table": ident,
+        **stats,
+        "last_maintenance": last,
+        "history": history,
+        "orphan_min_age_s": get_settings().orphan_min_age_s,
+        "pipeline": "table_maintenance",
+        "can_run": p.has_role("engineer"),
+    }
 
 
 @router.get("/tables/{ns}/{table}/lineage", response_model=LineageGraph)

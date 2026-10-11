@@ -107,19 +107,3 @@ export function MachineLearningPage() {
     />
   );
 }
-
-export function DashboardsPage() {
-  return (
-    <PlannedPage
-      title="Dashboards"
-      subtitle="Charts and dashboards built on saved SQL queries"
-      keys={["dashboards", "dashboard"]}
-      plans={[
-        { name: "Visualizations", text: "charts built from saved queries" },
-        { name: "Dashboards", text: "grid layouts with filters and scheduled refresh" },
-        { name: "Sharing", text: "role-based access aligned with catalog grants" },
-      ]}
-      actions={["New dashboard", "New visualization"]}
-    />
-  );
-}

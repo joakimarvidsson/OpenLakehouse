@@ -66,8 +66,19 @@ Checked from installed package metadata (PyPI), Maven Central POMs and the image
   the bundled NOTICE files.
 - API Python dependencies: `trino` 0.340.0 (Apache-2.0), `sqlglot` 30.22.0 (MIT, now a direct
   dependency); new transitive `lz4` 4.4.5 (BSD-3-Clause) and `tzlocal` 5.4.4 (MIT).
-- Test image only: `pyspark-client` 4.1.3 (Apache-2.0), `grpcio-status` 1.84.0 (Apache-2.0),
-  `googleapis-common-protos` 1.75.5 (Apache-2.0).
+- `pyspark-client` 4.1.3 (Apache-2.0), `grpcio-status` 1.84.0 (Apache-2.0),
+  `googleapis-common-protos` 1.75.5 (Apache-2.0): test image at first, API image since ADR-0021.
+
+### Dashboards and table maintenance (2026-10-11, ADR-0020, ADR-0021)
+- Web: `echarts` 6.1.0 (Apache-2.0) with its dependencies `zrender` 6.1.0 (BSD-3-Clause) and `tslib`
+  2.3.0 (0BSD), checked from `package-lock.json` metadata and the packages' LICENSE files. Bundled
+  unmodified into the web image (lazy Dashboards chunk); ECharts' NOTICE (Apache Software Foundation
+  attribution) must ship with the web image we distribute. Alternatives considered: Plotly.js (MIT),
+  Vega/Vega-Lite (BSD-3-Clause), Recharts (MIT) — all permissive too; the choice was on size and
+  canvas rendering, not licence.
+- API: `pyspark-client` 4.1.3, `grpcio-status` 1.84.0, `googleapis-common-protos` 1.75.5 (all
+  Apache-2.0) moved from the test image into the API image (Spark compaction in the full profile).
+  pyiceberg (already pinned, Apache-2.0) provides snapshot expiry; no new dependency for the lite path.
 
 ## What AGPL means for us
 

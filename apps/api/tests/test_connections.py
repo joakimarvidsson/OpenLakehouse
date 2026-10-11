@@ -206,3 +206,14 @@ def test_landing_upload_sanitises_and_limits(client):
     assert big.status_code == 413 and not (client.root / "lakehouse" / "landing" / "big.csv").exists()
     listing = client.get("/api/files/landing").json()
     assert [f["path"] for f in listing] == ["landing/sales/My_File.csv"]
+
+
+def test_names_hosts_and_headers_reject_a_trailing_newline(client):
+    """``re.match`` with ``$`` accepts ``"name\\n"``; validation must match the whole string."""
+    assert client.post("/api/connections", json=_pg("src\n")).status_code == 422
+    assert client.post("/api/connections", json=_pg("src")).status_code == 201
+    bad_host = {"host": "db.internal\n", "database": "app", "username": "reader"}
+    with pytest.raises(ConnectionConfigError):
+        validate_config("postgres", bad_host)
+    with pytest.raises(ConnectionConfigError):
+        validate_config("http", {"base_url": "https://api.example.com", "headers": {"X-Trace\n": "1"}})

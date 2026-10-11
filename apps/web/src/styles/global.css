@@ -1898,3 +1898,101 @@ table.grid tbody tr:hover td {
 .nowrap {
   white-space: nowrap;
 }
+
+/* ------------------------------------------------------------------ dashboards (ADR-0020) */
+.dash-params {
+  align-items: flex-end;
+  margin-bottom: 12px;
+}
+.dash-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-rows: 64px;
+  gap: 12px;
+}
+.dash-widget {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  overflow: hidden;
+}
+.dash-widget-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.dash-widget-head h3 {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dash-widget-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+}
+.chart-canvas {
+  flex: 1;
+  min-height: 160px;
+  width: 100%;
+}
+.chart-note {
+  margin: 4px 0 0;
+}
+.kpi {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: 100%;
+}
+.kpi-value {
+  font-size: 2rem;
+  font-weight: 650;
+  line-height: 1.1;
+  color: var(--fg);
+}
+.card-inset {
+  border: 1px dashed var(--border-strong);
+  border-radius: 8px;
+  padding: 12px;
+}
+.warn {
+  color: var(--fg-muted);
+}
+.clamp-1 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 48ch;
+}
+.maint-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+@media (max-width: 900px) {
+  .dash-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: auto;
+  }
+  .dash-widget {
+    grid-column: 1 / -1 !important;
+    grid-row: auto !important;
+    min-height: 120px;
+  }
+  .dash-widget:not(.dash-kpi) {
+    min-height: 300px;
+  }
+}

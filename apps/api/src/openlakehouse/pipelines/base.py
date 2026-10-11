@@ -68,6 +68,9 @@ class Pipeline:
     domain: str
     steps: list[Step]
     params: list[Param] = field(default_factory=list)
+    # Optional check of the resolved parameters (raise ValueError); runs at submit time, so a schedule or
+    # run with invalid values is refused before anything is queued.
+    validate: Callable[[dict[str, Any]], None] | None = field(default=None, compare=False)
 
     def resolve_params(self, given: dict[str, Any] | None) -> dict[str, Any]:
         given = dict(given or {})
@@ -88,6 +91,8 @@ class Pipeline:
                 }
                 v = caster.get(p.type, lambda x: x)(v)
             out[p.name] = v
+        if self.validate is not None:
+            self.validate(out)
         return out
 
 

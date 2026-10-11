@@ -1,0 +1,528 @@
+"""Native dashboards (ADR-0020): widget validation, parameter binding, refresh with the caller's role, result cache.
+
+Security rules (enforced here, not in the UI):
+
+* A widget is a single read-only ``SELECT``. Its SQL (inline or from a saved query, resolved at refresh time)
+  is checked when the widget is saved *and* every time it is refreshed, with the refreshing user's access
+  level and the engine's normal guard (``query.check_allowed`` / ``trino_engine.check_trino``). A dashboard
+  someone else wrote therefore never runs with more than the viewer's own rights, and a write statement is
+  rejected even for engineers.
+* Dashboard parameters are typed and bound as prepared-statement values (``$name`` in the SQL). They are
+  never concatenated into SQL text.
+* Results are cached per widget and parameter values for a TTL; ``refreshed_by``/``refreshed_role`` record
+  who computed them. Every role reads the same catalog today (ADR-0014: reader/writer principals differ only
+  in write rights), so a cached result is not keyed by role; per-user grants (M6) will have to key it.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import math
+import re
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
+from typing import Any, Literal
+
+import duckdb
+from pydantic import BaseModel, Field, field_validator, model_validator
+from sqlalchemy import select
+
+from .config import get_settings
+from .db import Dashboard, DashboardResult, DashboardWidget, SavedQuery, User, session_scope, utcnow
+from .lakehouse.catalog import Access
+from .lakehouse.query import SqlRejected, check_allowed, classify, named_parameters, query_service
+from .lakehouse.trino_engine import TrinoFailure, check_trino, trino_parameters, trino_service
+from .security import Principal, audit
+
+log = logging.getLogger(__name__)
+
+CHART_TYPES = ("table", "bar", "line", "area", "scatter", "kpi")
+AGGREGATIONS = ("none", "sum", "avg", "min", "max", "count")
+PARAM_TYPES = ("string", "number", "integer", "date", "boolean")
+PARAM_NAME = re.compile(r"[a-z][a-z0-9_]{0,31}")
+FIELD = re.compile(r"[^\x00-\x1f]{1,128}")
+MAX_STRING_PARAM = 200
+GRID_COLUMNS = 12
+
+ChartType = Literal["table", "bar", "line", "area", "scatter", "kpi"]
+Aggregation = Literal["none", "sum", "avg", "min", "max", "count"]
+ParamType = Literal["string", "number", "integer", "date", "boolean"]
+
+
+class DashboardError(ValueError):
+    """Invalid dashboard definition or parameter values (HTTP 422)."""
+
+
+# ------------------------------------------------------------------ definitions
+
+
+class ChartSpec(BaseModel):
+    type: ChartType = "table"
+    x: str | None = Field(None, max_length=128)
+    y: list[str] = Field(default_factory=list, max_length=8)
+    series: str | None = Field(None, max_length=128)
+    aggregation: Aggregation = "none"
+    stacked: bool = False
+
+    @field_validator("x", "series")
+    @classmethod
+    def _field(cls, v: str | None) -> str | None:
+        if v is not None and v != "" and not FIELD.fullmatch(v):
+            raise ValueError("field names are 1-128 printable characters")
+        return v or None
+
+    @field_validator("y")
+    @classmethod
+    def _fields(cls, v: list[str]) -> list[str]:
+        for f in v:
+            if not FIELD.fullmatch(f):
+                raise ValueError("field names are 1-128 printable characters")
+        return v
+
+    @model_validator(mode="after")
+    def _shape(self) -> ChartSpec:
+        if self.type in ("bar", "line", "area", "scatter") and (not self.x or not self.y):
+            raise ValueError(f"a {self.type} chart needs an x field and at least one y field")
+        if self.type == "kpi" and not self.y:
+            raise ValueError("a kpi needs a value field (y)")
+        return self
+
+
+class Position(BaseModel):
+    x: int = Field(0, ge=0, lt=GRID_COLUMNS)
+    y: int = Field(0, ge=0, le=1000)
+    w: int = Field(6, ge=1, le=GRID_COLUMNS)
+    h: int = Field(4, ge=1, le=12)
+
+    @model_validator(mode="after")
+    def _fits(self) -> Position:
+        if self.x + self.w > GRID_COLUMNS:
+            raise ValueError(f"x + w must not exceed {GRID_COLUMNS}")
+        return self
+
+
+class ParamDef(BaseModel):
+    name: str
+    type: ParamType = "string"
+    label: str = Field("", max_length=128)
+    default: Any = None
+    options: list[str | int | float] | None = Field(None, max_length=200)
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        if not PARAM_NAME.fullmatch(v):
+            raise ValueError("parameter names match [a-z][a-z0-9_]{0,31}")
+        return v
+
+    @model_validator(mode="after")
+    def _default(self) -> ParamDef:
+        if self.default is not None:
+            self.default = coerce(self, self.default)
+        return self
+
+
+def coerce(defn: ParamDef, value: Any) -> Any:
+    """Validate and convert one parameter value to its declared type (raises DashboardError)."""
+    if value is None:
+        return None
+    t = defn.type
+    try:
+        if t == "string":
+            if not isinstance(value, (str, int, float)) or isinstance(value, bool):
+                raise ValueError("expected a string")
+            v: Any = str(value)
+            if len(v) > MAX_STRING_PARAM or any(ord(c) < 32 for c in v):
+                raise ValueError(f"at most {MAX_STRING_PARAM} printable characters")
+        elif t == "integer":
+            if isinstance(value, bool) or (isinstance(value, float) and not value.is_integer()):
+                raise ValueError("expected an integer")
+            v = int(value)
+            if abs(v) > 2**63 - 1:
+                raise ValueError("out of range")
+        elif t == "number":
+            if isinstance(value, bool):
+                raise ValueError("expected a number")
+            v = float(value)
+            if not math.isfinite(v):
+                raise ValueError("expected a finite number")
+        elif t == "date":
+            v = value if isinstance(value, date) else date.fromisoformat(str(value))
+        else:  # boolean
+            if isinstance(value, bool):
+                v = value
+            elif str(value).lower() in ("true", "1"):
+                v = True
+            elif str(value).lower() in ("false", "0"):
+                v = False
+            else:
+                raise ValueError("expected true or false")
+    except (TypeError, ValueError) as e:
+        raise DashboardError(f"parameter {defn.name}: {e}") from None
+    if defn.options and v not in [coerce_option(defn, o) for o in defn.options]:
+        raise DashboardError(f"parameter {defn.name}: value is not one of the allowed options")
+    return v
+
+
+def coerce_option(defn: ParamDef, o: Any) -> Any:
+    return coerce(ParamDef.model_construct(name=defn.name, type=defn.type, options=None), o)
+
+
+def parse_params(defs: list[dict[str, Any]] | list[ParamDef]) -> list[ParamDef]:
+    out = [d if isinstance(d, ParamDef) else ParamDef.model_validate(d) for d in defs]
+    names = [d.name for d in out]
+    if len(set(names)) != len(names):
+        raise DashboardError("parameter names must be unique")
+    return out
+
+
+def resolve_params(defs: list[ParamDef], given: dict[str, Any] | None) -> dict[str, Any]:
+    """Declared parameters with the given values (or defaults), typed. Unknown names are rejected."""
+    given = dict(given or {})
+    known = {d.name for d in defs}
+    unknown = sorted(set(given) - known)
+    if unknown:
+        raise DashboardError(f"unknown parameters: {unknown}")
+    return {d.name: coerce(d, given[d.name]) if d.name in given else d.default for d in defs}
+
+
+def params_key(values: dict[str, Any]) -> str:
+    canon = json.dumps({k: _jsonish(v) for k, v in sorted(values.items())}, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canon.encode()).hexdigest()
+
+
+def _jsonish(v: Any) -> Any:
+    return v.isoformat() if isinstance(v, (date, datetime)) else v
+
+
+# ------------------------------------------------------------------ SQL checks
+
+
+def referenced_params(sql: str, engine: str) -> set[str]:
+    return trino_parameters(sql) if engine == "trino" else named_parameters(sql)
+
+
+def check_widget_sql(sql: str, engine: str, access: Access, param_names: set[str]) -> None:
+    """A widget must be one read-only SELECT that passes the engine guard for ``access`` and only uses
+    declared parameters. Raises :class:`SqlRejected`."""
+    if engine == "trino":
+        stype, _ = check_trino(sql, access)
+    else:
+        types = classify(sql)
+        if len(types) != 1:
+            raise SqlRejected("Submit one statement at a time")
+        stype = "select" if types[0] == duckdb.StatementType.SELECT else types[0].name.lower()
+        if stype == "select":
+            check_allowed(sql, access)
+    if stype != "select":
+        raise SqlRejected(f"Dashboard widgets must be read-only SELECT queries ({stype.upper()} is not allowed)")
+    unknown = sorted(referenced_params(sql, engine) - param_names)
+    if unknown:
+        raise SqlRejected(f"Unknown dashboard parameters: {', '.join('$' + u for u in unknown)}")
+
+
+def widget_sql(w: DashboardWidget, db: Any) -> str:
+    if w.sql:
+        return w.sql
+    if w.saved_query_id:
+        sq = db.get(SavedQuery, w.saved_query_id)
+        if sq is None:
+            raise SqlRejected("The saved query behind this widget was deleted")
+        return sq.sql
+    raise SqlRejected("Widget has no SQL")
+
+
+# ------------------------------------------------------------------ refresh
+
+
+@dataclass
+class WidgetResult:
+    widget_id: str
+    status: str  # ok | error | rejected
+    columns: list[dict[str, str]]
+    rows: list[list[Any]]
+    row_count: int
+    truncated: bool
+    error: str | None
+    elapsed_ms: int | None
+    refreshed_at: datetime
+    refreshed_by: str
+    refreshed_role: str
+    cached: bool
+    expires_at: datetime | None = None
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "widget_id": self.widget_id,
+            "status": self.status,
+            "columns": self.columns,
+            "rows": self.rows,
+            "row_count": self.row_count,
+            "truncated": self.truncated,
+            "error": self.error,
+            "elapsed_ms": self.elapsed_ms,
+            "refreshed_at": self.refreshed_at,
+            "refreshed_by": self.refreshed_by,
+            "refreshed_role": self.refreshed_role,
+            "cached": self.cached,
+            "expires_at": self.expires_at,
+        }
+
+
+def _as_utc(d: datetime) -> datetime:
+    return d if d.tzinfo else d.replace(tzinfo=UTC)
+
+
+def _from_row(r: DashboardResult, cached: bool) -> WidgetResult:
+    return WidgetResult(
+        widget_id=r.widget_id,
+        status=r.status,
+        columns=r.columns,
+        rows=r.rows,
+        row_count=r.row_count,
+        truncated=r.truncated,
+        error=r.error,
+        elapsed_ms=r.elapsed_ms,
+        refreshed_at=_as_utc(r.refreshed_at),
+        refreshed_by=r.refreshed_by,
+        refreshed_role=r.refreshed_role,
+        cached=cached,
+        expires_at=_as_utc(r.expires_at),
+    )
+
+
+def cached_results(dashboard: Dashboard, values: dict[str, Any], db: Any) -> dict[str, dict[str, Any]]:
+    """Latest stored result of every widget for these parameter values (also when expired; see ``expires_at``)."""
+    key = params_key(values)
+    ids = [w.id for w in dashboard.widgets]
+    if not ids:
+        return {}
+    rows = db.scalars(
+        select(DashboardResult).where(DashboardResult.widget_id.in_(ids), DashboardResult.params_key == key)
+    ).all()
+    return {r.widget_id: _from_row(r, cached=True).as_dict() for r in rows}
+
+
+def _execute(sql: str, engine: str, access: Access, values: dict[str, Any], user: str):
+    names = referenced_params(sql, engine)
+    bound = {k: v for k, v in values.items() if k in names}
+    limit = get_settings().dashboard_max_rows
+    if engine == "trino":
+        if not trino_service().configured():
+            raise SqlRejected("Engine 'trino' is not available in this deployment (full profile only)")
+        return trino_service().execute(sql, access, limit, None, None, user, params=bound)
+    return query_service().execute(sql, access, limit, params=bound or None)
+
+
+def refresh(
+    dashboard_id: str,
+    p: Principal,
+    access: Access,
+    values: dict[str, Any],
+    force: bool = False,
+    widget_ids: list[str] | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Run (or reuse cached results of) the dashboard's widgets as ``p``. Returns ``{widget_id: result}``."""
+    now = utcnow()
+    key = params_key(values)
+    out: dict[str, dict[str, Any]] = {}
+    with session_scope() as db:
+        d = db.get(Dashboard, dashboard_id)
+        if d is None:
+            raise KeyError(dashboard_id)
+        names = {pd.name for pd in parse_params(d.parameters)}
+        ttl = d.cache_ttl_s if d.cache_ttl_s is not None else get_settings().dashboard_cache_ttl_s
+        widgets = [w for w in d.widgets if widget_ids is None or w.id in widget_ids]
+        errors = 0
+        for w in widgets:
+            existing = db.scalar(
+                select(DashboardResult).where(DashboardResult.widget_id == w.id, DashboardResult.params_key == key)
+            )
+            if not force and existing is not None and existing.status == "ok" and _as_utc(existing.expires_at) > now:
+                out[w.id] = _from_row(existing, cached=True).as_dict()
+                continue
+            status, err, res = "ok", None, None
+            try:
+                sql = widget_sql(w, db)
+                check_widget_sql(sql, w.engine, access, names)
+                res = _execute(sql, w.engine, access, values, p.username)
+            except SqlRejected as e:
+                status, err = "rejected", str(e)
+                audit("dashboard.refresh", "denied", p.username, f"dashboard {d.id} widget {w.id}", err[:500])
+            except TimeoutError as e:
+                status, err = "error", str(e)
+            except TrinoFailure as e:
+                status, err = ("rejected" if e.denied else "error"), str(e)[:2000]
+                if e.denied:
+                    audit("dashboard.refresh", "denied", p.username, f"dashboard {d.id} widget {w.id}", err[:500])
+            except duckdb.Error as e:
+                status, err = "error", str(e).split("\n\nLINE")[0][:2000]
+                if "Forbidden" in err or "not authorized" in err.lower():
+                    status = "rejected"
+                    audit("dashboard.refresh", "denied", p.username, f"dashboard {d.id} widget {w.id}", err[:500])
+            if status != "ok":
+                errors += 1
+            row = existing or DashboardResult(widget_id=w.id, params_key=key)
+            row.params = {k: _jsonish(v) for k, v in values.items()}
+            row.status, row.error = status, err
+            row.columns = res.columns if res else []
+            row.rows = res.rows if res else []
+            row.row_count = res.row_count if res else 0
+            row.truncated = bool(res.truncated) if res else False
+            row.elapsed_ms = res.elapsed_ms if res else None
+            row.refreshed_at, row.refreshed_by, row.refreshed_role = now, p.username, p.role
+            row.expires_at = now + timedelta(seconds=max(0, ttl))
+            if existing is None:
+                db.add(row)
+            db.flush()
+            out[w.id] = _from_row(row, cached=False).as_dict()
+        d.last_refreshed_at = now
+        d.last_refresh_error = f"{errors} widget(s) failed" if errors else None
+        db.commit()
+    return out
+
+
+# ------------------------------------------------------------------ scheduled refresh (lite scheduler)
+
+_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="olh-dash")
+_inflight: set[str] = set()
+_lock = threading.Lock()
+
+
+def _owner_principal(username: str) -> Principal | None:
+    with session_scope() as db:
+        u = db.scalar(select(User).where(User.username == username))
+        if u is None or u.disabled:
+            return None
+        return Principal(id=u.id, username=u.username, role=u.role)
+
+
+def _scheduled_refresh(dashboard_id: str) -> None:
+    from .lakehouse.catalog import access_for
+    from .security import ROLE_RANK
+
+    try:
+        with session_scope() as db:
+            d = db.get(Dashboard, dashboard_id)
+            if d is None:
+                return
+            owner, defs = d.created_by, parse_params(d.parameters)
+        p = _owner_principal(owner)
+        if p is None or ROLE_RANK[p.role] < ROLE_RANK["analyst"]:
+            with session_scope() as db:
+                d = db.get(Dashboard, dashboard_id)
+                if d is not None:
+                    d.last_refresh_error = f"scheduled refresh skipped: owner {owner!r} is disabled or below analyst"
+                    db.commit()
+            return
+        # Scheduled refreshes run as the dashboard's owner, never with more than the owner's current role.
+        refresh(dashboard_id, p, access_for(p), resolve_params(defs, {}), force=True)
+    except Exception as e:  # noqa: BLE001 — a bad dashboard must not break the scheduler
+        log.exception("scheduled refresh of dashboard %s failed", dashboard_id)
+        with session_scope() as db:
+            d = db.get(Dashboard, dashboard_id)
+            if d is not None:
+                d.last_refresh_error = f"scheduled refresh failed: {e}"[:2000]
+                db.commit()
+    finally:
+        with _lock:
+            _inflight.discard(dashboard_id)
+
+
+def fire_due_refreshes(now: datetime | None = None) -> list[str]:
+    """Called by the scheduler tick: queue a refresh of every dashboard whose ``next_refresh_at`` passed and
+    compute its next fire time. Returns the ids queued."""
+    from .pipelines.cron import Cron
+
+    now = now or utcnow()
+    queued: list[str] = []
+    with session_scope() as db:
+        due = db.scalars(
+            select(Dashboard).where(Dashboard.refresh_cron.is_not(None), Dashboard.next_refresh_at <= now)
+        ).all()
+        for d in due:
+            try:
+                d.next_refresh_at = Cron.parse(d.refresh_cron or "").next_after(now, d.refresh_timezone)
+            except Exception as e:  # noqa: BLE001 — invalid cron stored before validation existed
+                d.next_refresh_at, d.last_refresh_error = None, f"invalid refresh cron: {e}"
+                continue
+            with _lock:
+                if d.id in _inflight:
+                    continue
+                _inflight.add(d.id)
+            queued.append(d.id)
+        db.commit()
+    for i in queued:
+        _pool.submit(_scheduled_refresh, i)
+    return queued
+
+
+# ------------------------------------------------------------------ templates
+
+_MARKETS_FILTER = "trade_date BETWEEN $start_date AND $end_date AND ($symbol = '' OR symbol = $symbol)"
+_FEATURES = "lakehouse.gld_markets.fct_daily_features"
+
+TEMPLATES: dict[str, dict[str, Any]] = {
+    "markets-overview": {
+        "title": "Markets overview",
+        "description": "KPIs, close prices by symbol, the cross-sectional distribution of daily returns and a "
+        "volatility table from the Gold markets features (needs the markets_medallion pipeline).",
+        "parameters": [
+            {"name": "start_date", "type": "date", "label": "From", "default": "2000-01-01"},
+            {"name": "end_date", "type": "date", "label": "To", "default": "2099-12-31"},
+            {"name": "symbol", "type": "string", "label": "Symbol (empty = all)", "default": ""},
+        ],
+        "widgets": [
+            {
+                "title": "Symbols",
+                "sql": f"SELECT count(DISTINCT symbol) AS symbols FROM {_FEATURES} WHERE {_MARKETS_FILTER}",
+                "chart": {"type": "kpi", "y": ["symbols"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Trading days",
+                "sql": f"SELECT count(DISTINCT trade_date) AS trading_days FROM {_FEATURES} WHERE {_MARKETS_FILTER}",
+                "chart": {"type": "kpi", "y": ["trading_days"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Rows",
+                "sql": f"SELECT count(*) AS row_count FROM {_FEATURES} WHERE {_MARKETS_FILTER}",
+                "chart": {"type": "kpi", "y": ["row_count"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Average daily return (%)",
+                "sql": f"SELECT round(avg(ret_1d) * 100, 4) AS avg_ret_1d_pct FROM {_FEATURES} WHERE {_MARKETS_FILTER}",
+                "chart": {"type": "kpi", "y": ["avg_ret_1d_pct"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Close price by symbol",
+                "sql": f"SELECT trade_date, symbol, close FROM {_FEATURES} WHERE {_MARKETS_FILTER} "
+                "ORDER BY trade_date, symbol",
+                "chart": {"type": "line", "x": "trade_date", "y": ["close"], "series": "symbol"},
+                "position": {"x": 0, "y": 2, "w": 12, "h": 5},
+            },
+            {
+                "title": "Cross-sectional daily return distribution (0.5% buckets)",
+                "sql": "SELECT round(floor(ret_1d * 200) / 2, 1) AS ret_1d_bucket_pct, count(*) AS observations "
+                f"FROM {_FEATURES} WHERE ret_1d IS NOT NULL AND {_MARKETS_FILTER} GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "bar", "x": "ret_1d_bucket_pct", "y": ["observations"]},
+                "position": {"x": 0, "y": 7, "w": 6, "h": 5},
+            },
+            {
+                "title": "Volatility by symbol",
+                "sql": "SELECT symbol, round(avg(vol_20d), 5) AS avg_vol_20d, round(max(vol_20d), 5) AS max_vol_20d, "
+                "round(stddev_samp(ret_1d), 5) AS stdev_ret_1d, count(*) AS days "
+                f"FROM {_FEATURES} WHERE {_MARKETS_FILTER} GROUP BY symbol ORDER BY avg_vol_20d DESC NULLS LAST",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 7, "w": 6, "h": 5},
+            },
+        ],
+    }
+}

@@ -103,7 +103,7 @@ def list_connections(p: Viewer, db: Annotated[Session, Depends(get_db)]) -> list
 
 @router.post("", response_model=ConnectionOut, status_code=201)
 def create_connection(body: ConnectionIn, p: Engineer, db: Annotated[Session, Depends(get_db)]) -> ConnectionOut:
-    if not NAME_RE.match(body.name):
+    if not NAME_RE.fullmatch(body.name):
         raise HTTPException(422, "name must match ^[a-z][a-z0-9_-]{0,63}$")
     if body.kind not in KINDS:
         raise HTTPException(422, f"kind must be one of {list(KINDS)}")

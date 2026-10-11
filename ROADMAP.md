@@ -34,8 +34,12 @@ Done (ADR-0018): Trino 483 + Spark 4.1 on Polaris in the full profile, Trino in 
 Spark Connect + batch jobs, cross-engine read/write tests (`tests/e2e/test_07_engines.py`).
 Done (ADR-0019): Marimo notebooks per project (lite profile) behind platform auth on a separate notebook origin,
 data access only through the API as the user, headless runs, Notebooks page (`tests/e2e/test_08_notebooks.py`,
-`tests/browser/test_notebooks.py`). Remaining: JupyterLab/JupyterHub (with OIDC), Spark in notebooks, dashboards,
-table maintenance.
+`tests/browser/test_notebooks.py`). Done (ADR-0020): native dashboards (SQL/saved-query widgets, ECharts, typed
+parameters bound by the engine, refresh with the viewer's role, result cache, optional cron refresh, Markets overview
+template). Done (ADR-0021): `table_maintenance` pipeline (snapshot expiry, orphan cleanup, compaction with pyiceberg in
+lite and Spark in full) and the Data Explorer Maintenance tab (`tests/e2e/test_09_dashboards_maintenance.py`,
+`tests/browser/test_dashboards.py`). Remaining: JupyterLab/JupyterHub (with OIDC), Spark in notebooks, optional
+Superset 6.1 integration.
 
 ## M4 — Machine learning ⬜
 MLflow 3.x tracking/registry (Postgres + RustFS artefacts); training adapters (sklearn, LightGBM,

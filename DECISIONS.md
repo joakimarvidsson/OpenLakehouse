@@ -25,6 +25,8 @@ licensing: [`docs/research/licensing.md`](docs/research/licensing.md).
 | [0017](docs/adr/0017-dagster-executor-full-profile.md) | Full profile: Dagster executes runs (one op per step, shared step loop); control plane stays run of record and trigger authority; OpenLineage HTTP export to Marquez | Accepted |
 | [0018](docs/adr/0018-trino-and-spark-engines.md) | Trino + Spark on the same Polaris tables: reader/writer catalogs with per-engine principals, rendered secrets, Trino over HTTPS with password users, SQL guard for Trino | Accepted |
 | [0019](docs/adr/0019-notebooks-marimo.md) | Notebooks: marimo in a credential-free, internal-network container behind nginx `auth_request` on a separate notebook origin; notebook code reads data only through the API as the user (capped notebook tokens); headless runs as the caller | Accepted |
+| [0020](docs/adr/0020-dashboards.md) | Native dashboards (Superset optional future): widgets are single SELECTs checked at save and refresh, run with the refreshing user's role, typed parameters bound by the engine, Postgres result cache with TTL, optional cron refresh as the owner; Apache ECharts 6.1.0 | Accepted |
+| [0021](docs/adr/0021-table-maintenance.md) | Iceberg table maintenance as the built-in `table_maintenance` pipeline (engineers, dry run by default, never auto-scheduled): pyiceberg expiry + our file deletion, our orphan cleanup (72 h window, 1 h floor), compaction via pyiceberg overwrite (lite) or Spark `rewrite_data_files` (full) | Accepted |
 
 ## Decision log (small decisions not worth an ADR)
 - 2026-10-11 Pinned: Polaris 1.8.0, RustFS 1.0.1, Postgres 17.11, pyiceberg 0.12.0 (+pyiceberg-core), DuckDB 1.5.6.
@@ -41,3 +43,8 @@ licensing: [`docs/research/licensing.md`](docs/research/licensing.md).
 - 2026-10-11 Trino `DROP TABLE` is not supported against Polaris while `drop-with-purge` stays disabled; enabling purge is deferred (interacts with backups).
 - 2026-10-11 Pinned for notebooks: `marimo` 0.25.1 and `altair` 6.3.0 (notebook image only; the API image installs every workspace package except `openlakehouse-notebooks`). Notebook origin on its own port (`OLH_NOTEBOOK_PORT`, 8082) rather than an iframe on the workspace origin.
 - 2026-10-11 `POST /api/notebooks/{project}/{name}/run` is viewer+ (not engineer+ as first planned): it runs engineer-authored code with the caller's own capped token, so a viewer gains nothing they could not do through the API.
+- 2026-10-11 Pinned for dashboards: `echarts` 6.1.0 (Apache-2.0; brings `zrender` 6.1.0 BSD-3-Clause and `tslib` 2.3.0 0BSD), tree-shaken, lazy Dashboards chunk 562 KB / 189 KB gzip.
+- 2026-10-11 `pyspark-client` 4.1.3 (+ `grpcio-status` 1.84.0, `googleapis-common-protos` 1.75.5) moved from the e2e image into the API package: the full-profile maintenance pipeline compacts through Spark Connect. The e2e image inherits it from the API image.
+- 2026-10-11 Dashboard refresh is analyst+ (viewers read the cache): viewers cannot run SQL anywhere on the platform.
+- 2026-10-11 `OLH_SPARK_CONNECT_URL` moved into the shared platform environment so the Dagster code location (full profile executor) can compact with Spark too.
+- 2026-10-11 Connection names, hosts and header names are validated with `re.fullmatch` (a trailing newline passed `re.match` + `$`).
