@@ -5,10 +5,17 @@ command output proves them.
 
 ## Current state (2026-10-11)
 
-**Milestone:** M0 complete except CI execution (no remote repository yet); M1 vertical slice
-passes full acceptance (deploy, e2e, security, browser, restart, backup, isolated restore).
+**Milestone:** M0 complete except CI execution (no remote repository yet); M1 complete; M2 in
+progress (lite orchestration + Pandera contracts done and accepted).
 
 ### Verified
+- M2 increment (2026-10-11): `scripts/acceptance.sh` exit 0 with 76 unit, e2e 33 passed + 1 skipped
+  (includes `test_04_orchestration`: retries with back-off, cancelling a pending retry, manual
+  retry, cron schedule fires and never overlaps, pause/trigger, backfill windows run in order,
+  validation/RBAC), 9 browser (incl. schedules + backfill UI), restart and isolated restore.
+- Lite scheduler (ADR-0015): cron with time zones/DST, retries, backfills, cancel of queued runs.
+- Pandera contracts on Silver (`slv_markets.ohlcv_daily`) and Gold features, recorded rule by rule
+  as quality results; Gold is written only after its contract passes.
 - `scripts/acceptance.sh` passes end to end from scratch (exit 0, 2026-10-11): unit tests →
   fresh deploy (separate `olh-acc` project) → e2e + security → browser → data fingerprint →
   full restart + fingerprint compare → `scripts/backup.sh` → `scripts/restore.sh` into an
@@ -35,9 +42,9 @@ passes full acceptance (deploy, e2e, security, browser, restart, backup, isolate
 
 ### Next (priority order)
 1. Push to the GitHub repository once the owner names it; enable CI.
-2. M2: Dagster integration (full profile) using the pipeline plugin contract; schedules,
-   backfills, retries; dlt connectors (files, HTTP/REST, Postgres/MySQL); Pandera checks;
-   Marquez + OpenLineage HTTP transport.
+2. M2 remaining: dlt-based connectors (files, HTTP/REST with pagination, Postgres/MySQL) with
+   encrypted connection secrets; Dagster full profile running the same plugins; event sensors;
+   Marquez + OpenLineage HTTP transport; dev/test/prod catalogs; SQL transformation ADR.
 3. M3: Trino 483 + Spark 4.1 against Polaris, cross-engine write tests; notebooks; dashboards.
 
 ### Blockers / environment notes

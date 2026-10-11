@@ -1884,3 +1884,13 @@ table.grid tbody tr:hover td {
     margin-bottom: 6px;
   }
 }
+
+/* ---------- orchestration ---------- */
+.chip[data-status="cancelled"] {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+.nowrap {
+  white-space: nowrap;
+}

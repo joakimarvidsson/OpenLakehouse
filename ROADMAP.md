@@ -18,7 +18,9 @@ Status legend: ✅ done (tested) · 🟡 in progress / partial · ⬜ not starte
 - 🟡 Restart persistence + isolated backup/restore verified by script; to be wired into CI
 - ⬜ Browser E2E in CI
 
-## M2 — Data engineering workflow ⬜
+## M2 — Data engineering workflow 🟡
+Done: lite scheduler (cron, retries, backfills), Pandera contracts. Remaining below.
+
 Dagster (full profile) executing the same pipeline plugins; schedules, sensors, backfills, retries;
 dlt-based connectors (CSV/JSON/Parquet/HTTP/REST pagination/Postgres/MySQL); Pandera checks;
 Marquez + OpenLineage export; SQL transformation framework (dbt-core or SQLMesh, ADR pending);

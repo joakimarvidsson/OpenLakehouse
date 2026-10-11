@@ -18,7 +18,7 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | 9 | Query the resulting dataset in SQL | ✅ | `test_sql_query_gold`, browser test |
 | 10 | Open the dataset in a Python notebook | ⬜ | M3 |
 | 11 | Run the query through an independent engine | 🟡 | `test_second_engine_reads_same_table` (PyIceberg/Arrow reader vs DuckDB). Trino/Spark in M3 |
-| 12 | Schedule a pipeline and inspect execution logs | 🟡 | Logs: `test_run_medallion_pipeline`. Scheduling: M2 |
+| 12 | Schedule a pipeline and inspect execution logs | ✅ | `test_04_orchestration.py::test_cron_schedule_fires_and_does_not_overlap`, `test_run_medallion_pipeline`, `tests/browser/test_orchestration.py` |
 | 13 | Train a baseline ML model | ⬜ | M4 |
 | 14 | Track and compare in MLflow | ⬜ | M4 |
 | 15 | Register the model | ⬜ | M4 |
@@ -42,6 +42,8 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | Disabled users lose access immediately | ✅ | `test_disabled_user_loses_access_immediately` |
 | Denials audited | ✅ | `test_denials_are_audited` |
 | Two engines write-interoperate on one table | ⬜ | M3 (DuckDB ↔ Spark/Trino); DuckDB→PyIceberg verified manually only |
+| Retries with back-off, backfills, cancellation | ✅ | `tests/e2e/test_04_orchestration.py` |
+| Declarative data contracts (Pandera) block bad Silver/Gold writes | ✅ | `apps/api/tests/test_quality.py`, `domains/markets/tests/test_rules.py`, `test_lineage_and_quality` |
 | Deterministic synthetic fixtures | ✅ | `domains/markets/tests/test_synthetic.py` |
 
 ## Financial safety gates (apply from M5)

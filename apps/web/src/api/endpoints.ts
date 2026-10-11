@@ -1,6 +1,8 @@
 import { download, request } from "./client";
 import type {
   AuditEntry,
+  Backfill,
+  BackfillIn,
   Capability,
   Compute,
   Engine,
@@ -9,6 +11,7 @@ import type {
   LineageGraph,
   LoginResponse,
   Namespace,
+  OrchestrationStatus,
   Overview,
   Pipeline,
   Project,
@@ -20,8 +23,12 @@ import type {
   Run,
   RunLog,
   SavedQuery,
+  Schedule,
+  ScheduleIn,
+  SchedulePatch,
   SearchHit,
   SqlSchema,
+  StartRunOptions,
   TableAccess,
   TableDetail,
   TableProfile,
@@ -76,11 +83,26 @@ export const api = {
   sqlSchema: () => request<SqlSchema>("/sql/schema"),
 
   pipelines: () => request<Pipeline[]>("/pipelines"),
-  startRun: (name: string, params: Record<string, unknown>) =>
-    request<Run>(`/pipelines/${enc(name)}/runs`, { method: "POST", body: { params } }),
+  startRun: (name: string, params: Record<string, unknown>, opts: StartRunOptions = {}) =>
+    request<Run>(`/pipelines/${enc(name)}/runs`, { method: "POST", body: { params, ...opts } }),
   runs: (pipeline?: string, limit = 50) => request<Run[]>("/pipelines/runs", { query: { pipeline, limit } }),
   run: (id: string) => request<Run>(`/pipelines/runs/${enc(id)}`),
   runLogs: (id: string, after: number) => request<RunLog[]>(`/pipelines/runs/${enc(id)}/logs`, { query: { after } }),
+  retryRun: (id: string) => request<Run>(`/pipelines/runs/${enc(id)}/retry`, { method: "POST" }),
+  cancelRun: (id: string) => request<Run>(`/pipelines/runs/${enc(id)}/cancel`, { method: "POST" }),
+
+  orchestrationStatus: () => request<OrchestrationStatus>("/orchestration/status"),
+  schedules: () => request<Schedule[]>("/schedules"),
+  schedule: (id: string) => request<Schedule>(`/schedules/${enc(id)}`),
+  createSchedule: (body: ScheduleIn) => request<Schedule>("/schedules", { method: "POST", body }),
+  updateSchedule: (id: string, body: SchedulePatch) => request<Schedule>(`/schedules/${enc(id)}`, { method: "PATCH", body }),
+  deleteSchedule: (id: string) => request<void>(`/schedules/${enc(id)}`, { method: "DELETE" }),
+  triggerSchedule: (id: string) => request<Run>(`/schedules/${enc(id)}/trigger`, { method: "POST" }),
+  scheduleRuns: (id: string, limit = 20) => request<Run[]>(`/schedules/${enc(id)}/runs`, { query: { limit } }),
+  backfills: (limit = 50) => request<Backfill[]>("/backfills", { query: { limit } }),
+  backfill: (id: string) => request<Backfill>(`/backfills/${enc(id)}`),
+  createBackfill: (body: BackfillIn) => request<Backfill>("/backfills", { method: "POST", body }),
+  cancelBackfill: (id: string) => request<Backfill>(`/backfills/${enc(id)}/cancel`, { method: "POST" }),
 
   users: () => request<User[]>("/users"),
   createUser: (body: { username: string; password: string; role: Role; display_name?: string }) =>

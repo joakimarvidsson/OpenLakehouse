@@ -206,8 +206,15 @@ def test_lineage_and_quality(users):
     edges = {(e["source"], e["target"]) for e in g["edges"]}
     assert ("slv_markets.ohlcv_daily", "gld_markets.fct_daily_features") in edges
     assert ("brz_markets.ohlcv_raw", "slv_markets.ohlcv_daily") in edges
-    q = v.ok("GET", "/catalog/tables/slv_markets/ohlcv_daily/quality")
+    q = v.ok("GET", "/catalog/tables/slv_markets/ohlcv_daily/quality", params={"limit": 500})
     assert any(c["check"] == "unique (symbol, trade_date)" and c["status"] == "passed" for c in q)
+    # Pandera data contracts (ADR-0011) are recorded rule by rule.
+    pandera = {c["check"]: c["status"] for c in q if c["check"].startswith("pandera: ")}
+    assert pandera.get("pandera: high >= low") == "passed"
+    assert pandera.get("pandera: unique (symbol, trade_date)") == "passed"
+    assert len(pandera) >= 20 and set(pandera.values()) == {"passed"}
+    gq = v.ok("GET", "/catalog/tables/gld_markets/fct_daily_features/quality", params={"limit": 500})
+    assert any(c["check"].startswith("pandera: ret_1d_xs_rank: in_range(min_value=0, max_value=1") for c in gq)
     ol = v.ok("GET", "/lineage/openlineage")
     assert ol and ol[0]["eventType"] == "COMPLETE" and ol[0]["job"]["namespace"] == "openlakehouse"
 

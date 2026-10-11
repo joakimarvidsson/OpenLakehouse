@@ -1,13 +1,16 @@
-import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Link, useNavigate, useParams } from "react-router";
 import { errorMessage } from "../api/client";
 import { api } from "../api/endpoints";
-import type { RunLog } from "../api/types";
+import type { Run, RunLog } from "../api/types";
 import { FlowGraph, stepGraph } from "../components/FlowGraph";
+import { Icon } from "../components/Icon";
 import { isActiveRun } from "../components/Runs";
 import { Card, EmptyState, ErrorState, KeyValues, PageHeader, Skeleton, StatusChip } from "../components/ui";
-import { durationBetween, fmtDate, fmtDuration, fmtNumber } from "../lib/format";
+import { hasRole, useUser } from "../lib/auth";
+import { durationBetween, fmtDate, fmtDuration, fmtNumber, fmtRelative } from "../lib/format";
+import { attemptLabel, canCancelRun, canRetryRun, isPendingRetry, triggerLabel } from "../lib/orchestration";
 
 const LOG_POLL_MS = 1500;
 
@@ -109,6 +112,63 @@ function LogViewer({ logs, error, active }: { logs: RunLog[]; error: string | nu
   );
 }
 
+/** Retry (finished runs) and Cancel (queued runs) for engineers and above. */
+function RunActions({ run }: { run: Run }) {
+  const user = useUser();
+  const canMutate = hasRole(user, "engineer");
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const invalidate = () => {
+    void qc.invalidateQueries({ queryKey: ["runs"] });
+    void qc.invalidateQueries({ queryKey: ["run", run.id] });
+    void qc.invalidateQueries({ queryKey: ["pipelines"] });
+  };
+  const retry = useMutation({
+    mutationFn: () => api.retryRun(run.id),
+    onSuccess: (next) => {
+      invalidate();
+      navigate(`/pipelines/runs/${encodeURIComponent(next.id)}`);
+    },
+  });
+  const cancel = useMutation({ mutationFn: () => api.cancelRun(run.id), onSuccess: invalidate });
+  if (!canMutate) return null;
+  const err = retry.error ?? cancel.error;
+  return (
+    <div className="row-wrap">
+      {canRetryRun(run) && (
+        <button type="button" className="btn btn-sm" disabled={retry.isPending} onClick={() => retry.mutate()} data-testid="run-retry">
+          <Icon name="refresh" /> {retry.isPending ? "Retrying…" : "Retry"}
+        </button>
+      )}
+      {canCancelRun(run) && (
+        <button
+          type="button"
+          className="btn btn-sm btn-danger"
+          disabled={cancel.isPending}
+          onClick={() => window.confirm("Cancel this queued run?") && cancel.mutate()}
+          data-testid="run-cancel"
+        >
+          <Icon name="stop" /> {cancel.isPending ? "Cancelling…" : "Cancel run"}
+        </button>
+      )}
+      {err && (
+        <span className="err small" role="alert" data-testid="run-action-error">
+          {errorMessage(err)}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function TriggerValue({ r }: { r: Run }) {
+  const label = triggerLabel(r);
+  if (r.trigger === "backfill" && r.backfill_id)
+    return <Link to={`/schedules/backfills/${encodeURIComponent(r.backfill_id)}`}>{label}</Link>;
+  if (r.trigger === "schedule" && r.schedule_id)
+    return <Link to={`/schedules?schedule=${encodeURIComponent(r.schedule_id)}`}>{label}</Link>;
+  return <>{label}</>;
+}
+
 export default function RunDetailPage() {
   const { runId = "" } = useParams();
   const run = useQuery({
@@ -139,7 +199,13 @@ export default function RunDetailPage() {
           </span>
         }
         subtitle={<span className="mono">{r.id}</span>}
+        actions={<RunActions run={r} />}
       />
+      {isPendingRetry(r) && (
+        <div className="banner banner-warn" role="status" data-testid="run-retry-pending">
+          Automatic retry ({attemptLabel(r, true)}) is scheduled {fmtRelative(r.not_before)} ({fmtDate(r.not_before)}).
+        </div>
+      )}
       {r.error && (
         <div className="banner banner-err mono-wrap" role="alert" data-testid="run-error">
           {r.error}
@@ -151,6 +217,18 @@ export default function RunDetailPage() {
             items={[
               ["Pipeline", <Link to="/pipelines">{r.pipeline}</Link>],
               ["Triggered by", r.triggered_by ?? "—"],
+              ["Trigger", <span data-testid="run-detail-trigger"><TriggerValue r={r} /></span>],
+              ["Attempt", <span data-testid="run-detail-attempt">{attemptLabel(r, true)}</span>],
+              ...(r.retry_of
+                ? ([
+                    [
+                      "Retry of",
+                      <Link to={`/pipelines/runs/${encodeURIComponent(r.retry_of)}`} className="mono" data-testid="run-retry-of">
+                        {r.retry_of}
+                      </Link>,
+                    ],
+                  ] as [string, ReactNode][])
+                : []),
               ["Created", fmtDate(r.created_at)],
               ["Started", fmtDate(r.started_at)],
               ["Finished", fmtDate(r.finished_at)],

@@ -10,6 +10,7 @@ import { isActiveRun, RunsTable } from "../components/Runs";
 import { Card, Dialog, EmptyState, PageHeader, QueryView, StatusChip } from "../components/ui";
 import { hasRole, useUser } from "../lib/auth";
 import { fmtRelative } from "../lib/format";
+import { clampRetries } from "../lib/orchestration";
 
 type Kind = "number" | "integer" | "boolean" | "json" | "date" | "text";
 
@@ -51,9 +52,15 @@ function RunDialog({ pipeline, open, onClose }: { pipeline: Pipeline; open: bool
   const [values, setValues] = useState<Record<string, string | boolean>>(() =>
     Object.fromEntries(pipeline.params.map((p) => [p.name, initialValue(p)])),
   );
+  const [retries, setRetries] = useState("0");
+  const [retryDelay, setRetryDelay] = useState("60");
   const [formError, setFormError] = useState<string | null>(null);
   const start = useMutation({
-    mutationFn: (params: Record<string, unknown>) => api.startRun(pipeline.name, params),
+    mutationFn: (params: Record<string, unknown>) => {
+      const max_retries = clampRetries(retries);
+      const opts = max_retries > 0 ? { max_retries, retry_delay_s: Math.max(0, Math.min(3600, parseInt(retryDelay, 10) || 0)) } : {};
+      return api.startRun(pipeline.name, params, opts);
+    },
     onSuccess: (run) => {
       void qc.invalidateQueries({ queryKey: ["runs"] });
       void qc.invalidateQueries({ queryKey: ["pipelines"] });
@@ -129,6 +136,34 @@ function RunDialog({ pipeline, open, onClose }: { pipeline: Pipeline; open: bool
             </label>
           );
         })}
+        <div className="row-wrap">
+          <label className="field">
+            <span>Automatic retries</span>
+            <input
+              type="number"
+              min={0}
+              max={10}
+              step={1}
+              value={retries}
+              onChange={(e) => setRetries(e.target.value)}
+              data-testid="run-retries"
+            />
+          </label>
+          <label className="field">
+            <span>Retry delay (s)</span>
+            <input
+              type="number"
+              min={0}
+              max={3600}
+              step={1}
+              value={retryDelay}
+              disabled={clampRetries(retries) === 0}
+              onChange={(e) => setRetryDelay(e.target.value)}
+              data-testid="run-retry-delay"
+            />
+          </label>
+        </div>
+        <small className="muted">A failed run is re-queued up to this many times (0–10).</small>
         {(formError || start.isError) && (
           <div className="banner banner-err" role="alert">
             {formError ?? errorMessage(start.error)}
@@ -207,7 +242,14 @@ export default function PipelinesPage() {
       <PageHeader
         title="Pipelines"
         subtitle="Declarative ingestion and transformation pipelines"
-        actions={!canRun && <span className="muted small">Running pipelines requires the engineer role.</span>}
+        actions={
+          <>
+            {!canRun && <span className="muted small">Running pipelines requires the engineer role.</span>}
+            <Link to="/schedules" className="btn btn-sm" data-testid="pipelines-schedules-link">
+              <Icon name="clock" /> Schedules &amp; backfills
+            </Link>
+          </>
+        }
       />
       <QueryView q={pipelines}>
         {(list) =>

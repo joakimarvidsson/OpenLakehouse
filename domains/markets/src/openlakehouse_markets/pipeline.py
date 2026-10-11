@@ -21,6 +21,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_table, set_properties
 from openlakehouse.pipelines.base import DataQualityError, Param, Pipeline, Step, StepContext, StepOutcome
+from openlakehouse.quality import validate
 from pyiceberg.partitioning import PartitionField, PartitionSpec
 from pyiceberg.schema import Schema
 from pyiceberg.transforms import MonthTransform
@@ -34,6 +35,7 @@ from pyiceberg.types import (
 )
 
 from . import synthetic
+from .rules import GOLD_FEATURES_CONTRACT, SILVER_CONTRACT
 
 BRONZE = "brz_markets.ohlcv_raw"
 SILVER = "slv_markets.ohlcv_daily"
@@ -200,6 +202,7 @@ def refine_silver(ctx: StepContext) -> StepOutcome:
     keys = con.execute("SELECT count(*) - count(DISTINCT (symbol, trade_date)) FROM good").fetchone()[0]
     if not ctx.quality(SILVER, "unique (symbol, trade_date)", keys == 0, keys, 0):
         raise DataQualityError("duplicate keys after de-duplication")
+    validate(ctx, SILVER, SILVER_CONTRACT, good)
 
     if bad.num_rows:
         rejects.append(conform(bad, rejects), snapshot_properties={"olh.run_id": ctx.run_id})
@@ -269,7 +272,6 @@ def build_gold(ctx: StepContext) -> StepOutcome:
     dim_rows = con.execute("""SELECT s.symbol, m.name, m.sector, m.exchange, m.currency, s.first_date,
                                      s.last_date, s.trading_days
                               FROM stats s LEFT JOIN meta m USING (symbol) ORDER BY s.symbol""").to_arrow_table()
-    dim.overwrite(conform(dim_rows, dim), snapshot_properties={"olh.run_id": ctx.run_id})
 
     features = ctx.sql(FEATURES_SQL.format(silver=_t(SILVER)))
     n_silver = int(stats["trading_days"].to_numpy().sum()) if stats.num_rows else 0
@@ -277,10 +279,9 @@ def build_gold(ctx: StepContext) -> StepOutcome:
         FEATURES, "one feature row per silver row", features.num_rows == n_silver, features.num_rows, n_silver
     ):
         raise DataQualityError("feature row count mismatch")
-    bad_rank = (
-        pc.sum(pc.or_(pc.less(features["ret_1d_xs_rank"], 0), pc.greater(features["ret_1d_xs_rank"], 1))).as_py() or 0
-    )
-    ctx.quality(FEATURES, "ret_1d_xs_rank within [0,1]", bad_rank == 0, bad_rank, 0)
+    validate(ctx, FEATURES, GOLD_FEATURES_CONTRACT, features)
+    # Write only after every Gold check passed, so a failed run leaves Gold untouched.
+    dim.overwrite(conform(dim_rows, dim), snapshot_properties={"olh.run_id": ctx.run_id})
     feats.overwrite(conform(features, feats), snapshot_properties={"olh.run_id": ctx.run_id})
     feats = ctx.catalog.load_table(FEATURES)
     ctx.lineage([SILVER], [FEATURES, DIM_SYMBOL])

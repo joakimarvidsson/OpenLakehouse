@@ -20,6 +20,7 @@ licensing: [`docs/research/licensing.md`](docs/research/licensing.md).
 | [0012](docs/adr/0012-lineage-openlineage.md) | OpenLineage contract; Marquez (lite) / OpenMetadata (opt-in) | Accepted |
 | [0013](docs/adr/0013-modular-control-plane-and-lite-executor.md) | Modular monolith control plane, in-process lite executor, pipeline plugins | Accepted |
 | [0014](docs/adr/0014-catalog-enforced-access-and-vended-credentials.md) | Catalog-enforced access, vended scoped credentials, engine hardening | Accepted |
+| [0015](docs/adr/0015-lite-scheduler.md) | Built-in scheduler (cron, retries, backfills) for lite; Dagster for full | Accepted |
 
 ## Decision log (small decisions not worth an ADR)
 - 2026-10-11 Pinned: Polaris 1.8.0, RustFS 1.0.1, Postgres 17.11, pyiceberg 0.12.0 (+pyiceberg-core), DuckDB 1.5.6.

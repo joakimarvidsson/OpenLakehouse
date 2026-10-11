@@ -24,6 +24,7 @@ const NAV: NavItem[] = [
   { to: "/data", label: "Data Explorer", icon: "database", id: "data" },
   { to: "/sql", label: "SQL Editor", icon: "code", id: "sql" },
   { to: "/pipelines", label: "Pipelines", icon: "flow", id: "pipelines" },
+  { to: "/schedules", label: "Schedules", icon: "clock", id: "schedules" },
   { to: "/ml", label: "Machine Learning", icon: "brain", id: "ml", gated: ["ml", "machine_learning", "mlflow"] },
   { to: "/dashboards", label: "Dashboards", icon: "chart", id: "dashboards", gated: ["dashboards", "dashboard"] },
   { to: "/compute", label: "Compute", icon: "cpu", id: "compute" },

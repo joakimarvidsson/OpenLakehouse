@@ -62,11 +62,28 @@ Timestamps are ISO-8601 UTC strings. Errors are `{"detail": "..."}` with the HTT
 
 ## Pipelines
 - `GET /pipelines` → `[{name, title, description, domain, steps:[{name, description, inputs:[...], outputs:[...]}], params:[{name, type, default, description}], last_run:Run|null}]`
-- `POST /pipelines/{name}/runs` `{params?:{}}` (engineer+) → `Run` (202)
+- `POST /pipelines/{name}/runs` `{params?:{}, max_retries?:0..10, retry_delay_s?:0..3600}` (engineer+) → `Run` (202)
 - `GET /pipelines/runs?pipeline=&limit=50` → `[Run]`
 - `GET /pipelines/runs/{id}` → `Run`
 - `GET /pipelines/runs/{id}/logs?after=0` → `[{seq, at, level, step, message}]`
-- `Run = {id, pipeline, status:"queued"|"running"|"succeeded"|"failed", params, triggered_by, created_at, started_at, finished_at, error, steps:[{name, status, started_at, finished_at, rows_in, rows_out, snapshot_id, message}]}`
+- `POST /pipelines/runs/{id}/retry` (engineer+) → new `Run` with the same params, `retry_of` set (409 if queued/running)
+- `POST /pipelines/runs/{id}/cancel` (engineer+) → `Run` — queued runs only (e.g. a pending retry); 409 otherwise
+- `Run = {id, pipeline, status:"queued"|"running"|"succeeded"|"failed"|"cancelled", params, triggered_by, created_at, started_at, finished_at, error, trigger:"manual"|"schedule"|"retry"|"backfill", attempt, max_retries, retry_of, not_before, schedule_id, backfill_id, backfill_index, steps:[{name, status, started_at, finished_at, rows_in, rows_out, snapshot_id, message}]}`
+- Automatic retries: a failed run with `attempt <= max_retries` queues attempt+1 with `not_before = now + retry_delay_s * 2^(attempt-1)` (capped at 1 h).
+
+## Schedules and backfills (lite scheduler, ADR-0015)
+- `GET /schedules` → `[Schedule]`; `GET /schedules/{id}`; `GET /schedules/{id}/runs?limit=50` → `[Run]`
+- `POST /schedules` `{name, pipeline, cron, timezone?:"UTC", params?:{}, enabled?:true, max_retries?:0, retry_delay_s?:60}` (engineer+) → `Schedule` (201; 409 duplicate name; 422 bad cron/time zone/params)
+- `PATCH /schedules/{id}` any of `{cron, timezone, params, enabled, max_retries, retry_delay_s}` (engineer+)
+- `DELETE /schedules/{id}` (engineer+) → 204
+- `POST /schedules/{id}/trigger` (engineer+) → `Run` (409 if a run of this schedule is queued/running)
+- `Schedule = {id, name, pipeline, cron, timezone, params, enabled, max_retries, retry_delay_s, next_run_at|null (null when disabled), last_run_id, last_run_status, last_fired_at, skipped_count, created_by, created_at}`
+- Cron: 5 fields, `*`, ranges, lists, steps, `jan`/`mon` names, `@hourly|@daily|@weekly|@monthly|@yearly`; Vixie day-of-month OR day-of-week.
+- `POST /backfills` `{pipeline, start, end, unit:"day"|"week"|"month", size?:1, start_param?:"start_date", end_param?:"end_date", params?:{}, max_retries?:0, retry_delay_s?:60}` (engineer+) → `Backfill` (202; ≤1000 windows)
+- `GET /backfills?limit=50` → `[Backfill]`; `GET /backfills/{id}` → `Backfill` with `runs`
+- `POST /backfills/{id}/cancel` (engineer+) → stops new windows, cancels queued runs
+- `Backfill = {id, pipeline, status:"running"|"succeeded"|"failed"|"cancelled", start_param, end_param, windows:[[start,end]], params, max_retries, completed, total, error, created_by, created_at, finished_at, runs:[Run]}`
+- `GET /orchestration/status` → `{executor, scheduler_alive, last_tick, last_error, active_runs, runs_by_status, schedules_enabled, backfills_running}`
 
 ## Lineage
 - `GET /lineage` → `LineageGraph = {nodes:[{id, label, kind:"table"|"source"|"step", layer?}], edges:[{source, target, pipeline, run_id}]}`

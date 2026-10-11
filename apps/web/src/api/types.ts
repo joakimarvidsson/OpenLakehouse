@@ -31,7 +31,8 @@ export interface Health {
   services: ServiceHealth[];
 }
 
-export type RunStatus = "queued" | "running" | "succeeded" | "failed" | (string & {});
+export type RunStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled" | (string & {});
+export type RunTrigger = "manual" | "schedule" | "retry" | "backfill" | (string & {});
 
 export interface RunStep {
   name: string;
@@ -55,6 +56,23 @@ export interface Run {
   finished_at: string | null;
   error: string | null;
   steps: RunStep[];
+  // Orchestration fields (optional so older payloads and fixtures still type-check).
+  trigger?: RunTrigger;
+  /** 1-based attempt number; a run with max_retries=N can have up to N+1 attempts. */
+  attempt?: number;
+  max_retries?: number;
+  /** Id of the previous attempt this run retries. */
+  retry_of?: string | null;
+  /** Queued run that will not start before this time (a pending automatic retry). */
+  not_before?: string | null;
+  schedule_id?: string | null;
+  backfill_id?: string | null;
+  backfill_index?: number | null;
+}
+
+export interface StartRunOptions {
+  max_retries?: number;
+  retry_delay_s?: number;
 }
 
 export interface TableFreshness {
@@ -332,4 +350,83 @@ export interface AuditEntry {
   resource: string | null;
   outcome: "allowed" | "denied" | "error" | (string & {});
   detail: string | null;
+}
+
+export interface Schedule {
+  id: string;
+  name: string;
+  pipeline: string;
+  cron: string;
+  timezone: string;
+  params: Record<string, unknown>;
+  enabled: boolean;
+  max_retries: number;
+  retry_delay_s: number;
+  next_run_at: string | null;
+  last_run_id: string | null;
+  last_run_status: RunStatus | null;
+  last_fired_at: string | null;
+  skipped_count: number;
+  created_by: string;
+  created_at: string;
+}
+
+export interface ScheduleIn {
+  name: string;
+  pipeline: string;
+  cron: string;
+  timezone?: string;
+  params?: Record<string, unknown>;
+  enabled?: boolean;
+  max_retries?: number;
+  retry_delay_s?: number;
+}
+
+export type SchedulePatch = Partial<Pick<Schedule, "cron" | "timezone" | "params" | "enabled" | "max_retries" | "retry_delay_s">>;
+
+export type BackfillStatus = "running" | "succeeded" | "failed" | "cancelled" | (string & {});
+export type BackfillUnit = "day" | "week" | "month";
+
+export interface Backfill {
+  id: string;
+  pipeline: string;
+  status: BackfillStatus;
+  start_param: string;
+  end_param: string;
+  /** [start, end] date pairs (YYYY-MM-DD), one per window/run. */
+  windows: [string, string][];
+  params: Record<string, unknown>;
+  max_retries: number;
+  completed: number;
+  total: number;
+  error: string | null;
+  created_by: string;
+  created_at: string;
+  finished_at: string | null;
+  /** Only populated by GET /backfills/{id}. */
+  runs: Run[];
+}
+
+export interface BackfillIn {
+  pipeline: string;
+  start: string;
+  end: string;
+  unit?: BackfillUnit;
+  size?: number;
+  start_param?: string;
+  end_param?: string;
+  params?: Record<string, unknown>;
+  max_retries?: number;
+  retry_delay_s?: number;
+}
+
+export interface OrchestrationStatus {
+  executor: string;
+  scheduler_alive: boolean;
+  last_tick: string | null;
+  last_error: string | null;
+  active_runs: unknown[];
+  runs_by_status: Record<string, number>;
+  schedules_enabled: number;
+  backfills_running: number;
 }
