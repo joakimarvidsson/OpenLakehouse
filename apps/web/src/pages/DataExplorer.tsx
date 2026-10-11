@@ -1,0 +1,706 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { errorMessage } from "../api/client";
+import { api } from "../api/endpoints";
+import type { Namespace, TableDetail } from "../api/types";
+import { CapabilityGate } from "../components/Capability";
+import { FlowGraph } from "../components/FlowGraph";
+import { Icon } from "../components/Icon";
+import { ResultTable } from "../components/ResultTable";
+import {
+  Card,
+  Dialog,
+  EmptyState,
+  ErrorState,
+  KeyValues,
+  LayerBadge,
+  PageHeader,
+  QueryView,
+  Skeleton,
+  StatusChip,
+  Tabs,
+} from "../components/ui";
+import { hasRole, useUser } from "../lib/auth";
+import { fmtBytes, fmtCell, fmtDate, fmtNumber, fmtRelative } from "../lib/format";
+
+const LAYER_ORDER = ["bronze", "silver", "gold", "platform", "sandbox", "other"];
+const LAYER_TITLE: Record<string, string> = {
+  bronze: "Bronze",
+  silver: "Silver",
+  gold: "Gold",
+  platform: "Platform",
+  sandbox: "Sandbox",
+  other: "Other",
+};
+const PREFIXES = ["brz_", "slv_", "gld_", "plt_", "sbx_"];
+
+const tableHref = (ns: string, t: string, tab?: string) =>
+  `/data/${encodeURIComponent(ns)}/${encodeURIComponent(t)}${tab ? `?tab=${tab}` : ""}`;
+
+function groupByLayer(nss: Namespace[]): [string, Namespace[]][] {
+  const groups = new Map<string, Namespace[]>();
+  for (const n of nss) {
+    const l = LAYER_ORDER.includes(n.layer) ? n.layer : "other";
+    groups.set(l, [...(groups.get(l) ?? []), n]);
+  }
+  return LAYER_ORDER.filter((l) => groups.has(l)).map((l) => [l, groups.get(l)!.sort((a, b) => a.name.localeCompare(b.name))]);
+}
+
+function NamespaceTables({ ns, activeTable }: { ns: string; activeTable?: string }) {
+  const q = useQuery({ queryKey: ["tables", ns], queryFn: () => api.tables(ns) });
+  if (q.isPending) return <div className="tree-msg muted">Loading…</div>;
+  if (q.isError) return <div className="tree-msg err">{errorMessage(q.error)}</div>;
+  if (q.data.length === 0) return <div className="tree-msg muted">No tables</div>;
+  return (
+    <ul className="tree-children" role="group">
+      {q.data.map((t) => (
+        <li key={t.name}>
+          <Link
+            to={tableHref(ns, t.name)}
+            className={`tree-leaf${activeTable === t.name ? " active" : ""}`}
+            data-testid="tree-table"
+            aria-current={activeTable === t.name ? "page" : undefined}
+          >
+            <Icon name="table" size={14} />
+            <span>{t.name}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function CatalogTree({ activeNs, activeTable }: { activeNs?: string; activeTable?: string }) {
+  const nss = useQuery({ queryKey: ["namespaces"], queryFn: api.namespaces });
+  const [open, setOpen] = useState<Set<string>>(() => new Set(activeNs ? [activeNs] : []));
+  const [filter, setFilter] = useState("");
+  useEffect(() => {
+    if (activeNs) setOpen((s) => (s.has(activeNs) ? s : new Set(s).add(activeNs)));
+  }, [activeNs]);
+  const toggle = (n: string) =>
+    setOpen((s) => {
+      const next = new Set(s);
+      if (next.has(n)) next.delete(n);
+      else next.add(n);
+      return next;
+    });
+
+  return (
+    <nav className="tree" aria-label="Catalog" data-testid="catalog-tree">
+      <input
+        type="search"
+        className="tree-filter"
+        placeholder="Filter namespaces"
+        aria-label="Filter namespaces"
+        value={filter}
+        onChange={(e) => setFilter(e.target.value)}
+      />
+      <QueryView q={nss} lines={6}>
+        {(list) => {
+          const filtered = list.filter((n) => n.name.toLowerCase().includes(filter.toLowerCase()));
+          if (list.length === 0) return <EmptyState title="No namespaces" />;
+          return groupByLayer(filtered).map(([layer, items]) => (
+            <div key={layer} className="tree-group">
+              <div className="tree-group-head">
+                <LayerBadge layer={layer} />
+                <span className="muted">{items.length}</span>
+              </div>
+              <ul className="tree-root" role="tree">
+                {items.map((n) => (
+                  <li key={n.name} role="treeitem" aria-expanded={open.has(n.name)}>
+                    <button
+                      type="button"
+                      className={`tree-node${activeNs === n.name ? " active" : ""}`}
+                      onClick={() => toggle(n.name)}
+                      data-testid="tree-namespace"
+                    >
+                      <Icon name="chevron" size={12} className={`chev${open.has(n.name) ? " chev-open" : ""}`} />
+                      <span>{n.name}</span>
+                    </button>
+                    {open.has(n.name) && <NamespaceTables ns={n.name} activeTable={activeNs === n.name ? activeTable : undefined} />}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ));
+        }}
+      </QueryView>
+    </nav>
+  );
+}
+
+function CreateNamespaceDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [name, setName] = useState("");
+  const [props, setProps] = useState("");
+  const valid = PREFIXES.some((p) => name.startsWith(p) && name.length > p.length) && /^[a-z0-9_]+$/.test(name);
+  const create = useMutation({
+    mutationFn: () => {
+      const properties: Record<string, string> = {};
+      for (const line of props.split("\n")) {
+        const idx = line.indexOf("=");
+        if (idx > 0) properties[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
+      }
+      return api.createNamespace({ name, properties: Object.keys(properties).length ? properties : undefined });
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["namespaces"] });
+      setName("");
+      setProps("");
+      onClose();
+    },
+  });
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (valid) create.mutate();
+  };
+  return (
+    <Dialog
+      title="Create namespace"
+      open={open}
+      onClose={onClose}
+      testId="create-namespace-dialog"
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" form="ns-form" className="btn btn-primary" disabled={!valid || create.isPending} data-testid="namespace-create">
+            {create.isPending ? "Creating…" : "Create"}
+          </button>
+        </>
+      }
+    >
+      <form id="ns-form" className="form" onSubmit={submit}>
+        <label className="field">
+          <span>Name</span>
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value.toLowerCase())}
+            placeholder="slv_sales"
+            data-testid="namespace-name"
+            aria-invalid={name !== "" && !valid}
+          />
+          <small className={name && !valid ? "err" : "muted"}>
+            Must start with a layer prefix: {PREFIXES.join(", ")} (bronze, silver, gold, platform, sandbox). Lowercase letters, digits and
+            underscores only.
+          </small>
+        </label>
+        <label className="field">
+          <span>Properties (optional, one key=value per line)</span>
+          <textarea rows={3} value={props} onChange={(e) => setProps(e.target.value)} placeholder="owner=data-team" />
+        </label>
+        {create.isError && (
+          <div className="banner banner-err" role="alert">
+            {errorMessage(create.error)}
+          </div>
+        )}
+      </form>
+    </Dialog>
+  );
+}
+
+function OverviewTab({ t }: { t: TableDetail }) {
+  return (
+    <div className="grid-2">
+      <Card title="Table">
+        <KeyValues
+          items={[
+            ["Location", <span className="mono wrap">{t.location}</span>],
+            ["Format version", `Iceberg v${t.format_version}`],
+            ["Table UUID", <span className="mono">{t.table_uuid}</span>],
+            ["Current snapshot", <span className="mono">{t.current_snapshot_id ?? "—"}</span>],
+            ["Last updated", `${fmtDate(t.last_updated)} (${fmtRelative(t.last_updated)})`],
+            ["Records", fmtNumber(t.total_records)],
+            ["Data files", fmtNumber(t.total_files)],
+            ["Size", fmtBytes(t.total_size_bytes)],
+            ["Snapshots", fmtNumber(t.snapshots.length)],
+            [
+              "Partitioning",
+              t.partition_spec.length ? t.partition_spec.map((p) => `${p.transform}(${p.source})`).join(", ") : "Unpartitioned",
+            ],
+          ]}
+        />
+      </Card>
+      <Card title="Properties">
+        {Object.keys(t.properties).length === 0 ? (
+          <EmptyState title="No properties" />
+        ) : (
+          <KeyValues items={Object.entries(t.properties).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => [<span className="mono">{k}</span>, <span className="mono wrap">{v}</span>])} />
+        )}
+      </Card>
+    </div>
+  );
+}
+
+function SchemaTab({ t }: { t: TableDetail }) {
+  return (
+    <div className="table-scroll">
+      <table className="list" data-testid="schema-table">
+        <thead>
+          <tr>
+            <th scope="col" className="num">
+              ID
+            </th>
+            <th scope="col">Column</th>
+            <th scope="col">Type</th>
+            <th scope="col">Required</th>
+            <th scope="col">Description</th>
+          </tr>
+        </thead>
+        <tbody>
+          {t.schema.map((c) => (
+            <tr key={c.id}>
+              <td className="num muted">{c.id}</td>
+              <td className="mono">{c.name}</td>
+              <td className="mono">{c.type}</td>
+              <td>{c.required ? "yes" : "no"}</td>
+              <td>{c.doc ?? <span className="muted">—</span>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function PreviewTab({ t, snapshot, setSnapshot }: { t: TableDetail; snapshot: string; setSnapshot: (s: string) => void }) {
+  const q = useQuery({
+    queryKey: ["preview", t.namespace, t.name, snapshot],
+    queryFn: () => api.preview(t.namespace, t.name, snapshot || null),
+  });
+  const snaps = [...t.snapshots].sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+  return (
+    <div className="stack">
+      <div className="toolbar">
+        <label className="inline-field">
+          <span>Snapshot</span>
+          <select value={snapshot} onChange={(e) => setSnapshot(e.target.value)} data-testid="snapshot-select">
+            <option value="">Current{t.current_snapshot_id != null ? ` (${t.current_snapshot_id})` : ""}</option>
+            {snaps.map((s) => (
+              <option key={String(s.snapshot_id)} value={String(s.snapshot_id)}>
+                {s.snapshot_id} · {s.operation ?? "?"} · {fmtDate(s.timestamp)}
+              </option>
+            ))}
+          </select>
+        </label>
+        {snapshot && <span className="chip chip-info">Time travel</span>}
+        {q.data && <span className="muted">{fmtNumber(q.data.row_count)} rows</span>}
+      </div>
+      <QueryView q={q} lines={8}>
+        {(rs) => <ResultTable columns={rs.columns} rows={rs.rows} testId="preview-table" />}
+      </QueryView>
+    </div>
+  );
+}
+
+function SnapshotsTab({ t, onPreview }: { t: TableDetail; onPreview: (id: string) => void }) {
+  const snaps = [...t.snapshots].sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+  if (snaps.length === 0) return <EmptyState title="No snapshots" />;
+  return (
+    <div className="table-scroll">
+      <table className="list" data-testid="snapshots-table">
+        <thead>
+          <tr>
+            <th scope="col">Snapshot</th>
+            <th scope="col">Committed</th>
+            <th scope="col">Operation</th>
+            <th scope="col">Summary</th>
+            <th scope="col">
+              <span className="sr-only">Actions</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {snaps.map((s) => (
+            <tr key={String(s.snapshot_id)}>
+              <td className="mono">
+                {s.snapshot_id}
+                {String(s.snapshot_id) === String(t.current_snapshot_id) && <span className="chip chip-ok ml">current</span>}
+                {s.parent_id != null && <div className="muted small">parent {s.parent_id}</div>}
+              </td>
+              <td title={s.timestamp}>{fmtDate(s.timestamp)}</td>
+              <td>{s.operation ?? "—"}</td>
+              <td className="small">
+                {Object.entries(s.summary)
+                  .filter(([k]) => /added|deleted|total-records|total-data-files|records/.test(k))
+                  .slice(0, 6)
+                  .map(([k, v]) => (
+                    <span key={k} className="summary-pair">
+                      {k}=<strong>{v}</strong>
+                    </span>
+                  ))}
+              </td>
+              <td className="actions">
+                <button type="button" className="btn btn-sm" onClick={() => onPreview(String(s.snapshot_id))}>
+                  Preview
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function fmtMean(v: number | string | null | undefined): string {
+  if (v === null || v === undefined || v === "") return "—";
+  const n = typeof v === "number" ? v : Number(v);
+  // The API returns means as strings (dates average to timestamps); format numerics only.
+  return Number.isFinite(n) ? n.toLocaleString(undefined, { maximumFractionDigits: 4 }) : String(v);
+}
+
+function ProfileTab({ t }: { t: TableDetail }) {
+  const q = useQuery({ queryKey: ["profile", t.namespace, t.name], queryFn: () => api.profile(t.namespace, t.name), staleTime: 60_000 });
+  return (
+    <QueryView q={q} lines={6}>
+      {(p) => (
+        <div className="stack">
+          <p className="muted">Profiled {fmtNumber(p.row_count)} rows.</p>
+          <div className="table-scroll">
+            <table className="list" data-testid="profile-table">
+              <thead>
+                <tr>
+                  <th scope="col">Column</th>
+                  <th scope="col">Type</th>
+                  <th scope="col" className="num">
+                    Nulls
+                  </th>
+                  <th scope="col" className="num">
+                    Distinct (approx.)
+                  </th>
+                  <th scope="col">Min</th>
+                  <th scope="col">Max</th>
+                  <th scope="col" className="num">
+                    Mean
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {p.columns.map((c) => (
+                  <tr key={c.name}>
+                    <td className="mono">{c.name}</td>
+                    <td className="mono muted">{c.type}</td>
+                    <td className="num tabular">
+                      {fmtNumber(c.null_count)}
+                      {p.row_count > 0 && c.null_count != null && <span className="muted"> ({((c.null_count / p.row_count) * 100).toFixed(1)}%)</span>}
+                    </td>
+                    <td className="num tabular">{fmtNumber(c.distinct_approx)}</td>
+                    <td className="mono trunc">{c.min === null || c.min === undefined ? "—" : fmtCell(c.min)}</td>
+                    <td className="mono trunc">{c.max === null || c.max === undefined ? "—" : fmtCell(c.max)}</td>
+                    <td className="num tabular">{fmtMean(c.mean)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </QueryView>
+  );
+}
+
+function QualityTab({ t }: { t: TableDetail }) {
+  const q = useQuery({ queryKey: ["quality", t.namespace, t.name], queryFn: () => api.quality(t.namespace, t.name) });
+  return (
+    <QueryView q={q}>
+      {(checks) =>
+        checks.length === 0 ? (
+          <EmptyState title="No quality checks recorded">Checks are recorded when a pipeline with expectations writes this table.</EmptyState>
+        ) : (
+          <div className="table-scroll">
+            <table className="list" data-testid="quality-table">
+              <thead>
+                <tr>
+                  <th scope="col">Check</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Observed</th>
+                  <th scope="col">Expected</th>
+                  <th scope="col">Run</th>
+                  <th scope="col">At</th>
+                </tr>
+              </thead>
+              <tbody>
+                {checks.map((c, i) => (
+                  <tr key={`${c.check}-${i}`}>
+                    <td>{c.check}</td>
+                    <td>
+                      <StatusChip status={c.status} />
+                    </td>
+                    <td className="mono">{fmtCell(c.observed)}</td>
+                    <td className="mono">{fmtCell(c.expected)}</td>
+                    <td>{c.run_id ? <Link to={`/pipelines/runs/${encodeURIComponent(c.run_id)}`} className="mono">{c.run_id.slice(0, 8)}</Link> : "—"}</td>
+                    <td>{fmtRelative(c.at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )
+      }
+    </QueryView>
+  );
+}
+
+/** Lineage node ids are not specified by the contract; match a table node by id or label. */
+function nodeMatchesTable(n: { id: string; label: string }, ns: string, table: string): boolean {
+  const fq = `${ns}.${table}`;
+  return [n.id, n.label].some((v) => v === fq || v.endsWith(`.${fq}`) || v === table);
+}
+
+function LineageTab({ t }: { t: TableDetail }) {
+  const navigate = useNavigate();
+  const q = useQuery({ queryKey: ["lineage", t.namespace, t.name], queryFn: () => api.tableLineage(t.namespace, t.name) });
+  return (
+    <QueryView q={q}>
+      {(g) => {
+        if (g.nodes.length === 0) return <EmptyState title="No lineage recorded">Lineage is captured when pipelines read or write this table.</EmptyState>;
+        const self = g.nodes.find((n) => nodeMatchesTable(n, t.namespace, t.name));
+        return (
+          <div className="stack">
+            <FlowGraph
+              testId="lineage-graph"
+              height={420}
+              highlight={self?.id}
+              nodes={g.nodes.map((n) => ({ id: n.id, label: n.label, kind: n.kind, layer: n.layer ?? null }))}
+              edges={g.edges.map((e) => ({ source: e.source, target: e.target, label: e.pipeline }))}
+              onNodeClick={(n) => {
+                if (n.kind !== "table") return;
+                const parts = n.label.split(".");
+                if (parts.length >= 2) navigate(tableHref(parts[parts.length - 2]!, parts[parts.length - 1]!, "lineage"));
+              }}
+            />
+            <p className="muted small">Click a table node to open it. Edges are labelled with the pipeline that produced them.</p>
+          </div>
+        );
+      }}
+    </QueryView>
+  );
+}
+
+function AccessTab({ t }: { t: TableDetail }) {
+  const q = useQuery({ queryKey: ["access", t.namespace, t.name], queryFn: () => api.access(t.namespace, t.name) });
+  return (
+    <QueryView q={q}>
+      {(a) => (
+        <div className="stack">
+          <p>
+            Access is enforced by <strong>{a.enforced_by}</strong>.
+          </p>
+          {a.note && <p className="muted">{a.note}</p>}
+          {a.grants.length === 0 ? (
+            <EmptyState title="No grants" />
+          ) : (
+            <table className="list" data-testid="access-table">
+              <thead>
+                <tr>
+                  <th scope="col">Catalog role</th>
+                  <th scope="col">Platform roles</th>
+                  <th scope="col">Scope</th>
+                  <th scope="col">Privileges</th>
+                </tr>
+              </thead>
+              <tbody>
+                {a.grants.map((g) => (
+                  <tr key={g.role}>
+                    <td className="mono">{g.role}</td>
+                    <td>
+                      {(g.platform_roles ?? []).length === 0
+                        ? "—"
+                        : g.platform_roles!.map((r) => (
+                            <span key={r} className={`role role-${r} ml-r`}>
+                              {r}
+                            </span>
+                          ))}
+                    </td>
+                    <td>{g.scope ?? "—"}</td>
+                    <td>
+                      {g.privileges.map((p) => (
+                        <span key={p} className="chip chip-muted ml-r">
+                          {p}
+                        </span>
+                      ))}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+    </QueryView>
+  );
+}
+
+const TABS = [
+  { id: "overview", label: "Overview" },
+  { id: "schema", label: "Schema" },
+  { id: "preview", label: "Preview" },
+  { id: "snapshots", label: "Snapshots" },
+  { id: "profile", label: "Profile" },
+  { id: "quality", label: "Quality" },
+  { id: "lineage", label: "Lineage" },
+  { id: "access", label: "Access" },
+];
+
+function TableView({ ns, table }: { ns: string; table: string }) {
+  const [params, setParams] = useSearchParams();
+  const tab = TABS.some((t) => t.id === params.get("tab")) ? params.get("tab")! : "overview";
+  const snapshot = params.get("snapshot") ?? "";
+  const q = useQuery({ queryKey: ["table", ns, table], queryFn: () => api.table(ns, table) });
+
+  const setTab = (id: string) =>
+    setParams(
+      (p) => {
+        const n = new URLSearchParams(p);
+        n.set("tab", id);
+        return n;
+      },
+      { replace: true },
+    );
+  const setSnapshot = (id: string) =>
+    setParams(
+      (p) => {
+        const n = new URLSearchParams(p);
+        n.set("tab", "preview");
+        if (id) n.set("snapshot", id);
+        else n.delete("snapshot");
+        return n;
+      },
+      { replace: true },
+    );
+
+  if (q.isPending) return <Skeleton lines={8} />;
+  if (q.isError) return <ErrorState error={q.error} onRetry={() => void q.refetch()} title={`Cannot load ${ns}.${table}`} />;
+  const t = q.data;
+  const sql = `SELECT * FROM lakehouse.${ns}.${table} LIMIT 100`;
+
+  return (
+    <div className="stack">
+      <PageHeader
+        title={
+          <span className="title-row">
+            <span className="mono">
+              {t.namespace}.<strong>{t.name}</strong>
+            </span>
+            <LayerBadge layer={t.layer} />
+          </span>
+        }
+        subtitle={`${fmtNumber(t.total_records)} records · ${fmtBytes(t.total_size_bytes)} · updated ${fmtRelative(t.last_updated)}`}
+        actions={
+          <Link className="btn" to={`/sql?sql=${encodeURIComponent(sql)}`} data-testid="query-table">
+            <Icon name="code" /> Query in SQL Editor
+          </Link>
+        }
+      />
+      <Tabs tabs={TABS} active={tab} onChange={setTab} testIdPrefix="table-tab" />
+      <div role="tabpanel" aria-labelledby={`table-tab-${tab}`} className="tabpanel">
+        {tab === "overview" && <OverviewTab t={t} />}
+        {tab === "schema" && <SchemaTab t={t} />}
+        {tab === "preview" && <PreviewTab t={t} snapshot={snapshot} setSnapshot={setSnapshot} />}
+        {tab === "snapshots" && <SnapshotsTab t={t} onPreview={setSnapshot} />}
+        {tab === "profile" && (
+          <CapabilityGate keys={["explorer:profile", "profile"]} title="Profiling" fallback="available">
+            <ProfileTab t={t} />
+          </CapabilityGate>
+        )}
+        {tab === "quality" && (
+          <CapabilityGate keys={["explorer:quality", "quality"]} title="Data quality" fallback="available">
+            <QualityTab t={t} />
+          </CapabilityGate>
+        )}
+        {tab === "lineage" && (
+          <CapabilityGate keys={["explorer:lineage", "lineage"]} title="Lineage" fallback="available">
+            <LineageTab t={t} />
+          </CapabilityGate>
+        )}
+        {tab === "access" && (
+          <CapabilityGate keys={["security:catalog-enforced", "access"]} title="Access control" fallback="available">
+            <AccessTab t={t} />
+          </CapabilityGate>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function CatalogHome({ canCreate, onCreate }: { canCreate: boolean; onCreate: () => void }) {
+  const nss = useQuery({ queryKey: ["namespaces"], queryFn: api.namespaces });
+  const groups = useMemo(() => groupByLayer(nss.data ?? []), [nss.data]);
+  return (
+    <div className="stack">
+      <PageHeader
+        title="Data Explorer"
+        subtitle="Iceberg namespaces and tables in the lakehouse catalog"
+        actions={
+          canCreate && (
+            <button type="button" className="btn btn-primary" onClick={onCreate} data-testid="create-namespace">
+              <Icon name="plus" /> Create namespace
+            </button>
+          )
+        }
+      />
+      <QueryView q={nss}>
+        {(list) =>
+          list.length === 0 ? (
+            <EmptyState title="The catalog is empty">{canCreate ? "Create a namespace or run a pipeline." : "Ask an engineer to run a pipeline."}</EmptyState>
+          ) : (
+            <div className="grid-layers">
+              {groups.map(([layer, items]) => (
+                <Card key={layer} title={<span className="title-row"><LayerBadge layer={layer} /> {LAYER_TITLE[layer]}</span>}>
+                  <ul className="plain-list">
+                    {items.map((n) => (
+                      <li key={n.name}>
+                        <Link to={`/data?ns=${encodeURIComponent(n.name)}`} className="mono">
+                          {n.name}
+                        </Link>
+                        {n.properties.comment && <span className="muted small"> — {n.properties.comment}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                </Card>
+              ))}
+            </div>
+          )
+        }
+      </QueryView>
+    </div>
+  );
+}
+
+export default function DataExplorerPage() {
+  const { ns, table } = useParams();
+  const [params] = useSearchParams();
+  const user = useUser();
+  const [creating, setCreating] = useState(false);
+  const canCreate = hasRole(user, "engineer");
+  const activeNs = ns ?? params.get("ns") ?? undefined;
+
+  return (
+    <div className="split">
+      <aside className="split-side">
+        <div className="split-side-head">
+          <strong>Catalog</strong>
+          {canCreate && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-icon btn-sm"
+              aria-label="Create namespace"
+              title="Create namespace"
+              onClick={() => setCreating(true)}
+            >
+              <Icon name="plus" />
+            </button>
+          )}
+        </div>
+        <CatalogTree activeNs={activeNs} activeTable={table} />
+      </aside>
+      <section className="split-main">
+        {ns && table ? <TableView key={`${ns}.${table}`} ns={ns} table={table} /> : <CatalogHome canCreate={canCreate} onCreate={() => setCreating(true)} />}
+      </section>
+      <CreateNamespaceDialog open={creating} onClose={() => setCreating(false)} />
+    </div>
+  );
+}

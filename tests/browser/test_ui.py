@@ -45,23 +45,25 @@ def test_run_pipeline_and_view_logs(page: Page, admin_password):
     page.get_by_test_id("nav-pipelines").click()
     page.get_by_test_id("pipeline-run").first.click()
     page.get_by_test_id("run-confirm").click()
-    row = page.get_by_test_id("run-row").first
-    expect(row.get_by_test_id("run-status")).to_have_text(re.compile("succeeded", re.I), timeout=300_000)
-    row.get_by_role("link").first.click()
+    # starting a run opens its detail page, which updates live
+    page.wait_for_url(re.compile(r"/pipelines/runs/"))
+    expect(page.get_by_test_id("run-detail-status")).to_have_text(re.compile("succeeded", re.I), timeout=300_000)
     expect(page.get_by_test_id("run-steps")).to_contain_text("build_gold")
     expect(page.get_by_test_id("run-logs")).to_contain_text("Run succeeded")
+    page.get_by_test_id("nav-pipelines").click()
+    expect(page.get_by_test_id("run-row").first.get_by_test_id("run-status")).to_have_text(re.compile("succeeded", re.I))
 
 
 def test_explore_gold_table(page: Page, admin_password):
     login(page, ADMIN, admin_password)
     page.goto(f"{UI}/data/gld_markets/fct_daily_features")
-    page.get_by_test_id("tab-schema").click()
+    page.get_by_test_id("table-tab-schema").click()
     expect(page.get_by_test_id("schema-table")).to_contain_text("ret_1d_xs_rank")
-    page.get_by_test_id("tab-snapshots").click()
+    page.get_by_test_id("table-tab-snapshots").click()
     expect(page.get_by_test_id("snapshots-table")).to_be_visible()
-    page.get_by_test_id("tab-preview").click()
-    expect(page.get_by_test_id("query-table")).to_contain_text("SYN")
-    page.get_by_test_id("tab-lineage").click()
+    page.get_by_test_id("table-tab-preview").click()
+    expect(page.get_by_test_id("preview-table")).to_contain_text("SYN")
+    page.get_by_test_id("table-tab-lineage").click()
     expect(page.locator(".react-flow__node").first).to_be_visible()
 
 
@@ -75,7 +77,7 @@ def test_sql_editor(page: Page, admin_password):
     editor.type("SELECT symbol, count(*) AS n FROM lakehouse.gld_markets.fct_daily_features GROUP BY symbol "
                 "ORDER BY symbol")
     page.get_by_test_id("sql-run").click()
-    expect(page.get_by_test_id("query-table")).to_contain_text("SYN")
+    expect(page.get_by_test_id("results-table")).to_contain_text("SYN")
     expect(page.get_by_test_id("sql-row-count")).to_contain_text(re.compile(r"\d+"))
     expect(page.get_by_test_id("history-list")).to_contain_text("fct_daily_features")
 

@@ -12,8 +12,10 @@ WORKDIR /src
 COPY pyproject.toml uv.lock ./
 COPY apps/api/pyproject.toml apps/api/pyproject.toml
 COPY domains/markets/pyproject.toml domains/markets/pyproject.toml
+COPY packages/sdk-python/pyproject.toml packages/sdk-python/pyproject.toml
 COPY apps/api/src apps/api/src
 COPY domains/markets/src domains/markets/src
+COPY packages/sdk-python/src packages/sdk-python/src
 RUN uv sync --frozen --no-dev --all-packages --no-editable
 # Bake DuckDB extensions so the runtime never downloads code.
 RUN mkdir -p /opt/duckdb/extensions && /opt/venv/bin/python -c "\

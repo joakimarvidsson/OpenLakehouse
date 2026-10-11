@@ -1,0 +1,92 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { getToken, setToken, setUnauthorizedHandler } from "../api/client";
+import { api } from "../api/endpoints";
+import type { Role, User } from "../api/types";
+
+const RANK: Record<Role, number> = { viewer: 0, analyst: 1, engineer: 2, admin: 3 };
+
+export function hasRole(user: Pick<User, "role"> | null | undefined, min: Role): boolean {
+  if (!user) return false;
+  return (RANK[user.role] ?? -1) >= RANK[min];
+}
+
+type AuthState =
+  | { status: "loading"; user: null }
+  | { status: "anonymous"; user: null; expired?: boolean }
+  | { status: "authenticated"; user: User };
+
+interface AuthCtx {
+  state: AuthState;
+  user: User | null;
+  login: (username: string, password: string) => Promise<void>;
+  logout: () => void;
+}
+
+const Ctx = createContext<AuthCtx | null>(null);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const qc = useQueryClient();
+  const [state, setState] = useState<AuthState>(() =>
+    getToken() ? { status: "loading", user: null } : { status: "anonymous", user: null },
+  );
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      qc.clear();
+      setState({ status: "anonymous", user: null, expired: true });
+    });
+    return () => setUnauthorizedHandler(null);
+  }, [qc]);
+
+  useEffect(() => {
+    if (state.status !== "loading") return;
+    let alive = true;
+    api
+      .me()
+      .then((user) => alive && setState({ status: "authenticated", user }))
+      .catch(() => {
+        if (!alive) return;
+        setToken(null);
+        setState({ status: "anonymous", user: null });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [state.status]);
+
+  const login = useCallback(
+    async (username: string, password: string) => {
+      const res = await api.login(username, password);
+      setToken(res.access_token);
+      qc.clear();
+      setState({ status: "authenticated", user: res.user });
+    },
+    [qc],
+  );
+
+  const logout = useCallback(() => {
+    setToken(null);
+    qc.clear();
+    setState({ status: "anonymous", user: null });
+  }, [qc]);
+
+  const value = useMemo<AuthCtx>(
+    () => ({ state, user: state.status === "authenticated" ? state.user : null, login, logout }),
+    [state, login, logout],
+  );
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+export function useAuth(): AuthCtx {
+  const ctx = useContext(Ctx);
+  if (!ctx) throw new Error("useAuth must be used inside AuthProvider");
+  return ctx;
+}
+
+/** The signed-in user; only call inside the authenticated shell. */
+export function useUser(): User {
+  const { user } = useAuth();
+  if (!user) throw new Error("No authenticated user");
+  return user;
+}

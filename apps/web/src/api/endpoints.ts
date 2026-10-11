@@ -1,0 +1,91 @@
+import { download, request } from "./client";
+import type {
+  AuditEntry,
+  Capability,
+  Compute,
+  Engine,
+  ExecuteResult,
+  Health,
+  LineageGraph,
+  LoginResponse,
+  Namespace,
+  Overview,
+  Pipeline,
+  Project,
+  ProjectTemplate,
+  QualityCheck,
+  QueryHistory,
+  ResultSet,
+  Role,
+  Run,
+  RunLog,
+  SavedQuery,
+  SearchHit,
+  SqlSchema,
+  TableAccess,
+  TableDetail,
+  TableProfile,
+  TableRef,
+  User,
+} from "./types";
+
+const enc = encodeURIComponent;
+const tablePath = (ns: string, table: string) => `/catalog/tables/${enc(ns)}/${enc(table)}`;
+
+export const api = {
+  login: (username: string, password: string) =>
+    request<LoginResponse>("/auth/login", { method: "POST", body: { username, password }, anonymous: true }),
+  me: () => request<User>("/auth/me"),
+
+  health: () => request<Health>("/health"),
+  overview: () => request<Overview>("/overview"),
+  compute: () => request<Compute>("/compute"),
+  capabilities: () => request<Capability[]>("/capabilities"),
+
+  projects: () => request<Project[]>("/projects"),
+  projectTemplates: () => request<ProjectTemplate[]>("/projects/templates"),
+  createProject: (body: { name: string; description?: string; template?: string }) =>
+    request<Project>("/projects", { method: "POST", body }),
+  deleteProject: (id: Project["id"]) => request<void>(`/projects/${enc(String(id))}`, { method: "DELETE" }),
+
+  namespaces: () => request<Namespace[]>("/catalog/namespaces"),
+  createNamespace: (body: { name: string; properties?: Record<string, string> }) =>
+    request<Namespace>("/catalog/namespaces", { method: "POST", body }),
+  tables: (ns: string) => request<TableRef[]>(`/catalog/namespaces/${enc(ns)}/tables`),
+  table: (ns: string, table: string) => request<TableDetail>(tablePath(ns, table)),
+  preview: (ns: string, table: string, snapshotId?: string | null, limit = 100) =>
+    request<ResultSet>(`${tablePath(ns, table)}/preview`, { query: { limit, snapshot_id: snapshotId } }),
+  profile: (ns: string, table: string) => request<TableProfile>(`${tablePath(ns, table)}/profile`),
+  quality: (ns: string, table: string) => request<QualityCheck[]>(`${tablePath(ns, table)}/quality`),
+  tableLineage: (ns: string, table: string) => request<LineageGraph>(`${tablePath(ns, table)}/lineage`),
+  access: (ns: string, table: string) => request<TableAccess>(`${tablePath(ns, table)}/access`),
+  search: (q: string, signal?: AbortSignal) => request<SearchHit[]>("/catalog/search", { query: { q }, signal }),
+  lineage: () => request<LineageGraph>("/lineage"),
+
+  engines: () => request<Engine[]>("/sql/engines"),
+  execute: (body: { sql: string; engine?: string; limit?: number; query_id?: string }, signal?: AbortSignal) =>
+    request<ExecuteResult>("/sql/execute", { method: "POST", body, signal }),
+  cancel: (queryId: string) => request<{ cancelled: boolean }>(`/sql/${enc(queryId)}/cancel`, { method: "POST" }),
+  history: (limit = 50) => request<QueryHistory[]>("/sql/history", { query: { limit } }),
+  saved: () => request<SavedQuery[]>("/sql/saved"),
+  saveQuery: (body: { name: string; sql: string; description?: string }) =>
+    request<SavedQuery>("/sql/saved", { method: "POST", body }),
+  deleteSaved: (id: SavedQuery["id"]) => request<void>(`/sql/saved/${enc(String(id))}`, { method: "DELETE" }),
+  exportQuery: (sql: string, format: "csv" | "parquet") =>
+    download("/sql/export", { sql, format }, `query-result.${format}`),
+  sqlSchema: () => request<SqlSchema>("/sql/schema"),
+
+  pipelines: () => request<Pipeline[]>("/pipelines"),
+  startRun: (name: string, params: Record<string, unknown>) =>
+    request<Run>(`/pipelines/${enc(name)}/runs`, { method: "POST", body: { params } }),
+  runs: (pipeline?: string, limit = 50) => request<Run[]>("/pipelines/runs", { query: { pipeline, limit } }),
+  run: (id: string) => request<Run>(`/pipelines/runs/${enc(id)}`),
+  runLogs: (id: string, after: number) => request<RunLog[]>(`/pipelines/runs/${enc(id)}/logs`, { query: { after } }),
+
+  users: () => request<User[]>("/users"),
+  createUser: (body: { username: string; password: string; role: Role; display_name?: string }) =>
+    request<User>("/users", { method: "POST", body }),
+  updateUser: (id: User["id"], body: { role?: Role; disabled?: boolean; password?: string }) =>
+    request<User>(`/users/${enc(String(id))}`, { method: "PATCH", body }),
+  audit: (limit = 100) => request<AuditEntry[]>("/audit", { query: { limit } }),
+};

@@ -1,0 +1,335 @@
+// Types mirror docs/api-contract.md (v0, M1). The live OpenAPI document is authoritative.
+
+export type Role = "admin" | "engineer" | "analyst" | "viewer";
+export type Layer = "bronze" | "silver" | "gold" | "platform" | "sandbox" | "other" | (string & {});
+
+export interface User {
+  id: number | string;
+  username: string;
+  display_name: string | null;
+  role: Role;
+  disabled: boolean;
+  created_at: string;
+}
+
+export interface LoginResponse {
+  access_token: string;
+  token_type: string;
+  expires_in: number;
+  user: User;
+}
+
+export interface ServiceHealth {
+  name: string;
+  status: "up" | "down" | (string & {});
+  detail: string | null;
+  latency_ms: number | null;
+}
+
+export interface Health {
+  status: "ok" | "degraded" | (string & {});
+  services: ServiceHealth[];
+}
+
+export type RunStatus = "queued" | "running" | "succeeded" | "failed" | (string & {});
+
+export interface RunStep {
+  name: string;
+  status: string;
+  started_at: string | null;
+  finished_at: string | null;
+  rows_in: number | null;
+  rows_out: number | null;
+  snapshot_id: number | string | null;
+  message: string | null;
+}
+
+export interface Run {
+  id: string;
+  pipeline: string;
+  status: RunStatus;
+  params: Record<string, unknown>;
+  triggered_by: string | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  error: string | null;
+  steps: RunStep[];
+}
+
+export interface TableFreshness {
+  namespace: string;
+  table: string;
+  layer: Layer;
+  last_updated: string | null;
+  current_snapshot_id: number | string | null;
+  total_records: number | null;
+}
+
+export type QueryStatus = "running" | "succeeded" | "failed" | "cancelled" | (string & {});
+
+export interface QueryHistory {
+  id: string;
+  sql: string;
+  status: QueryStatus;
+  engine: string;
+  elapsed_ms: number | null;
+  row_count: number | null;
+  error: string | null;
+  username: string;
+  started_at: string;
+}
+
+export interface Alert {
+  level: "error" | "warning" | "info" | (string & {});
+  message: string;
+  at: string;
+  link?: string | null;
+}
+
+export interface Gpu {
+  index: number;
+  name: string;
+  memory_total: number | null;
+  memory_used: number | null;
+  utilization: number | null;
+}
+
+export interface Worker {
+  name: string;
+  kind: string;
+  status: string;
+  running: number | boolean | null;
+}
+
+export interface Compute {
+  cpu_count: number;
+  cpu_percent: number;
+  load_avg: number[];
+  mem_total: number;
+  mem_used: number;
+  disk_total: number;
+  disk_used: number;
+  gpus: Gpu[];
+  gpu_note: string | null;
+  workers: Worker[];
+  queue: { running: number; queued: number };
+  limits: { max_concurrent_runs: number; query_timeout_s: number; max_result_rows: number };
+}
+
+export interface Overview {
+  services: ServiceHealth[];
+  recent_runs: Run[];
+  tables: TableFreshness[];
+  recent_queries: QueryHistory[];
+  alerts: Alert[];
+  resources: Compute;
+}
+
+export type CapabilityStatus = "implemented" | "partial" | "planned" | "unsupported";
+
+export interface Capability {
+  area: string;
+  feature: string;
+  status: CapabilityStatus | (string & {});
+  milestone: string | null;
+  note: string | null;
+}
+
+export interface Project {
+  id: number | string;
+  name: string;
+  description: string | null;
+  template: string | null;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface ProjectTemplate {
+  name: string;
+  title: string;
+  description: string;
+}
+
+export interface Namespace {
+  name: string;
+  layer: Layer;
+  properties: Record<string, string>;
+}
+
+export interface TableRef {
+  namespace: string;
+  name: string;
+  layer: Layer;
+}
+
+export interface Column {
+  id: number;
+  name: string;
+  type: string;
+  required: boolean;
+  doc: string | null;
+}
+
+export interface Snapshot {
+  snapshot_id: number | string;
+  parent_id: number | string | null;
+  timestamp: string;
+  operation: string | null;
+  summary: Record<string, string>;
+}
+
+export interface TableDetail {
+  namespace: string;
+  name: string;
+  layer: Layer;
+  location: string;
+  format_version: number;
+  table_uuid: string;
+  schema: Column[];
+  partition_spec: { source: string; transform: string; name: string }[];
+  sort_order: unknown[];
+  properties: Record<string, string>;
+  current_snapshot_id: number | string | null;
+  snapshots: Snapshot[];
+  total_records: number | null;
+  total_files: number | null;
+  total_size_bytes: number | null;
+  last_updated: string | null;
+}
+
+export type Cell = string | number | boolean | null | Record<string, unknown> | unknown[];
+
+export interface ResultSet {
+  columns: { name: string; type: string }[];
+  rows: Cell[][];
+  row_count: number;
+}
+
+export interface ExecuteResult extends ResultSet {
+  query_id: string;
+  engine: string;
+  elapsed_ms: number;
+  truncated: boolean;
+  statement_type: string;
+}
+
+export interface ColumnProfile {
+  name: string;
+  type: string;
+  null_count: number | null;
+  distinct_approx: number | null;
+  min: Cell;
+  max: Cell;
+  /** The live API returns a string (e.g. "86.5" or a timestamp for dates). */
+  mean: number | string | null;
+}
+
+export interface TableProfile {
+  row_count: number;
+  columns: ColumnProfile[];
+}
+
+export interface QualityCheck {
+  check: string;
+  status: "passed" | "failed" | "warning" | (string & {});
+  observed: Cell;
+  expected: Cell;
+  run_id: string | null;
+  at: string | null;
+}
+
+export interface LineageNode {
+  id: string;
+  label: string;
+  kind: "table" | "source" | "step" | (string & {});
+  layer?: Layer | null;
+}
+
+export interface LineageEdge {
+  source: string;
+  target: string;
+  pipeline: string | null;
+  run_id: string | null;
+}
+
+export interface LineageGraph {
+  nodes: LineageNode[];
+  edges: LineageEdge[];
+}
+
+export interface TableAccess {
+  enforced_by: string;
+  grants: { role: string; privileges: string[]; platform_roles?: string[]; scope?: string | null }[];
+  note: string | null;
+}
+
+export interface SearchHit {
+  kind: "table" | "column" | "namespace" | (string & {});
+  namespace: string;
+  table?: string | null;
+  column?: string | null;
+  type?: string | null;
+}
+
+export interface Engine {
+  name: string;
+  available: boolean;
+  description: string | null;
+}
+
+export interface SavedQuery {
+  id: number | string;
+  name: string;
+  sql: string;
+  description: string | null;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface SqlSchema {
+  catalog: string;
+  tables: { namespace: string; table: string; columns: { name: string; type: string }[] }[];
+}
+
+export interface PipelineStep {
+  name: string;
+  description: string | null;
+  inputs: string[];
+  outputs: string[];
+}
+
+export interface PipelineParam {
+  name: string;
+  type: string;
+  default: unknown;
+  description: string | null;
+}
+
+export interface Pipeline {
+  name: string;
+  title: string;
+  description: string | null;
+  domain: string | null;
+  steps: PipelineStep[];
+  params: PipelineParam[];
+  last_run: Run | null;
+}
+
+export interface RunLog {
+  seq: number;
+  at: string;
+  level: string;
+  step: string | null;
+  message: string;
+}
+
+export interface AuditEntry {
+  id: number | string;
+  at: string;
+  username: string | null;
+  action: string;
+  resource: string | null;
+  outcome: "allowed" | "denied" | "error" | (string & {});
+  detail: string | null;
+}
