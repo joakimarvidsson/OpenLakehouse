@@ -22,6 +22,16 @@ Evidence for the flagged items:
 - MinIO: E (ecosyste.ms) license `agpl-3.0`. The README says "THIS REPOSITORY IS NO LONGER MAINTAINED".
 - Grafana and Garage: E license `agpl-3.0`.
 
+### Notebook image dependencies (2026-10-11, ADR-0019)
+Only in the `openlakehouse/notebooks` image (not in the API image): `marimo` 0.25.1 (Apache-2.0) and
+`altair` 6.3.0 (BSD-3-Clause), checked from installed package metadata; pandas, pyarrow, duckdb and numpy
+are the versions already pinned for the API. New transitive packages: loro, narwhals, jedi, parso,
+pymdown-extensions, jsonschema, jsonschema-specifications, referencing, rpds-py (MIT); msgspec, pyzmq,
+markdown, websockets (BSD-3-Clause); itsdangerous (BSD-3-Clause); pygments (BSD-2-Clause); docutils
+(public domain core, with BSD-2-Clause/Python-licensed parts per its COPYING). The marimo frontend bundle
+ships inside the wheel (its third-party JS notices are in the package). No copyleft obligations arise;
+all are used unmodified.
+
 ### Python dependencies added for ingestion connectors (2026-10-11, ADR-0016)
 `dlt` 1.31.0 (Apache-2.0) and `PyMySQL` 1.2.3 (MIT), checked from installed package metadata. New
 transitive packages: croniter, humanize, pathvalidate, pendulum, pytz, rich-argparse, setuptools,

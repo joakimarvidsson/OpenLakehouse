@@ -20,7 +20,7 @@ not claim feature parity with commercial Databricks. Last reviewed: 2026-10-11 (
 | Databricks SQL editor | SQL editor: history, saved queries, export, cancel, autocomplete | Implemented and tested (API); UI covered by browser test |
 | SQL warehouses (serverless/distributed) | DuckDB (single node); Trino planned | Partially implemented |
 | Spark clusters | Spark 4.1 (planned) | Planned (M3) |
-| Notebooks | Marimo / JupyterLab (planned) | Planned (M3) |
+| Notebooks | Marimo editor per project behind platform auth; headless runs as the caller (ADR-0019). JupyterLab planned | Implemented (Marimo, M3) |
 | Dashboards / AI/BI | Native charts / Superset (planned) | Planned (M3) |
 | MLflow tracking + registry | MLflow 3 (planned) | Planned (M4) |
 | Feature store | Gold feature tables today; Feast/point-in-time API planned | Partially implemented (tables only) |

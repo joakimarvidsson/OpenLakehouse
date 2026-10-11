@@ -6,8 +6,8 @@ one unified workspace. No SaaS accounts, no telemetry, no proprietary dependenci
 
 > **Status: early development (pre-0.1).** The first vertical slice works and is tested end to end:
 > RustFS → Polaris → Iceberg → DuckDB → API → unified UI → Bronze/Silver/Gold pipeline.
-> Notebooks, Trino/Spark, orchestration, ML, dashboards, SSO and MCP are on the
-> [roadmap](ROADMAP.md) and are shown as *not available yet* in the UI. See the honest
+> Marimo notebooks (lite), scheduling/orchestration and Trino/Spark (full profile) are in place; ML,
+> dashboards, SSO and MCP are on the [roadmap](ROADMAP.md) and are shown as *not available yet* in the UI. See the honest
 > [capability matrix](docs/parity-matrix.md) and [acceptance gates](ACCEPTANCE.md).
 
 ## Quick start (Linux or macOS with Docker)
@@ -23,6 +23,7 @@ git clone <this repo> openlakehouse && cd openlakehouse
 | URL | What |
 |---|---|
 | http://127.0.0.1:8080 | Unified workspace (sign in as `admin` with the printed password) |
+| http://127.0.0.1:8082/notebooks/ | Marimo notebook editor (open notebooks from the **Notebooks** page) |
 | http://127.0.0.1:8000/api/docs | REST API (OpenAPI / Swagger UI) |
 | http://127.0.0.1:8181/api/catalog | Polaris Iceberg REST catalog |
 | http://127.0.0.1:9000, :9001 | RustFS S3 API and console |

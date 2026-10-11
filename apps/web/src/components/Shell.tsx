@@ -23,6 +23,7 @@ const NAV: NavItem[] = [
   { to: "/workspace", label: "Workspace", icon: "folder", id: "workspace" },
   { to: "/data", label: "Data Explorer", icon: "database", id: "data" },
   { to: "/sql", label: "SQL Editor", icon: "code", id: "sql" },
+  { to: "/notebooks", label: "Notebooks", icon: "notebook", id: "notebooks" },
   { to: "/pipelines", label: "Pipelines", icon: "flow", id: "pipelines" },
   { to: "/schedules", label: "Schedules", icon: "clock", id: "schedules" },
   { to: "/connections", label: "Connections", icon: "plug", id: "connections" },

@@ -47,4 +47,6 @@ def login(body: LoginIn, request: Request, db: Annotated[Session, Depends(get_db
 def me(p: CurrentUser, db: Annotated[Session, Depends(get_db)]) -> UserOut:
     user = db.get(User, p.id)
     assert user is not None
-    return user_out(user)
+    out = user_out(user)
+    # Notebook tokens act with a capped role (ADR-0019): report the role this token actually has.
+    return out.model_copy(update={"role": p.role}) if p.scope != "session" else out

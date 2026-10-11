@@ -82,7 +82,15 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c("pipelines", "Change data capture (Debezium) and streaming ingestion", "planned", "M2"),
     _c("workspace", "Projects", "implemented", "M1"),
-    _c("workspace", "Notebooks (Marimo / JupyterLab)", "planned", "M3"),
+    _c(
+        "workspace",
+        "Notebooks (Marimo)",
+        "implemented",
+        "M3",
+        "Marimo editor per project behind platform auth (engineers), headless runs as the caller (all roles); "
+        "notebook code reaches data only through the API with the user's own role (ADR-0019). JupyterLab: "
+        "planned",
+    ),
     _c("workspace", "Files and Git-connected projects", "planned", "M3"),
     _c("dashboards", "Dashboards and visualisations", "planned", "M3"),
     _c("ml", "Experiment tracking and model registry (MLflow)", "planned", "M4"),
@@ -114,6 +122,7 @@ _RUNTIME_ROWS = {
     "Marquez lineage export": "marquez",
     "Trino distributed SQL": "trino",
     "Spark": "spark",
+    "Notebooks (Marimo)": "notebooks",
 }
 
 

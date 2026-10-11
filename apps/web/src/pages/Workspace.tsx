@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
+import { Link } from "react-router";
 import { errorMessage } from "../api/client";
 import { api } from "../api/endpoints";
 import { CapabilityGate } from "../components/Capability";
@@ -189,7 +190,12 @@ export default function WorkspacePage() {
       <div className="grid-3">
         <Card title="Notebooks">
           <CapabilityGate keys={["workspace:notebook", "notebooks"]} title="Notebooks" compact preview={DISABLED_PREVIEW("Notebooks")}>
-            <UiPending what="Notebooks" />
+            <p className="muted small">
+              Marimo notebooks per project, running as you through the platform.{" "}
+              <Link to="/notebooks" data-testid="workspace-notebooks-link">
+                Open Notebooks
+              </Link>
+            </p>
           </CapabilityGate>
         </Card>
         <Card title="Files">

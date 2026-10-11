@@ -32,6 +32,10 @@ JupyterLab notebooks with platform SDK; dashboards (native charts + optional Sup
 table maintenance jobs (compaction, snapshot expiry).
 Done (ADR-0018): Trino 483 + Spark 4.1 on Polaris in the full profile, Trino in the SQL service,
 Spark Connect + batch jobs, cross-engine read/write tests (`tests/e2e/test_07_engines.py`).
+Done (ADR-0019): Marimo notebooks per project (lite profile) behind platform auth on a separate notebook origin,
+data access only through the API as the user, headless runs, Notebooks page (`tests/e2e/test_08_notebooks.py`,
+`tests/browser/test_notebooks.py`). Remaining: JupyterLab/JupyterHub (with OIDC), Spark in notebooks, dashboards,
+table maintenance.
 
 ## M4 — Machine learning ⬜
 MLflow 3.x tracking/registry (Postgres + RustFS artefacts); training adapters (sklearn, LightGBM,

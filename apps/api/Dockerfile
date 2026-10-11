@@ -15,12 +15,16 @@ COPY domains/markets/pyproject.toml domains/markets/pyproject.toml
 COPY packages/sdk-python/pyproject.toml packages/sdk-python/pyproject.toml
 COPY packages/connectors/pyproject.toml packages/connectors/pyproject.toml
 COPY packages/orchestration-dagster/pyproject.toml packages/orchestration-dagster/pyproject.toml
+COPY packages/notebooks/pyproject.toml packages/notebooks/pyproject.toml
 COPY apps/api/src apps/api/src
 COPY domains/markets/src domains/markets/src
 COPY packages/sdk-python/src packages/sdk-python/src
 COPY packages/connectors/src packages/connectors/src
 COPY packages/orchestration-dagster/src packages/orchestration-dagster/src
-RUN uv sync --frozen --no-dev --all-packages --no-editable
+# Every workspace member except openlakehouse-notebooks (marimo lives only in the notebook image, ADR-0019).
+RUN uv sync --frozen --no-dev --no-editable --package openlakehouse-api --package openlakehouse-markets \
+      --package openlakehouse-sdk --package openlakehouse-connectors --package openlakehouse-orchestration-dagster \
+ && ! /opt/venv/bin/python -c "import marimo" 2>/dev/null
 # Bake DuckDB extensions so the runtime never downloads code.
 RUN mkdir -p /opt/duckdb/extensions && /opt/venv/bin/python -c "\
 import duckdb; c = duckdb.connect(config={'extension_directory': '/opt/duckdb/extensions'}); \

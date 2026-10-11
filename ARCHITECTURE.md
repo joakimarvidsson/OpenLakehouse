@@ -23,9 +23,30 @@ flowchart LR
 | polaris-bootstrap | `apache/polaris-admin-tool:1.8.0` | – | One-shot realm/root bootstrap (idempotent) |
 | rustfs | `rustfs/rustfs:1.0.1` | 9000 (S3), 9001 (console) | Object storage for the warehouse bucket |
 | postgres | `postgres:17.11-alpine` | – (internal) | Metadata: `openlakehouse` (control plane), `polaris` (catalog) |
+| notebooks | `openlakehouse/notebooks` (python 3.13 slim + marimo 0.25.1) | – (via web, host `OLH_NOTEBOOK_PORT` 8082) | marimo editor + notebook agent; internal network only (ADR-0019) |
 
 All ports bind to `127.0.0.1` by default (`OLH_BIND`). Remote access must go through a TLS
 reverse proxy (documented in M6); services speak plain HTTP on the internal network.
+
+## Notebooks (lite profile, ADR-0019)
+
+```mermaid
+flowchart LR
+  user([Browser]) -->|":8080 workspace (session token in sessionStorage)"| web
+  user -->|":8082 /notebooks/ (HttpOnly olh_nb cookie)"| web[web nginx]
+  web -->|auth_request /api/notebook-server/auth| api
+  web -->|"Bearer marimo token, websocket"| nb[notebooks<br/>marimo edit :2718<br/>agent :2719]
+  api -->|"files, runs (caller's notebook token)"| nb
+  nb -->|"SDK: SQL/export as the user"| api
+  subgraph internal network
+    nb
+  end
+```
+The notebook container has no platform credentials and sits on an internal-only network with `api` and `web`
+(no internet, no Postgres/Polaris/RustFS). Notebook code authenticates to the API with a short-lived notebook
+token of the user (the `olh_nb` cookie of the request that triggered the cell, or the caller's token for
+headless runs) and is subject to that user's role, capped at engineer. Files live on the `notebooks-data`
+volume, mounted only into the notebook container; the API forwards file operations to the agent.
 
 ## Full profile additions (ADR-0017)
 
@@ -80,6 +101,7 @@ the op fails. The scheduler reconciles launched runs with Dagster's run status e
 - `pipelines.scheduler` – cron schedules, delayed retries, backfills (trigger authority in both profiles).
 - `pipelines.dagster_client` / `pipelines.openlineage` – Dagster GraphQL client; OpenLineage HTTP transport.
 - `integrations` – cached reachability of Dagster/Marquez for health, capabilities and orchestration status.
+- `notebooks` + `routers/notebooks` – notebook RBAC, notebook tokens/cookie, agent client (ADR-0019).
 - `routers/*` – REST API (`/api/openapi.json`).
 - `ops.objects` – S3 object backup/restore.
 

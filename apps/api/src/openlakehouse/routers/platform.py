@@ -81,6 +81,7 @@ def service_health() -> list[dict[str, Any]]:
         ("marquez", st["lineage_export"]["marquez"]),
         ("trino", st["trino"]),
         ("spark", st["spark"]),
+        ("notebooks", st["notebooks"]),
     ):
         if info["configured"]:
             out.append(_probe(name, lambda info=info: _reachable(info)))
