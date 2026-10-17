@@ -45,6 +45,7 @@ OLH_MARQUEZ_PORT=$((5000 + OFFSET))
 OLH_MARQUEZ_WEB_PORT=$((3001 + OFFSET))
 OLH_TRINO_PORT=$((8443 + OFFSET))
 OLH_NOTEBOOK_PORT=$((8082 + OFFSET))
+OLH_MLFLOW_PORT=$((8083 + OFFSET))
 # Test deployment: table maintenance may delete orphan files older than 10 s (default floor 1 hour, ADR-0021),
 # so the e2e suite can plant an orphan and see it removed without waiting an hour.
 OLH_ENVIRONMENT=test

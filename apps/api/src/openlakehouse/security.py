@@ -59,6 +59,10 @@ def decrypt_secret(token: str) -> str:
 # act as an admin, even when an admin runs or opens it.
 NOTEBOOK_MAX_ROLE = "engineer"
 NOTEBOOK_TOKEN_TYPE = "nb"  # noqa: S105 — token type marker, not a secret
+# MLflow UI tokens (ADR-0022) live only in the HttpOnly ``olh_ml`` cookie of the ML origin and are accepted only
+# by the nginx auth_request check of ``/mlflow/``; the API refuses them as bearer tokens.
+ML_TOKEN_TYPE = "ml"  # noqa: S105 — token type marker, not a secret
+_SCOPES = {NOTEBOOK_TOKEN_TYPE: "notebook", ML_TOKEN_TYPE: "mlflow"}
 
 
 @dataclass(frozen=True)
@@ -89,13 +93,18 @@ def issue_token(user: User) -> tuple[str, int]:
 
 def issue_notebook_token(p: Principal, ttl_seconds: int, purpose: str) -> str:
     """Short-lived token for notebook code acting as ``p`` (``typ=nb``; role capped at engineer on use)."""
+    return issue_scoped_token(p, ttl_seconds, NOTEBOOK_TOKEN_TYPE, purpose)
+
+
+def issue_scoped_token(p: Principal, ttl_seconds: int, typ: str, purpose: str) -> str:
+    """Short-lived token of type ``typ`` (``nb`` notebook, ``ml`` MLflow UI) for ``p``."""
     s = get_settings()
     now = datetime.now(UTC)
     payload = {
         "sub": p.id,
         "usr": p.username,
         "role": p.role,
-        "typ": NOTEBOOK_TOKEN_TYPE,
+        "typ": typ,
         "pur": purpose,
         "iat": now,
         "exp": now + timedelta(seconds=ttl_seconds),
@@ -121,7 +130,7 @@ def principal_from_token(token: str, db: Session) -> Principal | None:
     user = db.scalar(select(User).where(User.id == claims.get("sub")))
     if user is None or user.disabled:
         return None
-    scope = "notebook" if claims.get("typ") == NOTEBOOK_TOKEN_TYPE else "session"
+    scope = _SCOPES.get(claims.get("typ"), "session")
     return Principal(id=user.id, username=user.username, role=_effective_role(user.role, scope), scope=scope)
 
 
@@ -164,6 +173,9 @@ def current_principal(
     except jwt.PyJWTError:
         audit("auth.token", "denied", resource=request.url.path, detail="invalid or expired token")
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or expired token") from None
+    if claims.get("typ") == ML_TOKEN_TYPE:
+        audit("auth.token", "denied", claims.get("usr"), request.url.path, "MLflow UI token used as API token")
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or expired token")
     # Re-check the user on every request so disabling a user or changing a role is immediate.
     user = db.scalar(select(User).where(User.id == claims["sub"]))
     if user is None or user.disabled:

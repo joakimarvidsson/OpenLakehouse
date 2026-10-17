@@ -15,6 +15,7 @@ from . import __version__
 from .config import get_settings
 from .db import User, session_scope
 from .lakehouse.polaris import bootstrap_lakehouse
+from .lakehouse.s3admin import ensure_mlflow_storage
 from .migrate import upgrade
 from .pipelines.runner import runner
 from .pipelines.scheduler import scheduler
@@ -26,6 +27,7 @@ from .routers import (
     dashboards,
     files,
     lineage,
+    ml,
     notebooks,
     orchestration,
     pipelines,
@@ -69,6 +71,7 @@ def startup() -> None:
     for attempt in range(1, 31):
         try:
             bootstrap_lakehouse()
+            ensure_mlflow_storage()
             break
         except Exception as e:  # noqa: BLE001 — dependencies may still be starting
             if attempt == 30:
@@ -113,6 +116,7 @@ def create_app(run_startup: bool = True) -> FastAPI:
         files.router,
         lineage.router,
         notebooks.router,
+        ml.router,
         admin.router,
     ):
         app.include_router(r, prefix="/api")

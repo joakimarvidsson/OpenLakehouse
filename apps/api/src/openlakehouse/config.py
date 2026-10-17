@@ -76,6 +76,20 @@ class Settings(BaseSettings):
     notebook_run_timeout_s: int = 300
     notebook_cookie_secure: bool = False
 
+    # MLflow (ADR-0022): tracking server + model registry on the internal `ml` network. Pipelines and the API
+    # use it directly; browsers reach its UI only through the web container's ML origin (``/mlflow/`` on its
+    # own port) behind nginx auth_request with an HttpOnly ``olh_ml`` cookie.
+    mlflow_tracking_uri: str | None = Field(None, description="e.g. http://mlflow:5000/mlflow")
+    mlflow_public_url: str | None = Field(None, description="Base URL of the ML origin as seen by browsers")
+    mlflow_public_port: int = 8083
+    mlflow_token_ttl_s: int = 4 * 3600
+    mlflow_timeout_s: float = 10.0
+    # Least-privilege RustFS identity of the MLflow server (artifacts under s3://<bucket>/<prefix>/ only); the
+    # API creates/updates it at start-up with the root S3 credentials. Empty secret: not managed here.
+    mlflow_s3_user: str = "olh-mlflow"
+    mlflow_s3_secret: SecretStr | None = None
+    mlflow_artifact_prefix: str = "mlflow"
+
     # Dashboards (ADR-0020): cached widget results expire after this many seconds unless a dashboard sets its own TTL.
     dashboard_cache_ttl_s: int = 3600
     dashboard_max_rows: int = 5000

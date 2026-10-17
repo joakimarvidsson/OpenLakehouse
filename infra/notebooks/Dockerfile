@@ -19,6 +19,7 @@ COPY packages/sdk-python/pyproject.toml packages/sdk-python/pyproject.toml
 COPY packages/connectors/pyproject.toml packages/connectors/pyproject.toml
 COPY packages/orchestration-dagster/pyproject.toml packages/orchestration-dagster/pyproject.toml
 COPY packages/notebooks/pyproject.toml packages/notebooks/pyproject.toml
+COPY packages/ml/pyproject.toml packages/ml/pyproject.toml
 COPY packages/sdk-python/src packages/sdk-python/src
 COPY packages/notebooks/src packages/notebooks/src
 RUN uv sync --frozen --no-dev --package openlakehouse-notebooks --no-editable \

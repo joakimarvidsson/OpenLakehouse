@@ -26,7 +26,7 @@ SRC="$(find "$WORK" -mindepth 1 -maxdepth 1 -type d | head -1)"
 
 ENV_FILE="$ROOT/.env.$NAME"
 umask 077
-grep -vE '^(OLH_(WEB|API|POLARIS|S3|S3_CONSOLE|NOTEBOOK)_PORT|OLH_NETWORK)=' "$BASE_ENV" > "$ENV_FILE"
+grep -vE '^(OLH_(WEB|API|POLARIS|S3|S3_CONSOLE|NOTEBOOK|MLFLOW)_PORT|OLH_NETWORK)=' "$BASE_ENV" > "$ENV_FILE"
 cat >> "$ENV_FILE" <<ENV
 OLH_NETWORK=$NAME
 OLH_WEB_PORT=$((8080 + OFFSET))
@@ -35,6 +35,7 @@ OLH_POLARIS_PORT=$((8181 + OFFSET))
 OLH_S3_PORT=$((9000 + OFFSET))
 OLH_S3_CONSOLE_PORT=$((9001 + OFFSET))
 OLH_NOTEBOOK_PORT=$((8082 + OFFSET))
+OLH_MLFLOW_PORT=$((8083 + OFFSET))
 ENV
 set -a; source "$ENV_FILE"; set +a
 export OLH_ENV_FILE="$ENV_FILE"
@@ -42,7 +43,8 @@ compose() { docker compose -p "$NAME" --env-file "$ENV_FILE" -f "$ROOT/infra/com
 
 echo "[restore] starting storage and database for '$NAME'"
 compose up -d --wait postgres rustfs
-for db in openlakehouse polaris; do
+for db in openlakehouse polaris mlflow; do
+  [[ -f "$SRC/db/$db.dump" ]] || continue
   echo "[restore] restoring database $db"
   compose exec -T postgres pg_restore -U "${OLH_PG_USER:-olh}" -d "$db" --clean --if-exists --no-owner \
     < "$SRC/db/$db.dump"

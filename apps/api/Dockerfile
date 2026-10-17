@@ -16,14 +16,17 @@ COPY packages/sdk-python/pyproject.toml packages/sdk-python/pyproject.toml
 COPY packages/connectors/pyproject.toml packages/connectors/pyproject.toml
 COPY packages/orchestration-dagster/pyproject.toml packages/orchestration-dagster/pyproject.toml
 COPY packages/notebooks/pyproject.toml packages/notebooks/pyproject.toml
+COPY packages/ml/pyproject.toml packages/ml/pyproject.toml
 COPY apps/api/src apps/api/src
 COPY domains/markets/src domains/markets/src
 COPY packages/sdk-python/src packages/sdk-python/src
 COPY packages/connectors/src packages/connectors/src
 COPY packages/orchestration-dagster/src packages/orchestration-dagster/src
+COPY packages/ml/src packages/ml/src
 # Every workspace member except openlakehouse-notebooks (marimo lives only in the notebook image, ADR-0019).
 RUN uv sync --frozen --no-dev --no-editable --package openlakehouse-api --package openlakehouse-markets \
       --package openlakehouse-sdk --package openlakehouse-connectors --package openlakehouse-orchestration-dagster \
+      --package openlakehouse-ml \
  && ! /opt/venv/bin/python -c "import marimo" 2>/dev/null
 # Bake DuckDB extensions so the runtime never downloads code.
 RUN mkdir -p /opt/duckdb/extensions && /opt/venv/bin/python -c "\
@@ -38,6 +41,9 @@ LABEL org.opencontainers.image.title="openlakehouse-api" \
 # /var/lib/openlakehouse/dagster is DAGSTER_HOME for the full profile's Dagster services (same image).
 # /run/olh-engines/{trino,spark}: mount points of the engine-secret volumes the API renders (full profile,
 # ADR-0018); created here so new volumes inherit olh ownership.
+# libgomp1: OpenMP runtime of LightGBM/XGBoost/CatBoost (ADR-0022, CPU builds).
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1=12.2.0-14+deb12u1 \
+ && rm -rf /var/lib/apt/lists/*
 RUN groupadd --system --gid 10001 olh && useradd --system --uid 10001 --gid olh --home /var/lib/openlakehouse olh \
  && mkdir -p /var/lib/openlakehouse/dagster /run/olh-engines/trino /run/olh-engines/spark \
  && chown -R olh:olh /var/lib/openlakehouse /run/olh-engines
@@ -49,3 +55,6 @@ USER 10001:10001
 WORKDIR /var/lib/openlakehouse
 EXPOSE 8000
 CMD ["openlakehouse-api", "serve", "--port", "8000"]
+# Commit the image was built from, recorded on trained models (ADR-0022). Last, so it never busts the cache.
+ARG OLH_GIT_SHA=unknown
+ENV OLH_GIT_SHA=${OLH_GIT_SHA} MLFLOW_DISABLE_TELEMETRY=true MLFLOW_DISABLE_AGENT_HINT=1

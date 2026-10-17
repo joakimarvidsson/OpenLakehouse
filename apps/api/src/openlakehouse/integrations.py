@@ -1,4 +1,4 @@
-"""Reachability of optional services (Dagster, Marquez, Trino, Spark; the notebook server), cached briefly.
+"""Reachability of optional services (Dagster, Marquez, Trino, Spark; the notebook server; MLflow), cached briefly.
 
 Used by ``/api/capabilities``, ``/api/orchestration/status`` and ``/api/health``. Nothing is probed
 unless the service is configured (lite profile: no network calls).
@@ -16,6 +16,7 @@ from urllib.parse import urlparse
 import httpx
 
 from .config import get_settings
+from .ml import mlflow_health
 from .notebooks import agent_health
 from .pipelines.dagster_client import DagsterClient, DagsterError
 
@@ -123,6 +124,7 @@ def status(fresh: bool = False) -> dict[str, Any]:
         "trino": _trino(),
         "spark": _spark(),
         "notebooks": agent_health(),
+        "mlflow": mlflow_health(),
     }
     with _lock:
         _cache = (time.time(), out)

@@ -1,0 +1,416 @@
+"""ML pipelines (ADR-0022): ``train_tabular`` and ``batch_inference``.
+
+Both are ordinary platform pipelines, so schedules, retries, backfills, run logs, lineage and the Dagster
+executor apply to them unchanged.
+
+``train_tabular`` reads a feature table at an Iceberg snapshot through the platform catalog (Polaris, vended
+read credentials), splits it by time with an embargo gap, trains one model family deterministically, logs
+parameters, metrics, the model (signature + input example), the dataset inputs (table + snapshot id) and the
+code version to MLflow, registers a new model version and points the ``challenger`` alias at it. The feature
+snapshot is tagged in Iceberg (``ml_<model>_v<version>``) so snapshot expiry keeps it and the run can be
+reproduced from time travel. Promotion to ``champion`` is a separate, audited engineer action in the API.
+
+``batch_inference`` loads ``models:/<name>@<alias>`` (default ``champion``), scores a feature snapshot and
+appends the predictions with the model version, MLflow run id and score time to ``gld_ml.predictions_<name>``.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import re
+from typing import Any
+
+import numpy as np
+import pandas as pd
+import pyarrow as pa
+from openlakehouse.config import get_settings
+from openlakehouse.lakehouse.tables import DEFAULT_TABLE_PROPERTIES, conform, ensure_namespace
+from openlakehouse.pipelines.base import DataQualityError, Param, Pipeline, Step, StepContext, StepOutcome
+from pyiceberg.exceptions import NoSuchTableError
+
+from . import __version__
+from .features import select_feature_columns
+from .metrics import predictions_hash, regression_metrics
+from .models import FAMILIES, fit, library_versions, log_model, parse_hyperparams
+from .splits import time_split
+from .tracking import IcebergDatasetSource, code_sha256, configure, experiment_id, git_commit
+
+MODEL_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,47}$")
+TABLE_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}\.[A-Za-z_][A-Za-z0-9_]{0,127}$")
+COLUMN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
+ALIAS_RE = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
+PREDICTIONS_NAMESPACE = "gld_ml"
+DEFAULT_FEATURE_TABLE = "gld_markets.fct_daily_features"
+
+
+def _tracking_uri() -> str | None:
+    return get_settings().mlflow_tracking_uri
+
+
+def _columns_param(raw: str | None) -> list[str]:
+    cols = [c.strip() for c in (raw or "").split(",") if c.strip()]
+    for c in cols:
+        if not COLUMN_RE.fullmatch(c):
+            raise ValueError(f"invalid column name {c!r}")
+    return cols
+
+
+def predictions_table(model_name: str) -> str:
+    return f"{PREDICTIONS_NAMESPACE}.predictions_{model_name}"
+
+
+# ------------------------------------------------------------------------------------------- validation
+def validate_train(p: dict[str, Any]) -> None:
+    if not TABLE_RE.fullmatch(p.get("feature_table") or ""):
+        raise ValueError("feature_table must be <namespace>.<table>")
+    for k in ("target", "time_column", "entity_column"):
+        if not COLUMN_RE.fullmatch(p.get(k) or ""):
+            raise ValueError(f"{k} must be a column name")
+    if p["target"] in (p["time_column"], p["entity_column"]):
+        raise ValueError("target cannot be the time or entity column")
+    feats = _columns_param(p.get("features"))
+    if p["target"] in feats:
+        raise ValueError("the target cannot be a feature")
+    if not MODEL_NAME_RE.fullmatch(p.get("model_name") or ""):
+        raise ValueError("model_name must match ^[a-z][a-z0-9_]{0,47}$ (it names the predictions table)")
+    parse_hyperparams(p.get("model_family") or "", p.get("hyperparams"))
+    if not 0 < float(p["test_fraction"]) < 1:
+        raise ValueError("test_fraction must be between 0 and 1 (exclusive)")
+    if not 0 <= int(p["embargo"]) <= 366:
+        raise ValueError("embargo must be between 0 and 366 periods")
+    if p.get("snapshot_id") is not None and int(p["snapshot_id"]) <= 0:
+        raise ValueError("snapshot_id must be a positive Iceberg snapshot id")
+
+
+def validate_inference(p: dict[str, Any]) -> None:
+    if not MODEL_NAME_RE.fullmatch(p.get("model_name") or ""):
+        raise ValueError("model_name must match ^[a-z][a-z0-9_]{0,47}$")
+    if p.get("version") is not None and int(p["version"]) < 1:
+        raise ValueError("version must be >= 1")
+    if p.get("version") is None and not ALIAS_RE.fullmatch(p.get("alias") or ""):
+        raise ValueError("alias must be a lowercase name (e.g. champion)")
+    if p.get("feature_table") and not TABLE_RE.fullmatch(p["feature_table"]):
+        raise ValueError("feature_table must be <namespace>.<table>")
+    if p.get("output_table") and not TABLE_RE.fullmatch(p["output_table"]):
+        raise ValueError("output_table must be <namespace>.<table>")
+    if p.get("since"):
+        dt.date.fromisoformat(p["since"])
+    if p.get("snapshot_id") is not None and int(p["snapshot_id"]) <= 0:
+        raise ValueError("snapshot_id must be a positive Iceberg snapshot id")
+
+
+# ------------------------------------------------------------------------------------------- reading
+def read_snapshot(ctx: StepContext, table: str, snapshot_id: int | None) -> tuple[pa.Table, int, dict[str, str]]:
+    """The table's rows at ``snapshot_id`` (default: current) via the catalog, with the snapshot id used and
+    the ``{column: arrow type}`` map of that snapshot's schema."""
+    try:
+        tbl = ctx.catalog.load_table(table)
+    except NoSuchTableError:
+        raise ValueError(f"feature table {table} does not exist") from None
+    snap = tbl.snapshot_by_id(int(snapshot_id)) if snapshot_id is not None else tbl.current_snapshot()
+    if snap is None:
+        raise ValueError(
+            f"{table} has no snapshot {snapshot_id}" if snapshot_id is not None else f"{table} has no data"
+        )
+    scan = tbl.scan(snapshot_id=snap.snapshot_id)
+    types = {f.name: str(f.type) for f in scan.projection().as_arrow()}
+    return scan.to_arrow(), snap.snapshot_id, types
+
+
+def _frame(arrow: pa.Table, time_col: str, entity_col: str) -> pd.DataFrame:
+    for c in (time_col, entity_col):
+        if c not in arrow.column_names:
+            raise ValueError(f"column {c!r} not in the feature table")
+    df = arrow.to_pandas()
+    # Scan order depends on file layout; sort so training and scoring are deterministic.
+    return df.sort_values([time_col, entity_col], kind="mergesort").reset_index(drop=True)
+
+
+# ------------------------------------------------------------------------------------------- training
+def train(ctx: StepContext) -> StepOutcome:
+    p = ctx.params
+    s = get_settings()
+    family, table, target = p["model_family"], p["feature_table"], p["target"]
+    time_col, entity_col, name = p["time_column"], p["entity_column"], p["model_name"]
+    seed = int(p["seed"])
+    hp = parse_hyperparams(family, p.get("hyperparams"))
+
+    arrow, snapshot_id, types = read_snapshot(ctx, table, p.get("snapshot_id"))
+    ctx.log(f"Read {arrow.num_rows} rows of {table} at snapshot {snapshot_id}")
+    if target not in types:
+        raise ValueError(f"target column {target!r} not in {table}")
+    features = select_feature_columns(
+        types, target=target, exclude=[time_col, entity_col], requested=_columns_param(p.get("features")) or None
+    )
+    df = _frame(arrow, time_col, entity_col)
+    labelled = df[df[target].notna()]
+    if not ctx.quality(table, "rows with a label", len(labelled) > 0, len(labelled), "> 0"):
+        raise DataQualityError(f"no rows with a non-null {target}")
+    split = time_split(labelled, time_col, float(p["test_fraction"]), int(p["embargo"]))
+    if not ctx.quality(
+        table,
+        "train periods end before the embargoed test window",
+        split.train_end < split.test_start and len(split.test) > 0,
+        f"train ≤ {split.train_end}, test ≥ {split.test_start}",
+        f"embargo {split.embargo_periods} periods",
+    ):
+        raise DataQualityError("invalid time split")
+    ctx.log(f"Time split: {split.summary()}; features: {features}")
+
+    X_tr, y_tr = split.train[features].astype("float64"), split.train[target].to_numpy("float64")
+    X_te, y_te = split.test[features].astype("float64"), split.test[target].to_numpy("float64")
+    model = fit(family, X_tr, y_tr, hp, seed)
+    pred_tr, pred_te = model.predict(X_tr), model.predict(X_te)
+    metrics = {
+        **regression_metrics(y_tr, pred_tr, split.train[time_col], prefix="train_"),
+        **regression_metrics(y_te, pred_te, split.test[time_col], prefix="test_"),
+    }
+    pred_hash = predictions_hash(pred_te)
+    ctx.log(f"Metrics: {metrics}; test predictions sha256={pred_hash}")
+
+    import mlflow
+    from mlflow.models import infer_signature
+
+    client = configure(_tracking_uri())
+    exp_id = experiment_id(client, p.get("experiment") or name)
+    source = IcebergDatasetSource(s.catalog, table, snapshot_id)
+    code_hash = code_sha256()
+    tags = {
+        "olh.run_id": ctx.run_id,
+        "olh.pipeline": ctx.pipeline,
+        "olh.model_name": name,
+        "olh.model_family": family,
+        "olh.feature_table": table,
+        "olh.feature_snapshot_id": str(snapshot_id),
+        "olh.dataset_uri": source.uri,
+        "olh.code_sha256": code_hash,
+        "olh.package_version": __version__,
+        "olh.test_predictions_sha256": pred_hash,
+        "mlflow.source.name": "openlakehouse_ml.pipelines:train_tabular",
+        "mlflow.source.type": "JOB",
+    }
+    if git_commit():
+        tags["mlflow.source.git.commit"] = git_commit()
+    params = {
+        "feature_table": table,
+        "feature_snapshot_id": snapshot_id,
+        "target": target,
+        "time_column": time_col,
+        "entity_column": entity_col,
+        "model_family": family,
+        "features": ",".join(features),
+        "n_features": len(features),
+        "test_fraction": float(p["test_fraction"]),
+        "embargo": int(p["embargo"]),
+        "seed": seed,
+        **{f"hp_{k}": v for k, v in sorted(hp.items())},
+        **{k: v for k, v in split.summary().items() if k != "embargo_periods"},
+        **{f"lib_{k.replace('-', '_')}": v for k, v in library_versions().items()},
+    }
+    cols = [entity_col, time_col, *features, target]
+    with mlflow.start_run(experiment_id=exp_id, run_name=f"{family}-{ctx.run_id[:8]}", tags=tags) as run:
+        mlflow.log_params(params)
+        mlflow.log_metrics(metrics)
+        for ctx_name, part in (("training", split.train), ("evaluation", split.test)):
+            ds = mlflow.data.from_pandas(part[cols], source=source, name=table, targets=target)
+            mlflow.log_input(ds, context=ctx_name)
+        example = X_tr.dropna().head(5)
+        example = example if len(example) else X_tr.head(5)
+        signature = infer_signature(example, model.predict(example))
+        info = log_model(model, example, signature)
+        mlflow.log_dict(
+            {"features": features, "metrics": metrics, "split": split.summary(), "hyperparams": hp},
+            "olh/training_summary.json",
+        )
+        mlflow_run_id = run.info.run_id
+
+    version = None
+    if p.get("register", True):
+        mv = mlflow.register_model(
+            info.model_uri,
+            name,
+            tags={
+                "olh.feature_table": table,
+                "olh.feature_snapshot_id": str(snapshot_id),
+                "olh.entity_column": entity_col,
+                "olh.time_column": time_col,
+                "olh.target": target,
+                "olh.model_family": family,
+                "olh.run_id": ctx.run_id,
+            },
+        )
+        version = int(mv.version)
+        client.update_model_version(
+            name, mv.version, description=f"{family} on {table}@{snapshot_id} → {target} (platform run {ctx.run_id})"
+        )
+        client.set_registered_model_alias(name, "challenger", mv.version)
+        ctx.log(f"Registered {name} version {version} (alias challenger); MLflow run {mlflow_run_id}")
+        _tag_snapshot(ctx, table, snapshot_id, f"ml_{name}_v{version}")
+    ctx.lineage([table], [f"models:/{name}/{version}" if version else f"runs:/{mlflow_run_id}/model"])
+    return StepOutcome(
+        rows_in=arrow.num_rows,
+        rows_out=len(split.test),
+        snapshot_id=snapshot_id,
+        message=json.dumps(
+            {
+                "mlflow_run_id": mlflow_run_id,
+                "model_name": name,
+                "model_version": version,
+                "test_ic_mean": metrics["test_ic_mean"],
+                "test_rmse": metrics["test_rmse"],
+            }
+        ),
+    )
+
+
+def _tag_snapshot(ctx: StepContext, table: str, snapshot_id: int, tag: str) -> None:
+    """Protect the training snapshot from expiry (ADR-0021 keeps tagged snapshots) so it can be re-read."""
+    try:
+        tbl = ctx.catalog.load_table(table)
+        if tag not in tbl.metadata.refs:
+            tbl.manage_snapshots().create_tag(snapshot_id, tag).commit()
+        ctx.log(f"Tagged {table} snapshot {snapshot_id} as {tag}")
+    except Exception as e:  # noqa: BLE001 — reproducibility aid; never fail a finished training on it
+        ctx.log(f"Could not tag {table} snapshot {snapshot_id} as {tag}: {e}", "WARN")
+
+
+# ------------------------------------------------------------------------------------------- inference
+def score(ctx: StepContext) -> StepOutcome:
+    p = ctx.params
+    name = p["model_name"]
+    client = configure(_tracking_uri())
+    import mlflow
+
+    if p.get("version") is not None:
+        mv = client.get_model_version(name, str(p["version"]))
+        alias = None
+    else:
+        alias = p["alias"]
+        mv = client.get_model_version_by_alias(name, alias)
+    version = int(mv.version)
+    tags = dict(mv.tags or {})
+    table = p.get("feature_table") or tags.get("olh.feature_table") or DEFAULT_FEATURE_TABLE
+    time_col = tags.get("olh.time_column", "trade_date")
+    entity_col = tags.get("olh.entity_column", "symbol")
+    model = mlflow.pyfunc.load_model(f"models:/{name}/{version}")
+    schema = model.metadata.get_input_schema()
+    if schema is None:
+        raise ValueError(f"model {name} v{version} has no input signature")
+    features = schema.input_names()
+    ctx.log(f"Loaded {name} version {version}{f' (@{alias})' if alias else ''}, run {mv.run_id}; features {features}")
+
+    arrow, snapshot_id, types = read_snapshot(ctx, table, p.get("snapshot_id"))
+    missing = [c for c in features if c not in types]
+    if missing:
+        raise ValueError(f"{table} lacks the model's feature columns {missing}")
+    df = _frame(arrow, time_col, entity_col)
+    if p.get("since"):
+        df = df[pd.to_datetime(df[time_col]) >= pd.Timestamp(p["since"])]
+    if not ctx.quality(table, "rows to score", len(df) > 0, len(df), "> 0"):
+        raise DataQualityError("nothing to score")
+    pred = np.asarray(model.predict(df[features].astype("float64")), dtype="float64").reshape(-1)
+    finite = int(np.isfinite(pred).sum())
+    if not ctx.quality(table, "predictions are finite", finite == len(pred), finite, len(pred)):
+        raise DataQualityError("non-finite predictions")
+
+    now = dt.datetime.now(dt.UTC)
+    n = len(df)
+    out = pa.table(
+        {
+            entity_col: pa.array(df[entity_col].to_numpy(), type=arrow.schema.field(entity_col).type),
+            time_col: pa.array(df[time_col].to_numpy(), type=arrow.schema.field(time_col).type),
+            "prediction": pa.array(pred, pa.float64()),
+            "model_name": pa.array([name] * n, pa.string()),
+            "model_version": pa.array([version] * n, pa.int64()),
+            "model_alias": pa.array([alias] * n, pa.string()),
+            "model_run_id": pa.array([mv.run_id] * n, pa.string()),
+            "feature_table": pa.array([table] * n, pa.string()),
+            "feature_snapshot_id": pa.array([snapshot_id] * n, pa.int64()),
+            "scored_at": pa.array([now] * n, pa.timestamp("us", tz="UTC")),
+            "olh_run_id": pa.array([ctx.run_id] * n, pa.string()),
+        }
+    )
+    target = p.get("output_table") or predictions_table(name)
+    ensure_namespace(ctx.catalog, PREDICTIONS_NAMESPACE, {"comment": "Gold: model outputs (batch inference)"})
+    try:
+        tbl = ctx.catalog.load_table(target)
+    except NoSuchTableError:
+        tbl = ctx.catalog.create_table(
+            target,
+            schema=out.schema,
+            properties={**DEFAULT_TABLE_PROPERTIES, "comment": f"Batch predictions of MLflow model {name}"},
+        )
+    tbl.append(conform(out, tbl), snapshot_properties={"olh.run_id": ctx.run_id, "olh.model": f"{name}/{version}"})
+    tbl = ctx.catalog.load_table(target)
+    ctx.lineage([table, f"models:/{name}/{version}"], [target])
+    ctx.log(f"Appended {n} predictions of {name} v{version} to {target}")
+    return StepOutcome(
+        rows_in=arrow.num_rows,
+        rows_out=n,
+        snapshot_id=tbl.current_snapshot().snapshot_id,
+        message=json.dumps({"model_name": name, "model_version": version, "table": target, "rows": n}),
+    )
+
+
+train_tabular = Pipeline(
+    name="train_tabular",
+    title="ML: train a tabular model",
+    description="Trains a model on a feature table snapshot with a time-based split and embargo, tracks it in "
+    "MLflow (params, metrics, model, dataset snapshot, code version) and registers a new version as "
+    "'challenger'.",
+    domain="ml",
+    params=[
+        Param("feature_table", "string", DEFAULT_FEATURE_TABLE, "Feature table <namespace>.<table>"),
+        Param("target", "string", "target_ret_fwd_5d", "Label column"),
+        Param("features", "string", "", "Comma-separated feature columns (empty: all numeric non-label columns)"),
+        Param("time_column", "string", "trade_date", "Time column for the time-based split"),
+        Param("entity_column", "string", "symbol", "Entity column (e.g. symbol)"),
+        Param("model_family", "string", "lightgbm", f"One of {', '.join(FAMILIES)}"),
+        Param("hyperparams", "string", "{}", "JSON object of hyperparameters (validated per family)"),
+        Param("test_fraction", "number", 0.2, "Share of the most recent time periods used for testing"),
+        Param("embargo", "integer", 5, "Time periods dropped between train and test (>= label horizon)"),
+        Param("seed", "integer", 42, "Random seed"),
+        Param("snapshot_id", "integer", None, "Train on this Iceberg snapshot (time travel); default: current"),
+        Param("model_name", "string", "markets_ret5d", "Registered model name (also names the predictions table)"),
+        Param("experiment", "string", "", "MLflow experiment (default: the model name)"),
+        Param("register", "boolean", True, "Register a model version and set the 'challenger' alias"),
+    ],
+    validate=validate_train,
+    steps=[
+        Step(
+            "train",
+            "Read the snapshot, split by time with embargo, train, evaluate, log to MLflow and register",
+            train,
+            inputs=[DEFAULT_FEATURE_TABLE],
+            outputs=["mlflow model registry"],
+        )
+    ],
+)
+
+batch_inference = Pipeline(
+    name="batch_inference",
+    title="ML: batch inference",
+    description="Scores a feature table snapshot with a registered MLflow model (default alias 'champion') and "
+    "appends the predictions to gld_ml.predictions_<model>.",
+    domain="ml",
+    params=[
+        Param("model_name", "string", "markets_ret5d", "Registered model name"),
+        Param("alias", "string", "champion", "Model alias to score with"),
+        Param("version", "integer", None, "Score with this version instead of the alias"),
+        Param("feature_table", "string", "", "Feature table (default: the one the model was trained on)"),
+        Param("snapshot_id", "integer", None, "Score this Iceberg snapshot (default: current)"),
+        Param("since", "date", "", "Only score rows at or after this date"),
+        Param("output_table", "string", "", "Output table (default gld_ml.predictions_<model>)"),
+    ],
+    validate=validate_inference,
+    steps=[
+        Step(
+            "score",
+            "Load the model, score the feature snapshot, append predictions",
+            score,
+            inputs=["mlflow model registry", DEFAULT_FEATURE_TABLE],
+            outputs=[f"{PREDICTIONS_NAMESPACE}.predictions_<model>"],
+        )
+    ],
+)
