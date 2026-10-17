@@ -21,10 +21,9 @@ Marquez done and accepted); M3 done (Trino + Spark engines, marimo notebooks, da
   Tests: unit `packages/ml` 58 passed, `apps/api` 302 passed (ML 29), SDK + notebooks 28 passed; web vitest 94
   passed, tsc + build OK; `tests/e2e/test_10_ml.py` 17 passed; `tests/browser/test_models.py` 2 passed.
   `scripts/acceptance.sh` lite exit 0 (`/tmp/claude-0/acc-m4-lite.log`): unit 463 passed, e2e 82 passed + 32 skipped,
-  browser 18 passed + 1 skipped, fingerprint 2, restart 2, isolated restore 2. Full
+  browser 18 passed + 1 skipped (reason in the log), fingerprint 2, restart 2, isolated restore 2. Full
   (`OLH_ACC_PROFILE=full scripts/acceptance.sh`, exit 0, `/tmp/claude-0/acc-m4-full.log`): unit 463, e2e 113 passed +
-  1 skipped, Spark batch check `rows=1041 symbols=12`, browser 19 passed, 2 + 2 + 2. Skips are the pre-existing
-  full-profile-only or fingerprint-only tests.
+  1 skipped (reason in the log), Spark batch check `rows=1041 symbols=12`, browser 19 passed, 2 + 2 + 2.
   Image sizes (dev builds, `docker images`): `openlakehouse/mlflow` 1.36 GB, `openlakehouse/api` 2.37 GB (about 0.6 GB
   of it ML libraries), `openlakehouse/notebooks` 1.04 GB, `openlakehouse/web` 93 MB. Memory: MLflow container
   565-637 MiB under the 1 GiB limit in a dev stack; a full per-container peak sample was not recovered (see
