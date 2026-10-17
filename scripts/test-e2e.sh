@@ -21,11 +21,12 @@ FIXTURES=(docker compose -f "$ROOT/infra/compose/docker-compose.test.yml")
 trap '"${FIXTURES[@]}" down --remove-orphans >/dev/null 2>&1 || true' EXIT
 # OLH_TRINO_*/OLH_SPARK_CONNECT_TOKEN let the engine suite (full profile) talk to Trino and Spark Connect
 # directly, to prove Polaris enforcement below the API.
+# OLH_MLFLOW_S3_SECRET lets the ML suite check that the MLflow storage identity is confined to its prefix.
 # OLH_PG_* let the connector suite create a synthetic source database and a least-privilege reader
 # role on the platform Postgres; values are passed by name only and never printed.
 docker run --rm --network "$OLH_NETWORK" \
   -e OLH_ADMIN_USER -e OLH_ADMIN_PASSWORD -e OLH_POLARIS_ROOT_ID -e OLH_POLARIS_ROOT_SECRET -e OLH_POLARIS_REALM \
-  -e OLH_PG_USER -e OLH_PG_PASSWORD \
+  -e OLH_PG_USER -e OLH_PG_PASSWORD -e OLH_MLFLOW_S3_SECRET \
   -e OLH_TRINO_RO_PASSWORD -e OLH_TRINO_RW_PASSWORD -e OLH_SPARK_CONNECT_TOKEN \
   -e OLH_E2E_PROFILE="${OLH_E2E_PROFILE:-${OLH_PROFILE:-lite}}" \
   -e OLH_E2E_API="${OLH_E2E_API:-http://web:8080/api}" ${OLH_E2E_FINGERPRINT:+-e OLH_E2E_FINGERPRINT=/reports/$(basename "$OLH_E2E_FINGERPRINT")} \

@@ -257,6 +257,8 @@ def train(ctx: StepContext) -> StepOutcome:
                 "mlflow_run_id": mlflow_run_id,
                 "model_name": name,
                 "model_version": version,
+                "feature_table": table,
+                "feature_snapshot_id": str(snapshot_id),
                 "test_ic_mean": metrics["test_ic_mean"],
                 "test_rmse": metrics["test_rmse"],
             }

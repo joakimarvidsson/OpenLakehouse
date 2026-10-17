@@ -110,8 +110,25 @@ CAPABILITIES: list[dict[str, Any]] = [
         "result cache and optional cron refresh; Markets overview template on demand (ADR-0020). Superset: "
         "optional future",
     ),
-    _c("ml", "Experiment tracking and model registry (MLflow)", "planned", "M4"),
-    _c("ml", "Feature pipelines, training, batch inference", "planned", "M4"),
+    _c(
+        "ml",
+        "Experiment tracking and model registry (MLflow)",
+        "implemented",
+        "M4",
+        "MLflow 3 server (Postgres backend, artifacts proxied to the RustFS mlflow/ prefix with a prefix-scoped "
+        "identity), UI on a separate origin behind platform auth (viewer reads, engineer writes); Models page "
+        "with run comparison; promotion to @champion by engineers, audited (ADR-0022)",
+    ),
+    _c(
+        "ml",
+        "Feature pipelines, training, batch inference",
+        "implemented",
+        "M4",
+        "train_tabular (sklearn linear, random forest, LightGBM, XGBoost, CatBoost; embargoed time split, IC/RMSE/"
+        "hit rate, Iceberg snapshot lineage, deterministic) and batch_inference (@champion to "
+        "gld_ml.predictions_<model>); point-in-time feature join helper. CPU only",
+    ),
+    _c("ml", "PyTorch training adapter, GPU detection and CUDA images", "planned", "M4", "Follow-up of ADR-0022"),
     _c("compute", "Host CPU/memory/disk/GPU reporting, run queue", "implemented", "M1"),
     _c("compute", "Additional worker nodes", "planned", "M6"),
     _c("security", "Local users, argon2 password hashing, JWT sessions", "implemented", "M1"),
@@ -140,6 +157,7 @@ _RUNTIME_ROWS = {
     "Trino distributed SQL": "trino",
     "Spark": "spark",
     "Notebooks (Marimo)": "notebooks",
+    "Experiment tracking and model registry (MLflow)": "mlflow",
 }
 
 
