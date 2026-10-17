@@ -3,13 +3,33 @@
 Resume point for humans and agents. Newest first. Only list things as verified when a test or
 command output proves them.
 
-## Current state (2026-10-11)
+## Current state (2026-10-17)
 
 **Milestone:** M0 complete except CI execution (no remote repository yet); M1 complete; M2 in
 progress (lite orchestration, Pandera contracts, connectors and the full profile with Dagster +
-Marquez done and accepted); M3 in progress (Trino + Spark engines, marimo notebooks, dashboards and table maintenance done and accepted).
+Marquez done and accepted); M3 done (Trino + Spark engines, marimo notebooks, dashboards and table maintenance accepted); M4 in progress (MLflow, training, batch inference, Models page accepted on lite and full; PyTorch/GPU and feature framework remain).
 
 ### Verified
+- M4 ML lifecycle (2026-10-17, ADR-0022, branch `m4-wip`, not pushed): MLflow 3.17.1 server (own image, hashed
+  requirements, job runner off, non-root, read-only, no published port, internal `ml` network), Postgres `mlflow`
+  backend, artefacts proxied to `s3://lakehouse/mlflow/` as the prefix-scoped RustFS user `olh-mlflow`; ML origin on
+  port 8083 behind nginx `auth_request` (viewer reads, engineer writes, gateway/secrets/assistant denied); `packages/ml`
+  with `train_tabular` (sklearn-linear, random-forest, LightGBM, XGBoost-CPU, CatBoost; embargoed time split; IC per
+  date, RMSE, hit rate; Iceberg dataset + snapshot lineage; deterministic; `challenger` alias; snapshot tag
+  `ml_<model>_v<n>`) and `batch_inference` (`@champion` to `gld_ml.predictions_<model>`); point-in-time join helper;
+  `/api/ml/*` with audited engineer-only promotion; Models page (`nav-models`); `train-and-compare` notebook template.
+  Tests: unit `packages/ml` 58 passed, `apps/api` 302 passed (ML 29), SDK + notebooks 28 passed; web vitest 94
+  passed, tsc + build OK; `tests/e2e/test_10_ml.py` 17 passed; `tests/browser/test_models.py` 2 passed.
+  `scripts/acceptance.sh` lite exit 0 (`/tmp/claude-0/acc-m4-lite.log`): unit 463 passed, e2e 82 passed + 32 skipped,
+  browser 18 passed + 1 skipped, fingerprint 2, restart 2, isolated restore 2. Full
+  (`OLH_ACC_PROFILE=full scripts/acceptance.sh`, exit 0, `/tmp/claude-0/acc-m4-full.log`): unit 463, e2e 113 passed +
+  1 skipped, Spark batch check `rows=1041 symbols=12`, browser 19 passed, 2 + 2 + 2. Skips are the pre-existing
+  full-profile-only or fingerprint-only tests.
+  Image sizes (dev builds, `docker images`): `openlakehouse/mlflow` 1.36 GB, `openlakehouse/api` 2.37 GB (about 0.6 GB
+  of it ML libraries), `openlakehouse/notebooks` 1.04 GB, `openlakehouse/web` 93 MB. Memory: MLflow container
+  565-637 MiB under the 1 GiB limit in a dev stack; a full per-container peak sample was not recovered (see
+  docs/operations.md). Known gaps: GPU/CUDA images and PyTorch adapter not built; feature framework does not yet use
+  the PIT helper across sources; MLflow UI writes are not in the platform audit log (only nginx denials are).
 - M3 part 3, dashboards + table maintenance (2026-10-11, ADR-0020, ADR-0021): native dashboards (SQL/saved-query
   widgets, KPI/line/area/bar/scatter/table with Apache ECharts 6.1.0, typed `$param`s bound by DuckDB/Trino, refresh
   with the caller's role and SQL guard, Postgres result cache with TTL, optional cron refresh as the owner, Markets
@@ -103,7 +123,9 @@ Marquez done and accepted); M3 in progress (Trino + Spark engines, marimo notebo
 - Fingerprint is recorded after browser tests (which create projects/runs).
 
 ### Next (priority order)
-1. Push to the GitHub repository once the owner names it; enable CI.
+1. M4 follow-ups: GPU detection + CUDA images, PyTorch adapter, feature pipeline framework using
+   `openlakehouse_ml.features`, model serving.
+2. Push to the GitHub repository once the owner names it; enable CI.
 2. M2 remaining: MySQL e2e; CDC/streaming; event sensors (landing files, upstream commits — creating
    control-plane runs, ADR-0017); dev/test/prod catalogs; SQL transformation ADR. Full-profile
    follow-ups: Dagster asset view of plugin outputs; backups of the dagster/marquez databases (not
