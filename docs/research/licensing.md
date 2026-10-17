@@ -80,6 +80,32 @@ Checked from installed package metadata (PyPI), Maven Central POMs and the image
   Apache-2.0) moved from the test image into the API image (Spark compaction in the full profile).
   pyiceberg (already pinned, Apache-2.0) provides snapshot expiry; no new dependency for the lite path.
 
+### Machine learning (2026-10-17, ADR-0022)
+Checked from installed package metadata (and the LICENSE file where the metadata is vague):
+- MLflow server image `openlakehouse/mlflow` (our build, 94 packages): `mlflow`, `mlflow-skinny`, `mlflow-tracing`
+  3.17.1 (Apache-2.0), boto3 1.43.114 (Apache-2.0), Flask, FastAPI, uvicorn, gunicorn, SQLAlchemy, alembic
+  (MIT/BSD), huey 3.4.0 (MIT per its repository; no licence in the wheel metadata, and the job runner it serves
+  is disabled). A metadata scan for GPL/MPL/SSPL/BSL/ELv2 flagged only:
+  - **psycopg / psycopg-binary 3.3.6: LGPL-3.0-only** (Postgres driver for the backend store). It is used
+    unmodified as a dynamically loaded library, like psycopg2 in the full profile. Notices must ship with the
+    image.
+  - certifi (MPL-2.0, weak copyleft, unmodified data file; already in the API image).
+- API image (`packages/ml`): `mlflow-skinny` 3.17.1 (Apache-2.0), scikit-learn 1.9.1 (BSD-3-Clause), scipy 1.18.1
+  (BSD-3-Clause), skops 0.16.0 (MIT, per `licenses/LICENSE`; the metadata says only "OSI Approved"), lightgbm
+  4.7.0 (MIT), `xgboost-cpu` 3.4.1 (Apache-2.0), catboost 1.2.10 (Apache-2.0). New transitive packages:
+  - Apache-2.0: databricks-sdk 0.153.0, google-auth 2.62.0, opentelemetry-proto/-sdk 1.45.1,
+    opentelemetry-semantic-conventions 0.66b1 and importlib-metadata 9.0.1. mlflow-skinny depends on these; no
+    Databricks service is called.
+  - BSD: cloudpickle, joblib, threadpoolctl, contourpy, cycler, kiwisolver, prettytable, pyasn1, pyasn1-modules
+    and sqlparse.
+  - MIT: fonttools, graphviz (the Python wrapper only, not the Graphviz binaries), plotly, wcwidth and zipp.
+  - pillow is MIT-CMU (HPND).
+  - matplotlib 3.11.2 is under the PSF-based matplotlib licence. catboost pulls it in, together with plotly and
+    graphviz.
+- System package `libgomp1` 12.2.0-14+deb12u1 (GCC runtime library: GPL-3.0 with the GCC Runtime Library
+  Exception, which allows linking from non-GPL programs) in the API image, for LightGBM and XGBoost OpenMP.
+- No GPU/CUDA libraries: `xgboost-cpu` instead of `xgboost` avoids bundling NVIDIA NCCL (NVIDIA licence).
+
 ## What AGPL means for us
 
 AGPL-3.0 §13 adds a network-use clause to the GPL. If you **modify** the program and let users interact with it over a network, you must offer those users the source of *your modified version*. The copyleft reaches the AGPL program and works based on it. It does not reach independent programs that only talk to it over HTTP or a socket (the "mere aggregation" and separate-program reading).

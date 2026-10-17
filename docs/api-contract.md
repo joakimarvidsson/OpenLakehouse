@@ -24,13 +24,13 @@ Timestamps are ISO-8601 UTC strings. Errors are `{"detail": "..."}` with the HTT
 ## Health / overview / compute / capabilities
 - `GET /health/live` → `{status:"ok"}` (no auth)
 - `GET /health` → `{status:"ok"|"degraded", services:[{name, status:"up"|"down", detail, latency_ms}]}`
-  (also probes the notebook server, and in the full profile dagster, marquez, trino and spark, when configured)
+  (also probes the notebook server and MLflow, and in the full profile dagster, marquez, trino and spark, when configured)
   (full profile adds `dagster` and `marquez` entries; they are probed only when configured)
 - `GET /overview` → `{services, recent_runs:[Run], tables:[TableFreshness], recent_queries:[QueryHistory], alerts:[{level:"error"|"warning"|"info", message, at, link?}], resources:Compute}`
   - `TableFreshness = {namespace, table, layer:"bronze"|"silver"|"gold"|"platform"|"other", last_updated, current_snapshot_id, total_records}`
 - `GET /compute` → `{cpu_count, cpu_percent, load_avg:[1,5,15], mem_total, mem_used, disk_total, disk_used, gpus:[{index, name, memory_total, memory_used, utilization}], gpu_note, workers:[{name, kind, status, running}], queue:{running, queued}, limits:{max_concurrent_runs, query_timeout_s, max_result_rows}}`
 - `GET /capabilities` → `[{area, feature, status:"implemented"|"partial"|"planned"|"unsupported", milestone, note}]`
-  — deployment-dependent rows (Dagster, Marquez, Trino, Spark, Notebooks) add `active` and `runtime` (`{configured, reachable, ...}`)
+  — deployment-dependent rows (Dagster, Marquez, Trino, Spark, Notebooks, MLflow) add `active` and `runtime` (`{configured, reachable, ...}`)
   The UI uses this to mark sections/controls that are not yet available. Deployment-dependent rows
   (`"Dagster execution (full profile)"`, `"Marquez lineage export"`) also carry `active` (enabled in this
   deployment) and `runtime`: Dagster `{executor:"inprocess"|"dagster", configured, reachable, version, url, error}`,
@@ -145,7 +145,7 @@ Notebooks belong to projects: `{project}` is a project name (URL-encoded) or id;
 `[A-Za-z0-9][A-Za-z0-9_-]{0,63}` (stored as `<project dir>/<name>.py` on the notebooks volume).
 `NotebookFile = {project, project_dir, name, file, size, modified}` (`modified`: Unix seconds).
 - `GET /notebooks/{project}` (viewer+) → `[NotebookFile]`
-- `POST /notebooks/{project}` `{name, template?: "gold-features"|"blank", source?}` (engineer+) → 201 `NotebookFile`;
+- `POST /notebooks/{project}` `{name, template?: "gold-features"|"train-and-compare"|"blank", source?}` (engineer+) → 201 `NotebookFile`;
   409 if it exists, 422 for invalid names/unknown templates
 - `GET /notebooks/{project}/{name}` (viewer+) → `NotebookFile & {source}`
 - `PUT /notebooks/{project}/{name}` `{source}` (engineer+) → `NotebookFile`; `POST .../rename` `{to}` (engineer+);
@@ -195,6 +195,48 @@ Roles: viewer+ read; analyst+ create, edit/delete their own, refresh any; engine
     elapsed_ms, refreshed_at, refreshed_by, refreshed_role, cached, expires_at}`
 - `GET /dashboard-templates` → `[{name, title, description, widgets}]`; `POST /dashboard-templates/{name}` (analyst+)
   `{name?, project?}` → `Dashboard` (201). Template `markets-overview`; nothing is created automatically.
+
+## Machine learning (MLflow, ADR-0022)
+Training and scoring are pipeline runs (`POST /pipelines/{name}/runs`, engineer+):
+- `train_tabular` params: `feature_table` (`<ns>.<table>`, default `gld_markets.fct_daily_features`), `target`
+  (`target_ret_fwd_5d`), `features` (comma list; empty = numeric non-label columns; `target_`/`label_`/`y_` columns are
+  never features), `time_column` (`trade_date`), `entity_column` (`symbol`), `model_family`
+  (`sklearn-linear`|`random-forest`|`lightgbm`|`xgboost`|`catboost`), `hyperparams` (JSON object, keys allow-listed per
+  family), `test_fraction` (0.2), `embargo` (5 periods), `seed` (42), `snapshot_id` (train on that Iceberg snapshot),
+  `model_name` (`^[a-z][a-z0-9_]{0,47}$`), `experiment` (default = model name), `register` (true: new version +
+  alias `challenger`, snapshot tag `ml_<model>_v<version>`). The step message is JSON
+  `{mlflow_run_id, model_name, model_version, feature_table, feature_snapshot_id, test_ic_mean, test_rmse}`.
+- `batch_inference` params: `model_name`, `alias` (`champion`) or `version`, `feature_table` (default: the one the
+  model was trained on), `snapshot_id`, `since` (date), `output_table` (default `gld_ml.predictions_<model>`).
+  Appends `{<entity>, <time>, prediction, model_name, model_version, model_alias, model_run_id, feature_table,
+  feature_snapshot_id, scored_at, olh_run_id}`; step message `{model_name, model_version, table, rows}`.
+
+Routes (MLflow not configured → 503; MLflow errors: not found → 404, invalid → 422, other → 502):
+- `GET /ml/status` (viewer+) → `{configured, reachable, version, error, ui_path:"/mlflow/", public_url, public_port, can_promote}`
+- `GET /ml/experiments` (viewer+) → `[{experiment_id, name, artifact_location, created_at, updated_at, tags}]` (active only)
+- `GET /ml/experiments/{id}/runs?limit=100` (viewer+) → `[RunSummary]`
+- `GET /ml/runs/{run_id}` (viewer+) → `RunSummary` with all metrics and params
+  - `RunSummary = {run_id, run_name, experiment_id, status, start_time, end_time, metrics, params, tags (olh.* and
+    mlflow.source.git.commit), datasets:[{name, digest, source_type:"iceberg", source (JSON: uri, catalog, table,
+    snapshot_id), context:"training"|"evaluation"}]}` (list views carry the key metrics/params only)
+- `GET /ml/runs/compare?ids=<id>,<id>[,...]` (viewer+, 1–10 run ids) → `{runs:[RunSummary], metrics, params, differing_params}`
+- `GET /ml/models` / `GET /ml/models/{name}` (viewer+) → `{name, description, created_at, updated_at, aliases:{alias:
+  version}, tags, versions:[{version, aliases, status, run_id, experiment_id, created_at, description, tags, metrics,
+  params}]}` (newest version first)
+- `POST /ml/models/{name}/promote` `{version, alias?:"champion", reason?}` (engineer+, interactive login token only;
+  notebook tokens → 403) → `{name, alias, version, previous_version}`; version not READY → 409; audited `ml.promote`
+  (`champion: v<prev|-> -> v<n>`), version tag `olh.promoted_to_<alias>_by`.
+- `POST /ml/ui-session` (viewer+, interactive login token only) → sets the `olh_ml` cookie (HttpOnly,
+  SameSite=Strict, Path=/mlflow; token type `ml`, refused as a bearer token) → `{path:"/mlflow/", url, port,
+  expires_in, can_write}`. Open `url`, or `<scheme>://<host>:<port><path>` (the ML origin served by the web container).
+- `DELETE /ml/ui-session` (no auth) → 204, clears the cookie (called on sign-out)
+- `GET /ml/mlflow-auth` (internal; nginx `auth_request` with `X-Original-URI`/`X-Original-Method`) → 204 +
+  `X-OLH-User`/`X-OLH-Role`; 401 without a valid `olh_ml` cookie of an active user; 403 for writes below engineer and
+  for denied endpoints (AI gateway, secrets, assistant, prompt optimisation, prompt lab, UI telemetry); denials audited
+  `ml.ui`. Reads = GET/HEAD/OPTIONS and the search POSTs (runs, experiments, datasets, logged models, traces, GraphQL).
+
+SDK: `Client.ml_status()`, `ml_experiments()`, `ml_runs()`, `ml_run()`, `ml_compare()`, `ml_models()`, `ml_model()`,
+`ml_promote()`, `train(**params)`, `batch_inference(model_name, **params)`. Notebook template `train-and-compare`.
 
 ## Lineage
 - `GET /lineage` → `LineageGraph = {nodes:[{id, label, kind:"table"|"source"|"step", layer?}], edges:[{source, target, pipeline, run_id}]}`

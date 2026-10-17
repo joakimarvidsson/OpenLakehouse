@@ -22,8 +22,9 @@ flowchart LR
 | polaris | `apache/polaris:1.8.0` | 8181 | Iceberg REST catalog, RBAC, credential vending |
 | polaris-bootstrap | `apache/polaris-admin-tool:1.8.0` | – | One-shot realm/root bootstrap (idempotent) |
 | rustfs | `rustfs/rustfs:1.0.1` | 9000 (S3), 9001 (console) | Object storage for the warehouse bucket |
-| postgres | `postgres:17.11-alpine` | – (internal) | Metadata: `openlakehouse` (control plane), `polaris` (catalog) |
+| postgres | `postgres:17.11-alpine` | – (internal) | Metadata: `openlakehouse` (control plane), `polaris` (catalog), `mlflow` (tracking + registry) |
 | notebooks | `openlakehouse/notebooks` (python 3.13 slim + marimo 0.25.1) | – (via web, host `OLH_NOTEBOOK_PORT` 8082) | marimo editor + notebook agent; internal network only (ADR-0019) |
+| mlflow | `openlakehouse/mlflow` (python 3.13 slim + MLflow 3.17.1) | – (via web, host `OLH_MLFLOW_PORT` 8083) | Experiment tracking + model registry, artefact proxy to `s3://lakehouse/mlflow/`; internal `ml` network only (ADR-0022) |
 
 All ports bind to `127.0.0.1` by default (`OLH_BIND`). Remote access must go through a TLS
 reverse proxy (documented in M6); services speak plain HTTP on the internal network.
@@ -47,6 +48,31 @@ The notebook container has no platform credentials and sits on an internal-only 
 token of the user (the `olh_nb` cookie of the request that triggered the cell, or the caller's token for
 headless runs) and is subject to that user's role, capped at engineer. Files live on the `notebooks-data`
 volume, mounted only into the notebook container; the API forwards file operations to the agent.
+
+## Machine learning (both profiles, ADR-0022)
+
+```mermaid
+flowchart LR
+  user([Browser]) -->|":8080 Models page"| web
+  user -->|":8083 /mlflow/ (HttpOnly olh_ml cookie)"| web[web nginx]
+  web -->|"auth_request /api/ml/mlflow-auth<br/>(viewer reads, engineer writes)"| api
+  web -->|"/mlflow/ (Authorization/Cookie stripped)"| mlflow[mlflow server :5000<br/>--serve-artifacts]
+  api -->|"REST summaries, promote alias"| mlflow
+  api -->|"train_tabular / batch_inference<br/>(in-process lite, Dagster full)"| mlflow
+  mlflow -->|backend store| pg[(postgres: mlflow)]
+  mlflow -->|"olh-mlflow user, mlflow/ prefix only"| rustfs[(rustfs: lakehouse/mlflow/)]
+  api -->|"read Gold snapshot, append gld_ml.predictions_*"| polaris[Polaris / Iceberg]
+  subgraph ml network - internal
+    mlflow
+  end
+```
+MLflow has no published port and runs no auth app: it is reachable only on the internal `ml` network (api,
+Dagster services, web, postgres, rustfs). Browsers reach the UI through nginx on the ML origin, where every request
+is checked against the platform session. Training reads one Iceberg snapshot through the platform catalog and
+records it (MLflow dataset source `iceberg://<catalog>/<table>@<snapshot>`, Iceberg tag `ml_<model>_v<n>`).
+Batch inference writes predictions as an ordinary Gold table with lineage from the features and the model version.
+`packages/ml` (`openlakehouse-ml`) holds the pipelines, model families, metrics, time split and the point-in-time
+join helper.
 
 ## Full profile additions (ADR-0017)
 
@@ -102,6 +128,8 @@ the op fails. The scheduler reconciles launched runs with Dagster's run status e
 - `pipelines.dagster_client` / `pipelines.openlineage` – Dagster GraphQL client; OpenLineage HTTP transport.
 - `integrations` – cached reachability of Dagster/Marquez for health, capabilities and orchestration status.
 - `notebooks` + `routers/notebooks` – notebook RBAC, notebook tokens/cookie, agent client (ADR-0019).
+- `ml` + `routers/ml` – MLflow REST client and summaries, promotion (audited), ML UI cookie and the nginx access rules;
+  `lakehouse.s3admin` – RustFS admin API (SigV4) for the prefix-scoped MLflow storage identity (ADR-0022).
 - `dashboards` + `routers/dashboards` – dashboards, widgets, typed parameters, refresh with the caller's role and the
   SQL guard, Postgres result cache, scheduled refresh from the scheduler tick (ADR-0020). The web renders widgets
   with Apache ECharts (lazy chunk).
@@ -164,6 +192,6 @@ row filters/column masks (unsupported), TLS termination (M6).
 (`OLH_PROJECT`, `OLH_NETWORK`, ports) — the restore test uses this.
 
 ## Planned additions (full profile)
-Spark in notebooks and the UI (M3), MLflow (M4), Keycloak (M6), Prometheus/OTel/Grafana (M6),
-Ollama + MCP server (M7), event sensors (M2, ADR-0017). Dagster, Marquez, Trino and Spark are in place (above).
+Spark in notebooks and the UI (M3), GPU/CUDA training images (M4), Keycloak (M6), Prometheus/OTel/Grafana (M6),
+Ollama + MCP server (M7), event sensors (M2, ADR-0017). Dagster, Marquez, Trino, Spark and MLflow are in place (above).
 See ROADMAP.md.

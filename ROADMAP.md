@@ -41,10 +41,18 @@ lite and Spark in full) and the Data Explorer Maintenance tab (`tests/e2e/test_0
 `tests/browser/test_dashboards.py`). Remaining: JupyterLab/JupyterHub (with OIDC), Spark in notebooks, optional
 Superset 6.1 integration.
 
-## M4 — Machine learning ⬜
+## M4 — Machine learning 🟡
 MLflow 3.x tracking/registry (Postgres + RustFS artefacts); training adapters (sklearn, LightGBM,
 XGBoost, CatBoost, PyTorch); GPU detection + CUDA images; feature pipeline framework with
 point-in-time retrieval; batch inference; deterministic reproducibility test.
+Done (ADR-0022): MLflow 3.17.1 in both profiles (Postgres backend, artefacts proxied to the RustFS `mlflow/` prefix
+with a prefix-scoped identity, UI on a separate ML origin behind platform auth: viewer reads, engineer writes);
+`packages/ml` with `train_tabular` (sklearn linear, random forest, LightGBM, XGBoost, CatBoost; embargoed time split;
+IC/RMSE/hit rate; Iceberg snapshot lineage; deterministic) and `batch_inference` (`@champion` →
+`gld_ml.predictions_<model>`); point-in-time join helper with leakage tests; `/api/ml/*` with audited promotion; Models
+page; `train-and-compare` notebook template; reproducibility test (`tests/e2e/test_10_ml.py`,
+`tests/browser/test_models.py`). Remaining: PyTorch adapter, GPU detection + CUDA images, a feature pipeline
+framework that uses the point-in-time helper across sources, model serving.
 
 ## M5 — Domain applications ⬜
 Numerai Classic (first), Signals, Crypto, markets research — synthetic fixtures for tests; live
