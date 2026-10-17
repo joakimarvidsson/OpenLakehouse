@@ -25,6 +25,12 @@ TEMPLATES = {
         "description": "Connects with the SDK as you, queries gld_markets.fct_daily_features and charts close "
         "prices by symbol.",
     },
+    "train-and-compare": {
+        "file": "train_and_compare.py",
+        "title": "Train and compare models (MLflow)",
+        "description": "Lists registered models and compares their runs with the SDK as you; optionally trains new "
+        "versions with the train_tabular pipeline (engineers).",
+    },
     "blank": {"file": "blank.py", "title": "Blank", "description": "Imports marimo and connects with the SDK."},
 }
 

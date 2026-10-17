@@ -41,7 +41,7 @@ function AreaCapabilities({ keys }: { keys: string[] }) {
   );
 }
 
-function PlannedPage({
+export function PlannedPage({
   title,
   subtitle,
   keys,
@@ -91,19 +91,3 @@ function PlannedPage({
   );
 }
 
-export function MachineLearningPage() {
-  return (
-    <PlannedPage
-      title="Machine Learning"
-      subtitle="Experiments, model registry and serving"
-      keys={["ml", "machine_learning", "mlflow"]}
-      plans={[
-        { name: "Experiments", text: "track runs, parameters and metrics against lakehouse tables" },
-        { name: "Model registry", text: "versioned models with stage transitions and lineage to training data" },
-        { name: "Feature tables", text: "Gold-layer tables published as reusable features" },
-        { name: "Serving", text: "batch scoring pipelines and online endpoints" },
-      ]}
-      actions={["New experiment", "Register model"]}
-    />
-  );
-}

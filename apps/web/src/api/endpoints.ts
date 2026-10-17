@@ -23,6 +23,11 @@ import type {
   LandingUpload,
   LineageGraph,
   LoginResponse,
+  MlCompare,
+  MlModel,
+  MlPromoteResult,
+  MlStatus,
+  MlUiSession,
   NotebookDetail,
   NotebookFile,
   NotebookRunResult,
@@ -161,6 +166,14 @@ export const api = {
   openNotebook: (project: string, name: string) =>
     request<NotebookSession>(`/notebooks/${enc(project)}/${enc(name)}/session`, { method: "POST" }),
   endNotebookSession: () => request<void>("/notebook-server/session", { method: "DELETE", anonymous: true }),
+
+  mlStatus: () => request<MlStatus>("/ml/status"),
+  mlModels: () => request<MlModel[]>("/ml/models"),
+  mlCompare: (runIds: string[]) => request<MlCompare>("/ml/runs/compare", { query: { ids: runIds.join(",") } }),
+  mlPromote: (name: string, body: { version: number; alias?: string; reason?: string }) =>
+    request<MlPromoteResult>(`/ml/models/${enc(name)}/promote`, { method: "POST", body }),
+  mlUiSession: () => request<MlUiSession>("/ml/ui-session", { method: "POST" }),
+  endMlUiSession: () => request<void>("/ml/ui-session", { method: "DELETE", anonymous: true }),
 
   connections: () => request<Connection[]>("/connections"),
   createConnection: (body: ConnectionIn) => request<Connection>("/connections", { method: "POST", body }),

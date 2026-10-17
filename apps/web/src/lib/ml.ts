@@ -1,0 +1,56 @@
+import type { MlModel, MlModelVersion, MlUiSession } from "../api/types";
+
+/** Metrics shown in the models table, in order (all metrics are in the compare view and MLflow). */
+export const KEY_METRICS: { key: string; label: string; higherIsBetter: boolean }[] = [
+  { key: "test_ic_mean", label: "IC (test)", higherIsBetter: true },
+  { key: "test_ic_ir", label: "IC IR", higherIsBetter: true },
+  { key: "test_hit_rate", label: "Hit rate", higherIsBetter: true },
+  { key: "test_rmse", label: "RMSE", higherIsBetter: false },
+];
+
+/**
+ * Where to open the MLflow UI. It lives on the ML origin (same host, its own port, ADR-0022) unless the API
+ * reports an explicit public URL (e.g. behind a TLS proxy). `sub` is a path below the UI root (e.g. a run).
+ */
+export function mlflowUrl(s: Pick<MlUiSession, "url" | "path" | "port">, loc: Pick<Location, "protocol" | "hostname">, sub = ""): string {
+  const base = s.url ?? `${loc.protocol}//${loc.hostname.includes(":") ? `[${loc.hostname}]` : loc.hostname}:${s.port}${s.path}`;
+  return `${base}${sub}`;
+}
+
+export function runLink(runId: string, experimentId?: string | null): string {
+  return experimentId ? `#/experiments/${experimentId}/runs/${runId}` : `#/runs/${runId}`;
+}
+
+export function fmtMetric(v: number | null | undefined): string {
+  if (v === null || v === undefined || Number.isNaN(v)) return "—";
+  const a = Math.abs(v);
+  if (a !== 0 && (a < 1e-3 || a >= 1e5)) return v.toExponential(2);
+  return v.toFixed(4);
+}
+
+/** Version that holds `alias`, if any. */
+export function aliasVersion(m: Pick<MlModel, "aliases">, alias: string): number | null {
+  const v = m.aliases[alias];
+  return v === undefined ? null : Number(v);
+}
+
+/** The best value of a metric across rows (for highlighting in the compare view). */
+export function bestIndex(values: (number | null | undefined)[], higherIsBetter: boolean): number | null {
+  let best: number | null = null;
+  values.forEach((v, i) => {
+    if (v === null || v === undefined || Number.isNaN(v)) return;
+    if (best === null || (higherIsBetter ? v > values[best]! : v < values[best]!)) best = i;
+  });
+  return best;
+}
+
+export function higherIsBetter(metric: string): boolean {
+  const known = KEY_METRICS.find((m) => m.key === metric);
+  if (known) return known.higherIsBetter;
+  return !/(rmse|mae|loss|error)/i.test(metric);
+}
+
+/** Versions that can be promoted: ready and not already holding the alias. */
+export function canPromote(v: Pick<MlModelVersion, "status" | "aliases">, alias = "champion"): boolean {
+  return v.status === "READY" && !v.aliases.includes(alias);
+}

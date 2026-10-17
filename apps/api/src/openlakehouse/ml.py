@@ -238,11 +238,13 @@ def model_summary(rest: MlflowRest, name: str, with_runs: bool = True) -> dict[s
             "tags": _kv(mv.get("tags")),
             "metrics": {},
             "params": {},
+            "experiment_id": None,
         }
         if with_runs and mv.get("run_id"):
             try:
                 r = run_summary(rest.run(mv["run_id"]))
                 item["metrics"], item["params"] = r["metrics"], r["params"]
+                item["experiment_id"] = r["experiment_id"]
             except HTTPException:
                 pass
         versions.append(item)

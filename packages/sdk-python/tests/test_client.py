@@ -156,3 +156,26 @@ def test_request_token_reads_marimo_request_cookie(monkeypatch):
     assert nb._request_token() == "fromcookie"
     req.cookies = {}
     assert nb._request_token() is None
+
+
+def test_ml_methods_call_the_ml_api():
+    seen = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen.append((req.method, req.url.path, dict(req.url.params), req.content))
+        if req.url.path == "/api/pipelines/train_tabular/runs":
+            return httpx.Response(202, json={"id": "r1", "status": "succeeded"})
+        return httpx.Response(200, json={"ok": True})
+
+    c = _client(handler)
+    c.ml_models()
+    c.ml_compare(["a" * 32, "b" * 32])
+    c.ml_promote("m 1", 3, reason="best")
+    c.train(model_family="lightgbm", hyperparams={"num_leaves": 7})
+    assert seen[0][:2] == ("GET", "/api/ml/models")
+    assert seen[1][2] == {"ids": "a" * 32 + "," + "b" * 32}
+    assert seen[2][1] == "/api/ml/models/m%201/promote" or seen[2][1] == "/api/ml/models/m 1/promote"
+    import json
+
+    assert json.loads(seen[2][3]) == {"version": 3, "alias": "champion", "reason": "best"}
+    assert json.loads(seen[3][3])["params"] == {"model_family": "lightgbm", "hyperparams": '{"num_leaves": 7}'}

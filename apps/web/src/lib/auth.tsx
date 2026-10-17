@@ -68,6 +68,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(() => {
     // Forget the notebook-origin cookie too (HttpOnly, so only the API can clear it).
     api.endNotebookSession().catch(() => undefined);
+    api.endMlUiSession().catch(() => undefined);
     setToken(null);
     qc.clear();
     setState({ status: "anonymous", user: null });

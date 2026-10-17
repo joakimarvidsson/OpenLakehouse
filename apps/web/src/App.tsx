@@ -17,7 +17,7 @@ const ConnectionsPage = lazy(() => import("./pages/Connections"));
 const NotebooksPage = lazy(() => import("./pages/Notebooks"));
 const ComputePage = lazy(() => import("./pages/Compute"));
 const SettingsPage = lazy(() => import("./pages/Settings"));
-const MachineLearningPage = lazy(() => import("./pages/Planned").then((m) => ({ default: m.MachineLearningPage })));
+const ModelsPage = lazy(() => import("./pages/Models"));
 const DashboardsPage = lazy(() => import("./pages/Dashboards"));
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -67,7 +67,8 @@ export function App() {
         <Route path="schedules/backfills/:backfillId" element={<Page><BackfillDetailPage /></Page>} />
         <Route path="connections" element={<Page><ConnectionsPage /></Page>} />
         <Route path="notebooks" element={<Page><NotebooksPage /></Page>} />
-        <Route path="ml" element={<Page><MachineLearningPage /></Page>} />
+        <Route path="models" element={<Page><ModelsPage /></Page>} />
+        <Route path="ml" element={<Navigate to="/models" replace />} />
         <Route path="dashboards" element={<Page><DashboardsPage /></Page>} />
         <Route path="dashboards/:dashboardId" element={<Page><DashboardsPage /></Page>} />
         <Route path="compute" element={<Page><ComputePage /></Page>} />

@@ -19,9 +19,11 @@ RUN groupadd --system --gid 10003 mlflow && useradd --system --uid 10003 --gid m
  && mkdir -p /home/mlflow && chown mlflow:mlflow /home/mlflow
 COPY --from=build /opt/venv /opt/venv
 COPY --chmod=0555 entrypoint.sh /usr/local/bin/olh-mlflow
+# MLFLOW_SERVER_ENABLE_JOB_EXECUTION=false: no huey job runner (it serves GenAI scorers and prompt optimisation,
+# unused here) - it spawns extra processes and pushed the server past its 1 GB limit at start-up.
 ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 HOME=/home/mlflow \
     MLFLOW_DISABLE_TELEMETRY=true DO_NOT_TRACK=true MLFLOW_DISABLE_AGENT_HINT=1 \
-    MLFLOW_STATIC_PREFIX=/mlflow
+    MLFLOW_STATIC_PREFIX=/mlflow MLFLOW_SERVER_ENABLE_JOB_EXECUTION=false
 USER 10003:10003
 WORKDIR /home/mlflow
 EXPOSE 5000

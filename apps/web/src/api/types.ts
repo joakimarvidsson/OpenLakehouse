@@ -700,3 +700,81 @@ export interface TableMaintenance {
   pipeline: string;
   can_run: boolean;
 }
+
+// --- machine learning (ADR-0022) -----------------------------------------------------------------------------
+export interface MlStatus {
+  configured: boolean;
+  reachable: boolean | null;
+  version: string | null;
+  error: string | null;
+  ui_path: string;
+  public_url: string | null;
+  public_port: number;
+  can_promote: boolean;
+}
+
+export interface MlDataset {
+  name: string | null;
+  digest: string | null;
+  source_type: string | null;
+  source: string | null;
+  context: string | null;
+}
+
+export interface MlRun {
+  run_id: string;
+  run_name: string | null;
+  experiment_id: string;
+  status: string | null;
+  start_time: number | null;
+  end_time: number | null;
+  metrics: Record<string, number | null>;
+  params: Record<string, string>;
+  tags: Record<string, string>;
+  datasets: MlDataset[];
+}
+
+export interface MlModelVersion {
+  version: number;
+  aliases: string[];
+  status: string | null;
+  run_id: string | null;
+  created_at: number | null;
+  description: string | null;
+  tags: Record<string, string>;
+  metrics: Record<string, number | null>;
+  params: Record<string, string>;
+  experiment_id: string | null;
+}
+
+export interface MlModel {
+  name: string;
+  description: string | null;
+  created_at: number | null;
+  updated_at: number | null;
+  aliases: Record<string, string>;
+  tags: Record<string, string>;
+  versions: MlModelVersion[];
+}
+
+export interface MlCompare {
+  runs: MlRun[];
+  metrics: string[];
+  params: string[];
+  differing_params: string[];
+}
+
+export interface MlPromoteResult {
+  name: string;
+  alias: string;
+  version: number;
+  previous_version: string | null;
+}
+
+export interface MlUiSession {
+  path: string;
+  url: string | null;
+  port: number;
+  expires_in: number;
+  can_write: boolean;
+}

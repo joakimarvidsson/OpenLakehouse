@@ -25,11 +25,11 @@ def test_login_rejects_bad_password(page: Page):
 def test_login_and_navigate(page: Page, admin_password):
     login(page, ADMIN, admin_password)
     expect(page.get_by_test_id("service-list")).to_contain_text("polaris")
-    for nav in ("workspace", "data", "sql", "pipelines", "compute", "settings", "ml", "dashboards"):
+    for nav in ("workspace", "data", "sql", "pipelines", "compute", "settings", "models", "dashboards"):
         page.get_by_test_id(f"nav-{nav}").click()
         expect(page.get_by_test_id("error-state")).to_have_count(0)
-    page.get_by_test_id("nav-ml").click()
-    expect(page.get_by_test_id("capability-unavailable").first).to_be_visible()
+    page.get_by_test_id("nav-models").click()
+    expect(page.get_by_test_id("models-page")).to_be_visible()
 
 
 def test_create_project(page: Page, admin_password):

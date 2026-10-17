@@ -164,6 +164,52 @@ class Client:
         body = {"timeout_s": timeout_s} if timeout_s else {}
         return self._request("POST", f"/notebooks/{_seg(project)}/{_seg(name)}/run", json=body)
 
+    # --- machine learning (ADR-0022) ---
+    def ml_status(self) -> dict[str, Any]:
+        return self._request("GET", "/ml/status")
+
+    def ml_models(self) -> list[dict[str, Any]]:
+        """Registered models with versions, aliases and key test metrics (summarised from MLflow)."""
+        return self._request("GET", "/ml/models")
+
+    def ml_model(self, name: str) -> dict[str, Any]:
+        return self._request("GET", f"/ml/models/{_seg(name)}")
+
+    def ml_experiments(self) -> list[dict[str, Any]]:
+        return self._request("GET", "/ml/experiments")
+
+    def ml_runs(self, experiment_id: str, limit: int = 100) -> list[dict[str, Any]]:
+        return self._request("GET", f"/ml/experiments/{_seg(experiment_id)}/runs", params={"limit": limit})
+
+    def ml_run(self, run_id: str) -> dict[str, Any]:
+        return self._request("GET", f"/ml/runs/{_seg(run_id)}")
+
+    def ml_compare(self, run_ids: list[str]) -> dict[str, Any]:
+        """Metrics and parameters of MLflow runs side by side (``differing_params`` lists what changed)."""
+        return self._request("GET", "/ml/runs/compare", params={"ids": ",".join(run_ids)})
+
+    def ml_promote(self, name: str, version: int, alias: str = "champion", reason: str | None = None) -> dict[str, Any]:
+        """Point ``alias`` at ``version`` (engineer+, workspace session tokens only; audited)."""
+        body: dict[str, Any] = {"version": version, "alias": alias}
+        if reason:
+            body["reason"] = reason
+        return self._request("POST", f"/ml/models/{_seg(name)}/promote", json=body)
+
+    def train(self, wait: bool = True, timeout_s: float = 3600, **params: Any) -> dict[str, Any]:
+        """Run the ``train_tabular`` pipeline (engineer+) with ``params`` (feature_table, target, model_family,
+        hyperparams, ...); hyperparams may be a dict."""
+        if isinstance(params.get("hyperparams"), dict):
+            import json
+
+            params["hyperparams"] = json.dumps(params["hyperparams"])
+        return self.run_pipeline("train_tabular", params, wait=wait, timeout_s=timeout_s)
+
+    def batch_inference(self, model_name: str, wait: bool = True, timeout_s: float = 3600, **params: Any):
+        """Run the ``batch_inference`` pipeline (default alias ``champion``) for ``model_name``."""
+        return self.run_pipeline(
+            "batch_inference", {"model_name": model_name, **params}, wait=wait, timeout_s=timeout_s
+        )
+
     # --- pipelines ---
     def pipelines(self) -> list[dict[str, Any]]:
         return self._request("GET", "/pipelines")
