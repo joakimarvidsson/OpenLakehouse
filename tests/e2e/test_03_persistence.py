@@ -41,6 +41,12 @@ def fingerprint(admin) -> dict:
     }
     # Dashboards and their widgets live in the control-plane database (ADR-0020).
     fp["dashboards"] = sorted([d["name"], d["widget_count"], d["created_by"]] for d in admin.ok("GET", "/dashboards"))
+    # Registered models, their aliases and run metrics live in the MLflow database (ADR-0022).
+    if admin.ok("GET", "/ml/status")["configured"]:
+        fp["models"] = sorted(
+            [m["name"], sorted([v["version"], v["aliases"], v["run_id"], v["metrics"]] for v in m["versions"])]
+            for m in admin.ok("GET", "/ml/models")
+        )
     return fp
 
 

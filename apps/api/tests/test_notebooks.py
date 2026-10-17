@@ -157,7 +157,7 @@ def test_unknown_template_rejected(env):
     r = c.post("/api/notebooks/research", json={"name": "x", "template": "nope"}, headers=_h(t["engineer"]))
     assert r.status_code == 422
     names = {x["name"] for x in c.get("/api/notebook-templates", headers=_h(t["viewer"])).json()}
-    assert {"gold-features", "blank"} <= names
+    assert {"gold-features", "train-and-compare", "blank"} <= names
 
 
 def test_editor_session_cookie_and_nginx_auth(env):
