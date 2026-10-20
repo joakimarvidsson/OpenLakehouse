@@ -9,7 +9,7 @@ dependencies = []
 package = false
 
 [tool.uv.workspace]
-members = ["apps/api", "domains/markets", "packages/sdk-python", "packages/connectors", "packages/orchestration-dagster", "packages/notebooks", "packages/ml"]
+members = ["apps/api", "domains/markets", "domains/numerai", "packages/sdk-python", "packages/connectors", "packages/orchestration-dagster", "packages/notebooks", "packages/ml"]
 
 [dependency-groups]
 dev = [
@@ -19,6 +19,7 @@ dev = [
   "playwright==1.63.0",
   "openlakehouse-api",
   "openlakehouse-markets",
+  "openlakehouse-numerai",
   "openlakehouse-connectors",
   "openlakehouse-sdk",
   "openlakehouse-orchestration-dagster",
@@ -29,6 +30,7 @@ dev = [
 [tool.uv.sources]
 openlakehouse-api = { workspace = true }
 openlakehouse-markets = { workspace = true }
+openlakehouse-numerai = { workspace = true }
 openlakehouse-connectors = { workspace = true }
 openlakehouse-sdk = { workspace = true }
 openlakehouse-orchestration-dagster = { workspace = true }
@@ -51,6 +53,7 @@ ignore = ["S101", "S608", "B008"]
 testpaths = [
   "apps/api/tests",
   "domains/markets/tests",
+  "domains/numerai/tests",
   "packages/sdk-python/tests",
   "packages/connectors/tests",
   "packages/orchestration-dagster/tests",

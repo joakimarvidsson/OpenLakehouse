@@ -12,6 +12,7 @@ WORKDIR /src
 COPY pyproject.toml uv.lock ./
 COPY apps/api/pyproject.toml apps/api/pyproject.toml
 COPY domains/markets/pyproject.toml domains/markets/pyproject.toml
+COPY domains/numerai/pyproject.toml domains/numerai/pyproject.toml
 COPY packages/sdk-python/pyproject.toml packages/sdk-python/pyproject.toml
 COPY packages/connectors/pyproject.toml packages/connectors/pyproject.toml
 COPY packages/orchestration-dagster/pyproject.toml packages/orchestration-dagster/pyproject.toml
@@ -19,12 +20,13 @@ COPY packages/notebooks/pyproject.toml packages/notebooks/pyproject.toml
 COPY packages/ml/pyproject.toml packages/ml/pyproject.toml
 COPY apps/api/src apps/api/src
 COPY domains/markets/src domains/markets/src
+COPY domains/numerai/src domains/numerai/src
 COPY packages/sdk-python/src packages/sdk-python/src
 COPY packages/connectors/src packages/connectors/src
 COPY packages/orchestration-dagster/src packages/orchestration-dagster/src
 COPY packages/ml/src packages/ml/src
 # Every workspace member except openlakehouse-notebooks (marimo lives only in the notebook image, ADR-0019).
-RUN uv sync --frozen --no-dev --no-editable --package openlakehouse-api --package openlakehouse-markets \
+RUN uv sync --frozen --no-dev --no-editable --package openlakehouse-api --package openlakehouse-markets --package openlakehouse-numerai \
       --package openlakehouse-sdk --package openlakehouse-connectors --package openlakehouse-orchestration-dagster \
       --package openlakehouse-ml \
  && ! /opt/venv/bin/python -c "import marimo" 2>/dev/null

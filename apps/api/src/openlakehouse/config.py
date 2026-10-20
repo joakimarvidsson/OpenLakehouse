@@ -90,6 +90,10 @@ class Settings(BaseSettings):
     mlflow_s3_secret: SecretStr | None = None
     mlflow_artifact_prefix: str = "mlflow"
 
+    # Numerai (ADR-0023): tournament submissions are refused unless this is on. Even when on, this release has no
+    # upload client, so the flag only changes the refusal reason. Off by default; never enable it in tests.
+    numerai_submissions_enabled: bool = Field(False, description="Allow Numerai submission attempts (default off)")
+
     # Dashboards (ADR-0020): cached widget results expire after this many seconds unless a dashboard sets its own TTL.
     dashboard_cache_ttl_s: int = 3600
     dashboard_max_rows: int = 5000
