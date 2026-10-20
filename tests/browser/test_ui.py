@@ -44,7 +44,8 @@ def test_create_project(page: Page, admin_password):
 def test_run_pipeline_and_view_logs(page: Page, admin_password):
     login(page, ADMIN, admin_password)
     page.get_by_test_id("nav-pipelines").click()
-    page.get_by_test_id("pipeline-run").first.click()
+    # the markets pipeline by name: the domain pipelines (M5) are listed too and must not be picked by position
+    page.get_by_test_id("pipeline-markets_medallion").get_by_test_id("pipeline-run").click()
     page.get_by_test_id("run-confirm").click()
     # starting a run opens its detail page, which updates live
     page.wait_for_url(re.compile(r"/pipelines/runs/"))
