@@ -129,6 +129,38 @@ CAPABILITIES: list[dict[str, Any]] = [
         "gld_ml.predictions_<model>); point-in-time feature join helper. CPU only",
     ),
     _c("ml", "PyTorch training adapter, GPU detection and CUDA images", "planned", "M4", "Follow-up of ADR-0022"),
+    _c(
+        "domains",
+        "Numerai Classic (synthetic tournament data): medallion, training, batch scoring",
+        "implemented",
+        "M5",
+        "numerai_medallion (synthetic Numerai-shaped rows, quarantine, de-duplication, per-era rank features, Pandera "
+        "contracts) feeds the M4 train_tabular and batch_inference pipelines. No real Numerai data (ADR-0023)",
+    ),
+    _c(
+        "domains",
+        "Numerai submissions",
+        "partial",
+        "M5",
+        "numerai_submit is refused on every path: disabled unless OLH_NUMERAI_SUBMISSIONS_ENABLED is set, and this "
+        "release has no upload client. Attempts are audited as pipeline runs (ADR-0023)",
+    ),
+    _c(
+        "domains",
+        "Numerai live ingestion with user-supplied credentials",
+        "planned",
+        "M5",
+        "Via the connector credential store",
+    ),
+    _c("domains", "Signals research", "planned", "M5", "Follow-up (ADR-0023): not started"),
+    _c(
+        "domains",
+        "Crypto research (analytics only)",
+        "planned",
+        "M5",
+        "Follow-up (ADR-0023); no order placement or wallet access",
+    ),
+    _c("domains", "Markets research beyond the reference pipeline", "planned", "M5", "Follow-up (ADR-0023)"),
     _c("compute", "Host CPU/memory/disk/GPU reporting, run queue", "implemented", "M1"),
     _c("compute", "Additional worker nodes", "planned", "M6"),
     _c("security", "Local users, argon2 password hashing, JWT sessions", "implemented", "M1"),
