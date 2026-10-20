@@ -22,4 +22,4 @@ def test_numerai_domain_is_listed_in_the_pipeline_catalog(page: Page, viewer_cre
     expect(submit).to_contain_text("Numerai Classic: submit predictions (refused)")
     expect(submit.get_by_text("numerai", exact=True)).to_be_visible()
     # a viewer sees the catalog but cannot start a run
-    expect(submit.get_by_role("button")).to_be_disabled()
+    expect(submit.get_by_test_id("pipeline-run")).to_be_disabled()

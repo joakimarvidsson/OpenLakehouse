@@ -92,7 +92,7 @@ def test_bronze_holds_exactly_the_generated_batch(users, medallion):
 
 def test_silver_accounts_for_every_bronze_row(users, medallion):
     refine = step(medallion, "refine_silver")
-    rejected, dropped, inserted, _ = map(int, ACCOUNTING.fullmatch(refine["message"]).groups())
+    rejected, dropped, inserted, updated = map(int, ACCOUNTING.fullmatch(refine["message"]).groups())
     bronze = step(medallion, "ingest_bronze")["rows_out"]
     silver = sql(users["analyst"], f"SELECT count(*) FROM lakehouse.{SILVER} WHERE _batch_id = '{medallion['id']}'")
     quarantined = sql(
@@ -100,7 +100,8 @@ def test_silver_accounts_for_every_bronze_row(users, medallion):
         f"SELECT count(*), count(DISTINCT _reject_reason) FROM lakehouse.{REJECTS} "
         f"WHERE _batch_id = '{medallion['id']}'",
     )
-    assert silver[0][0] == inserted == bronze - rejected - dropped
+    # a rerun on the same stack upserts the same keys, so this run's silver rows are inserted + updated
+    assert silver[0][0] == inserted + updated == bronze - rejected - dropped
     assert quarantined[0][0] == rejected > 0 and dropped >= 1
     assert quarantined[0][1] >= 3  # several distinct rules fired on the injected rows
 
@@ -132,13 +133,30 @@ def test_gold_features_are_per_era_ranks_and_keep_the_label(users, medallion):
     gold = sql(users["analyst"], f"SELECT count(*) FROM lakehouse.{FEATURES}")[0][0]
     silver = sql(users["analyst"], f"SELECT count(*) FROM lakehouse.{SILVER}")[0][0]
     assert gold == silver
-    spans = sql(
-        users["analyst"],
-        f"SELECT era, min(feature_001), max(feature_001), count(*) FROM lakehouse.{FEATURES} GROUP BY era",
-    )
-    assert len(spans) == GOLD_PARAMS["n_eras"]
-    for era, lo, hi, n in spans:
-        assert lo == 0 and (hi == 1 or n == 1), (era, lo, hi, n)
+    # percent_rank gives tied values the lowest shared rank: the minimum is always 0 and the maximum is
+    # (n - k) / (n - 1), where k is the number of rows tied at the era's top raw value (features are on a 0.25 grid).
+    ranks = {
+        era: (lo, hi, n)
+        for era, lo, hi, n in sql(
+            users["analyst"],
+            f"SELECT era, min(feature_001), max(feature_001), count(*) FROM lakehouse.{FEATURES} GROUP BY era",
+        )
+    }
+    tops = {
+        era: (n, k)
+        for era, n, k in sql(
+            users["analyst"],
+            f"SELECT s.era, count(*), count(*) FILTER (WHERE s.feature_001 = m.top) "
+            f"FROM lakehouse.{SILVER} s JOIN (SELECT era, max(feature_001) AS top FROM lakehouse.{SILVER} "
+            f"GROUP BY era) m USING (era) GROUP BY s.era",
+        )
+    }
+    assert len(ranks) == GOLD_PARAMS["n_eras"] and set(ranks) == set(tops)
+    for era, (lo, hi, n) in ranks.items():
+        n_silver, k = tops[era]
+        assert n == n_silver, era
+        assert lo == 0, (era, lo)
+        assert hi == pytest.approx((n - k) / (n - 1)), (era, hi, n, k)
     kinds = {r[0] for r in sql(users["analyst"], f"SELECT DISTINCT data_type FROM lakehouse.{FEATURES}")}
     assert kinds == {"train", "validation", "live"}
 

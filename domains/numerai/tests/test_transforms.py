@@ -130,7 +130,7 @@ def test_silver_contract_accepts_clean_data_and_rejects_violations():
     bad.loc[0, "feature_001"] = 1.5
     assert not all(r.passed for r in run_checks(schema, bad)[0])
     live_with_target = good.copy()
-    live_with_target.loc[1, "target"] = 0.5
+    live_with_target.loc[live_with_target["data_type"] == "live", "target"] = 0.5  # row order is not guaranteed
     results = {r.name: r.passed for r in run_checks(schema, live_with_target)[0]}
     assert results["live rows have no target"] is False
 
