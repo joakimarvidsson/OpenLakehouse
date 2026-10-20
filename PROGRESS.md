@@ -3,13 +3,26 @@
 Resume point for humans and agents. Newest first. Only list things as verified when a test or
 command output proves them.
 
-## Current state (2026-10-17)
+## Current state (2026-10-20)
 
-**Milestone:** M0 complete except CI execution (no remote repository yet); M1 complete; M2 in
+**Milestone:** M5 part 1 (Numerai Classic, ADR-0023) accepted on 2026-10-20 (lite and full); Signals, Crypto and markets research are follow-ups. M0 complete except CI execution (no remote repository yet); M1 complete; M2 in
 progress (lite orchestration, Pandera contracts, connectors and the full profile with Dagster +
 Marquez done and accepted); M3 done (Trino + Spark engines, marimo notebooks, dashboards and table maintenance accepted); M4 in progress (MLflow, training, batch inference, Models page accepted on lite and full; PyTorch/GPU and feature framework remain).
 
 ### Verified
+- M5 part 1, Numerai Classic domain (2026-10-20, ADR-0023): `domains/numerai` (`openlakehouse-numerai`) with
+  `numerai_medallion` (synthetic Numerai-shaped rows → Bronze → Silver with quarantine, de-duplication and Pandera
+  contract → per-era rank features in Gold) and `numerai_submit`, which is refused on every path: disabled unless
+  `OLH_NUMERAI_SUBMISSIONS_ENABLED` is on, and even then no upload client exists. Training and batch scoring reuse the
+  M4 pipelines. `OLH_NUMERAI_SUBMISSIONS_ENABLED` defaults to off. Acceptance, lite (`/tmp/claude-0/acc-m5-lite.log`):
+  exit 0; unit 513 passed; e2e 95 passed + 32 skipped (full-profile-only suites and the first, pre-fingerprint persistence
+  pass); browser 19 passed + 1 skipped (Trino UI, full only); fingerprint 2, restart 2, isolated restore 2. Acceptance,
+  full (`/tmp/claude-0/acc-m5-full.log`): exit 0; unit 513 passed; e2e 126 passed + 1 skipped (the first persistence
+  pass before the fingerprint exists; the same test passes three times later); spark-submit
+  `OLH_ENGINE_CHECK rows=1041 symbols=12`; browser 20 passed; fingerprint 2, restart 2, isolated restore 2. M5 tests in
+  both runs: `tests/e2e/test_11_domains.py` 13 passed, `tests/browser/test_domains.py` 1 passed. Unit: 50 Numerai tests
+  (`domains/numerai/tests`). Known gaps: Signals, Crypto and markets research not started; Numerai live ingestion with
+  user-supplied credentials not implemented; no submission client, by design; Gold is rebuilt in full each run.
 - M4 ML lifecycle (2026-10-17, ADR-0022, branch `m4-wip`, not pushed): MLflow 3.17.1 server (own image, hashed
   requirements, job runner off, non-root, read-only, no published port, internal `ml` network), Postgres `mlflow`
   backend, artefacts proxied to `s3://lakehouse/mlflow/` as the prefix-scoped RustFS user `olh-mlflow`; ML origin on

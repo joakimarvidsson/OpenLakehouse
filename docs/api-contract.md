@@ -86,6 +86,7 @@ Timestamps are ISO-8601 UTC strings. Errors are `{"detail": "..."}` with the HTT
 
 ## Pipelines
 - `GET /pipelines` → `[{name, title, description, domain, steps:[{name, description, inputs:[...], outputs:[...]}], params:[{name, type, default, description}], last_run:Run|null}]`
+- Domain pipelines (M5, ADR-0023) use the same routes. `numerai_medallion` and `train_tabular`/`batch_inference` run as usual. `numerai_submit` is always refused: `POST /pipelines/numerai_submit/runs` (engineer+) returns 202 and the run fails with "Numerai submissions are disabled ...; nothing was sent" (or "no Numerai upload client ..." when `OLH_NUMERAI_SUBMISSIONS_ENABLED` is on); a malformed `model_name` returns 422 before queueing.
 - `POST /pipelines/{name}/runs` `{params?:{}, max_retries?:0..10, retry_delay_s?:0..3600}` (engineer+) → `Run` (202)
 - `GET /pipelines/runs?pipeline=&limit=50` → `[Run]`
 - `GET /pipelines/runs/{id}` → `Run`

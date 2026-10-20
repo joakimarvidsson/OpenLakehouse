@@ -54,9 +54,9 @@ page; `train-and-compare` notebook template; reproducibility test (`tests/e2e/te
 `tests/browser/test_models.py`). Remaining: PyTorch adapter, GPU detection + CUDA images, a feature pipeline
 framework that uses the point-in-time helper across sources, model serving.
 
-## M5 — Domain applications ⬜
-Numerai Classic (first), Signals, Crypto, markets research — synthetic fixtures for tests; live
-ingestion only with user-supplied credentials; submissions disabled by default.
+## M5 — Domain applications 🟡
+Done (ADR-0023): Numerai Classic plugin (`domains/numerai`) on synthetic Numerai-shaped data: `numerai_medallion` (Bronze, Silver with quarantine and Pandera contract, per-era rank features in Gold), training and batch scoring through the M4 pipelines, and `numerai_submit` refused on every path (flag `OLH_NUMERAI_SUBMISSIONS_ENABLED` off by default; no upload client). Tests: `tests/e2e/test_11_domains.py`, `tests/browser/test_domains.py`, `domains/numerai/tests`. Accepted lite and full on 2026-10-20.
+Remaining (follow-ups): Signals; Crypto (analytics only, no trading or wallet access); markets research beyond the reference pipeline; Numerai live ingestion with user-supplied credentials via the connector credential store (not started; needs a licence and terms review first).
 
 ## M6 — Governance and operations ⬜
 Keycloak OIDC, service accounts/API tokens, per-user catalog principals, TLS reverse proxy,

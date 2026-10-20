@@ -141,6 +141,11 @@ the op fails. The scheduler reconciles launched runs with Dagster's run status e
 
 Domain plugins (`domains/*`) register pipelines via the `openlakehouse.pipelines` entry point.
 
+- `domains/numerai` (ADR-0023): Numerai Classic medallion on synthetic Numerai-shaped rows (`brz_numerai` → `slv_numerai`
+  with quarantine → `gld_numerai.fct_tournament_features` with per-era rank features). Training and batch scoring reuse
+  `train_tabular` and `batch_inference`. `numerai_submit` is refused on every path: submissions are disabled by default
+  and no upload client exists in this release.
+
 - `connections` + `routers/connections` – registry of external sources (postgres/mysql/http/s3) with
   write-only, Fernet-encrypted secrets and redaction helpers (ADR-0016).
 - `landing` + `routers/files` – engineer-only uploads to `s3://<bucket>/landing/` for file ingestion.

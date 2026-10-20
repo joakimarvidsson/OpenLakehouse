@@ -181,6 +181,13 @@ engineers and admins can also change things. The AI gateway, secrets and assista
   xgboost 25 MB, lightgbm 10 MB).
 - Memory: MLFLOW_MEMORY_PLACEHOLDER
 
+## Domain applications (ADR-0023)
+- Numerai Classic runs on synthetic Numerai-shaped data only (`numerai_medallion`). No Numerai data or credentials are
+  used by any path in this release.
+- Submissions to Numerai are **disabled by default**. `OLH_NUMERAI_SUBMISSIONS_ENABLED` (default `false`) only changes
+  the refusal message of `numerai_submit`: this release contains no upload client, so every attempt fails and is
+  audited as a pipeline run. Do not set the flag in a deployment that has no reviewed upload path.
+
 ## Persistence
 Docker volumes `<project>_pg-data` (control plane, Polaris and MLflow metadata), `<project>_rustfs-data`
 (warehouse objects and MLflow artefacts), `<project>_api-data`, `<project>_notebooks-data` (notebook files). Startup is ordered by health checks; database
