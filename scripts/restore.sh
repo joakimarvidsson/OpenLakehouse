@@ -70,7 +70,7 @@ docker run --rm --network "$NAME" --user "$(id -u):$(id -g)" -v "$SRC/objects:/b
   "openlakehouse/api:${OLH_VERSION:-dev}" python -m openlakehouse.ops.objects restore /backup
 if [[ -f "$SRC/notebooks.tar" ]]; then
   echo "[restore] restoring notebooks"
-  compose run --rm --no-deps -T notebooks tar -C /notebooks -xf - < "$SRC/notebooks.tar"
+  compose run --rm --no-deps -T notebooks tar -C /notebooks -xzf - < "$SRC/notebooks.tar"
 fi
 echo "[restore] starting the platform"
 compose up -d --wait --no-build

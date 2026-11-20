@@ -12,7 +12,8 @@ Steps (each step's output lives in ``<backup dir>/.work/<run id>/`` until the ar
    notebooks volume, ADR-0019).
 4. ``write_archive``: ``olh-<UTC timestamp>.tar.gz.enc``, streamed through AES-256-GCM so no plaintext archive is
    written. The layout matches what ``scripts/restore.sh`` expects (one top-level directory with ``db/``,
-   ``objects/``, ``notebooks.tar`` and ``backup.json``). A plain-text sidecar ``.meta.json`` records the run and the
+   ``objects/``, ``notebooks.tar`` (gzip, as the notebook agent returns it)
+   and ``backup.json``). A plain-text sidecar ``.meta.json`` records the run and the
    size; it holds no secrets. Old archives beyond ``OLH_BACKUP_RETENTION`` are removed.
 
 Secrets: the archive is encrypted with ``OLH_BACKUP_KEY`` (32 random bytes, urlsafe base64, in the env file). The
@@ -276,7 +277,7 @@ def _copy_notebooks(ctx: StepContext) -> StepOutcome:
     out = _work_dir(ctx.run_id) / "notebooks.tar"
     if not s.notebooks_agent_url:
         buf = io.BytesIO()
-        with tarfile.open(fileobj=buf, mode="w"):
+        with tarfile.open(fileobj=buf, mode="w:gz"):
             pass
         out.write_bytes(buf.getvalue())
         ctx.log("notebooks are not configured in this deployment: empty notebook archive")

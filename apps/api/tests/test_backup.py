@@ -288,6 +288,21 @@ def test_notebook_copy_uses_the_agent_archive(cfg, monkeypatch):
     assert (cfg / "backups" / ".work" / ctx.run_id / "notebooks.tar").exists()
 
 
+def test_notebooks_archive_is_gzip_in_every_case(cfg, monkeypatch):
+    """restore.sh extracts notebooks.tar with -z, so both branches of the notebook step must write gzip."""
+    from openlakehouse.config import get_settings
+
+    monkeypatch.setenv("OLH_NOTEBOOKS_AGENT_URL", "")  # no agent: the empty archive branch
+    get_settings.cache_clear()
+    ctx = _Ctx(uuid.uuid4().hex)
+    (cfg / "backups" / ".work" / ctx.run_id).mkdir(parents=True)
+    bk.pipeline.steps[2].fn(ctx)
+    data = (cfg / "backups" / ".work" / ctx.run_id / "notebooks.tar").read_bytes()
+    assert data[:2] == b"\x1f\x8b"
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as t:
+        assert t.getmembers() == []
+
+
 # ------------------------------------------------------------------ API
 
 
