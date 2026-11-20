@@ -11,7 +11,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 CYCLONEDX_BOM="cyclonedx-bom==7.2.1"
-DETECT_SECRETS="detect-secrets==1.5.0"
+DETECT_SECRETS="detect-secrets==1.5.0"  # pragma: allowlist secret — the scanner package name, not a secret
 OUT="$ROOT/reports/supply-chain"
 mkdir -p "$OUT"
 
