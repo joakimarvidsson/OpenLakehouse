@@ -210,13 +210,25 @@ def _existing_databases() -> list[str]:
     return [d for d in DATABASES if d in present]
 
 
+PG_CLIENT_DIR = Path(os.environ.get("OLH_PG_CLIENT_DIR", "/opt/pg17"))
+
+
+def _pg_dump_command() -> tuple[str, dict[str, str]]:
+    """pg_dump 17 bundled in the API image (Dockerfile stage pgclient); falls back to the PATH elsewhere."""
+    bundled = PG_CLIENT_DIR / "bin" / "pg_dump"
+    if bundled.exists():
+        return str(bundled), {"LD_LIBRARY_PATH": str(PG_CLIENT_DIR / "lib")}
+    return "pg_dump", {}
+
+
 def _pg_dump(database: str, out: Path) -> None:
     url = make_url(get_settings().database_url)
     if url.get_backend_name() != "postgresql":
         raise BackupError("platform backups need the PostgreSQL control-plane database")
-    env = {"PATH": os.environ.get("PATH", ""), "PGPASSWORD": url.password or ""}
+    binary, lib_env = _pg_dump_command()
+    env = {"PATH": os.environ.get("PATH", ""), "PGPASSWORD": url.password or "", **lib_env}
     cmd = [
-        "pg_dump",
+        binary,
         "--no-password",
         "--format=custom",
         "--host",

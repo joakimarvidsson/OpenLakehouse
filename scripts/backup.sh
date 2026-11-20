@@ -1,38 +1,52 @@
 #!/usr/bin/env bash
-# Online backup: catalog + control-plane + MLflow databases (pg_dump), then the warehouse bucket (S3 copy,
-# including the MLflow artifacts under mlflow/), then the notebook files (notebooks volume, ADR-0019).
-# Order matters: Iceberg files are immutable, so objects copied after the dump include every file
-# the dumped catalog references. Do not run table maintenance (snapshot expiry) during a backup.
-# Output: backups/olh-<UTC timestamp>.tar.gz   (secrets are NOT included — back up .env separately)
+# Platform backup (ADR-0024). Starts the built-in platform_backup pipeline on the running platform through the API
+# (the same pipeline the scheduler runs, so the run is recorded with step logs), waits for it, and downloads the
+# encrypted archive as the admin user. Nothing is written in plain form on the host or in the backup volume.
+#
+#   scripts/backup.sh                 # prints the path of backups/olh-<UTC timestamp>.tar.gz.enc (last line)
+#
+# Archives are encrypted with OLH_BACKUP_KEY (env file). Keep that key separate from the archives: without it the
+# archive cannot be restored. Restore with scripts/restore.sh <archive>.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ENV_FILE="${OLH_ENV_FILE:-$ROOT/.env}"
 set -a; source "$ENV_FILE"; set +a
-PROJECT="${OLH_PROJECT:-openlakehouse}"
-NET="${OLH_NETWORK:-openlakehouse}"
-compose() { docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f "$ROOT/infra/compose/docker-compose.yml" "$@"; }
+OUT="$ROOT/backups"; mkdir -p "$OUT"; chmod 700 "$OUT"
+export OLH_BACKUP_API="http://127.0.0.1:${OLH_API_PORT:-8000}/api" OLH_BACKUP_OUT="$OUT"
 
-TS="$(date -u +%Y%m%dT%H%M%SZ)"
-OUT="$ROOT/backups"; DIR="$OUT/olh-$TS"
-mkdir -p "$DIR/db" "$DIR/objects"
-echo "[backup] dumping databases"
-for db in openlakehouse polaris mlflow; do
-  # mlflow (ADR-0022) is absent on deployments that never started the MLflow service.
-  if [[ "$db" == mlflow ]] && ! compose exec -T postgres psql -U "${OLH_PG_USER:-olh}" -d openlakehouse -tAc \
-      "SELECT 1 FROM pg_database WHERE datname = 'mlflow'" | grep -q 1; then continue; fi
-  compose exec -T postgres pg_dump -U "${OLH_PG_USER:-olh}" -Fc "$db" > "$DIR/db/$db.dump"
-done
-echo "[backup] copying warehouse objects"
-docker run --rm --network "$NET" --user "$(id -u):$(id -g)" -v "$DIR/objects:/backup" \
-  -e OLH_S3_ROOT_USER -e OLH_S3_ROOT_PASSWORD -e OLH_WAREHOUSE_BUCKET -e OLH_S3_ENDPOINT=http://rustfs:9000 \
-  "openlakehouse/api:${OLH_VERSION:-dev}" python -m openlakehouse.ops.objects backup /backup
-echo "[backup] copying notebooks"
-compose exec -T notebooks tar -C /notebooks -cf - . > "$DIR/notebooks.tar"
-cat > "$DIR/backup.json" <<JSON
-{"created_at": "$TS", "project": "$PROJECT", "olh_version": "${OLH_VERSION:-dev}",
- "postgres_image": "postgres:17.11-alpine", "polaris_image": "apache/polaris:1.8.0", "rustfs_image": "rustfs/rustfs:1.0.1",
- "polaris_realm": "${OLH_POLARIS_REALM:-OPENLAKEHOUSE}", "bucket": "${OLH_WAREHOUSE_BUCKET:-lakehouse}"}
-JSON
-tar -C "$OUT" -czf "$OUT/olh-$TS.tar.gz" "olh-$TS"
-rm -rf "$DIR"
-echo "$OUT/olh-$TS.tar.gz"
+# Credentials are read from the environment inside Python, never passed on the command line.
+python3 - <<'PY'
+import json, os, sys, time, urllib.request
+
+BASE = os.environ["OLH_BACKUP_API"]
+
+def call(method, path, body=None, token=None, raw=False):
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(BASE + path, data=data, method=method)
+    req.add_header("content-type", "application/json")
+    if token:
+        req.add_header("authorization", f"Bearer {token}")
+    with urllib.request.urlopen(req, timeout=1800) as r:
+        payload = r.read()
+    return payload if raw else (json.loads(payload) if payload else None)
+
+token = call("POST", "/auth/login", {
+    "username": os.environ.get("OLH_ADMIN_USER", "admin"),
+    "password": os.environ["OLH_ADMIN_PASSWORD"],
+})["access_token"]
+run = call("POST", "/pipelines/platform_backup/runs", {"params": {}}, token)
+while run["status"] not in ("succeeded", "failed"):
+    time.sleep(3)
+    run = call("GET", f"/pipelines/runs/{run['id']}", token=token)
+logs = call("GET", f"/pipelines/runs/{run['id']}/logs", token=token) or []
+for line in logs:
+    print(f"[backup] {line.get('message', line)}" if isinstance(line, dict) else f"[backup] {line}", file=sys.stderr)
+if run["status"] != "succeeded":
+    sys.exit(f"[backup] run {run['id']} failed: {run.get('error')}")
+name = next(b["name"] for b in call("GET", "/backups", token=token) if b["run_id"] == run["id"])
+path = os.path.join(os.environ["OLH_BACKUP_OUT"], name)
+fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+with os.fdopen(fd, "wb") as f:
+    f.write(call("GET", f"/backups/{name}", token=token, raw=True))
+print(path)
+PY

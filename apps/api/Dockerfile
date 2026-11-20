@@ -36,6 +36,15 @@ import duckdb; c = duckdb.connect(config={'extension_directory': '/opt/duckdb/ex
 [c.execute(f'INSTALL {e}') for e in ('httpfs', 'avro', 'iceberg')]; \
 [c.execute(f'LOAD {e}') for e in ('httpfs', 'avro', 'iceberg')]"
 
+# pg_dump 17 for platform backups (ADR-0024). The control-plane database is PostgreSQL 17, and pg_dump refuses
+# servers newer than itself, so the client comes from the same pinned PostgreSQL image, with the shared libraries it
+# needs beyond the glibc base (identical in this bookworm base). Runs as /opt/pg17/bin/pg_dump with LD_LIBRARY_PATH.
+FROM postgres:17.11-bookworm AS pgclient
+RUN set -eux; mkdir -p /out/bin /out/lib; cp /usr/lib/postgresql/17/bin/pg_dump /out/bin/pg_dump; \
+    ldd /usr/lib/postgresql/17/bin/pg_dump | awk '/=>/ {print $3}' | while read -r lib; do \
+      case "$(basename "$lib")" in libc.so.*|libm.so.*|libresolv.so.*|libdl.so.*|libpthread.so.*|librt.so.*|libutil.so.*) ;; \
+        *) cp -L "$lib" /out/lib/ ;; esac; done
+
 FROM python:3.13.16-slim-bookworm
 LABEL org.opencontainers.image.title="openlakehouse-api" \
       org.opencontainers.image.licenses="Apache-2.0" \
@@ -43,14 +52,17 @@ LABEL org.opencontainers.image.title="openlakehouse-api" \
 # /var/lib/openlakehouse/dagster is DAGSTER_HOME for the full profile's Dagster services (same image).
 # /run/olh-engines/{trino,spark}: mount points of the engine-secret volumes the API renders (full profile,
 # ADR-0018); created here so new volumes inherit olh ownership.
+# /var/lib/openlakehouse/backups: platform backup archives (ADR-0024), a dedicated volume shared with the Dagster
+# code location in the full profile.
 # libgomp1: OpenMP runtime of LightGBM/XGBoost/CatBoost (ADR-0022, CPU builds).
 RUN apt-get update && apt-get install -y --no-install-recommends libgomp1=12.2.0-14+deb12u1 \
  && rm -rf /var/lib/apt/lists/*
 RUN groupadd --system --gid 10001 olh && useradd --system --uid 10001 --gid olh --home /var/lib/openlakehouse olh \
- && mkdir -p /var/lib/openlakehouse/dagster /run/olh-engines/trino /run/olh-engines/spark \
+ && mkdir -p /var/lib/openlakehouse/dagster /var/lib/openlakehouse/backups /run/olh-engines/trino /run/olh-engines/spark \
  && chown -R olh:olh /var/lib/openlakehouse /run/olh-engines
 COPY --from=build /opt/venv /opt/venv
 COPY --from=build --chmod=0555 /opt/duckdb /opt/duckdb
+COPY --from=pgclient --chmod=0555 /out /opt/pg17
 ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 OLH_DATA_DIR=/var/lib/openlakehouse \
     RUNTIME__DLTHUB_TELEMETRY=false RUNTIME__LOG_LEVEL=WARNING
 USER 10001:10001

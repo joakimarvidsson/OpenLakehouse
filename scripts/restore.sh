@@ -21,6 +21,20 @@ done
 [[ "$NAME" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "invalid --name" >&2; exit 2; }
 BASE_ENV="${OLH_ENV_FILE:-$ROOT/.env}"
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
+chmod 700 "$WORK"
+if [[ "$ARCHIVE" == *.enc ]]; then
+  # Encrypted archive (ADR-0024): decrypt with OLH_BACKUP_KEY inside the API image; the key goes through the
+  # environment (by name), never the command line.
+  OLH_BACKUP_KEY="$(sed -n 's/^OLH_BACKUP_KEY=//p' "$BASE_ENV" | tail -1)"
+  [[ -n "$OLH_BACKUP_KEY" ]] || { echo "OLH_BACKUP_KEY is missing from $BASE_ENV: cannot decrypt the archive" >&2; exit 1; }
+  export OLH_BACKUP_KEY
+  cp "$ARCHIVE" "$WORK/archive.enc"
+  echo "[restore] decrypting archive"
+  docker run --rm --user "$(id -u):$(id -g)" -e OLH_BACKUP_KEY -v "$WORK:/w" \
+    "openlakehouse/api:${OLH_VERSION:-dev}" python -m openlakehouse.backup decrypt /w/archive.enc /w/archive.tar.gz
+  rm -f "$WORK/archive.enc"
+  ARCHIVE="$WORK/archive.tar.gz"
+fi
 tar -C "$WORK" -xzf "$ARCHIVE"
 SRC="$(find "$WORK" -mindepth 1 -maxdepth 1 -type d | head -1)"
 

@@ -102,6 +102,15 @@ ensure_mlflow_secret() {
   fi
 }
 
+# Platform backup encryption key (ADR-0024): 32 random bytes as padded urlsafe base64, which is what the API
+# decodes. Appended when missing (deployments created before M6). Losing it makes existing archives unrestorable,
+# so keep a copy of the env file somewhere other than the backups directory.
+ensure_backup_key() {
+  if ! grep -q "^OLH_BACKUP_KEY=" "$ENV_FILE"; then
+    (umask 077; echo "OLH_BACKUP_KEY=$(python3 -c "import base64,secrets;print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())")" >>"$ENV_FILE")
+  fi
+}
+
 cmd_init() {
   if [[ -f "$ENV_FILE" ]]; then
     echo ".env already exists; leaving it unchanged."
@@ -131,6 +140,7 @@ EOF
   ensure_engine_secrets
   ensure_notebook_secret
   ensure_mlflow_secret
+  ensure_backup_key
   echo "Wrote $ENV_FILE"
   echo "Initial admin login: admin / $(grep OLH_ADMIN_PASSWORD "$ENV_FILE" | cut -d= -f2)"
 }
@@ -148,6 +158,7 @@ cmd_up() {
   if [[ "$PROFILE" == "full" ]]; then ensure_engine_secrets; fi
   ensure_notebook_secret
   ensure_mlflow_secret
+  ensure_backup_key
   # Commit recorded on trained models (ADR-0022); "unknown" outside a git checkout.
   OLH_GIT_SHA="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
   export OLH_GIT_SHA
