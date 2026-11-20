@@ -24,6 +24,7 @@ cleanup() {
     docker compose -p "$RESTORE" -f infra/compose/docker-compose.yml --env-file "$ROOT/.env.$RESTORE" down -v >/dev/null 2>&1 || true
     ./olh compose down -v >/dev/null 2>&1 || true
     rm -f "$OLH_ENV_FILE" "$ROOT/.env.$RESTORE"
+    rm -rf "$ROOT/.tls/$OLH_PROJECT" "$ROOT/.tls/$RESTORE"
   fi
 }
 trap cleanup EXIT
@@ -36,6 +37,7 @@ cleanup
 OLH_BUILD_CA_BUNDLE="${OLH_BUILD_CA_BUNDLE:-$(grep -s '^OLH_BUILD_CA_BUNDLE=' .env | cut -d= -f2 || true)}" ./olh init >/dev/null
 cat >> "$OLH_ENV_FILE" <<ENV
 OLH_WEB_PORT=$((8080 + OFFSET))
+OLH_WEB_TLS_PORT=$((8444 + OFFSET))
 OLH_API_PORT=$((8000 + OFFSET))
 OLH_POLARIS_PORT=$((8181 + OFFSET))
 OLH_S3_PORT=$((9000 + OFFSET))
@@ -66,7 +68,8 @@ fi
 
 log "browser"
 set -a; source "$OLH_ENV_FILE"; set +a
-OLH_UI_URL="http://127.0.0.1:$OLH_WEB_PORT" uv run pytest tests/browser -v --junitxml="$REPORTS/acc-browser-junit.xml"
+OLH_UI_URL="https://127.0.0.1:$OLH_WEB_TLS_PORT" OLH_UI_CA="$ROOT/.tls/$OLH_PROJECT/ca.crt" \
+  uv run pytest tests/browser -v --junitxml="$REPORTS/acc-browser-junit.xml"
 
 log "record data fingerprint"
 OLH_E2E_FINGERPRINT="$FP" OLH_E2E_REPORT=acc-fingerprint scripts/test-e2e.sh tests/e2e/test_03_persistence.py
@@ -83,7 +86,7 @@ echo "archive: $ARCHIVE"
 
 log "restore into isolated project ($RESTORE)"
 scripts/restore.sh "$ARCHIVE" --name "$RESTORE" --port-offset $((OFFSET + 100))
-OLH_ENV_FILE="$ROOT/.env.$RESTORE" OLH_NETWORK="$RESTORE" OLH_E2E_FINGERPRINT="$FP" OLH_E2E_REPORT=acc-restore \
-  scripts/test-e2e.sh tests/e2e/test_03_persistence.py
+OLH_ENV_FILE="$ROOT/.env.$RESTORE" OLH_NETWORK="$RESTORE" OLH_PROJECT="$RESTORE" OLH_E2E_FINGERPRINT="$FP" \
+  OLH_E2E_REPORT=acc-restore scripts/test-e2e.sh tests/e2e/test_03_persistence.py
 rm -f "$ARCHIVE"
 log "ALL ACCEPTANCE STEPS PASSED (profile $ACC_PROFILE)"

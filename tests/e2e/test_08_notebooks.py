@@ -13,7 +13,7 @@ import pytest
 
 from .conftest import API
 
-NB_ORIGIN = os.environ.get("OLH_E2E_NOTEBOOKS", API.rsplit("/api", 1)[0].replace(":8080", ":8081"))
+NB_ORIGIN = os.environ.get("OLH_E2E_NOTEBOOKS", "https://web:8081")
 
 CTAS_TEMPLATE = """import marimo
 

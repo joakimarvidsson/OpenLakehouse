@@ -1,8 +1,8 @@
 # OpenLakehouse — Docker Compose deployment.
 #
 # Profiles:
-#   (default) lite  : postgres, rustfs, polaris, api, web, notebooks (marimo, ADR-0019), mlflow (tracking +
-#                     model registry, ADR-0022)
+#   (default) lite  : postgres, rustfs, polaris, api, web (HTTPS front door, ADR-0024), notebooks (marimo,
+#                     ADR-0019), mlflow (tracking + model registry, ADR-0022), tls-init (one-shot local CA)
 #   full            : lite + Dagster (code server, webserver, daemon) as the pipeline executor and
 #                     Marquez (API + web) as the OpenLineage backend (ADR-0017), Trino and a Spark Connect
 #                     server on the same Polaris/Iceberg tables (ADR-0018). `./olh up --profile full` also
@@ -184,12 +184,15 @@ services:
       # MLflow UI origin (ADR-0022) as seen by browsers.
       OLH_MLFLOW_PUBLIC_PORT: ${OLH_MLFLOW_PORT:-8083}
       OLH_MLFLOW_PUBLIC_URL: ${OLH_MLFLOW_PUBLIC_URL:-}
+      # Every browser origin is HTTPS (ADR-0024): session cookies must carry the Secure attribute.
+      OLH_NOTEBOOK_COOKIE_SECURE: "true"
     volumes:
       - api-data:/var/lib/openlakehouse
       - trino-secrets:/run/olh-engines/trino
       - spark-secrets:/run/olh-engines/spark
     ports:
-      - "${OLH_BIND:-127.0.0.1}:${OLH_API_PORT:-8000}:8000"
+      # Plain HTTP for local tools on this host only. Remote clients use the TLS front door (web, port 8444).
+      - "${OLH_API_BIND:-127.0.0.1}:${OLH_API_PORT:-8000}:8000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/api/health/live')"]
       interval: 3s
@@ -197,6 +200,24 @@ services:
       retries: 60
       start_period: 10s
     networks: [lakehouse, notebooks, ml]
+
+  # One-shot, root (ADR-0024): creates the local CA (tls-ca volume, the key never leaves it) and the web server
+  # certificate (tls-data volume, read by nginx as uid 101). Idempotent; re-issues the server certificate when
+  # OLH_TLS_HOSTS changes or it is near expiry. No network: it only touches its volumes.
+  tls-init:
+    image: openlakehouse/api:${OLH_VERSION:-dev}
+    pull_policy: never
+    user: "0:0"
+    restart: "no"
+    network_mode: "none"
+    entrypoint: ["python", "-m", "openlakehouse.ops.tls"]
+    command: ["ensure", "--ca-dir", "/tls-ca", "--out-dir", "/tls"]
+    environment:
+      OLH_TLS_HOSTS: ${OLH_TLS_HOSTS:-localhost,127.0.0.1,web}
+      OLH_TLS_WEB_UID: "101"
+    volumes:
+      - tls-ca:/tls-ca
+      - tls-data:/tls
 
   web:
     <<: *restart
@@ -206,18 +227,28 @@ services:
     image: openlakehouse/web:${OLH_VERSION:-dev}
     depends_on:
       api: { condition: service_healthy }
+      tls-init: { condition: service_completed_successfully }
     environment:
       OLH_NOTEBOOKS_UPSTREAM: http://notebooks:2718
       OLH_NOTEBOOK_SERVER_TOKEN: ${OLH_NOTEBOOK_SERVER_TOKEN:?run ./olh up (generates OLH_NOTEBOOK_SERVER_TOKEN)}
       OLH_MLFLOW_UPSTREAM: http://mlflow:5000
+      # Public HTTPS port of the workspace (host side), used by the HTTP -> HTTPS redirect.
+      OLH_WEB_TLS_PORT: ${OLH_WEB_TLS_PORT:-8444}
+    volumes:
+      - tls-data:/etc/nginx/tls:ro
     ports:
+      # Plain HTTP: only redirects to the HTTPS workspace (and answers the container health probe).
       - "${OLH_BIND:-127.0.0.1}:${OLH_WEB_PORT:-8080}:8080"
-      # Notebook origin (/notebooks/, ADR-0019): separate port = separate browser origin.
+      # Workspace over TLS (ADR-0024).
+      - "${OLH_BIND:-127.0.0.1}:${OLH_WEB_TLS_PORT:-8444}:8443"
+      # Notebook origin (/notebooks/, ADR-0019, TLS only): separate port = separate browser origin.
       - "${OLH_BIND:-127.0.0.1}:${OLH_NOTEBOOK_PORT:-8082}:8081"
-      # ML origin (/mlflow/, ADR-0022): the MLflow UI behind platform auth, on its own browser origin.
+      # ML origin (/mlflow/, ADR-0022, TLS only): the MLflow UI behind platform auth, on its own browser origin.
       - "${OLH_BIND:-127.0.0.1}:${OLH_MLFLOW_PORT:-8083}:8083"
+    # Health probes run inside the container against loopback. The HTTPS probes skip certificate checks only
+    # because they target 127.0.0.1 inside the container; clients verify against the CA (ADR-0024).
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null && wget -qO- http://127.0.0.1:8081/healthz >/dev/null && wget -qO- http://127.0.0.1:8083/healthz >/dev/null"]
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null && wget -q --no-check-certificate -O- https://127.0.0.1:8443/healthz >/dev/null && wget -q --no-check-certificate -O- https://127.0.0.1:8081/healthz >/dev/null && wget -q --no-check-certificate -O- https://127.0.0.1:8083/healthz >/dev/null"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -484,6 +515,10 @@ volumes:
   spark-secrets:
   # Notebook files (/notebooks/<project>/<name>.py); mounted only into the notebook container (ADR-0019).
   notebooks-data:
+  # Local CA private key (tls-ca): mounted only into tls-init. Server certificate and key (tls-data): mounted into
+  # web, read-only (ADR-0024).
+  tls-ca:
+  tls-data:
 
 networks:
   lakehouse:

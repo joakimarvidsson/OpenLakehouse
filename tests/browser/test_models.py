@@ -88,7 +88,7 @@ def test_models_page_compare_and_promote(page: Page, admin_password, model):
     ui = popup.value
     # the tab opens blank (popup blockers) and moves to the ML origin once the cookie is set
     ui.wait_for_url(re.compile(r":\d+/mlflow/"), timeout=60_000)
-    assert ":8080/" not in ui.url, ui.url
+    assert ":8444/" not in ui.url, ui.url
     expect(ui.get_by_text(model).first).to_be_visible(timeout=60_000)
     ui.screenshot(path=str(REPORTS / "browser-mlflow.png"))
     ui.close()

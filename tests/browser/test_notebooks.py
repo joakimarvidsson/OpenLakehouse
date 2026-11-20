@@ -48,7 +48,7 @@ def test_create_open_and_render_template_notebook(page: Page, admin_password, pr
     nb = popup.value
     nb.set_default_timeout(120_000)
     nb.wait_for_load_state()
-    assert re.search(r":\d+/notebooks/\?file=", nb.url) and ":8080/" not in nb.url, nb.url
+    assert re.search(r":\d+/notebooks/\?file=", nb.url) and ":8444/" not in nb.url, nb.url
     # marimo runs the notebook on open (auto_instantiate) in a kernel that acts as the signed-in user
     t = 180_000
     expect(nb.get_by_text(f"{project['gold_rows']} rows in", exact=False).first).to_be_visible(timeout=t)

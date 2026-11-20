@@ -13,7 +13,8 @@ import uuid
 import httpx
 import pytest
 
-API = os.environ.get("OLH_E2E_API", "http://web:8080/api")
+# The workspace is reached over HTTPS through the local CA (ADR-0024); httpx verifies against SSL_CERT_FILE.
+API = os.environ.get("OLH_E2E_API", "https://web:8443/api")
 POLARIS = os.environ.get("OLH_E2E_POLARIS", "http://polaris:8181")
 S3 = os.environ.get("OLH_E2E_S3", "rustfs:9000")
 

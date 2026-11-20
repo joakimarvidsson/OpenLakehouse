@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # OpenLakehouse operator CLI.
 #   ./olh init [--profile lite|full]  generate .env with random secrets (never committed)
-#   ./olh up [--profile lite|full]    build and start the platform (waits for health)
+#   ./olh up [--profile lite|full]    build and start the platform (waits for health); exports the CA to .tls/
+#   ./olh tls-ca                      print the path of the local CA certificate (ADR-0024)
+#   ./olh tls-rotate                  issue a new web server certificate from the same CA and restart the web proxy
 #   ./olh down      stop the platform, all profiles (data volumes are kept)
 #   ./olh status    show service health (all profiles)
 #   ./olh logs [s]  follow logs
@@ -55,6 +57,16 @@ fi
 
 compose() {
   docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" --profile "$PROFILE" "$@"
+}
+# Host directory for the exported CA certificate (ca.crt only; the CA key stays in the tls-ca volume).
+TLS_DIR="$ROOT/.tls/$PROJECT"
+export_ca() {
+  mkdir -p "$TLS_DIR"
+  local tmp="$TLS_DIR/ca.crt.tmp"
+  # Reads the public CA certificate from the tls-data volume through the one-shot tls-init service.
+  docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" run --rm --no-deps -T \
+    --entrypoint cat tls-init /tls/ca.crt > "$tmp"
+  mv "$tmp" "$TLS_DIR/ca.crt"
 }
 # down/status/logs act on every profile, so nothing started with --profile full is left behind.
 compose_all() {
@@ -142,12 +154,13 @@ cmd_up() {
   compose up -d --build --wait --wait-timeout 900
   # shellcheck disable=SC1090
   source "$ENV_FILE"
+  export_ca
   echo
-  echo "OpenLakehouse is up."
-  echo "  Workspace UI : http://${OLH_BIND}:${OLH_WEB_PORT:-8080}"
-  echo "  Notebooks    : http://${OLH_BIND}:${OLH_NOTEBOOK_PORT:-8082}/notebooks/ (open them from the Notebooks page)"
-  echo "  MLflow       : http://${OLH_BIND}:${OLH_MLFLOW_PORT:-8083}/mlflow/ (open it from the Models page)"
-  echo "  API (OpenAPI): http://${OLH_BIND}:${OLH_API_PORT:-8000}/api/docs"
+  echo "OpenLakehouse is up. Every browser origin is HTTPS (local CA: $TLS_DIR/ca.crt; add it to your trust store)."
+  echo "  Workspace UI : https://${OLH_BIND}:${OLH_WEB_TLS_PORT:-8444}  (http://${OLH_BIND}:${OLH_WEB_PORT:-8080} only redirects)"
+  echo "  Notebooks    : https://${OLH_BIND}:${OLH_NOTEBOOK_PORT:-8082}/notebooks/ (open them from the Notebooks page)"
+  echo "  MLflow       : https://${OLH_BIND}:${OLH_MLFLOW_PORT:-8083}/mlflow/ (open it from the Models page)"
+  echo "  API (local)  : http://127.0.0.1:${OLH_API_PORT:-8000}/api/docs"
   echo "  Polaris REST : http://${OLH_BIND}:${OLH_POLARIS_PORT:-8181}/api/catalog"
   echo "  RustFS S3    : http://${OLH_BIND}:${OLH_S3_PORT:-9000} (console :${OLH_S3_CONSOLE_PORT:-9001})"
   if [[ "$PROFILE" == "full" ]]; then
@@ -181,6 +194,20 @@ cmd_spark_submit() {
 }
 
 cmd_backup() { "$ROOT/scripts/backup.sh" "$@"; }
+
+cmd_tls_ca() {
+  [[ -f "$TLS_DIR/ca.crt" ]] || export_ca
+  echo "$TLS_DIR/ca.crt"
+}
+
+# Issues a new server certificate from the existing CA (SANs from OLH_TLS_HOSTS), then restarts the web proxy.
+cmd_tls_rotate() {
+  docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" run --rm --no-deps -T \
+    --entrypoint python tls-init -m openlakehouse.ops.tls rotate --ca-dir /tls-ca --out-dir /tls
+  compose restart web
+  export_ca
+  echo "server certificate rotated; CA unchanged ($TLS_DIR/ca.crt)"
+}
 cmd_restore() { "$ROOT/scripts/restore.sh" "$@"; }
 
 case "${1:-help}" in
@@ -190,6 +217,8 @@ case "${1:-help}" in
   status|ps) cmd_status ;;
   logs) shift; cmd_logs "$@" ;;
   backup) shift; cmd_backup "$@" ;;
+  tls-ca) cmd_tls_ca ;;
+  tls-rotate) cmd_tls_rotate ;;
   restore) shift; cmd_restore "$@" ;;
   destroy) cmd_destroy ;;
   compose) shift; compose "$@" ;;

@@ -20,3 +20,6 @@ apps/web/coverage/
 data/
 *.parquet
 mlruns/
+
+# Exported local CA certificate for the TLS front door (ADR-0024); never committed.
+.tls/

@@ -26,10 +26,11 @@ SRC="$(find "$WORK" -mindepth 1 -maxdepth 1 -type d | head -1)"
 
 ENV_FILE="$ROOT/.env.$NAME"
 umask 077
-grep -vE '^(OLH_(WEB|API|POLARIS|S3|S3_CONSOLE|NOTEBOOK|MLFLOW)_PORT|OLH_NETWORK)=' "$BASE_ENV" > "$ENV_FILE"
+grep -vE '^(OLH_(WEB|WEB_TLS|API|POLARIS|S3|S3_CONSOLE|NOTEBOOK|MLFLOW)_PORT|OLH_NETWORK)=' "$BASE_ENV" > "$ENV_FILE"
 cat >> "$ENV_FILE" <<ENV
 OLH_NETWORK=$NAME
 OLH_WEB_PORT=$((8080 + OFFSET))
+OLH_WEB_TLS_PORT=$((8444 + OFFSET))
 OLH_API_PORT=$((8000 + OFFSET))
 OLH_POLARIS_PORT=$((8181 + OFFSET))
 OLH_S3_PORT=$((9000 + OFFSET))
@@ -59,4 +60,7 @@ if [[ -f "$SRC/notebooks.tar" ]]; then
 fi
 echo "[restore] starting the platform"
 compose up -d --wait --no-build
-echo "[restore] done. Web UI: http://${OLH_BIND:-127.0.0.1}:$OLH_WEB_PORT  API: http://${OLH_BIND:-127.0.0.1}:$OLH_API_PORT/api"
+# The restored stack has its own local CA (tls-init on a new volume): export it for this project's clients.
+TLS_DIR="$ROOT/.tls/$NAME"; mkdir -p "$TLS_DIR"
+compose run --rm --no-deps -T --entrypoint cat tls-init /tls/ca.crt > "$TLS_DIR/ca.crt"
+echo "[restore] done. Web UI: https://${OLH_BIND:-127.0.0.1}:$OLH_WEB_TLS_PORT (CA: $TLS_DIR/ca.crt)"

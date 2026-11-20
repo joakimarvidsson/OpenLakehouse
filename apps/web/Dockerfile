@@ -20,15 +20,18 @@ ENV OLH_API_UPSTREAM=http://api:8000 \
     OLH_NOTEBOOKS_UPSTREAM=http://notebooks:2718 \
     OLH_NOTEBOOK_SERVER_TOKEN="" \
     OLH_MLFLOW_UPSTREAM=http://mlflow:5000 \
-    NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
+    NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1 \
+    OLH_WEB_TLS_PORT=8443
 USER root
 RUN rm -f /etc/nginx/conf.d/default.conf && mkdir -p /etc/nginx/snippets
 COPY nginx/security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY nginx/notebook-headers.conf /etc/nginx/snippets/notebook-headers.conf
 COPY nginx/mlflow-headers.conf /etc/nginx/snippets/mlflow-headers.conf
+COPY nginx/tls.conf /etc/nginx/snippets/tls.conf
 COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html
 RUN chown -R 101:101 /etc/nginx/conf.d && chmod -R a+rX /usr/share/nginx/html /etc/nginx/snippets /etc/nginx/templates
 USER 101
-EXPOSE 8080 8081 8083
+# /etc/nginx/tls: server certificate and key from the tls-data volume (read-only mount, written by tls-init).
+EXPOSE 8080 8443 8081 8083
 HEALTHCHECK --interval=10s --timeout=3s --retries=5 CMD wget -qO- http://127.0.0.1:8080/healthz >/dev/null || exit 1
