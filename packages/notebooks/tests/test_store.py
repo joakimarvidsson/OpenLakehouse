@@ -82,3 +82,19 @@ def test_templates_are_valid_marimo_notebooks():
         mod.app._maybe_initialize()  # parses cells and checks the dependency graph (cycles, redefinitions)
     with pytest.raises(st.Invalid):
         st.template_source("../store")
+
+
+def test_archive_holds_only_regular_notebook_files(s, tmp_path):
+    import io
+    import tarfile
+
+    s.write("research", "alpha", "import marimo\n", create=True)
+    s.write("project-7", "beta", "x = 1\n", create=True)
+    planted = s.root / "research" / "evil.py"
+    os.symlink(tmp_path / "secret.txt", planted)  # a symlink planted by kernel code must not be archived
+    (tmp_path / "secret.txt").write_text("host secret")
+    data = s.archive()
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as t:
+        names = sorted(t.getnames())
+        assert names == ["project-7/beta.py", "research/alpha.py"]
+        assert b"host secret" not in data

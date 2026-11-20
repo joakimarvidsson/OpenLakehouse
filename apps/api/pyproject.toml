@@ -34,6 +34,7 @@ openlakehouse-api = "openlakehouse.cli:main"
 # Built-in platform pipelines (ADR-0021); domain packages register theirs the same way.
 [project.entry-points."openlakehouse.pipelines"]
 table_maintenance = "openlakehouse.maintenance:pipeline"
+platform_backup = "openlakehouse.backup:pipeline"
 
 [build-system]
 requires = ["hatchling==1.32.4"]

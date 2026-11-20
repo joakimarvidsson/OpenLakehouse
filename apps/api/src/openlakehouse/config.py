@@ -94,6 +94,11 @@ class Settings(BaseSettings):
     # upload client, so the flag only changes the refusal reason. Off by default; never enable it in tests.
     numerai_submissions_enabled: bool = Field(False, description="Allow Numerai submission attempts (default off)")
 
+    # Platform backups (ADR-0024): archives are encrypted with OLH_BACKUP_KEY (32 random bytes, urlsafe base64),
+    # written to backup_dir (default <data_dir>/backups, a dedicated volume) and the newest backup_retention kept.
+    backup_key: SecretStr | None = Field(None, description="Backup encryption key (never backed up with the archives)")
+    backup_dir: Path | None = None
+    backup_retention: int = Field(7, ge=1, le=365)
     # Dashboards (ADR-0020): cached widget results expire after this many seconds unless a dashboard sets its own TTL.
     dashboard_cache_ttl_s: int = 3600
     dashboard_max_rows: int = 5000

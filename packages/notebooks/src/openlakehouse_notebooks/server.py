@@ -82,6 +82,11 @@ async def health(request: Request) -> Response:
     return JSONResponse({"ok": alive, "marimo": alive}, status_code=200 if alive else 503)
 
 
+async def archive(request: Request) -> Response:
+    """Every notebook file as a tar.gz (platform backups, ADR-0024). Internal network only, like the other routes."""
+    return Response(_store.archive(), media_type="application/gzip", headers={"Cache-Control": "no-store"})
+
+
 async def templates(request: Request) -> Response:
     return JSONResponse(st.templates())
 
@@ -225,6 +230,7 @@ def build_app() -> Starlette:
             Route("/files/{project}/{name}", file_op, methods=["GET", "POST", "PUT", "DELETE"]),
             Route("/files/{project}/{name}/rename", rename, methods=["POST"]),
             Route("/run/{project}/{name}", run, methods=["POST"]),
+            Route("/archive", archive, methods=["GET"]),
         ],
         lifespan=lifespan,
     )

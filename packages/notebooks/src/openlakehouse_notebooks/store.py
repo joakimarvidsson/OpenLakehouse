@@ -121,6 +121,26 @@ class NotebookStore:
         return st
 
     # --- operations ---------------------------------------------------------------------------------
+    def archive(self) -> bytes:
+        """Tar archive (gzip) of every notebook file under the root, for platform backups (ADR-0024).
+
+        Only regular files in plain project directories are included, the same rules as the other operations.
+        Layout: ``<project dir>/<name>.py`` relative to the root, so ``tar -C /notebooks -xf`` restores it.
+        """
+        import io
+        import tarfile
+
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+            if self.root.is_dir():
+                for proj in sorted(os.scandir(self.root), key=lambda e: e.name):
+                    if not proj.is_dir(follow_symlinks=False):
+                        continue
+                    for f in self.list(proj.name):
+                        path = self._file(proj.name, f.name)
+                        tar.add(path, arcname=f"{proj.name}/{path.name}", recursive=False)
+        return buf.getvalue()
+
     def list(self, project_dir: str) -> list[NotebookFile]:
         try:
             d = self._dir(project_dir)
