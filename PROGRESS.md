@@ -3,9 +3,14 @@
 Resume point for humans and agents. Newest first. Only list things as verified when a test or
 command output proves them.
 
-## Current state (2026-10-20)
+## Current state (2026-11-20)
 
-**Milestone:** M5 part 1 (Numerai Classic, ADR-0023) accepted on 2026-10-20 (lite and full); Signals, Crypto and markets research are follow-ups. M0 complete except CI execution (no remote repository yet); M1 complete; M2 in
+**Milestone:** M6 part 1 (governance and operations, ADR-0024) accepted on lite and full on 2026-11-20: service
+accounts and API tokens, a local-CA TLS front door on every browser origin, scheduled encrypted backups with isolated
+restore, and supply-chain checks (SBOM, licence policy, secret scan). Remaining M6 items are listed in ROADMAP.
+Earlier milestone status follows.
+
+**Previous milestone:** M5 part 1 (Numerai Classic, ADR-0023) accepted on 2026-10-20 (lite and full); Signals, Crypto and markets research are follow-ups. M0 complete except CI execution (no remote repository yet); M1 complete; M2 in
 progress (lite orchestration, Pandera contracts, connectors and the full profile with Dagster +
 Marquez done and accepted); M3 done (Trino + Spark engines, marimo notebooks, dashboards and table maintenance accepted); M4 in progress (MLflow, training, batch inference, Models page accepted on lite and full; PyTorch/GPU and feature framework remain).
 
@@ -153,6 +158,15 @@ Marquez done and accepted); M3 done (Trino + Spark engines, marimo notebooks, da
 - Sandbox egress uses a TLS-intercepting proxy: `.env` sets `OLH_BUILD_CA_BUNDLE`.
 
 ## History
+- 2026-11-20 — M6 part 1 (ADR-0024) accepted. `scripts/acceptance.sh` lite and full exit 0 from scratch.
+  Lite: unit 578 passed; end-to-end 108 passed, 32 skipped; browser 19 passed, 1 skipped; persistence 2+2 passed;
+  isolated restore 2 passed. Full: unit 578 passed; end-to-end 139 passed, 1 skipped; Spark check rows=1041; browser
+  20 passed; persistence 2+2 passed; isolated restore 2 passed. The governance suite (`test_12_governance.py`) passed
+  13 of 13 in both profiles.
+  Fixed during acceptance: `/api/` on the application origin carried no security headers (now `api-headers.conf`);
+  the notebook and MLflow health probes lacked HSTS; the isolated restore extracted the notebook archive without
+  `-z`; in the full profile `platform_backup` ran on Dagster, which has no notebook agent, so the backup archived
+  zero notebooks (now `CONTROL_PLANE_PIPELINES`); the browser suite's `SSL_CERT_FILE` was overridable by the host.
 - 2026-10-11 — M0 research (component matrix, licensing, 14 ADRs) and M1 slice implemented.
   Fixes found on the way: Polaris ≥1.8 JDBC needs `currentSchema`; pyiceberg partitioned writes
   need `pyiceberg-core`; DuckDB extensions must be baked into the image (no runtime downloads).

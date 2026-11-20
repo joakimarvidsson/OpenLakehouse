@@ -78,6 +78,16 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | Domain (M5): committed Numerai-shaped fixture equals the generator output byte for byte; synthetic generator deterministic and covers every injected bad-row kind | ✅ | `domains/numerai/tests/test_tournament_generator.py` |
 | MySQL source | 🟡 | URL/driver/redaction unit-tested only (`test_failing_sql_connection_test_does_not_leak_password[mysql]`); no MySQL service in the e2e stack |
 
+### M6 — governance and operations (ADR-0024)
+| Gate | Status | Test |
+|---|---|---|
+| API tokens: shown once and never listed again; viewer token reads but cannot write (403); revoked token 401; a token cannot escalate or manage tokens; lifecycle and refused use audited | ✅ | `test_12_governance.py::test_token_is_shown_once_and_never_listed_again`, `::test_viewer_token_reads_but_cannot_write`, `::test_revoked_token_is_401`, `::test_token_cannot_be_escalated_and_cannot_manage_tokens`, `::test_token_lifecycle_is_audited`; `apps/api/tests/test_tokens.py` |
+| TLS: plain HTTP redirects and serves no application; HTTPS validates only against the local CA (the public trust store refuses it); TLS 1.2 or newer; leaf signed by the CA | ✅ | `test_12_governance.py::test_plain_http_redirects_and_does_not_serve_the_app`, `::test_https_validates_against_the_local_ca`, `::test_tls_handshake_uses_tls12_or_newer_and_leaf_is_signed_by_the_ca` |
+| HSTS on every HTTPS response: application, API, notebook and MLflow origins | ✅ | `test_12_governance.py::test_hsts_is_sent_on_every_https_origin` (found and fixed a gap: `/api/` carried no security headers) |
+| Backups: `platform_backup` runs as a recorded run; a schedule fires it; the archive is encrypted (no plaintext dump) and downloadable by an admin only; traversal names refused by the API and never served as an archive | ✅ | `test_12_governance.py::test_backup_run_is_recorded_and_archive_is_encrypted`, `::test_scheduled_backup_fires_and_is_logged`, `::test_backup_download_is_admin_only`, `::test_backup_names_cannot_traverse`; `apps/api/tests/test_backup.py` |
+| Isolated restore of an encrypted archive: persistence fingerprint holds on the restored stack, the running platform is untouched | ✅ | `scripts/acceptance.sh` (backup, `scripts/restore.sh` into `olh-acc-restore`, `test_03_persistence.py`) |
+| Supply chain: SBOM of the locked environment, licence policy (AGPL, SSPL, BSL, ELv2 and GPL denied; LGPL reported), secret scan against a reviewed baseline; scanners pinned | ✅ | `scripts/supply-chain.sh` (writes `reports/supply-chain/`) |
+
 ## Financial safety gates (apply from M5)
 No real-money trading, transfers, staking or live submissions by default; separate paper/live
 configuration; explicit permissions; immutable audit records. Tests will assert these defaults.
