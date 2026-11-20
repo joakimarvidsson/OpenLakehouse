@@ -21,6 +21,17 @@ Timestamps are ISO-8601 UTC strings. Errors are `{"detail": "..."}` with the HTT
 - `POST /auth/login` `{username, password}` → `{access_token, token_type:"bearer", expires_in, user}`
 - `GET /auth/me` → `User = {id, username, display_name, role, disabled, created_at}`
 
+### Service accounts and API tokens (ADR-0024)
+Tokens authenticate like a bearer session: `Authorization: Bearer olh_<id>_<secret>`.
+- `POST /service-accounts {name, description?}` (engineer+) → `ServiceAccountOut`; `GET /service-accounts`;
+  `DELETE /service-accounts/{id}` (engineer+) disables the account and revokes all its tokens.
+- `POST /service-accounts/{id}/tokens {name, role, expires_in_days?}` (engineer+) → `TokenCreated` including `token`. The
+  plaintext is returned once and never listed again. A token's role is at most the creator's role, and is capped by it
+  on every use.
+- `GET /tokens` lists metadata only (no secret). `DELETE /tokens/{id}` revokes (204).
+- Tokens cannot create or revoke tokens or service accounts. Revoked, expired or disabled tokens get 401.
+- Lifecycle is audited (`token.create`, `token.revoke`); refused token use is audited as `auth.token` denied.
+
 ## Health / overview / compute / capabilities
 - `GET /health/live` → `{status:"ok"}` (no auth)
 - `GET /health` → `{status:"ok"|"degraded", services:[{name, status:"up"|"down", detail, latency_ms}]}`
@@ -246,6 +257,13 @@ SDK: `Client.ml_status()`, `ml_experiments()`, `ml_runs()`, `ml_run()`, `ml_comp
   pipeline run (`run.runId` = the control-plane run id as a UUID, job `<pipeline>`); datasets in namespace
   `polaris://<catalog>` (sources: namespace `source`). When `OLH_OPENLINEAGE_URL` is set each event is also POSTed
   there (full profile: Marquez `/api/v1/lineage`); export failures appear as WARN run-log lines and never fail a run.
+
+## Backups (ADR-0024)
+- Backups are the `platform_backup` pipeline: `POST /pipelines/platform_backup/runs {params: {}}` (or a schedule with
+  that pipeline name). It is a recorded run with step logs.
+- `GET /backups` (admin) → the archive list, one entry per archive with its name and run id.
+- `GET /backups/{name}` (admin) → the encrypted archive bytes (`application/octet-stream`). Invalid or unknown names
+  return 404. Downloads are audited as `backup.download`.
 
 ## Admin
 - `GET /users` / `POST /users {username, password, role, display_name?}` / `PATCH /users/{id} {role?, disabled?, password?}` (admin)

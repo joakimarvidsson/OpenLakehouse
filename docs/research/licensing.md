@@ -152,3 +152,17 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - `numerapi` (the public Numerai client, MIT) is **not** added. Live ingestion would need a separate licence check of
   that client and the Numerai terms of use, plus counsel review, before the connector ships (planned, ADR-0023).
 
+
+### Governance and operations (2026-11-20, ADR-0024)
+- **No new Python or JavaScript dependency.** The M6 commits add an entry point (`platform_backup`) and use `cryptography`
+  (Apache-2.0 OR BSD-3-Clause), already pinned before M6, for AES-256-GCM archive encryption. `uv.lock` and the web
+  lockfile are unchanged.
+- **PostgreSQL client tools (new, image-level).** `pg_dump` 17.11 is copied from the pinned `postgres:17.11-bookworm`
+  image into the API image (`apps/api/Dockerfile`, stage `pgclient`). It is licensed under the PostgreSQL License
+  (permissive, no copyleft). The shared libraries it links that are not in the glibc base (libpq and its transitive
+  libraries, such as the LDAP, GSSAPI and Kerberos libraries) are copied with it. Their licences are permissive
+  (PostgreSQL, OpenLDAP, MIT and Heimdal-style); the set is re-checked by the SBOM scan (see `docs/operations.md`).
+- **Local CA and TLS.** The CA is generated with `cryptography` inside the API image; nginx (already present) serves the
+  certificate. No new service image.
+- **Not added:** no backup or encryption SaaS, no external CA, no new container image other than the pinned PostgreSQL
+  build stage.

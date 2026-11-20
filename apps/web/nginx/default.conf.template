@@ -60,6 +60,7 @@ server {
     }
 
     location /api/ {
+        include /etc/nginx/snippets/api-headers.conf;
         set $olh_api ${OLH_API_UPSTREAM};
         # With a variable in proxy_pass the original request URI (/api/...) is passed unchanged.
         proxy_pass $olh_api;
@@ -110,6 +111,7 @@ server {
     location = /healthz {
         access_log off;
         default_type text/plain;
+        include /etc/nginx/snippets/notebook-headers.conf;
         return 200 "ok\n";
     }
 
@@ -200,6 +202,7 @@ server {
     location = /healthz {
         access_log off;
         default_type text/plain;
+        include /etc/nginx/snippets/mlflow-headers.conf;
         return 200 "ok\n";
     }
 

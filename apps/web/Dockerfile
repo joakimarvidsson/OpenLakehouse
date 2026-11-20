@@ -27,6 +27,7 @@ RUN rm -f /etc/nginx/conf.d/default.conf && mkdir -p /etc/nginx/snippets
 COPY nginx/security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY nginx/notebook-headers.conf /etc/nginx/snippets/notebook-headers.conf
 COPY nginx/mlflow-headers.conf /etc/nginx/snippets/mlflow-headers.conf
+COPY nginx/api-headers.conf /etc/nginx/snippets/api-headers.conf
 COPY nginx/tls.conf /etc/nginx/snippets/tls.conf
 COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html

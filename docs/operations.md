@@ -197,16 +197,27 @@ In the full profile, runs launched on Dagster are instead reconciled with Dagste
 start and on every scheduler tick: still running in Dagster → left alone; finished in Dagster without
 a recorded result (worker crash, terminated run) → failed, and the run's retry policy applies.
 
-## Backup and restore
+## Backup and restore (ADR-0024)
 ```bash
-./olh backup                                   # online; writes backups/olh-<ts>.tar.gz
-scripts/restore.sh backups/olh-<ts>.tar.gz --name olh-restore --port-offset 100
+scripts/backup.sh                              # starts the platform_backup pipeline, waits, downloads the archive
+scripts/restore.sh backups/olh-<ts>.tar.gz.enc --name olh-restore --port-offset 100
 ```
-The backup contains pg_dumps of the control-plane, Polaris and MLflow databases, a checksummed copy of the warehouse
-bucket (including MLflow artefacts under `mlflow/`) and the notebook files (`notebooks.tar`).
-It does **not** contain `.env`. Restores go to an isolated compose project (own network, volumes,
-ports) using the same `.env` secrets, so the original deployment keeps running. To replace the
-main deployment: `./olh destroy`, then restore with `--name openlakehouse --port-offset 0`.
+`scripts/backup.sh` starts the same `platform_backup` pipeline the scheduler runs, so each backup is a recorded
+run with step logs. It prints the path of `backups/olh-<UTC timestamp>.tar.gz.enc` as its last line. Schedule it
+through the normal schedules API (pipeline `platform_backup`) for regular backups; the server keeps the newest
+`OLH_BACKUP_RETENTION` archives (default 7).
+
+The archive contains pg_dumps of the control-plane, Polaris and MLflow databases, a checksummed copy of the
+warehouse bucket (including MLflow artefacts under `mlflow/`) and the notebook files. It is encrypted with
+AES-256-GCM using `OLH_BACKUP_KEY` from `.env`. No plaintext archive is written to the host or to the backup volume.
+It does **not** contain `.env`.
+
+**Keep `OLH_BACKUP_KEY` separate from the archives.** `./olh init` and `./olh up` generate it when missing. Without
+the key, no archive can be restored. Store a copy of `.env` (or at least that line) somewhere other than `backups/`.
+
+Restores go to an isolated compose project (own network, volumes, ports) using the same `.env`, so the original
+deployment keeps running. Restore decrypts the archive inside the API image. To replace the main deployment:
+`./olh destroy`, then restore with `--name openlakehouse --port-offset 0`.
 Do not run table maintenance with `dry_run=false` (snapshot expiry, orphan cleanup) while a backup is running;
 snapshots expired before a backup are not in it (see Table maintenance).
 `scripts/acceptance.sh` exercises backup + isolated restore automatically.
@@ -222,11 +233,35 @@ snapshots expired before a backup are not in it (see Table maintenance).
 - Polaris root / RustFS root / Postgres passwords: change in `.env` and in the respective service
   (procedure to be scripted in M6).
 
+## Supply chain (ADR-0024)
+```bash
+scripts/supply-chain.sh      # SBOM, licence policy, secret scan; writes reports/supply-chain/
+```
+- **SBOM**: CycloneDX 1.6 JSON of the locked Python environment (`.venv`, from `uv sync --frozen`), written to
+  `reports/supply-chain/sbom-python.cdx.json`. Scanner pinned: `cyclonedx-bom==7.2.1`.
+- **Licence policy**: fails on AGPL, SSPL, Business Source / BSL, Elastic (ELv2) and GPL licences in the dependency
+  tree (`docs/research/licensing.md`). LGPL is allowed and reported. A reviewed exception list lives in the script
+  (currently `docutils`: dual-licensed, GPL classifier only). Components with no licence in their metadata are
+  listed for manual review. The summary is `reports/supply-chain/licences.json`.
+- **Secret scan**: `detect-secrets==1.5.0` against `.secrets.baseline`. The baseline holds reviewed findings only
+  (synthetic test values, keyword names and the local development database URL). A new finding fails the script.
+  Update the baseline only after reviewing the finding.
+- Container images are not yet SBOM-scanned: the script covers the Python lock and the secret scan only. Image and
+  container scanning is a follow-up (ROADMAP M6).
+
 ## Upgrades
 Pin a new version in `.env` (`OLH_VERSION`) or pull new code, then `./olh backup && ./olh up`.
 Migrations are forward-only via Alembic. Third-party images are pinned in
 `infra/compose/docker-compose.yml`; bump them deliberately and run `scripts/acceptance.sh`.
 
-## Remote access
-Not enabled by default. Put a TLS reverse proxy (e.g. Caddy, nginx) in front of `web:8080` only;
-keep Polaris, RustFS and the API on the private network unless engines outside the host need them.
+## Remote access (ADR-0024)
+Every browser origin is HTTPS. Clients use the web TLS port (`https://<host>:8444` by default) and trust the local CA
+that `./olh up` exports to `.tls/<project>/ca.crt` (`./olh tls-ca` prints its path). Plain HTTP on the web port only
+redirects. The API's plain-HTTP port is bound to `127.0.0.1` for local tools.
+
+To serve a different host name, set `OLH_TLS_HOSTS` (comma-separated names and IPs) and run `./olh tls-rotate`,
+which issues a new web certificate from the same CA and restarts the web proxy. Rotating the CA itself is a deliberate
+operator action; clients must then trust the new `ca.crt`.
+
+Keep Polaris, RustFS and the API on the private network unless engines outside the host need them. Put a reverse
+proxy in front only when you need one in addition to the built-in TLS front door.

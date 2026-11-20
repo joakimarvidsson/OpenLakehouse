@@ -16,6 +16,7 @@ import ssl
 import time
 from pathlib import Path
 
+import certifi
 import httpx
 import pytest
 
@@ -26,6 +27,7 @@ WEB_TLS = os.environ.get("OLH_E2E_WEB_TLS", "https://web:8443")
 CA_FILE = os.environ.get("OLH_E2E_CA", "/run/olh-tls/ca.crt")
 NB_TLS = os.environ.get("OLH_E2E_NOTEBOOKS", "https://web:8081")
 ML_TLS = os.environ.get("OLH_E2E_ML_ORIGIN", "https://web:8083")
+API_DIRECT = os.environ.get("OLH_E2E_API_DIRECT", "http://api:8000/api")
 
 
 def _tok_headers(token: str) -> dict[str, str]:
@@ -118,11 +120,13 @@ def test_plain_http_redirects_and_does_not_serve_the_app():
 
 
 def test_https_validates_against_the_local_ca():
-    r = httpx.get(f"{WEB_TLS}/api/health/live", verify=CA_FILE, timeout=30)
+    r = httpx.get(f"{WEB_TLS}/api/health/live", verify=_ctx(), timeout=30)
     assert r.status_code == 200
-    # Without the CA the chain must not validate.
+    # Without the local CA the chain must not validate. The public trust store is the certifi bundle only: the
+    # container's SSL_CERT_FILE points at the local CA, so the default context would trust it.
+    public = ssl.create_default_context(cafile=certifi.where())
     with pytest.raises(httpx.ConnectError):
-        httpx.get(f"{WEB_TLS}/api/health/live", timeout=30)
+        httpx.get(f"{WEB_TLS}/api/health/live", verify=public, timeout=30)
 
 
 def test_tls_handshake_uses_tls12_or_newer_and_leaf_is_signed_by_the_ca():
@@ -220,4 +224,12 @@ def test_backup_download_is_admin_only(users, admin):
 
 def test_backup_names_cannot_traverse(admin):
     for bad in ("..%2Fsecret", "olh-x.tar.gz.enc", "..%2F..%2Fetc%2Fpasswd"):
-        assert admin.c.get(f"/backups/{bad}").status_code in (400, 404, 422), bad
+        # The API itself refuses every such name.
+        direct = httpx.get(f"{API_DIRECT}/backups/{bad}", headers=dict(admin.c.headers), timeout=30)
+        assert direct.status_code in (400, 404, 422), bad
+        # The web origin normalises an encoded slash before routing, so a traversal name is answered with the
+        # application shell (HTML) and never with an archive.
+        r = admin.c.get(f"/backups/{bad}")
+        assert r.status_code in (400, 404, 422) or r.headers.get("content-type", "").startswith("text/html"), bad
+        assert "octet-stream" not in r.headers.get("content-type", ""), bad
+        assert b"OLHBK1" not in r.content, bad
