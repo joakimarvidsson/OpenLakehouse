@@ -18,6 +18,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from . import tokens
 from .config import get_settings
 from .db import AuditEvent, User, get_db, session_scope
 
@@ -163,6 +164,13 @@ def current_principal(
 ) -> Principal:
     if creds is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not authenticated")
+    if tokens.looks_like_api_token(creds.credentials):
+        # API tokens (ADR-0024) are checked against the database on every request.
+        p = tokens.resolve(creds.credentials, db)
+        if p is None:
+            audit("auth.token", "denied", resource=request.url.path, detail="invalid, revoked or expired API token")
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or expired token")
+        return p
     try:
         claims = jwt.decode(
             creds.credentials,

@@ -33,6 +33,7 @@ from .routers import (
     pipelines,
     platform,
     sql,
+    tokens,
 )
 from .security import audit, hash_password
 
@@ -117,6 +118,7 @@ def create_app(run_startup: bool = True) -> FastAPI:
         lineage.router,
         notebooks.router,
         ml.router,
+        tokens.router,
         admin.router,
     ):
         app.include_router(r, prefix="/api")
