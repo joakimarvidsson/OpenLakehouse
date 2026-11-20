@@ -188,7 +188,7 @@ services:
       OLH_NOTEBOOK_COOKIE_SECURE: "true"
     volumes:
       - api-data:/var/lib/openlakehouse
-      # Platform backup archives (ADR-0024): encrypted, shared with the Dagster code location (full profile).
+      # Platform backup archives (ADR-0024): encrypted; written by the platform_backup pipeline, which runs here.
       - backup-data:/var/lib/openlakehouse/backups
       - trino-secrets:/run/olh-engines/trino
       - spark-secrets:/run/olh-engines/spark
@@ -367,7 +367,6 @@ services:
     volumes:
       - ./dagster/dagster.yaml:/var/lib/openlakehouse/dagster/dagster.yaml:ro
       - ./dagster/workspace.yaml:/var/lib/openlakehouse/dagster/workspace.yaml:ro
-      - backup-data:/var/lib/openlakehouse/backups
     command: ["dagster", "api", "grpc", "-h", "0.0.0.0", "-p", "4000", "-m", "openlakehouse_dagster.definitions"]
     healthcheck:
       test: ["CMD", "dagster", "api", "grpc-health-check", "-p", "4000"]
@@ -516,7 +515,7 @@ volumes:
   pg-data:
   rustfs-data:
   api-data:
-  # Platform backup archives (ADR-0024): written by the platform_backup pipeline, never holds plaintext.
+  # Platform backup archives (ADR-0024): written only by the api service; never holds plaintext.
   backup-data:
   # Engine credentials rendered by the api service (full profile); mounted only into api + that engine.
   trino-secrets:

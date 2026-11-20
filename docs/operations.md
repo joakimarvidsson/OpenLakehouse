@@ -193,6 +193,9 @@ Docker volumes `<project>_pg-data` (control plane, Polaris and MLflow metadata),
 (warehouse objects and MLflow artefacts), `<project>_api-data`, `<project>_notebooks-data` (notebook files). Startup is ordered by health checks; database
 migrations run automatically at API start; Polaris bootstrap and catalog setup are idempotent.
 Pipeline runs interrupted by a restart are marked failed and can be re-run (runs are idempotent).
+The `platform_backup` pipeline always runs in the API process, also in the full profile (ADR-0024): it needs the
+notebook agent and the backup volume, which the Dagster code location does not have.
+
 In the full profile, runs launched on Dagster are instead reconciled with Dagster's run status at API
 start and on every scheduler tick: still running in Dagster → left alone; finished in Dagster without
 a recorded result (worker crash, terminated run) → failed, and the run's retry policy applies.

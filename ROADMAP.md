@@ -58,10 +58,14 @@ framework that uses the point-in-time helper across sources, model serving.
 Done (ADR-0023): Numerai Classic plugin (`domains/numerai`) on synthetic Numerai-shaped data: `numerai_medallion` (Bronze, Silver with quarantine and Pandera contract, per-era rank features in Gold), training and batch scoring through the M4 pipelines, and `numerai_submit` refused on every path (flag `OLH_NUMERAI_SUBMISSIONS_ENABLED` off by default; no upload client). Tests: `tests/e2e/test_11_domains.py`, `tests/browser/test_domains.py`, `domains/numerai/tests`. Accepted lite and full on 2026-10-20.
 Remaining (follow-ups): Signals; Crypto (analytics only, no trading or wallet access); markets research beyond the reference pipeline; Numerai live ingestion with user-supplied credentials via the connector credential store (not started; needs a licence and terms review first).
 
-## M6 — Governance and operations ⬜
-Keycloak OIDC, service accounts/API tokens, per-user catalog principals, TLS reverse proxy,
-Prometheus/OTel/Grafana (opt-in, AGPL caveat), scheduled backups, recovery runbooks, SBOM +
-dependency/container/secret scanning.
+## M6 — Governance and operations 🟡
+Part 1 (ADR-0024) done: service accounts and API tokens (hashed, role-capped, expiring, revocable, audited); a TLS
+front door with a local CA on every browser origin (HSTS, TLS 1.2+); scheduled encrypted platform backups (the
+`platform_backup` pipeline, AES-256-GCM, admin-only download, isolated restore); supply-chain checks
+(`scripts/supply-chain.sh`: CycloneDX SBOM of the locked environment, licence policy, secret scan against a reviewed
+baseline). Tests: `tests/e2e/test_12_governance.py`, `apps/api/tests/test_tokens.py`, `apps/api/tests/test_backup.py`.
+Remaining (part 2): Keycloak OIDC; per-user catalog principals; Prometheus/OTel/Grafana (opt-in, AGPL caveat);
+container image scanning (the SBOM covers the Python lock only); a recovery runbook beyond `docs/operations.md`.
 
 ## M7 — AI-native ⬜
 Model-provider abstraction (Ollama default, optional), NL→SQL, explanations, MCP server

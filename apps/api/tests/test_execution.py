@@ -204,6 +204,29 @@ def test_dagster_dispatch_launches_once_and_records_external_id(dagster_runner, 
     assert out.external_run_id == "dg-1" and out.executor == "dagster"
 
 
+def test_control_plane_pipeline_runs_locally_in_dagster_mode(dagster_runner, control_db, monkeypatch):
+    """platform_backup needs the control plane's notebook agent and backup volume: in the full profile it must run
+    here and never be launched in Dagster (ADR-0024)."""
+    from openlakehouse.pipelines import runner as runner_mod
+
+    r, fake = dagster_runner, dagster_runner._dagster
+    monkeypatch.setattr(runner_mod, "CONTROL_PLANE_PIPELINES", frozenset({"stub_good"}))
+    run_id = _create(r, "stub_good", trigger="schedule")
+
+    ran = []
+
+    class Inline:  # runs the job synchronously so the assertion sees its outcome
+        def submit(self, fn, rid):
+            ran.append(rid)
+            fn(rid)
+
+    monkeypatch.setattr(r, "_pool", Inline())
+    assert r.dispatch_due() == 1
+    assert fake.launched == [] and ran == [run_id]
+    run, _ = _run(control_db, run_id)
+    assert run.status == "succeeded" and run.executor == "inprocess" and run.external_run_id is None
+
+
 def test_dagster_launch_failure_keeps_run_queued_and_retries(dagster_runner, control_db):
     r, fake = dagster_runner, dagster_runner._dagster
     fake.fail_launch = True

@@ -62,14 +62,19 @@ for every browser origin, and backups that can be restored into an isolated depl
 - **Let the operator bring a certificate.** Rejected for the default deployment: the acceptance run and local use
   need a working HTTPS origin with no external CA. A local CA still allows a real certificate later through
   `OLH_TLS_HOSTS` and the operator's own trust store.
-- **Encrypt the backup volume at rest instead of the archive.** Rejected: the volume is shared with the Dagster code
-  location, and a copied archive would be plaintext. Encrypting each archive keeps the copy safe wherever it goes.
+- **Encrypt the backup volume at rest instead of the archive.** Rejected: a copied volume would be plaintext. Each
+  archive is encrypted on its own, so a copy is safe wherever it goes.
+- **Run `platform_backup` on Dagster in the full profile.** Rejected: the code location has neither the notebook agent
+  nor the backup volume, so the notebook step saw no agent and archived an empty notebook set. The acceptance run
+  caught this. The pipeline runs in the control plane in every profile (`CONTROL_PLANE_PIPELINES`).
 - **Use `pg_dump` from the host.** Rejected: host versions drift. The pinned client matches the control-plane server.
 
 ## Consequences
 - Losing `OLH_BACKUP_KEY` makes every existing archive unrecoverable. The env file must be kept somewhere other than
   the backups directory. This is documented in `docs/operations.md`.
-- The backup set covers the control plane, Polaris and MLflow databases, the warehouse and the notebooks. The Dagster
+- The backup set covers the control plane, Polaris and MLflow databases, the warehouse and the notebooks.
+  `platform_backup` runs in the control plane in every profile, so the Dagster code location never holds the backup
+  volume or a path to the notebook agent. The Dagster
   and Marquez databases are not included. Neither is needed for recovery today (PROGRESS follow-ups).
 - Every browser origin depends on the local CA. Clients must trust `.tls/<project>/ca.crt` or see a certificate
   warning. Rotating the CA is a deliberate operator action (`./olh tls-rotate`).

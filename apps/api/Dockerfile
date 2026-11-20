@@ -52,8 +52,8 @@ LABEL org.opencontainers.image.title="openlakehouse-api" \
 # /var/lib/openlakehouse/dagster is DAGSTER_HOME for the full profile's Dagster services (same image).
 # /run/olh-engines/{trino,spark}: mount points of the engine-secret volumes the API renders (full profile,
 # ADR-0018); created here so new volumes inherit olh ownership.
-# /var/lib/openlakehouse/backups: platform backup archives (ADR-0024), a dedicated volume shared with the Dagster
-# code location in the full profile.
+# /var/lib/openlakehouse/backups: platform backup archives (ADR-0024), a dedicated volume written by the api service
+# (platform_backup runs in the control plane in every profile).
 # libgomp1: OpenMP runtime of LightGBM/XGBoost/CatBoost (ADR-0022, CPU builds).
 RUN apt-get update && apt-get install -y --no-install-recommends libgomp1=12.2.0-14+deb12u1 \
  && rm -rf /var/lib/apt/lists/*

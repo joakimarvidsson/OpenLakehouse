@@ -44,6 +44,12 @@ from .execution import (  # noqa: F401 — re-exported for plugins/tests that im
 log = logging.getLogger(__name__)
 
 
+# Built-in pipelines that always run in the control plane, even when the full profile dispatches everything else to
+# Dagster. They need the control plane's own database client, the notebook agent and the backup volume (ADR-0024):
+# the Dagster code location has none of those (it would archive an empty notebook set, silently).
+CONTROL_PLANE_PIPELINES = frozenset({"platform_backup"})
+
+
 class PipelineRunner:
     def __init__(self) -> None:
         s = get_settings()
@@ -153,7 +159,7 @@ class PipelineRunner:
             if run_id in self._active:
                 return False
             self._active.add(run_id)
-        if self.executor == "dagster":
+        if self.executor == "dagster" and not self._in_control_plane(run_id):
             try:
                 return self._launch(run_id)
             finally:
@@ -161,6 +167,13 @@ class PipelineRunner:
                     self._active.discard(run_id)
         self._pool.submit(self._execute_guarded, run_id)
         return True
+
+    @staticmethod
+    def _in_control_plane(run_id: str) -> bool:
+        """True when the run's pipeline must execute in this process (see CONTROL_PLANE_PIPELINES)."""
+        with session_scope() as db:
+            name = db.scalar(select(PipelineRun.pipeline).where(PipelineRun.id == run_id))
+        return name in CONTROL_PLANE_PIPELINES
 
     def _launch(self, run_id: str) -> bool:
         """Launch the Dagster job for a queued run and remember Dagster's run id on it.
