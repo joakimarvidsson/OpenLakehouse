@@ -30,7 +30,9 @@ UI = os.environ.get("OLH_UI_URL", "https://127.0.0.1:8444")
 CA_FILE = os.environ.get("OLH_UI_CA", "")
 REPORTS = Path(__file__).resolve().parents[2] / "reports"
 if CA_FILE:
-    os.environ.setdefault("SSL_CERT_FILE", CA_FILE)  # httpx clients in these tests verify against the local CA
+    # httpx clients in these tests verify the workspace against the local CA. Set it outright: a SSL_CERT_FILE already
+    # exported by the host (for example the agent proxy bundle) would otherwise win, and every API call would fail.
+    os.environ["SSL_CERT_FILE"] = CA_FILE
 
 
 def _pinned_spki(ui_url: str, ca_file: str) -> str:
