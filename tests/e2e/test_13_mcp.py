@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+import uuid
+
 import httpx
 
 from .conftest import API, Api
@@ -48,7 +50,7 @@ class Mcp:
 
 
 def _token(api: Api, suffix: str, role: str) -> tuple[str, str]:
-    acc = api.ok("POST", "/service-accounts", json={"name": f"e2e-mcp-{role}-{suffix}", "description": "e2e"})["id"]
+    acc = api.ok("POST", "/service-accounts", json={"name": f"e2e-mcp-{role}-{suffix}-{uuid.uuid4().hex[:6]}", "description": "e2e"})["id"]
     t = api.ok("POST", f"/service-accounts/{acc}/tokens", json={"name": "mcp", "role": role})
     return t["token"], t["id"]
 
