@@ -50,7 +50,8 @@ class Mcp:
 
 
 def _token(api: Api, suffix: str, role: str) -> tuple[str, str]:
-    acc = api.ok("POST", "/service-accounts", json={"name": f"e2e-mcp-{role}-{suffix}-{uuid.uuid4().hex[:6]}", "description": "e2e"})["id"]
+    name = f"e2e-mcp-{role}-{suffix}-{uuid.uuid4().hex[:6]}"
+    acc = api.ok("POST", "/service-accounts", json={"name": name, "description": "e2e"})["id"]
     t = api.ok("POST", f"/service-accounts/{acc}/tokens", json={"name": "mcp", "role": role})
     return t["token"], t["id"]
 
