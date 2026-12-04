@@ -10,11 +10,11 @@ admins, so an assistant can explore and query but cannot change data, whatever S
 ## 1. Create a token for the assistant
 
 1. Sign in to the workspace as an engineer or admin.
-2. **Admin → Service accounts → New service account**, e.g. `claude-assistant`.
-3. **New token** with role **analyst** (lets the assistant run SQL) or **viewer** (metadata only). Set an expiry.
-4. Copy the token (`olh_…`). It is shown once.
+2. **Settings → API tokens → New service account**, e.g. `claude-assistant`.
+3. **Create token** with role **analyst** (lets the assistant run SQL) or **viewer** (metadata only). Set an expiry.
+4. Copy the token (`olh_…`). It is shown once, together with a ready-made `claude mcp add` command.
 
-Revoking the token in the same page cuts the assistant off immediately.
+Revoking the token on the same page cuts the assistant off immediately.
 
 ## 2. Trust the local CA
 

@@ -4,6 +4,7 @@ import { useSearchParams } from "react-router";
 import { errorMessage } from "../api/client";
 import { api } from "../api/endpoints";
 import type { Role, User } from "../api/types";
+import { ApiTokensTab } from "../components/ApiTokens";
 import { useCapabilities } from "../components/Capability";
 import { ServiceList } from "../components/Health";
 import { Card, EmptyState, KeyValues, LayerBadge, PageHeader, QueryView, StatusChip, Tabs } from "../components/ui";
@@ -340,6 +341,7 @@ function CatalogsTab() {
 export default function SettingsPage() {
   const me = useUser();
   const isAdmin = hasRole(me, "admin");
+  const isEngineer = hasRole(me, "engineer");
   const [params, setParams] = useSearchParams();
   const tabs = [
     ...(isAdmin
@@ -348,6 +350,7 @@ export default function SettingsPage() {
           { id: "audit", label: "Audit log" },
         ]
       : []),
+    ...(isEngineer ? [{ id: "tokens", label: "API tokens" }] : []),
     { id: "health", label: "System health" },
     { id: "capabilities", label: "Capabilities" },
     { id: "catalogs", label: "Catalogs" },
@@ -361,6 +364,7 @@ export default function SettingsPage() {
       <div role="tabpanel" className="tabpanel">
         {tab === "users" && isAdmin && <UsersTab me={me} />}
         {tab === "audit" && isAdmin && <AuditTab />}
+        {tab === "tokens" && isEngineer && <ApiTokensTab />}
         {tab === "health" && <HealthTab />}
         {tab === "capabilities" && <CapabilitiesTab />}
         {tab === "catalogs" && <CatalogsTab />}
