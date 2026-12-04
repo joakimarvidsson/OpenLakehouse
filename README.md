@@ -6,8 +6,9 @@ one unified workspace. No SaaS accounts, no telemetry, no proprietary dependenci
 
 > **Status: early development (pre-0.1).** The first vertical slice works and is tested end to end:
 > RustFS → Polaris → Iceberg → DuckDB → API → unified UI → Bronze/Silver/Gold pipeline.
-> Marimo notebooks (lite), scheduling/orchestration and Trino/Spark (full profile) are in place; ML,
-> dashboards, SSO and MCP are on the [roadmap](ROADMAP.md) and are shown as *not available yet* in the UI. See the honest
+> Marimo notebooks, scheduling/orchestration, Trino/Spark (full profile), ML with MLflow, dashboards, API tokens,
+> TLS, encrypted backups and a read-only [MCP server](docs/mcp.md) for AI assistants are in place; SSO and the
+> in-workspace assistant are on the [roadmap](ROADMAP.md) and are shown as *not available yet* in the UI. See the honest
 > [capability matrix](docs/parity-matrix.md) and [acceptance gates](ACCEPTANCE.md).
 
 ## Quick start (Linux or macOS with Docker)

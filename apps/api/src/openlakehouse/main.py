@@ -28,6 +28,7 @@ from .routers import (
     dashboards,
     files,
     lineage,
+    mcp,
     ml,
     notebooks,
     orchestration,
@@ -122,6 +123,7 @@ def create_app(run_startup: bool = True) -> FastAPI:
         tokens.router,
         backups.router,
         admin.router,
+        mcp.router,
     ):
         app.include_router(r, prefix="/api")
 

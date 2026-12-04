@@ -178,7 +178,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     _c("ops", "One-command deploy, health checks, persistent volumes", "implemented", "M1"),
     _c("ops", "Backup and restore", "implemented", "M1", "Isolated restore verified by scripts/acceptance.sh"),
     _c("ops", "Prometheus / Grafana monitoring", "planned", "M6"),
-    _c("ai", "MCP server and AI-assisted SQL", "planned", "M7"),
+    _c(
+        "ai",
+        "MCP server (read-only tools for AI assistants)",
+        "implemented",
+        "M7",
+        "ADR-0025: /api/mcp, API-token auth, reader catalog only, audited",
+    ),
+    _c("ai", "AI-assisted SQL and explanations (local LLM)", "planned", "M7"),
 ]
 
 

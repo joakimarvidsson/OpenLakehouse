@@ -1,0 +1,206 @@
+"""MCP server (ADR-0025): protocol handshake, role-filtered read-only tools, reader catalog, audit, auth, origin."""
+
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+from openlakehouse.lakehouse.query import QueryResult, SqlRejected
+
+
+@pytest.fixture
+def env(control_db, monkeypatch):
+    from openlakehouse.config import get_settings
+    from openlakehouse.db import User, session_scope
+    from openlakehouse.main import create_app
+    from openlakehouse.routers import catalog as catalog_routes
+    from openlakehouse.routers import mcp
+    from openlakehouse.security import hash_password, issue_token
+
+    get_settings.cache_clear()
+    sessions = {}
+    with session_scope() as db:
+        for role in ("viewer", "analyst", "engineer", "admin"):
+            u = User(username=role, display_name=role, role=role, password_hash=hash_password("x" * 12))
+            db.add(u)
+            db.flush()
+            sessions[role] = issue_token(u)[0]
+        db.commit()
+
+    seen = {"catalog_roles": [], "sql": []}
+
+    def fake_list_tables(ns, p):
+        seen["catalog_roles"].append(p.role)
+        return [{"namespace": ns, "name": "fct_daily_features", "layer": "gold"}]
+
+    class FakeQueries:
+        def execute(self, sql, access, limit, query_id=None, timeout_s=None, params=None):
+            seen["sql"].append((sql, access, limit))
+            from openlakehouse.lakehouse.query import check_allowed
+
+            stype = check_allowed(sql, access)
+            return QueryResult(
+                query_id=query_id or "q",
+                columns=[{"name": "n", "type": "BIGINT"}],
+                rows=[[42]],
+                row_count=1,
+                truncated=False,
+                elapsed_ms=3,
+                statement_type=stype,
+            )
+
+    monkeypatch.setattr(catalog_routes, "list_tables", fake_list_tables)
+    monkeypatch.setattr(mcp, "query_service", lambda: FakeQueries())
+    client = TestClient(create_app(run_startup=False))
+    yield {"client": client, "sessions": sessions, "seen": seen}
+    get_settings.cache_clear()
+
+
+def rpc(env, role, method, params=None, id_=1, headers=None):
+    body = {"jsonrpc": "2.0", "id": id_, "method": method}
+    if params is not None:
+        body["params"] = params
+    h = {"Authorization": f"Bearer {env['sessions'][role]}", "Accept": "application/json, text/event-stream"}
+    h.update(headers or {})
+    return env["client"].post("/api/mcp", json=body, headers=h)
+
+
+def _audit(action):
+    from openlakehouse.db import AuditEvent, session_scope
+
+    with session_scope() as db:
+        return [(a.username, a.resource, a.outcome) for a in db.query(AuditEvent).filter_by(action=action).all()]
+
+
+def test_initialize_negotiates_version_and_advertises_tools(env):
+    r = rpc(env, "viewer", "initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {}})
+    assert r.status_code == 200
+    res = r.json()["result"]
+    assert res["protocolVersion"] == "2025-06-18"
+    assert res["capabilities"] == {"tools": {"listChanged": False}}
+    assert res["serverInfo"]["name"] == "openlakehouse"
+    # unknown version: the server proposes its latest
+    r = rpc(env, "viewer", "initialize", {"protocolVersion": "1999-01-01"})
+    assert r.json()["result"]["protocolVersion"] == "2025-11-25"
+
+
+def test_notifications_get_202_and_no_body(env):
+    h = {"Authorization": f"Bearer {env['sessions']['viewer']}"}
+    r = env["client"].post("/api/mcp", json={"jsonrpc": "2.0", "method": "notifications/initialized"}, headers=h)
+    assert r.status_code == 202
+    assert r.content == b""
+
+
+def test_tools_are_filtered_by_role_and_all_read_only(env):
+    viewer = {t["name"] for t in rpc(env, "viewer", "tools/list").json()["result"]["tools"]}
+    analyst = rpc(env, "analyst", "tools/list").json()["result"]["tools"]
+    assert "run_sql" not in viewer and "preview_table" not in viewer
+    assert {"list_namespaces", "list_tables", "describe_table", "table_lineage"} <= viewer
+    assert {"run_sql", "preview_table"} <= {t["name"] for t in analyst}
+    for t in analyst:
+        assert t["annotations"]["readOnlyHint"] is True
+        assert t["annotations"]["destructiveHint"] is False
+        assert t["inputSchema"]["type"] == "object"
+
+
+def test_viewer_cannot_call_run_sql(env):
+    r = rpc(env, "viewer", "tools/call", {"name": "run_sql", "arguments": {"sql": "SELECT 1"}})
+    res = r.json()["result"]
+    assert res["isError"] is True and "analyst" in res["content"][0]["text"]
+    assert env["seen"]["sql"] == []
+    assert ("viewer", "run_sql", "denied") in _audit("mcp.tool")
+
+
+def test_engineer_gets_the_reader_catalog(env):
+    r = rpc(env, "engineer", "tools/call", {"name": "list_tables", "arguments": {"namespace": "gld_markets"}})
+    res = r.json()["result"]
+    assert res["isError"] is False
+    assert res["structuredContent"]["tables"][0]["name"] == "fct_daily_features"
+    assert env["seen"]["catalog_roles"] == ["analyst"]  # access_for() → read
+    assert ("engineer", "list_tables", "allowed") in _audit("mcp.tool")
+
+
+def test_run_sql_is_read_only_even_for_admin(env):
+    ok = rpc(env, "admin", "tools/call", {"name": "run_sql", "arguments": {"sql": "SELECT 42 AS n", "limit": 5}})
+    res = ok.json()["result"]
+    assert res["isError"] is False and res["structuredContent"]["rows"] == [[42]]
+    assert env["seen"]["sql"][-1] == ("SELECT 42 AS n", "read", 5)
+    bad = rpc(
+        env,
+        "admin",
+        "tools/call",
+        {"name": "run_sql", "arguments": {"sql": "INSERT INTO lakehouse.gld_markets.t VALUES (1)"}},
+    )
+    res = bad.json()["result"]
+    assert res["isError"] is True and "read-only" in res["content"][0]["text"]
+    assert any(a[0] == "admin" and a[2] == "denied" for a in _audit("mcp.sql"))
+    from openlakehouse.db import QueryHistory, session_scope
+
+    with session_scope() as db:
+        assert {h.status for h in db.query(QueryHistory).all()} == {"succeeded", "failed"}
+
+
+@pytest.mark.parametrize("sql", ["COPY (SELECT 1) TO '/tmp/x.csv'", "ATTACH 'x.db'", "INSTALL httpfs"])
+def test_run_sql_rejects_escape_hatches(env, sql):
+    with pytest.raises(SqlRejected):
+        from openlakehouse.lakehouse.query import check_allowed
+
+        check_allowed(sql, "read")
+    r = rpc(env, "analyst", "tools/call", {"name": "run_sql", "arguments": {"sql": sql}})
+    assert r.json()["result"]["isError"] is True
+
+
+def test_bad_arguments_and_unknown_tools_are_protocol_errors(env):
+    r = rpc(env, "viewer", "tools/call", {"name": "list_tables", "arguments": {"namespace": "Robert'); DROP"}})
+    assert r.json()["error"]["code"] == -32602
+    r = rpc(env, "viewer", "tools/call", {"name": "list_tables", "arguments": {}})
+    assert "missing required" in r.json()["error"]["message"]
+    r = rpc(env, "viewer", "tools/call", {"name": "list_tables", "arguments": {"namespace": "a", "x": 1}})
+    assert "unknown argument" in r.json()["error"]["message"]
+    r = rpc(env, "viewer", "tools/call", {"name": "drop_table", "arguments": {}})
+    assert r.json()["error"]["code"] == -32602
+    r = rpc(env, "viewer", "resources/list")
+    assert r.json()["error"]["code"] == -32601
+
+
+def test_authentication_is_required(env):
+    c = env["client"]
+    body = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+    r = c.post("/api/mcp", json=body)
+    assert r.status_code == 401 and r.headers["www-authenticate"].startswith("Bearer")
+    r = c.post("/api/mcp", json=body, headers={"Authorization": "Bearer not-a-token"})
+    assert r.status_code == 401
+
+
+def test_cross_origin_browser_requests_are_refused(env, monkeypatch):
+    r = rpc(env, "viewer", "tools/list", headers={"Origin": "https://evil.example"})
+    assert r.status_code == 403
+    r = rpc(env, "viewer", "tools/list", headers={"Origin": "http://testserver"})
+    assert r.status_code == 403  # not even the Host's own origin, unless listed
+    from openlakehouse.config import get_settings
+
+    monkeypatch.setenv("OLH_MCP_ALLOWED_ORIGINS", "https://assistant.example, http://testserver")
+    get_settings.cache_clear()
+    assert rpc(env, "viewer", "tools/list", headers={"Origin": "http://testserver"}).status_code == 200
+
+
+def test_protocol_version_header_and_batches(env):
+    r = rpc(env, "viewer", "ping", headers={"MCP-Protocol-Version": "2020-01-01"})
+    assert r.status_code == 400
+    h = {"Authorization": f"Bearer {env['sessions']['viewer']}"}
+    batch = [
+        {"jsonrpc": "2.0", "id": 1, "method": "ping"},
+        {"jsonrpc": "2.0", "method": "notifications/initialized"},
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+    ]
+    r = env["client"].post("/api/mcp", json=batch, headers=h)
+    assert [m["id"] for m in r.json()] == [1, 2]
+    assert env["client"].post("/api/mcp", content=b"{", headers=h).json()["error"]["code"] == -32700
+
+
+def test_get_is_405_and_disabled_server_is_404(env, monkeypatch):
+    assert env["client"].get("/api/mcp").status_code == 405
+    from openlakehouse.config import get_settings
+
+    monkeypatch.setenv("OLH_MCP_ENABLED", "false")
+    get_settings.cache_clear()
+    assert rpc(env, "viewer", "ping").status_code == 404

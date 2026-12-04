@@ -269,3 +269,9 @@ SDK: `Client.ml_status()`, `ml_experiments()`, `ml_runs()`, `ml_run()`, `ml_comp
 - `GET /users` / `POST /users {username, password, role, display_name?}` / `PATCH /users/{id} {role?, disabled?, password?}` (admin)
 - `GET /audit?limit=100` (admin) → `[{id, at, username, action, resource, outcome:"allowed"|"denied"|"error", detail}]`
 - 2026-10-11 Pinned: dlt[sql-database] 1.31.0 (extraction only), PyMySQL 1.2.3 (ADR-0016).
+
+## MCP (ADR-0025)
+| Method | Path | Role | Notes |
+|---|---|---|---|
+| POST | `/mcp` | bearer token (tool-level minimum role) | MCP Streamable HTTP, JSON responses; `initialize`, `ping`, `tools/list`, `tools/call`; notifications → 202. Read-only tools only; see docs/mcp.md |
+| GET, DELETE | `/mcp` | — | 405 (no server-initiated stream, stateless) |
