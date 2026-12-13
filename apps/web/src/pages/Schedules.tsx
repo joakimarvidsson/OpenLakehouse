@@ -67,12 +67,22 @@ function OrchestrationStatusBar() {
 
 // ---------------------------------------------------------------- schedules
 
+/** Split the watched-tables input into identifiers. */
+export function splitTables(text: string): string[] {
+  return text
+    .split(/[\s,]+/)
+    .map((t) => t.trim())
+    .filter(Boolean);
+}
+
 export function CreateScheduleForm({ pipelines }: { pipelines: Pipeline[] }) {
   const qc = useQueryClient();
   const zones = useMemo(timeZones, []);
   const [name, setName] = useState("");
   const [pipeline, setPipeline] = useState("");
   const [cron, setCron] = useState("");
+  const [triggerType, setTriggerType] = useState<"cron" | "table">("cron");
+  const [watch, setWatch] = useState("");
   const [timezone, setTimezone] = useState("UTC");
   const [retries, setRetries] = useState("0");
   const [retryDelay, setRetryDelay] = useState("60");
@@ -86,7 +96,7 @@ export function CreateScheduleForm({ pipelines }: { pipelines: Pipeline[] }) {
       api.createSchedule({
         name: name.trim(),
         pipeline: selected,
-        cron: cron.trim(),
+        ...(triggerType === "table" ? { watch_tables: splitTables(watch) } : { cron: cron.trim() }),
         timezone: timezone.trim() || "UTC",
         params: p,
         enabled,
@@ -96,6 +106,7 @@ export function CreateScheduleForm({ pipelines }: { pipelines: Pipeline[] }) {
     onSuccess: () => {
       setName("");
       setCron("");
+      setWatch("");
       setParams("");
       setRetries("0");
       void qc.invalidateQueries({ queryKey: ["schedules"] });
@@ -136,16 +147,37 @@ export function CreateScheduleForm({ pipelines }: { pipelines: Pipeline[] }) {
       </label>
       <div className="row-wrap">
         <label className="field">
-          <span>Cron</span>
-          <input
-            value={cron}
-            onChange={(e) => setCron(e.target.value)}
-            required
-            className="mono"
-            placeholder="0 6 * * *"
-            data-testid="schedule-cron"
-          />
+          <span>Trigger</span>
+          <select value={triggerType} onChange={(e) => setTriggerType(e.target.value as "cron" | "table")} data-testid="schedule-trigger-type">
+            <option value="cron">Cron</option>
+            <option value="table">Table change</option>
+          </select>
         </label>
+        {triggerType === "cron" ? (
+          <label className="field">
+            <span>Cron</span>
+            <input
+              value={cron}
+              onChange={(e) => setCron(e.target.value)}
+              required
+              className="mono"
+              placeholder="0 6 * * *"
+              data-testid="schedule-cron"
+            />
+          </label>
+        ) : (
+          <label className="field field-grow">
+            <span>Watched tables (namespace.table, comma separated)</span>
+            <input
+              value={watch}
+              onChange={(e) => setWatch(e.target.value)}
+              required
+              className="mono"
+              placeholder="slv_markets.ohlcv_daily"
+              data-testid="schedule-watch-tables"
+            />
+          </label>
+        )}
         <label className="field">
           <span>Time zone</span>
           <input
@@ -201,7 +233,7 @@ export function CreateScheduleForm({ pipelines }: { pipelines: Pipeline[] }) {
         </div>
       )}
       <div className="form-actions">
-        <button type="submit" className="btn btn-primary" disabled={!name.trim() || !cron.trim() || !selected || create.isPending} data-testid="schedule-create">
+        <button type="submit" className="btn btn-primary" disabled={!name.trim() || !(triggerType === "cron" ? cron.trim() : watch.trim()) || !selected || create.isPending} data-testid="schedule-create">
           <Icon name="plus" /> {create.isPending ? "Creating…" : "Create schedule"}
         </button>
       </div>
@@ -255,10 +287,18 @@ function ScheduleRow({
       </td>
       <td>{s.pipeline}</td>
       <td className="nowrap">
-        <span className="mono" data-testid="schedule-cron-value">
-          {s.cron}
-        </span>{" "}
-        <span className="muted small">{s.timezone}</span>
+        {s.trigger_type === "table" ? (
+          <span className="small" data-testid="schedule-watch-value" title={s.last_checked_at ? `last checked ${fmtDate(s.last_checked_at)}` : undefined}>
+            on change: <span className="mono">{(s.watch_tables ?? []).join(", ")}</span>
+          </span>
+        ) : (
+          <>
+            <span className="mono" data-testid="schedule-cron-value">
+              {s.cron}
+            </span>{" "}
+            <span className="muted small">{s.timezone}</span>
+          </>
+        )}
       </td>
       <td data-testid="schedule-next" title={s.next_run_at ? fmtDate(s.next_run_at) : undefined}>
         {s.enabled ? (
@@ -267,6 +307,8 @@ function ScheduleRow({
               {fmtUntil(s.next_run_at)}
               <div className="muted small">{fmtDate(s.next_run_at)}</div>
             </>
+          ) : s.trigger_type === "table" ? (
+            <span className="muted small">on the next table change</span>
           ) : (
             "—"
           )
@@ -390,7 +432,7 @@ function SchedulesTab({ canMutate, pipelines }: { canMutate: boolean; pipelines:
                       <tr>
                         <th scope="col">Name</th>
                         <th scope="col">Pipeline</th>
-                        <th scope="col">Cron</th>
+                        <th scope="col">Trigger</th>
                         <th scope="col">Next run</th>
                         <th scope="col">Last run</th>
                         <th scope="col">Retries</th>

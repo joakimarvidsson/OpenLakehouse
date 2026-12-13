@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -67,5 +67,28 @@ describe("CreateScheduleForm", () => {
     await user.click(screen.getByTestId("schedule-create"));
     expect(await screen.findByTestId("schedule-error")).toHaveTextContent("JSON object");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("creates a table-change trigger with the watched tables", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response("{}", { status: 201 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const qc = new QueryClient();
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <CreateScheduleForm pipelines={PIPELINES} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const user = userEvent.setup();
+    await user.type(screen.getByTestId("schedule-name"), "on-silver");
+    await user.selectOptions(screen.getByTestId("schedule-trigger-type"), "table");
+    expect(screen.queryByTestId("schedule-cron")).toBeNull();
+    await user.type(screen.getByTestId("schedule-watch-tables"), "slv_markets.ohlcv_daily, gld_x.y");
+    await user.click(screen.getByTestId("schedule-create"));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const body = JSON.parse(String(fetchMock.mock.calls[0]![1]?.body));
+    expect(body.watch_tables).toEqual(["slv_markets.ohlcv_daily", "gld_x.y"]);
+    expect(body).not.toHaveProperty("cron");
   });
 });

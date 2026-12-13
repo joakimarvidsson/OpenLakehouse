@@ -61,6 +61,7 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | Trino SQL through the API: same guard rules as DuckDB, denials audited, cancellation | ✅ | `test_07_engines.py::test_api_trino_guard[*]`, `test_api_trino_denials_are_audited`, `test_api_trino_cancel`, `apps/api/tests/test_trino_guard.py` |
 | Trino service-user ACL and Spark Connect token enforced | ✅ | `test_07_engines.py::test_trino_access_control_for_service_users`, `test_spark_connect_requires_token` |
 | Retries with back-off, backfills, cancellation | ✅ | `tests/e2e/test_04_orchestration.py` |
+| Table-change triggers: a new snapshot of a watched table fires the schedule once (trigger `table`); the first check is a baseline; a run's own write to a watched table does not re-fire it; changes during an active run fire after it | 🟡 | `tests/e2e/test_15_table_triggers.py`; `apps/api/tests/test_table_triggers.py` |
 | Declarative data contracts (Pandera) block bad Silver/Gold writes | ✅ | `apps/api/tests/test_quality.py`, `domains/markets/tests/test_rules.py`, `test_lineage_and_quality` |
 | Deterministic synthetic fixtures | ✅ | `domains/markets/tests/test_synthetic.py` |
 | Ingestion connectors: Postgres table/query → Bronze (append, incremental watermark, merge on key) | ✅ | `tests/e2e/test_05_connectors.py::test_ingest_sql_*`, `packages/connectors/tests/test_connectors_sql.py` |
@@ -81,12 +82,12 @@ screenshot is never evidence. Test locations are relative to the repo root.
 ### M2 — SQL models (ADR-0026)
 | Gate | Status | Test |
 |---|---|---|
-| Models with `{{ ref() }}` build in dependency order into Iceberg tables whose contents equal direct SQL; lineage recorded; a rebuild is a new snapshot and the previous build stays readable | 🟡 | `tests/e2e/test_14_sql_models.py::test_build_matches_direct_sql_with_lineage_and_time_travel`; `apps/api/tests/test_transform.py::test_build_materializes_in_order_with_lineage_and_snapshots` |
-| A failing data test fails the run and leaves the model's table and downstream tables untouched; warn-only tests do not block | 🟡 | `test_14_sql_models.py::test_failing_test_leaves_the_table_untouched`; `test_transform.py::test_failing_test_writes_nothing_and_stops_downstream`, `::test_warn_only_tests_do_not_block` |
-| Models cannot target pipeline namespaces, overwrite tables they do not own, or contain anything but one SELECT; graphs with cycles or unknown refs are refused at save | 🟡 | `test_14_sql_models.py::test_models_cannot_target_pipeline_tables_or_write_sql`; `test_transform.py::test_invalid_graphs_are_refused`, `::test_model_never_overwrites_a_table_it_does_not_own` |
-| Incremental models add only new rows on later builds: append, or merge on `unique_key` (update + insert); full refresh rebuilds; duplicate keys in a batch refused before writing | 🟡 | `test_14_sql_models.py::test_incremental_model_appends_and_merges_only_new_rows`; `test_transform.py::test_incremental_*` |
-| Roles: viewer reads, analyst previews, engineer edits and builds | 🟡 | `test_14_sql_models.py::test_roles`; `test_transform.py::test_api_roles` |
-| Transforms page: create, preview and build a model | 🟡 | `tests/browser/test_transforms.py` |
+| Models with `{{ ref() }}` build in dependency order into Iceberg tables whose contents equal direct SQL; lineage recorded; a rebuild is a new snapshot and the previous build stays readable | ✅ | `tests/e2e/test_14_sql_models.py::test_build_matches_direct_sql_with_lineage_and_time_travel`; `apps/api/tests/test_transform.py::test_build_materializes_in_order_with_lineage_and_snapshots` |
+| A failing data test fails the run and leaves the model's table and downstream tables untouched; warn-only tests do not block | ✅ | `test_14_sql_models.py::test_failing_test_leaves_the_table_untouched`; `test_transform.py::test_failing_test_writes_nothing_and_stops_downstream`, `::test_warn_only_tests_do_not_block` |
+| Models cannot target pipeline namespaces, overwrite tables they do not own, or contain anything but one SELECT; graphs with cycles or unknown refs are refused at save | ✅ | `test_14_sql_models.py::test_models_cannot_target_pipeline_tables_or_write_sql`; `test_transform.py::test_invalid_graphs_are_refused`, `::test_model_never_overwrites_a_table_it_does_not_own` |
+| Incremental models add only new rows on later builds: append, or merge on `unique_key` (update + insert); full refresh rebuilds; duplicate keys in a batch refused before writing | ✅ | `test_14_sql_models.py::test_incremental_model_appends_and_merges_only_new_rows`; `test_transform.py::test_incremental_*` |
+| Roles: viewer reads, analyst previews, engineer edits and builds | ✅ | `test_14_sql_models.py::test_roles`; `test_transform.py::test_api_roles` |
+| Transforms page: create, preview and build a model | ✅ | `tests/browser/test_transforms.py` |
 
 ### M6 — governance and operations (ADR-0024)
 | Gate | Status | Test |

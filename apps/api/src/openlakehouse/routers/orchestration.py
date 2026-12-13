@@ -20,6 +20,9 @@ from ..security import Engineer, Viewer, audit
 
 router = APIRouter(tags=["orchestration"])
 
+TABLE_IDENT = r"^[a-z][a-z0-9_]{0,62}\.[A-Za-z_][A-Za-z0-9_]{0,127}$"
+WatchTables = list[Annotated[str, Field(pattern=TABLE_IDENT)]]
+
 
 # ---------------------------------------------------------------- schedules
 
@@ -27,7 +30,9 @@ router = APIRouter(tags=["orchestration"])
 class ScheduleIn(BaseModel):
     name: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9 _.\-]*$")
     pipeline: str
-    cron: str = Field(min_length=1, max_length=128)
+    # Exactly one of: a cron expression, or the tables whose new snapshots trigger a run (ADR-0027).
+    cron: str | None = Field(None, min_length=1, max_length=128)
+    watch_tables: WatchTables | None = Field(None, min_length=1, max_length=20)
     timezone: str = "UTC"
     params: dict[str, Any] = Field(default_factory=dict)
     enabled: bool = True
@@ -37,6 +42,7 @@ class ScheduleIn(BaseModel):
 
 class SchedulePatch(BaseModel):
     cron: str | None = Field(None, min_length=1, max_length=128)
+    watch_tables: WatchTables | None = Field(None, min_length=1, max_length=20)
     timezone: str | None = None
     params: dict[str, Any] | None = None
     enabled: bool | None = None
@@ -48,7 +54,10 @@ class ScheduleOut(BaseModel):
     id: str
     name: str
     pipeline: str
+    trigger_type: str
     cron: str
+    watch_tables: list[str]
+    last_checked_at: datetime | None
     timezone: str
     params: dict[str, Any]
     enabled: bool
@@ -69,7 +78,10 @@ def _schedule_out(sc: Schedule, db: Session) -> ScheduleOut:
         id=sc.id,
         name=sc.name,
         pipeline=sc.pipeline,
+        trigger_type=sc.trigger_type or "cron",
         cron=sc.cron,
+        watch_tables=sc.watch_tables or [],
+        last_checked_at=sc.last_checked_at,
         timezone=sc.timezone,
         params=sc.params,
         enabled=sc.enabled,
@@ -117,14 +129,24 @@ def list_schedules(p: Viewer, db: Annotated[Session, Depends(get_db)]) -> list[S
 
 @router.post("/schedules", response_model=ScheduleOut, status_code=201)
 def create_schedule(body: ScheduleIn, p: Engineer, db: Annotated[Session, Depends(get_db)]) -> ScheduleOut:
-    nxt = _check_cron(body.cron, body.timezone)
+    if (body.cron is None) == (body.watch_tables is None):
+        raise HTTPException(422, "Give either a cron expression or watch_tables (tables whose changes trigger a run)")
+    table_trigger = body.watch_tables is not None
+    nxt = None if table_trigger else _check_cron(body.cron or "", body.timezone)
+    if table_trigger:
+        try:
+            validate_timezone(body.timezone)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from None
     _resolve(body.pipeline, body.params)
     if db.scalar(select(Schedule.id).where(Schedule.name == body.name)):
         raise HTTPException(409, f"Schedule {body.name!r} already exists")
     sc = Schedule(
         name=body.name,
         pipeline=body.pipeline,
-        cron=" ".join(body.cron.split()),
+        trigger_type="table" if table_trigger else "cron",
+        cron="" if table_trigger else " ".join((body.cron or "").split()),
+        watch_tables=sorted(set(body.watch_tables)) if body.watch_tables else None,
         timezone=body.timezone,
         params=body.params,
         enabled=body.enabled,
@@ -135,7 +157,8 @@ def create_schedule(body: ScheduleIn, p: Engineer, db: Annotated[Session, Depend
     )
     db.add(sc)
     db.commit()
-    audit("schedule.create", "allowed", p.username, body.name, f"{body.pipeline} cron={sc.cron} tz={sc.timezone}")
+    what = f"watch={sc.watch_tables}" if table_trigger else f"cron={sc.cron} tz={sc.timezone}"
+    audit("schedule.create", "allowed", p.username, body.name, f"{body.pipeline} {what}")
     return _schedule_out(sc, db)
 
 
@@ -152,6 +175,25 @@ def update_schedule(
     changes = body.model_dump(exclude_unset=True)
     if "params" in changes:
         _resolve(sc.pipeline, changes["params"])
+    if sc.trigger_type == "table":
+        if changes.get("cron"):
+            raise HTTPException(422, "This schedule is triggered by table changes; it has no cron expression")
+        for k, v in changes.items():
+            if v is not None and k != "watch_tables":
+                setattr(sc, k, v)
+        if changes.get("watch_tables"):
+            sc.watch_tables = sorted(set(changes["watch_tables"]))
+        if changes.get("timezone"):
+            try:
+                validate_timezone(changes["timezone"])
+            except ValueError as e:
+                raise HTTPException(422, str(e)) from None
+        sc.updated_at = utcnow()
+        db.commit()
+        audit("schedule.update", "allowed", p.username, sc.name, str(changes))
+        return _schedule_out(sc, db)
+    if changes.get("watch_tables"):
+        raise HTTPException(422, "This schedule runs on a cron; create a new schedule to trigger on table changes")
     cron = " ".join((changes.get("cron") or sc.cron).split())
     tz = changes.get("timezone") or sc.timezone
     nxt = _check_cron(cron, tz)

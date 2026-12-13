@@ -266,6 +266,12 @@ class Schedule(Base):
     created_by: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # Table-change triggers (ADR-0027): "cron" fires on ``cron``; "table" fires when a watched table gets a new
+    # snapshot. ``watch_state`` holds the last snapshot id seen per table ("" = table missing).
+    trigger_type: Mapped[str] = mapped_column(String(16), default="cron", server_default="cron")
+    watch_tables: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    watch_state: Mapped[dict[str, str] | None] = mapped_column(JSON, nullable=True)
+    last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class Backfill(Base):

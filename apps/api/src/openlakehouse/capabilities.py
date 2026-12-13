@@ -79,7 +79,15 @@ CAPABILITIES: list[dict[str, Any]] = [
         "OLH_EXECUTOR=dagster: runs are launched as Dagster jobs (one op per step); the control plane stays "
         "the run of record. Dagster schedules/sensors are not used",
     ),
-    _c("pipelines", "Event sensors (new files, upstream table commits)", "planned", "M2"),
+    _c(
+        "pipelines",
+        "Table-change triggers (upstream table commits)",
+        "implemented",
+        "M2",
+        "Schedules with watch_tables fire when a watched Iceberg table gets a new snapshot; a run's own writes "
+        "never re-fire it (ADR-0027)",
+    ),
+    _c("pipelines", "File-arrival sensors (landing zone)", "planned", "M2"),
     _c(
         "pipelines",
         "Ingestion connectors (SQL, REST, files)",
