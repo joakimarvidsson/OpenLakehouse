@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import re
+import time
 from typing import Annotated, Any, Literal
 
 import duckdb
@@ -14,7 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
-from .. import integrations
+from .. import integrations, metrics
 from ..config import get_settings
 from ..db import QueryHistory, SavedQuery, get_db, session_scope, utcnow
 from ..lakehouse.catalog import access_for, get_catalog
@@ -84,6 +85,7 @@ async def execute(body: ExecuteIn, p: Analyst) -> dict[str, Any]:
         db.commit()
         qid = hist.id
     status, err, res = "failed", None, None
+    t0 = time.perf_counter()
     try:
         if body.engine == "trino":
             res = await run_in_threadpool(trino_service().execute, body.sql, access, body.limit, qid, None, p.username)
@@ -113,6 +115,7 @@ async def execute(body: ExecuteIn, p: Analyst) -> dict[str, Any]:
             raise HTTPException(403, err) from None
         raise HTTPException(400, err) from None
     finally:
+        metrics.observe_sql(body.engine, status, time.perf_counter() - t0)
         with session_scope() as db:
             h = db.get(QueryHistory, qid)
             if h is not None:

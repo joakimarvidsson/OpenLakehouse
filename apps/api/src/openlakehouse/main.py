@@ -38,6 +38,9 @@ from .routers import (
     sql,
     tokens,
 )
+from .routers import (
+    metrics as metrics_router,
+)
 from .security import audit, hash_password
 
 log = logging.getLogger("openlakehouse")
@@ -126,8 +129,27 @@ def create_app(run_startup: bool = True) -> FastAPI:
         admin.router,
         mcp.router,
         models.router,
+        metrics_router.router,
     ):
         app.include_router(r, prefix="/api")
+
+    @app.middleware("http")
+    async def _metrics(request: Request, call_next):
+        from . import metrics
+
+        t0 = time.perf_counter()
+        status = 500
+        try:
+            response = await call_next(request)
+            status = response.status_code
+            return response
+        finally:
+            route = request.scope.get("route")
+            # Route templates only (bounded cardinality); unmatched paths share one label. Every router is
+            # included under /api, and the matched route's template is relative to that prefix.
+            tmpl = getattr(route, "path", None)
+            path = f"/api{tmpl}" if tmpl else "unmatched"
+            metrics.observe_http(path, request.method, status, time.perf_counter() - t0)
 
     @app.exception_handler(ForbiddenError)
     async def _forbidden(request: Request, exc: ForbiddenError) -> JSONResponse:

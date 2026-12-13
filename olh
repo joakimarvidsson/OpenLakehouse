@@ -111,6 +111,14 @@ ensure_backup_key() {
   fi
 }
 
+# Bearer token Prometheus uses for GET /api/metrics (ADR-0028). Appended when missing (deployments created
+# before it existed).
+ensure_metrics_token() {
+  if ! grep -q "^OLH_METRICS_TOKEN=" "$ENV_FILE"; then
+    (umask 077; echo "OLH_METRICS_TOKEN=$(rand 40)" >>"$ENV_FILE")
+  fi
+}
+
 cmd_init() {
   if [[ -f "$ENV_FILE" ]]; then
     echo ".env already exists; leaving it unchanged."
@@ -141,6 +149,7 @@ EOF
   ensure_notebook_secret
   ensure_mlflow_secret
   ensure_backup_key
+  ensure_metrics_token
   echo "Wrote $ENV_FILE"
   echo "Initial admin login: admin / $(grep OLH_ADMIN_PASSWORD "$ENV_FILE" | cut -d= -f2)"
 }
@@ -159,6 +168,7 @@ cmd_up() {
   ensure_notebook_secret
   ensure_mlflow_secret
   ensure_backup_key
+  ensure_metrics_token
   # Commit recorded on trained models (ADR-0022); "unknown" outside a git checkout.
   OLH_GIT_SHA="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
   export OLH_GIT_SHA

@@ -194,7 +194,15 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c("ops", "One-command deploy, health checks, persistent volumes", "implemented", "M1"),
     _c("ops", "Backup and restore", "implemented", "M1", "Isolated restore verified by scripts/acceptance.sh"),
-    _c("ops", "Prometheus / Grafana monitoring", "planned", "M6"),
+    _c(
+        "ops",
+        "Prometheus metrics and alert rules",
+        "implemented",
+        "M6",
+        "GET /api/metrics (metrics token or admin): runs, queue, last run per pipeline, schedules, data-quality "
+        "failures, scheduler, HTTP and SQL latency; bundled Prometheus with starter alerts in the full profile "
+        "(ADR-0028). Grafana is not bundled (AGPL-3.0)",
+    ),
     _c(
         "ai",
         "MCP server (read-only tools for AI assistants)",

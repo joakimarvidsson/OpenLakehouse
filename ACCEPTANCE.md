@@ -61,7 +61,7 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | Trino SQL through the API: same guard rules as DuckDB, denials audited, cancellation | ✅ | `test_07_engines.py::test_api_trino_guard[*]`, `test_api_trino_denials_are_audited`, `test_api_trino_cancel`, `apps/api/tests/test_trino_guard.py` |
 | Trino service-user ACL and Spark Connect token enforced | ✅ | `test_07_engines.py::test_trino_access_control_for_service_users`, `test_spark_connect_requires_token` |
 | Retries with back-off, backfills, cancellation | ✅ | `tests/e2e/test_04_orchestration.py` |
-| Table-change triggers: a new snapshot of a watched table fires the schedule once (trigger `table`); the first check is a baseline; a run's own write to a watched table does not re-fire it; changes during an active run fire after it | 🟡 | `tests/e2e/test_15_table_triggers.py`; `apps/api/tests/test_table_triggers.py` |
+| Table-change triggers: a new snapshot of a watched table fires the schedule once (trigger `table`); the first check is a baseline; a run's own write to a watched table does not re-fire it; changes during an active run fire after it | ✅ | `tests/e2e/test_15_table_triggers.py`; `apps/api/tests/test_table_triggers.py` |
 | Declarative data contracts (Pandera) block bad Silver/Gold writes | ✅ | `apps/api/tests/test_quality.py`, `domains/markets/tests/test_rules.py`, `test_lineage_and_quality` |
 | Deterministic synthetic fixtures | ✅ | `domains/markets/tests/test_synthetic.py` |
 | Ingestion connectors: Postgres table/query → Bronze (append, incremental watermark, merge on key) | ✅ | `tests/e2e/test_05_connectors.py::test_ingest_sql_*`, `packages/connectors/tests/test_connectors_sql.py` |
@@ -97,6 +97,8 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | HSTS on every HTTPS response: application, API, notebook and MLflow origins | ✅ | `test_12_governance.py::test_hsts_is_sent_on_every_https_origin` (found and fixed a gap: `/api/` carried no security headers) |
 | Backups: `platform_backup` runs as a recorded run; a schedule fires it; the archive is encrypted (no plaintext dump) and downloadable by an admin only; traversal names refused by the API and never served as an archive | ✅ | `test_12_governance.py::test_backup_run_is_recorded_and_archive_is_encrypted`, `::test_scheduled_backup_fires_and_is_logged`, `::test_backup_download_is_admin_only`, `::test_backup_names_cannot_traverse`; `apps/api/tests/test_backup.py` |
 | Isolated restore of an encrypted archive: persistence fingerprint holds on the restored stack, the running platform is untouched | ✅ | `scripts/acceptance.sh` (backup, `scripts/restore.sh` into `olh-acc-restore`, `test_03_persistence.py`) |
+| Metrics: `/api/metrics` serves platform gauges (runs, queue, scheduler, data quality) and HTTP/SQL series by route template to the metrics token and admins only (other roles 403, bad token 401) | 🟡 | `tests/e2e/test_16_metrics.py::test_metrics_endpoint_access_and_content`; `apps/api/tests/test_metrics.py` |
+| Metrics (full profile): the bundled Prometheus scrapes the API (`up == 1`) and loads the starter alert rules | 🟡 | `test_16_metrics.py::test_prometheus_scrapes_the_api` (`OLH_ACC_PROFILE=full scripts/acceptance.sh`) |
 | Supply chain: SBOM of the locked environment, licence policy (AGPL, SSPL, BSL, ELv2 and GPL denied; LGPL reported), secret scan against a reviewed baseline; scanners pinned | ✅ | `scripts/supply-chain.sh` (writes `reports/supply-chain/`) |
 
 ## Financial safety gates (apply from M5)
