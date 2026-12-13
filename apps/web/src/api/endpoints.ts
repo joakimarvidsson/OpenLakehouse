@@ -1,5 +1,7 @@
 import { download, request } from "./client";
 import type {
+  ApiToken,
+  ApiTokenCreated,
   AuditEntry,
   Backfill,
   BackfillIn,
@@ -38,6 +40,7 @@ import type {
   OrchestrationStatus,
   Overview,
   Pipeline,
+  ServiceAccount,
   Project,
   ProjectTemplate,
   QualityCheck,
@@ -195,4 +198,13 @@ export const api = {
   updateUser: (id: User["id"], body: { role?: Role; disabled?: boolean; password?: string }) =>
     request<User>(`/users/${enc(String(id))}`, { method: "PATCH", body }),
   audit: (limit = 100) => request<AuditEntry[]>("/audit", { query: { limit } }),
+
+  serviceAccounts: () => request<ServiceAccount[]>("/service-accounts"),
+  createServiceAccount: (body: { name: string; description?: string }) =>
+    request<ServiceAccount>("/service-accounts", { method: "POST", body }),
+  disableServiceAccount: (id: string) => request<void>(`/service-accounts/${enc(id)}`, { method: "DELETE" }),
+  apiTokens: () => request<ApiToken[]>("/tokens"),
+  createApiToken: (accountId: string, body: { name: string; role: Role; expires_in_days?: number }) =>
+    request<ApiTokenCreated>(`/service-accounts/${enc(accountId)}/tokens`, { method: "POST", body }),
+  revokeApiToken: (id: string) => request<void>(`/tokens/${enc(id)}`, { method: "DELETE" }),
 };

@@ -67,9 +67,11 @@ baseline). Tests: `tests/e2e/test_12_governance.py`, `apps/api/tests/test_tokens
 Remaining (part 2): Keycloak OIDC; per-user catalog principals; Prometheus/OTel/Grafana (opt-in, AGPL caveat);
 container image scanning (the SBOM covers the Python lock only); a recovery runbook beyond `docs/operations.md`.
 
-## M7 — AI-native ⬜
-Model-provider abstraction (Ollama default, optional), NL→SQL, explanations, MCP server
-(read-only by default, permission-scoped tools, backend-enforced writes).
+## M7 — AI-native 🟡
+Done (ADR-0025): MCP server at `/api/mcp` (Streamable HTTP, API-token auth, role-filtered read-only tools on the reader
+catalog, audited; client setup in docs/mcp.md). Tests: `apps/api/tests/test_mcp.py`, `tests/e2e/test_13_mcp.py`.
+Remaining: model-provider abstraction (Ollama default, optional), NL→SQL and explanations in the workspace, MCP
+resources/prompts, OAuth for MCP clients (with OIDC, M6 part 2).
 
 ## M8 — Open-source release ⬜
 Docs, contributor guide, code of conduct, security policy, release workflow, versioned images,

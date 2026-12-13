@@ -778,3 +778,32 @@ export interface MlUiSession {
   expires_in: number;
   can_write: boolean;
 }
+
+/** Service accounts and API tokens (ADR-0024). */
+export interface ServiceAccount {
+  id: string;
+  name: string;
+  description: string;
+  owner: string;
+  created_at: string;
+  disabled: boolean;
+}
+
+export interface ApiToken {
+  id: string;
+  name: string;
+  role: Role;
+  service_account: string;
+  service_account_id: string;
+  created_by: string;
+  created_at: string;
+  expires_at: string | null;
+  revoked_at: string | null;
+  last_used_at: string | null;
+  status: string;
+}
+
+/** Only the create response carries the secret; it is never returned again. */
+export interface ApiTokenCreated extends ApiToken {
+  token: string;
+}

@@ -108,6 +108,11 @@ class Settings(BaseSettings):
     maintenance_orphan_min_age_s: int = 3600
     maintenance_compaction_max_rows: int = 20_000_000
 
+    # MCP server (ADR-0025): read-only tools for AI assistants at /api/mcp, authenticated with platform tokens.
+    mcp_enabled: bool = True
+    # Extra browser origins allowed to call /api/mcp (comma-separated); same-origin requests are always allowed.
+    mcp_allowed_origins: str = ""
+
     # Limits
     max_concurrent_runs: int = 2
     scheduler_enabled: bool = True

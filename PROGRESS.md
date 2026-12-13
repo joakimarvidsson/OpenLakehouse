@@ -3,7 +3,15 @@
 Resume point for humans and agents. Newest first. Only list things as verified when a test or
 command output proves them.
 
-## Current state (2026-11-20)
+## Current state (2026-12-04)
+
+**Latest:** M7 part 1 (ADR-0025): read-only MCP server at `/api/mcp` and a Settings → API tokens page; CI acceptance
+now runs green on GitHub (hosted runner disk freed before image builds). Branch `claude/project-thread-hhnd6l`, PR #2
+(stacked on PR #1). GitHub Actions run 67ee1d7, lite acceptance: unit 592 passed; e2e 112 passed, 32 skipped
+(incl. `test_13_mcp.py` 4 of 4); browser 20 passed, 1 skipped (incl. `test_tokens.py`); fingerprint, restart and
+isolated restore 2+2+2. Web: 96 vitest passed.
+
+## Earlier state (2026-11-20)
 
 **Milestone:** M6 part 1 (governance and operations, ADR-0024) accepted on lite and full on 2026-11-20: service
 accounts and API tokens, a local-CA TLS front door on every browser origin, scheduled encrypted backups with isolated

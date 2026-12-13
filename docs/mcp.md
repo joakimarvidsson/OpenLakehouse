@@ -1,0 +1,95 @@
+# MCP server: connect an AI assistant to the lakehouse
+
+OpenLakehouse exposes a [Model Context Protocol](https://modelcontextprotocol.io) server at
+`https://<host>:8444/api/mcp` (ADR-0025). Any MCP client that speaks the Streamable HTTP transport can use it:
+Claude Code, Claude Desktop (through `mcp-remote`), Cursor, VS Code, or your own agent built with an MCP SDK.
+
+All tools are **read-only**. The server opens the catalog with the reader principal even for engineers and
+admins, so an assistant can explore and query but cannot change data, whatever SQL it writes.
+
+## 1. Create a token for the assistant
+
+1. Sign in to the workspace as an engineer or admin.
+2. **Settings → API tokens → New service account**, e.g. `claude-assistant`.
+3. **Create token** with role **analyst** (lets the assistant run SQL) or **viewer** (metadata only). Set an expiry.
+4. Copy the token (`olh_…`). It is shown once, together with a ready-made `claude mcp add` command.
+
+Revoking the token on the same page cuts the assistant off immediately.
+
+## 2. Trust the local CA
+
+The workspace uses a certificate from the local CA that `./olh up` creates (ADR-0024). Clients must trust it:
+
+```bash
+./olh tls-ca            # prints the path, e.g. .tls/openlakehouse/ca.crt
+```
+
+Node-based clients: `export NODE_EXTRA_CA_CERTS=$(./olh tls-ca)`. Python clients: `export SSL_CERT_FILE=$(./olh tls-ca)`
+(or add the CA to your system trust store).
+
+## 3. Add the server to your client
+
+**Claude Code**
+
+```bash
+claude mcp add --transport http openlakehouse https://127.0.0.1:8444/api/mcp \
+  --header "Authorization: Bearer olh_…"
+```
+
+**Claude Desktop / other stdio-only clients** (bridge with `mcp-remote`), in the client's MCP config:
+
+```json
+{
+  "mcpServers": {
+    "openlakehouse": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "https://127.0.0.1:8444/api/mcp", "--header", "Authorization:Bearer ${OLH_TOKEN}"],
+      "env": { "OLH_TOKEN": "olh_…", "NODE_EXTRA_CA_CERTS": "/path/to/openlakehouse/.tls/openlakehouse/ca.crt" }
+    }
+  }
+}
+```
+
+**Python (official MCP SDK)**
+
+```python
+import httpx
+from mcp import ClientSession
+from mcp.client.streamable_http import streamable_http_client
+
+async with httpx.AsyncClient(headers={"Authorization": "Bearer olh_…"}, verify=".tls/openlakehouse/ca.crt") as hc:
+    async with streamable_http_client("https://127.0.0.1:8444/api/mcp", http_client=hc) as (r, w, *_):
+        async with ClientSession(r, w) as s:
+            await s.initialize()
+            print(await s.call_tool("run_sql", {"sql": "SELECT count(*) FROM lakehouse.gld_markets.fct_daily_features"}))
+```
+
+## Tools
+
+| Tool | Minimum role | What it does |
+|---|---|---|
+| `list_namespaces` | viewer | Namespaces with their medallion layer |
+| `list_tables` | viewer | Tables in a namespace |
+| `describe_table` | viewer | Schema, partitioning, properties, snapshots |
+| `search_catalog` | viewer | Find namespaces, tables and columns by name |
+| `table_quality` | viewer | Latest data-quality results |
+| `table_lineage` | viewer | Upstream and downstream lineage |
+| `list_pipelines` | viewer | Pipelines, steps, parameters, last run |
+| `list_runs` | viewer | Recent pipeline runs |
+| `preview_table` | analyst | First rows of a table |
+| `run_sql` | analyst | One read-only DuckDB statement (`lakehouse.<ns>.<table>`) |
+
+`tools/list` shows only the tools the token's role may call.
+
+## Security notes
+
+- Every request needs a bearer token; API tokens are the intended credential. Session tokens also work.
+- Writes, DDL, `COPY`, `ATTACH`, `INSTALL`/`LOAD` and file or network table functions are rejected by the SQL guard;
+  the reader catalog would refuse a commit anyway.
+- Every tool call is in the audit log (`mcp.tool`; rejected SQL also as `mcp.sql`), and SQL appears in the query
+  history under the token's service account.
+- Requests from web pages (with an `Origin` header) are refused unless the origin is listed in
+  `OLH_MCP_ALLOWED_ORIGINS`.
+- Disable the server with `OLH_MCP_ENABLED=false`.
+- Query results go to whichever model the client uses. If that is a hosted model, the rows you query leave this
+  machine. Use a viewer token, or a local model, for data that must stay local.

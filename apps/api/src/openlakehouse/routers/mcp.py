@@ -1,0 +1,476 @@
+"""Model Context Protocol server (ADR-0025): read-only lakehouse tools for AI assistants.
+
+Transport: MCP Streamable HTTP at ``POST /api/mcp``, answered with ``application/json`` (no server-initiated
+SSE streams; ``GET`` returns 405 as the specification allows). Stateless: no ``Mcp-Session-Id`` is issued.
+
+Security model:
+* every request carries a platform bearer token (an API token from a service account, ADR-0024, or a session
+  token); the caller's role decides which tools are listed and callable;
+* every tool is read-only, and the catalog is always opened with the *reader* principal, even for engineers
+  and admins, so a write cannot happen through this endpoint whatever the SQL guard decides;
+* every tool call is written to the audit log (``mcp.tool``); SQL also lands in the query history;
+* requests from browser pages are refused unless their origin is allow-listed (DNS-rebinding protection).
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from typing import Any
+
+import duckdb
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import JSONResponse, Response
+from fastapi.security import HTTPAuthorizationCredentials
+
+from .. import __version__
+from ..config import get_settings
+from ..db import QueryHistory, session_scope
+from ..lakehouse.query import SqlRejected, query_service
+from ..security import Principal, audit, current_principal
+from . import catalog as catalog_routes
+from . import pipelines as pipeline_routes
+
+log = logging.getLogger(__name__)
+
+router = APIRouter(tags=["mcp"])
+
+SUPPORTED_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
+LATEST_VERSION = SUPPORTED_VERSIONS[0]
+SERVER_INFO = {"name": "openlakehouse", "title": "OpenLakehouse", "version": __version__}
+INSTRUCTIONS = (
+    "OpenLakehouse is an open-source lakehouse of Apache Iceberg tables organised in medallion layers: "
+    "namespaces prefixed brz_ (Bronze, raw), slv_ (Silver, cleaned) and gld_ (Gold, curated). "
+    "Start with list_namespaces / list_tables / describe_table, then query with run_sql (DuckDB dialect). "
+    "Reference tables as lakehouse.<namespace>.<table>. All tools are read-only."
+)
+
+# JSON-RPC error codes
+PARSE_ERROR, INVALID_REQUEST, METHOD_NOT_FOUND, INVALID_PARAMS = -32700, -32600, -32601, -32602
+
+_IDENT = {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$"}
+_READ_ONLY = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
+
+
+@dataclass(frozen=True)
+class Tool:
+    name: str
+    title: str
+    description: str
+    min_role: str
+    input_schema: dict[str, Any]
+    fn: Callable[[Principal, dict[str, Any]], Any]
+
+    def spec(self) -> dict[str, Any]:
+        return {
+            "name": self.name,
+            "title": self.title,
+            "description": self.description,
+            "inputSchema": self.input_schema,
+            "annotations": {"title": self.title, **_READ_ONLY},
+        }
+
+
+def _obj(props: dict[str, Any] | None = None, required: list[str] | None = None) -> dict[str, Any]:
+    schema: dict[str, Any] = {"type": "object", "properties": props or {}, "additionalProperties": False}
+    if required:
+        schema["required"] = required
+    return schema
+
+
+def reader(p: Principal) -> Principal:
+    """The principal the catalog sees for MCP calls: never above analyst, so it always gets the reader catalog."""
+    if p.has_role("engineer"):
+        return replace(p, role="analyst", scope="mcp")
+    return replace(p, scope="mcp")
+
+
+def _dump(v: Any) -> Any:
+    if hasattr(v, "model_dump"):
+        return v.model_dump(mode="json")
+    if isinstance(v, list):
+        return [_dump(x) for x in v]
+    return v
+
+
+# ---- tools ------------------------------------------------------------------------------------------------------
+
+
+def _list_namespaces(p: Principal, a: dict[str, Any]) -> Any:
+    return {"namespaces": _dump(catalog_routes.list_namespaces(reader(p)))}
+
+
+def _list_tables(p: Principal, a: dict[str, Any]) -> Any:
+    return {"tables": catalog_routes.list_tables(a["namespace"], reader(p))}
+
+
+def _describe_table(p: Principal, a: dict[str, Any]) -> Any:
+    return catalog_routes.get_table(a["namespace"], a["table"], reader(p))
+
+
+def _search(p: Principal, a: dict[str, Any]) -> Any:
+    q = str(a["query"]).strip()
+    if not 1 <= len(q) <= 100:
+        raise ValueError("query must be 1-100 characters")
+    return {"hits": catalog_routes.search(reader(p), q)}
+
+
+def _table_quality(p: Principal, a: dict[str, Any]) -> Any:
+    with session_scope() as db:
+        rows = catalog_routes.quality(a["namespace"], a["table"], reader(p), db, int(a.get("limit", 20)))
+    return {"results": json.loads(json.dumps(rows, default=str))}
+
+
+def _table_lineage(p: Principal, a: dict[str, Any]) -> Any:
+    with session_scope() as db:
+        return _dump(catalog_routes.table_lineage(a["namespace"], a["table"], reader(p), db))
+
+
+def _list_pipelines(p: Principal, a: dict[str, Any]) -> Any:
+    with session_scope() as db:
+        out = pipeline_routes.list_pipelines(reader(p), db)
+    return {"pipelines": json.loads(json.dumps(_dump(out), default=str))}
+
+
+def _list_runs(p: Principal, a: dict[str, Any]) -> Any:
+    with session_scope() as db:
+        out = pipeline_routes.list_runs(reader(p), db, a.get("pipeline"), int(a.get("limit", 20)))
+    return {"runs": _dump(out)}
+
+
+def _run_sql(p: Principal, a: dict[str, Any]) -> Any:
+    sql = str(a["sql"])
+    limit = int(a.get("limit", 200))
+    with session_scope() as db:
+        hist = QueryHistory(sql=sql, engine="duckdb", username=p.username, status="running")
+        db.add(hist)
+        db.commit()
+        qid = hist.id
+    status, err, res = "failed", None, None
+    try:
+        # Always the read-only catalog and the read-only SQL guard, whatever the caller's role.
+        res = query_service().execute(sql, "read", limit, qid)
+        status = "succeeded"
+    except SqlRejected as e:
+        err = str(e)
+        audit("mcp.sql", "denied", p.username, sql[:500], err)
+        raise ValueError(f"Statement rejected: {err}. MCP is read-only: only queries are allowed.") from None
+    except TimeoutError as e:
+        status, err = "cancelled", str(e)
+        raise ValueError(err) from None
+    except duckdb.Error as e:
+        err = str(e).split("\n\nLINE")[0][:2000]
+        raise ValueError(err) from None
+    finally:
+        with session_scope() as db:
+            h = db.get(QueryHistory, qid)
+            if h is not None:
+                h.status, h.error = status, err
+                if res is not None:
+                    h.row_count, h.elapsed_ms = res.row_count, res.elapsed_ms
+                db.commit()
+    return {
+        "columns": res.columns,
+        "rows": res.rows,
+        "row_count": res.row_count,
+        "truncated": res.truncated,
+        "elapsed_ms": res.elapsed_ms,
+    }
+
+
+def _preview_table(p: Principal, a: dict[str, Any]) -> Any:
+    ns, table = a["namespace"], a["table"]
+    catalog_routes._ident(ns, table)
+    return _run_sql(p, {"sql": f"SELECT * FROM lakehouse.{ns}.{table} LIMIT {int(a.get('limit', 20))}", "limit": 100})
+
+
+TOOLS: dict[str, Tool] = {
+    t.name: t
+    for t in (
+        Tool(
+            "list_namespaces",
+            "List namespaces",
+            "List the lakehouse namespaces (schemas) with their medallion layer (bronze, silver, gold, platform, "
+            "sandbox) and properties.",
+            "viewer",
+            _obj(),
+            _list_namespaces,
+        ),
+        Tool(
+            "list_tables",
+            "List tables",
+            "List the Iceberg tables in one namespace.",
+            "viewer",
+            _obj({"namespace": _IDENT}, ["namespace"]),
+            _list_tables,
+        ),
+        Tool(
+            "describe_table",
+            "Describe a table",
+            "Schema (columns, types, docs), partitioning, properties, current snapshot and snapshot history of a "
+            "table.",
+            "viewer",
+            _obj({"namespace": _IDENT, "table": _IDENT}, ["namespace", "table"]),
+            _describe_table,
+        ),
+        Tool(
+            "search_catalog",
+            "Search the catalog",
+            "Find namespaces, tables and columns whose name (or column doc) contains the text.",
+            "viewer",
+            _obj({"query": {"type": "string", "minLength": 1, "maxLength": 100}}, ["query"]),
+            _search,
+        ),
+        Tool(
+            "table_quality",
+            "Data quality results",
+            "Latest data-quality check results recorded for a table (newest first).",
+            "viewer",
+            _obj(
+                {"namespace": _IDENT, "table": _IDENT, "limit": {"type": "integer", "minimum": 1, "maximum": 200}},
+                ["namespace", "table"],
+            ),
+            _table_quality,
+        ),
+        Tool(
+            "table_lineage",
+            "Table lineage",
+            "Upstream and downstream lineage graph of a table (sources, tables and the pipelines between them).",
+            "viewer",
+            _obj({"namespace": _IDENT, "table": _IDENT}, ["namespace", "table"]),
+            _table_lineage,
+        ),
+        Tool(
+            "list_pipelines",
+            "List pipelines",
+            "Registered pipelines with their steps, parameters and last run.",
+            "viewer",
+            _obj(),
+            _list_pipelines,
+        ),
+        Tool(
+            "list_runs",
+            "List pipeline runs",
+            "Recent pipeline runs (newest first), optionally for one pipeline.",
+            "viewer",
+            _obj(
+                {
+                    "pipeline": {"type": "string", "maxLength": 128},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 100},
+                }
+            ),
+            _list_runs,
+        ),
+        Tool(
+            "preview_table",
+            "Preview a table",
+            "First rows of a table.",
+            "analyst",
+            _obj(
+                {"namespace": _IDENT, "table": _IDENT, "limit": {"type": "integer", "minimum": 1, "maximum": 100}},
+                ["namespace", "table"],
+            ),
+            _preview_table,
+        ),
+        Tool(
+            "run_sql",
+            "Run a read-only SQL query",
+            "Run one read-only SQL statement (SELECT, WITH, DESCRIBE, SHOW, SUMMARIZE, EXPLAIN) with DuckDB. "
+            "Reference tables as lakehouse.<namespace>.<table>. Writes, DDL, ATTACH, file and network access "
+            "are rejected.",
+            "analyst",
+            _obj(
+                {
+                    "sql": {"type": "string", "minLength": 1, "maxLength": 100_000},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 1000, "description": "Max rows returned"},
+                },
+                ["sql"],
+            ),
+            _run_sql,
+        ),
+    )
+}
+
+
+# ---- argument validation -------------------------------------------------------------------------------------------
+
+
+def validate_args(schema: dict[str, Any], args: Any) -> dict[str, Any]:
+    """Validate against the (small) subset of JSON Schema the tools use."""
+    if args is None:
+        args = {}
+    if not isinstance(args, dict):
+        raise ValueError("arguments must be an object")
+    props = schema.get("properties", {})
+    unknown = set(args) - set(props)
+    if unknown:
+        raise ValueError(f"unknown argument(s): {', '.join(sorted(unknown))}")
+    for name in schema.get("required", []):
+        if name not in args:
+            raise ValueError(f"missing required argument: {name}")
+    for name, value in args.items():
+        spec = props[name]
+        if spec["type"] == "string":
+            if not isinstance(value, str):
+                raise ValueError(f"{name} must be a string")
+            if len(value) < spec.get("minLength", 0) or len(value) > spec.get("maxLength", 10**9):
+                raise ValueError(f"{name} has an invalid length")
+            if "pattern" in spec and not re.fullmatch(spec["pattern"].strip("^$"), value):
+                raise ValueError(f"{name} is not a valid identifier")
+        elif spec["type"] == "integer":
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise ValueError(f"{name} must be an integer")
+            if value < spec.get("minimum", -(10**18)) or value > spec.get("maximum", 10**18):
+                raise ValueError(f"{name} is out of range")
+    return args
+
+
+# ---- JSON-RPC dispatch -----------------------------------------------------------------------------------------------
+
+
+def _error(id_: Any, code: int, message: str) -> dict[str, Any]:
+    return {"jsonrpc": "2.0", "id": id_, "error": {"code": code, "message": message}}
+
+
+def _result(id_: Any, result: dict[str, Any]) -> dict[str, Any]:
+    return {"jsonrpc": "2.0", "id": id_, "result": result}
+
+
+def _tool_error(text: str) -> dict[str, Any]:
+    return {"content": [{"type": "text", "text": text}], "isError": True}
+
+
+def visible_tools(p: Principal) -> list[Tool]:
+    return [t for t in TOOLS.values() if p.has_role(t.min_role)]
+
+
+def call_tool(p: Principal, params: dict[str, Any]) -> dict[str, Any]:
+    name = params.get("name")
+    tool = TOOLS.get(name) if isinstance(name, str) else None
+    if tool is None:
+        raise LookupError(f"Unknown tool: {name!r}")
+    if not p.has_role(tool.min_role):
+        audit("mcp.tool", "denied", p.username, name, f"requires role {tool.min_role}, has {p.role}")
+        return _tool_error(f"Tool '{name}' requires role '{tool.min_role}' or higher")
+    try:
+        args = validate_args(tool.input_schema, params.get("arguments"))
+    except ValueError as e:
+        raise LookupError(f"Invalid arguments for {name}: {e}") from None
+    try:
+        out = tool.fn(p, args)
+    except HTTPException as e:
+        audit("mcp.tool", "failed", p.username, name, str(e.detail)[:500])
+        return _tool_error(str(e.detail))
+    except ValueError as e:
+        audit("mcp.tool", "failed", p.username, name, str(e)[:500])
+        return _tool_error(str(e))
+    except Exception as e:  # noqa: BLE001 — report to the model, keep the server up
+        log.exception("MCP tool %s failed", name)
+        audit("mcp.tool", "failed", p.username, name, f"{type(e).__name__}: {e}"[:500])
+        return _tool_error(f"Tool failed: {type(e).__name__}")
+    detail = json.dumps(args)[:500] if name != "run_sql" else str(args.get("sql", ""))[:500]
+    audit("mcp.tool", "allowed", p.username, name, detail)
+    text = json.dumps(out, default=str)
+    return {"content": [{"type": "text", "text": text}], "structuredContent": json.loads(text), "isError": False}
+
+
+def handle(p: Principal, msg: Any) -> dict[str, Any] | None:
+    """Handle one JSON-RPC message; ``None`` for notifications and responses (nothing to send back)."""
+    if not isinstance(msg, dict) or msg.get("jsonrpc") != "2.0":
+        return _error(None, INVALID_REQUEST, "Invalid JSON-RPC 2.0 message")
+    method, id_ = msg.get("method"), msg.get("id")
+    if method is None:
+        return None  # a response to a server request; we never send any
+    if "id" not in msg:
+        return None  # notification (notifications/initialized, notifications/cancelled, ...)
+    params = msg.get("params") or {}
+    if not isinstance(params, dict):
+        return _error(id_, INVALID_PARAMS, "params must be an object")
+    if method == "initialize":
+        requested = params.get("protocolVersion")
+        version = requested if requested in SUPPORTED_VERSIONS else LATEST_VERSION
+        return _result(
+            id_,
+            {
+                "protocolVersion": version,
+                "capabilities": {"tools": {"listChanged": False}},
+                "serverInfo": SERVER_INFO,
+                "instructions": INSTRUCTIONS,
+            },
+        )
+    if method == "ping":
+        return _result(id_, {})
+    if method == "tools/list":
+        return _result(id_, {"tools": [t.spec() for t in visible_tools(p)]})
+    if method == "tools/call":
+        try:
+            return _result(id_, call_tool(p, params))
+        except LookupError as e:
+            return _error(id_, INVALID_PARAMS, str(e))
+    return _error(id_, METHOD_NOT_FOUND, f"Method not found: {method}")
+
+
+def _origin_ok(request: Request) -> bool:
+    """MCP clients are programs and send no ``Origin``. A browser page may call the endpoint only when its origin
+    is listed in ``OLH_MCP_ALLOWED_ORIGINS`` (the Host header is not trusted for this: DNS rebinding controls it)."""
+    origin = request.headers.get("origin")
+    if not origin:
+        return True
+    allowed = {o.strip().rstrip("/") for o in get_settings().mcp_allowed_origins.split(",") if o.strip()}
+    return origin.rstrip("/") in allowed
+
+
+def _unauthorized(detail: str) -> JSONResponse:
+    return JSONResponse(
+        {"detail": detail}, status_code=401, headers={"WWW-Authenticate": 'Bearer realm="openlakehouse"'}
+    )
+
+
+@router.post("/mcp")
+async def mcp_post(request: Request) -> Response:
+    if not get_settings().mcp_enabled:
+        raise HTTPException(404, "MCP server is disabled (OLH_MCP_ENABLED=false)")
+    if not _origin_ok(request):
+        audit("mcp.request", "denied", None, "/api/mcp", f"origin {request.headers.get('origin')!r}")
+        return JSONResponse({"detail": "Origin not allowed"}, status_code=403)
+    auth = request.headers.get("authorization", "")
+    scheme, _, token = auth.partition(" ")
+    if scheme.lower() != "bearer" or not token:
+        return _unauthorized("Not authenticated")
+    with session_scope() as db:
+        try:
+            p = current_principal(request, HTTPAuthorizationCredentials(scheme="Bearer", credentials=token), db)
+        except HTTPException as e:
+            return _unauthorized(str(e.detail))
+    pv = request.headers.get("mcp-protocol-version")
+    if pv is not None and pv not in SUPPORTED_VERSIONS:
+        return JSONResponse(_error(None, INVALID_REQUEST, f"Unsupported MCP-Protocol-Version {pv}"), status_code=400)
+    try:
+        body = json.loads(await request.body())
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JSONResponse(_error(None, PARSE_ERROR, "Parse error"), status_code=400)
+    if isinstance(body, list):  # JSON-RPC batch (2025-03-26)
+        if not body:
+            return JSONResponse(_error(None, INVALID_REQUEST, "Empty batch"), status_code=400)
+        replies = [r for m in body if (r := await run_in_threadpool(handle, p, m)) is not None]
+        return JSONResponse(replies) if replies else Response(status_code=202)
+    reply = await run_in_threadpool(handle, p, body)
+    if reply is None:
+        return Response(status_code=202)
+    return JSONResponse(reply)
+
+
+@router.get("/mcp")
+def mcp_get() -> Response:
+    # No server-initiated stream: the specification lets the server answer 405 here.
+    return Response(status_code=405, headers={"Allow": "POST"})
+
+
+@router.delete("/mcp")
+def mcp_delete() -> Response:
+    # Stateless server: there is no session to terminate.
+    return Response(status_code=405, headers={"Allow": "POST"})
