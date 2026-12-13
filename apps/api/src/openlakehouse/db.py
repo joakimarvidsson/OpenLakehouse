@@ -397,6 +397,8 @@ class SqlModel(Base):
     sql: Mapped[str] = mapped_column(Text)
     description: Mapped[str] = mapped_column(Text, default="")
     tests: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    materialization: Mapped[str] = mapped_column(String(16), default="table")
+    unique_key: Mapped[list[str]] = mapped_column(JSON, default=list)
     created_by: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_by: Mapped[str | None] = mapped_column(String(64), nullable=True)

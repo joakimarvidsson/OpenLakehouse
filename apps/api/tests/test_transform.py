@@ -366,7 +366,11 @@ def test_api_crud_graph_preview_and_build(client):
 
     b = client.as_("engineer").post(f"{base}/build", json={"select": "stats"})
     assert b.status_code == 202, b.text
-    assert client.submitted[-1] == ("sql_models", {"project": "p1", "select": "stats", "dry_run": False}, "engineer")
+    assert client.submitted[-1] == (
+        "sql_models",
+        {"project": "p1", "select": "stats", "dry_run": False, "full_refresh": False},
+        "engineer",
+    )
 
     # Edits that would break the graph are refused and nothing changes.
     assert client.put(f"{base}/clean", json={"sql": "SELECT * FROM {{ ref('stats') }}"}).status_code == 422
@@ -403,3 +407,119 @@ def test_project_delete_removes_model_definitions(client, control_db):
     assert client.as_("admin").delete("/api/projects/p1").status_code == 204
     with control_db.session_scope() as s:
         assert s.query(control_db.SqlModel).count() == 0
+
+
+# ------------------------------------------------------------------ incremental models
+
+INC_SQL = """SELECT symbol, trade_date, close FROM lakehouse.slv_markets.bars
+{% if is_incremental() %} WHERE trade_date > (SELECT max(trade_date) FROM {{ this }}) {% endif %}"""
+
+
+def Inc(sql: str = INC_SQL, keys: tuple[str, ...] = ()) -> tf.ModelDef:
+    return tf.ModelDef("bars_inc", "mdl_demo", sql, materialization="incremental", unique_key=keys)
+
+
+def test_incremental_compiles_both_variants_and_excludes_itself_from_sources():
+    (p,) = tf.plan([Inc()])
+    assert "is_incremental" not in p.compiled and "WHERE trade_date" not in p.compiled
+    assert "lakehouse.mdl_demo.bars_inc" in p.compiled_incremental
+    assert p.sources == ["slv_markets.bars"]
+    with pytest.raises(tf.ModelError, match="only"):
+        tf.plan([M("t", "SELECT * FROM {{ this }}")])  # {{ this }} is for incremental models only
+
+
+@pytest.mark.parametrize(
+    ("mat", "keys", "match"),
+    [
+        ("view", [], "materialization"),
+        ("table", ["id"], "only applies"),
+        ("incremental", ["a b"], "invalid"),
+        ("incremental", ["a", "a"], "distinct"),
+    ],
+)
+def test_invalid_materialization(mat, keys, match):
+    with pytest.raises(tf.ModelError, match=match):
+        tf.validate_materialization(mat, keys)
+
+
+def _append_bars(catalog, rows):
+    t = catalog.load_table("slv_markets.bars")
+    t.append(pa.Table.from_pylist(rows, schema=t.schema().as_arrow()))
+
+
+def test_incremental_append_adds_only_new_rows(catalog):
+    model = Inc()
+    tf.build(FakeCtx(catalog, {"project": "demo"}), loader=_loader([model]))
+    assert catalog.load_table("mdl_demo.bars_inc").scan().to_arrow().num_rows == 5
+    _append_bars(catalog, [{"symbol": "AAA", "trade_date": dt.date(2024, 1, 4), "close": 12.0}])
+    ctx = FakeCtx(catalog, {"project": "demo"})
+    out = tf.build(ctx, loader=_loader([model]))
+    assert out.rows_out == 1 and any("appended 1 rows" in m for m in ctx.logs)
+    assert catalog.load_table("mdl_demo.bars_inc").scan().to_arrow().num_rows == 6
+    # Nothing new: no write.
+    ctx = FakeCtx(catalog, {"project": "demo"})
+    tf.build(ctx, loader=_loader([model]))
+    assert any("unchanged 0 rows" in m for m in ctx.logs)
+    # Full refresh rebuilds from scratch.
+    tf.build(FakeCtx(catalog, {"project": "demo", "full_refresh": True}), loader=_loader([model]))
+    assert catalog.load_table("mdl_demo.bars_inc").scan().to_arrow().num_rows == 6
+
+
+def test_incremental_merge_updates_and_inserts_on_unique_key(catalog):
+    sql = """SELECT symbol, max(trade_date) AS last_date, last(close ORDER BY trade_date) AS last_close
+    FROM lakehouse.slv_markets.bars
+    {% if is_incremental() %} WHERE trade_date >= (SELECT max(last_date) FROM {{ this }}) {% endif %}
+    GROUP BY symbol"""
+    model = Inc(sql, ("symbol",))
+    tf.build(FakeCtx(catalog, {"project": "demo"}), loader=_loader([model]))
+    _append_bars(
+        catalog,
+        [
+            {"symbol": "AAA", "trade_date": dt.date(2024, 1, 4), "close": 12.0},
+            {"symbol": "DDD", "trade_date": dt.date(2024, 1, 4), "close": 7.0},
+        ],
+    )
+    ctx = FakeCtx(catalog, {"project": "demo"})
+    tf.build(ctx, loader=_loader([model]))
+    assert any("merged" in m and "1 inserted" in m for m in ctx.logs), ctx.logs
+    got = {r["symbol"]: r["last_close"] for r in catalog.load_table("mdl_demo.bars_inc").scan().to_arrow().to_pylist()}
+    assert got == {"AAA": 12.0, "BBB": 19.0, "CCC": 5.0, "DDD": 7.0}
+
+
+def test_incremental_merge_refuses_duplicate_keys_in_a_batch(catalog):
+    model = Inc(keys=("symbol",))
+    tf.build(FakeCtx(catalog, {"project": "demo", "full_refresh": True}), loader=_loader([model]))
+    _append_bars(
+        catalog,
+        [
+            {"symbol": "AAA", "trade_date": dt.date(2024, 1, 4), "close": 12.0},
+            {"symbol": "AAA", "trade_date": dt.date(2024, 1, 5), "close": 13.0},
+        ],
+    )
+    before = catalog.load_table("mdl_demo.bars_inc").current_snapshot().snapshot_id
+    with pytest.raises(tf.ModelError, match="share a unique_key"):
+        tf.build(FakeCtx(catalog, {"project": "demo"}), loader=_loader([model]))
+    assert catalog.load_table("mdl_demo.bars_inc").current_snapshot().snapshot_id == before
+
+
+def test_api_incremental_fields(client):
+    base = "/api/projects/Demo/models"
+    body = {
+        "name": "inc",
+        "sql": INC_SQL.replace("bars_inc", "inc"),
+        "materialization": "incremental",
+        "unique_key": ["symbol"],
+    }
+    r = client.post(base, json=body)
+    assert r.status_code == 201, r.text
+    assert r.json()["materialization"] == "incremental" and r.json()["unique_key"] == ["symbol"]
+    g = client.get("/api/projects/Demo/models-graph").json()["models"][0]
+    assert "lakehouse.mdl_demo.inc" in g["compiled_incremental_sql"]
+    # A table model cannot keep incremental templating; switching both clears the key.
+    assert client.put(f"{base}/inc", json={"materialization": "table"}).status_code == 422
+    r = client.put(f"{base}/inc", json={"materialization": "table", "sql": "SELECT 1 AS symbol"})
+    assert r.status_code == 200 and r.json()["unique_key"] == []
+    assert client.put(f"{base}/inc", json={"unique_key": ["x"]}).status_code == 422
+    assert client.post(base, json={**body, "name": "bad", "materialization": "view"}).status_code == 422
+    r = client.post(f"{base}/build", json={"full_refresh": True})
+    assert r.status_code == 202 and client.submitted[-1][1]["full_refresh"] is True

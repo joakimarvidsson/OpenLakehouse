@@ -140,18 +140,33 @@ export const api = {
   sqlModelGraph: (project: string) => request<SqlModelGraph>(`/projects/${enc(project)}/models-graph`),
   createSqlModel: (
     project: string,
-    body: { name: string; namespace?: string; sql: string; description?: string; tests?: SqlModelTest[] },
+    body: {
+      name: string;
+      namespace?: string;
+      sql: string;
+      description?: string;
+      tests?: SqlModelTest[];
+      materialization?: "table" | "incremental";
+      unique_key?: string[];
+    },
   ) => request<SqlModel>(`/projects/${enc(project)}/models`, { method: "POST", body }),
   updateSqlModel: (
     project: string,
     name: string,
-    body: { namespace?: string; sql?: string; description?: string; tests?: SqlModelTest[] },
+    body: {
+      namespace?: string;
+      sql?: string;
+      description?: string;
+      tests?: SqlModelTest[];
+      materialization?: "table" | "incremental";
+      unique_key?: string[];
+    },
   ) => request<SqlModel>(`/projects/${enc(project)}/models/${enc(name)}`, { method: "PUT", body }),
   deleteSqlModel: (project: string, name: string) =>
     request<void>(`/projects/${enc(project)}/models/${enc(name)}`, { method: "DELETE" }),
   previewSqlModel: (project: string, name: string, limit = 100) =>
     request<SqlModelPreview>(`/projects/${enc(project)}/models/${enc(name)}/preview`, { method: "POST", body: { limit } }),
-  buildSqlModels: (project: string, body: { select?: string; dry_run?: boolean } = {}) =>
+  buildSqlModels: (project: string, body: { select?: string; dry_run?: boolean; full_refresh?: boolean } = {}) =>
     request<Run>(`/projects/${enc(project)}/models/build`, { method: "POST", body }),
 
   pipelines: () => request<Pipeline[]>("/pipelines"),

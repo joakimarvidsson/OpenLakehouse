@@ -96,7 +96,7 @@ CAPABILITIES: list[dict[str, Any]] = [
         "M2",
         "SELECT models per project with {{ ref() }} dependencies, built in DAG order by the sql_models pipeline; "
         "data tests run before the Iceberg table is written; full refresh with additive schema evolution; "
-        "Transforms page (ADR-0026). Incremental models: planned",
+        "incremental models append or merge on a unique key; Transforms page (ADR-0026)",
     ),
     _c("workspace", "Projects", "implemented", "M1"),
     _c(

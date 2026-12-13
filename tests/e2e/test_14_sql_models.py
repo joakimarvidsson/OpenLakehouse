@@ -125,3 +125,43 @@ def test_roles(users, project):
     assert users["analyst"].post(base, json={"name": "x", "sql": "SELECT 1"}).status_code == 403
     assert users["analyst"].post(f"{base}/build", json={}).status_code == 403
     assert users["analyst"].delete(f"{base}/daily_returns").status_code == 403
+
+
+def test_incremental_model_appends_and_merges_only_new_rows(users, suffix):
+    eng, ana = users["engineer"], users["analyst"]
+    name = f"models_inc_{suffix}"
+    eng.ok("POST", "/projects", json={"name": name})
+    src_ns, ns = f"sbx_inc_{suffix}", f"mdl_models_inc_{suffix}"
+    src = f"lakehouse.{src_ns}.events"
+    eng.ok("POST", "/catalog/namespaces", json={"name": src_ns})
+    eng.ok("POST", "/sql/execute", json={"sql": f"CREATE TABLE {src} (id BIGINT, symbol VARCHAR, px DOUBLE)"})
+    eng.ok("POST", "/sql/execute", json={"sql": f"INSERT INTO {src} VALUES (1, 'AAA', 1.0), (2, 'BBB', 2.0)"})
+    base = f"/projects/{name}/models"
+    inc = "{% if is_incremental() %} WHERE id > (SELECT max(id) FROM {{ this }}) {% endif %}"
+    eng.ok(
+        "POST", base, json={"name": "events_log", "materialization": "incremental", "sql": f"SELECT * FROM {src} {inc}"}
+    )
+    latest = (
+        "SELECT symbol, max(id) AS last_id, arg_max(px, id) AS last_px FROM "
+        + src
+        + " {% if is_incremental() %} WHERE id > (SELECT max(last_id) FROM {{ this }}) {% endif %} GROUP BY symbol"
+    )
+    eng.ok(
+        "POST",
+        base,
+        json={"name": "latest_px", "materialization": "incremental", "unique_key": ["symbol"], "sql": latest},
+    )
+
+    assert build(eng, name)["status"] == "succeeded"
+    assert sql(ana, f"SELECT count(*) FROM lakehouse.{ns}.events_log") == [[2]]
+    eng.ok("POST", "/sql/execute", json={"sql": f"INSERT INTO {src} VALUES (3, 'AAA', 3.0), (4, 'CCC', 4.0)"})
+    run = build(eng, name)
+    assert run["status"] == "succeeded", run["error"]
+    # Append: only the two new rows were added (no duplicates of 1 and 2).
+    assert sql(ana, f"SELECT id FROM lakehouse.{ns}.events_log ORDER BY id") == [[1], [2], [3], [4]]
+    # Merge: AAA updated in place, CCC inserted, BBB untouched.
+    got = sql(ana, f"SELECT symbol, last_id, last_px FROM lakehouse.{ns}.latest_px ORDER BY symbol")
+    assert got == [["AAA", 3, 3.0], ["BBB", 2, 2.0], ["CCC", 4, 4.0]]
+    # Full refresh gives the same contents.
+    assert build(eng, name, full_refresh=True)["status"] == "succeeded"
+    assert sql(ana, f"SELECT count(*) FROM lakehouse.{ns}.events_log") == [[4]]

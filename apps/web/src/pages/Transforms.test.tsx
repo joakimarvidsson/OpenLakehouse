@@ -27,6 +27,8 @@ const MODEL: SqlModel = {
   sql: "SELECT * FROM {{ ref('clean') }}",
   description: "",
   tests: [{ type: "unique", column: "symbol" }],
+  materialization: "table",
+  unique_key: [],
   depends_on: ["clean"],
   created_by: "eng",
   created_at: "2026-12-13T00:00:00Z",
@@ -52,6 +54,23 @@ describe("ModelEditor", () => {
       { type: "unique", column: "symbol" },
       { type: "min_rows", min_rows: 1 },
     ]);
+  });
+
+  it("sends incremental settings with the unique key", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify(MODEL), { status: 201 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const onSaved = vi.fn();
+    wrap(<ModelEditor project="p" model={null} canEdit canPreview onSaved={onSaved} />);
+    const user = userEvent.setup();
+    await user.type(screen.getByTestId("model-name"), "inc");
+    await user.selectOptions(screen.getByTestId("model-materialization"), "incremental");
+    expect(screen.getByTestId("model-incremental-hint")).toHaveTextContent("is_incremental()");
+    await user.type(screen.getByTestId("model-unique-key"), "symbol, trade_date");
+    await user.click(screen.getByTestId("model-save"));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    const body = JSON.parse(String(fetchMock.mock.calls[0]![1]?.body));
+    expect(body.materialization).toBe("incremental");
+    expect(body.unique_key).toEqual(["symbol", "trade_date"]);
   });
 
   it("rejects bad names and bad tests JSON before calling the API", async () => {

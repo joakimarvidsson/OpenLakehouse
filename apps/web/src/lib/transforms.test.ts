@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MODEL_NAME, modelRefs, parseTests, testLabel } from "./transforms";
+import { MODEL_NAME, modelRefs, parseKeys, parseTests, testLabel } from "./transforms";
 
 describe("transforms helpers", () => {
   it("finds refs in order of first use", () => {
@@ -20,6 +20,11 @@ describe("transforms helpers", () => {
     expect(parseTests("{")).toHaveProperty("error");
     expect(parseTests('{"type":"unique"}')).toHaveProperty("error");
     expect(parseTests('[{"column":"id"}]')).toHaveProperty("error");
+  });
+
+  it("splits unique keys", () => {
+    expect(parseKeys(" a, b ,, c ")).toEqual(["a", "b", "c"]);
+    expect(parseKeys("")).toEqual([]);
   });
 
   it("labels tests", () => {

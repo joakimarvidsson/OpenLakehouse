@@ -827,6 +827,8 @@ export interface SqlModel {
   sql: string;
   description: string;
   tests: SqlModelTest[];
+  materialization: "table" | "incremental";
+  unique_key: string[];
   depends_on: string[];
   created_by: string;
   created_at: string;

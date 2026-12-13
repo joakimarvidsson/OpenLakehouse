@@ -40,6 +40,17 @@ export function testLabel(t: SqlModelTest): string {
   return t.warn_only ? `${base} (warn)` : base;
 }
 
+/** Split the unique-key input ("a, b") into column names. */
+export function parseKeys(text: string): string[] {
+  return text
+    .split(",")
+    .map((k) => k.trim())
+    .filter(Boolean);
+}
+
+export const INCREMENTAL_HINT =
+  "{% if is_incremental() %} WHERE trade_date > (SELECT max(trade_date) FROM {{ this }}) {% endif %}";
+
 export const MODEL_TEMPLATE = `-- One SELECT. Reference other models with {{ ref('model_name') }}.
 SELECT symbol, count(*) AS days, avg(ret_1d) AS mean_ret_1d
 FROM lakehouse.gld_markets.fct_daily_features

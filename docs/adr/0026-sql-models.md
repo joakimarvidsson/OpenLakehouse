@@ -45,13 +45,18 @@ use Delta Live Tables or dbt. Options considered:
 7. **Ownership**: a model writes only to a table carrying `olh.model=<project id>/<model>`. A pipeline-owned table or
    another project's model table with the same identifier is never overwritten. Deleting a model or a project keeps
    its tables.
-8. **Lineage**: tables read by the compiled SQL (parsed with sqlglot) become lineage edges to the model table and
+8. **Incremental models** (`materialization: incremental`, optional `unique_key`): the first build and builds with
+   `full_refresh` create or replace the table; later builds compile the SQL with its
+   `{% if is_incremental() %} … {% endif %}` block kept and `{{ this }}` resolved to the model's own table, so the
+   SELECT returns only new rows. The batch is appended, or merged on `unique_key` with pyiceberg `upsert` (matching
+   rows updated, others inserted). A batch with duplicate or null keys is refused before anything is written. Data
+   tests check the new batch. Exactly this block form is supported (no nesting, no other Jinja).
+9. **Lineage**: tables read by the compiled SQL (parsed with sqlglot) become lineage edges to the model table and
    OpenLineage events, like other pipeline steps.
 
 ## Consequences
 - No new dependency (sqlglot, DuckDB, pyiceberg are already locked).
-- Not covered yet: incremental materializations (append/merge on a key with a watermark), views, snapshots (SCD2),
-  macros, Git-backed model files and import of existing dbt projects. Incremental models are the next step; they
-  should reuse the connectors' merge-on-key writer.
+- Not covered yet: views, snapshots (SCD2), macros, Git-backed model files and import of existing dbt projects.
+  Incremental merges rewrite the files that contain matched keys (copy-on-write through pyiceberg `upsert`).
 - Models run as the pipeline (writer) identity: an engineer can read any table through a model, which matches the
   engineer role's existing write access. Per-user catalog principals (M6 part 2) would let builds run as the user.

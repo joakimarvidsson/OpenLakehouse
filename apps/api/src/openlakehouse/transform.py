@@ -15,6 +15,12 @@ The refs form a DAG; the ``sql_models`` pipeline builds the selected models in d
    builds remain available through time travel;
 5. record lineage edges from the tables the SQL reads to the model's table.
 
+Incremental models (``materialization="incremental"``) build in full the first time (or with ``full_refresh``);
+afterwards the SQL is compiled with its ``{% if is_incremental() %} … {% endif %}`` block kept and ``{{ this }}``
+pointing at the model's own table, so it selects only new rows, and the result is appended, or merged on the
+model's ``unique_key`` (pyiceberg upsert: matching rows updated, others inserted). Data tests then check the new
+batch, not the whole table.
+
 Ownership: a model writes only to a table it created. The table carries the ``olh.model`` property
 (``<project id>/<model name>``); an existing table without that exact property (a Bronze/Silver table of a
 pipeline, another project's model) is never overwritten.
@@ -39,7 +45,10 @@ NAME_RE = re.compile(r"[a-z][a-z0-9_]{0,62}")
 NAMESPACE_RE = re.compile(r"[a-z][a-z0-9_]{0,62}")
 COLUMN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}")
 REF_RE = re.compile(r"\{\{\s*ref\(\s*(?:'([^']*)'|\"([^\"]*)\")\s*\)\s*\}\}")
+THIS_RE = re.compile(r"\{\{\s*this\s*\}\}")
+INCREMENTAL_BLOCK_RE = re.compile(r"\{%-?\s*if\s+is_incremental\(\)\s*-?%\}(.*?)\{%-?\s*endif\s*-?%\}", re.S)
 TEMPLATE_RE = re.compile(r"\{\{|\{%")
+MATERIALIZATIONS = ("table", "incremental")
 MODEL_PROPERTY = "olh.model"
 CATALOG = "lakehouse"
 # Namespaces owned by platform pipelines or the platform itself; models cannot target them.
@@ -145,6 +154,12 @@ class ModelDef:
     sql: str
     description: str = ""
     tests: tuple[DataTest, ...] = ()
+    materialization: str = "table"
+    unique_key: tuple[str, ...] = ()
+
+    @property
+    def incremental(self) -> bool:
+        return self.materialization == "incremental"
 
     @property
     def table(self) -> str:
@@ -174,6 +189,20 @@ def validate_namespace(namespace: str) -> str:
     return namespace
 
 
+def validate_materialization(materialization: str, unique_key: Iterable[str]) -> tuple[str, tuple[str, ...]]:
+    if materialization not in MATERIALIZATIONS:
+        raise ModelError(f"materialization must be one of {', '.join(MATERIALIZATIONS)}")
+    keys = tuple(unique_key or ())
+    if keys and materialization != "incremental":
+        raise ModelError("unique_key only applies to incremental models")
+    if len(keys) > 8 or len(set(keys)) != len(keys):
+        raise ModelError("unique_key is at most 8 distinct columns")
+    for k in keys:
+        if not isinstance(k, str) or not COLUMN_RE.fullmatch(k):
+            raise ModelError(f"invalid unique_key column {k!r}")
+    return materialization, keys
+
+
 def default_namespace(project_name: str) -> str:
     slug = re.sub(r"[^a-z0-9_]+", "_", project_name.lower()).strip("_") or "project"
     return f"mdl_{slug}"[:63].rstrip("_")
@@ -190,8 +219,14 @@ def refs(sql: str) -> list[str]:
     return out
 
 
-def compile_sql(model: ModelDef, by_name: dict[str, ModelDef]) -> str:
-    """Resolve refs to qualified tables and check the result is exactly one SELECT."""
+def compile_sql(model: ModelDef, by_name: dict[str, ModelDef], incremental: bool = False) -> str:
+    """Resolve refs (and, for incremental models, ``{{ this }}`` and the ``is_incremental()`` block) and check
+    the result is exactly one SELECT. ``incremental`` keeps the block's contents (the table already exists);
+    otherwise the block is removed (first build or full refresh)."""
+    sql = model.sql
+    if model.incremental:
+        sql = INCREMENTAL_BLOCK_RE.sub(lambda m: m.group(1) if incremental else "", sql)
+        sql = THIS_RE.sub(model.qualified, sql)
 
     def sub(m: re.Match[str]) -> str:
         name = m.group(1) if m.group(1) is not None else m.group(2)
@@ -200,9 +235,13 @@ def compile_sql(model: ModelDef, by_name: dict[str, ModelDef]) -> str:
             raise ModelError(f"model {model.name!r} references unknown model {name!r}")
         return target.qualified
 
-    compiled = REF_RE.sub(sub, model.sql).strip().rstrip(";").strip()
+    compiled = REF_RE.sub(sub, sql).strip().rstrip(";").strip()
     if TEMPLATE_RE.search(compiled):
-        raise ModelError(f"model {model.name!r}: only {{{{ ref('name') }}}} templates are supported")
+        extra = "" if model.incremental else " (incremental models also support {{ this }} and is_incremental())"
+        raise ModelError(
+            f"model {model.name!r}: only {{{{ ref('name') }}}}, {{{{ this }}}} and "
+            f"{{% if is_incremental() %}}…{{% endif %}} templates are supported{extra}"
+        )
     try:
         stmts = duckdb.extract_statements(compiled)
     except duckdb.ParserException as e:
@@ -242,6 +281,7 @@ class PlannedModel:
     compiled: str
     depends_on: list[str]
     sources: list[str] = field(default_factory=list)
+    compiled_incremental: str | None = None
 
 
 def plan(models: Iterable[ModelDef], select: str | None = None) -> list[PlannedModel]:
@@ -308,7 +348,9 @@ def plan(models: Iterable[ModelDef], select: str | None = None) -> list[PlannedM
     for n in order:
         m = by_name[n]
         compiled = compile_sql(m, by_name)
-        out.append(PlannedModel(m, compiled, deps[n], source_tables(compiled)))
+        inc = compile_sql(m, by_name, incremental=True) if m.incremental else None
+        sources = [t for t in source_tables(inc or compiled) if t != m.table]
+        out.append(PlannedModel(m, compiled, deps[n], sources, inc))
     return out
 
 
@@ -390,35 +432,81 @@ def owner_tag(project_id: str, model: str) -> str:
     return f"{project_id}/{model}"
 
 
-def materialize(catalog: Any, model: ModelDef, data: pa.Table, owner: str, run_id: str) -> int | None:
-    """Create or evolve the model's table and overwrite its contents. Returns the new snapshot id."""
+def load_owned(catalog: Any, model: ModelDef, owner: str) -> Any | None:
+    """The model's table if it exists (None if not). Raises if it exists but another owner created it."""
     from pyiceberg.exceptions import NoSuchTableError
 
+    try:
+        tbl = catalog.load_table(model.table)
+    except NoSuchTableError:
+        return None
+    found = tbl.properties.get(MODEL_PROPERTY)
+    if found != owner:
+        raise ModelError(
+            f"{model.table} exists and is not owned by this model ({MODEL_PROPERTY}={found!r}); refusing to write it"
+        )
+    return tbl
+
+
+@dataclass
+class WriteOutcome:
+    mode: str  # created | replaced | appended | merged | unchanged
+    rows: int
+    snapshot_id: int | None
+    inserted: int | None = None
+    updated: int | None = None
+
+
+def materialize(
+    catalog: Any, model: ModelDef, data: pa.Table, owner: str, run_id: str, mode: str = "overwrite"
+) -> WriteOutcome:
+    """Write the model's result. ``mode``: ``overwrite`` (full refresh), ``append`` or ``merge`` (on the model's
+    unique key). A missing table is always created and filled. The schema evolves additively first."""
     from .lakehouse.tables import DEFAULT_TABLE_PROPERTIES, conform, ensure_namespace
 
     data = normalize(data)
     ensure_namespace(catalog, model.namespace, {"comment": "SQL models (ADR-0026)"})
-    try:
-        tbl = catalog.load_table(model.table)
-    except NoSuchTableError:
+    tbl = load_owned(catalog, model, owner)
+    created = tbl is None
+    if created:
         props = {**DEFAULT_TABLE_PROPERTIES, MODEL_PROPERTY: owner}
         if model.description:
             props["comment"] = model.description[:1000]
         tbl = catalog.create_table(model.table, schema=data.schema, properties=props)
+        mode = "overwrite"
     else:
-        found = tbl.properties.get(MODEL_PROPERTY)
-        if found != owner:
-            raise ModelError(
-                f"{model.table} exists and is not owned by this model "
-                f"({MODEL_PROPERTY}={found!r}); refusing to overwrite it"
-            )
         with tbl.update_schema() as upd:
             upd.union_by_name(data.schema)
         tbl = catalog.load_table(model.table)
-    tbl.overwrite(conform(data, tbl), snapshot_properties={"olh.run_id": run_id, MODEL_PROPERTY: owner})
+    snap_props = {"olh.run_id": run_id, MODEL_PROPERTY: owner}
+    batch = conform(data, tbl)
+    out = WriteOutcome("created" if created else "replaced", batch.num_rows, None)
+    if mode == "overwrite":
+        tbl.overwrite(batch, snapshot_properties=snap_props)
+    elif not batch.num_rows:
+        out.mode = "unchanged"
+    elif mode == "append":
+        tbl.append(batch, snapshot_properties=snap_props)
+        out.mode = "appended"
+    elif mode == "merge":
+        keys = list(model.unique_key)
+        missing = [k for k in keys if k not in batch.column_names]
+        if missing:
+            raise ModelError(f"model {model.name}: unique_key columns {missing} are not in the result")
+        dupes = batch.num_rows - batch.group_by(keys).aggregate([]).num_rows
+        if dupes:
+            raise ModelError(f"model {model.name}: {dupes} rows share a unique_key with another row in this batch")
+        nulls = sum(batch[k].null_count for k in keys)
+        if nulls:
+            raise ModelError(f"model {model.name}: unique_key columns contain {nulls} null values")
+        res = tbl.upsert(batch, join_cols=keys)
+        out.mode, out.inserted, out.updated = "merged", res.rows_inserted, res.rows_updated
+    else:  # pragma: no cover — internal callers only
+        raise ValueError(mode)
     tbl = catalog.load_table(model.table)
     snap = tbl.current_snapshot()
-    return snap.snapshot_id if snap else None
+    out.snapshot_id = snap.snapshot_id if snap else None
+    return out
 
 
 # ------------------------------------------------------------------ pipeline
@@ -448,6 +536,8 @@ def row_to_def(row: Any) -> ModelDef:
         sql=row.sql,
         description=row.description or "",
         tests=tuple(DataTest.parse(t) for t in (row.tests or [])),
+        materialization=getattr(row, "materialization", None) or "table",
+        unique_key=tuple(getattr(row, "unique_key", None) or ()),
     )
 
 
@@ -467,10 +557,15 @@ def build(ctx: StepContext, loader: Loader | None = None) -> StepOutcome:
     total = 0
     snapshot = None
     failed_warn = 0
+    full_refresh = bool(ctx.params.get("full_refresh"))
     for p in planned:
         m = p.model
-        ctx.log(f"model {m.name} → {m.table}")
-        data = ctx.sql(p.compiled)
+        owner = owner_tag(project_id, m.name)
+        sql, mode = p.compiled, "overwrite"
+        if m.incremental and not full_refresh and load_owned(ctx.catalog, m, owner) is not None:
+            sql, mode = p.compiled_incremental or p.compiled, "merge" if m.unique_key else "append"
+        ctx.log(f"model {m.name} → {m.table} ({'full refresh' if mode == 'overwrite' else 'incremental ' + mode})")
+        data = ctx.sql(sql)
         blocking = []
         for t in m.tests:
             ok, observed, expected = run_test(t, data)
@@ -488,10 +583,12 @@ def build(ctx: StepContext, loader: Loader | None = None) -> StepOutcome:
             ctx.log(f"dry run: {m.name} produced {data.num_rows} rows; table not written")
             total += data.num_rows
             continue
-        snapshot = materialize(ctx.catalog, m, data, owner_tag(project_id, m.name), ctx.run_id)
+        res = materialize(ctx.catalog, m, data, owner, ctx.run_id, mode)
+        snapshot = res.snapshot_id or snapshot
         total += data.num_rows
         ctx.lineage(p.sources or [f"model:{m.name}"], [m.table])
-        ctx.log(f"model {m.name}: wrote {data.num_rows} rows (snapshot {snapshot})")
+        detail = f", {res.inserted} inserted, {res.updated} updated" if res.mode == "merged" else ""
+        ctx.log(f"model {m.name}: {res.mode} {data.num_rows} rows{detail} (snapshot {res.snapshot_id})")
     msg = f"{len(planned)} model(s), {total} rows"
     if failed_warn:
         msg += f", {failed_warn} warning test(s) failed"
@@ -516,6 +613,7 @@ pipeline = Pipeline(
         Param("project", "string", "", "Workspace project whose models are built (name or id)"),
         Param("select", "string", "", "Build one model and its upstream models ('+name': it and its downstream)"),
         Param("dry_run", "boolean", False, "Run the SQL and the data tests without writing tables"),
+        Param("full_refresh", "boolean", False, "Rebuild incremental models from scratch instead of adding to them"),
     ],
     steps=[Step("build_models", "Compile, test and materialize the project's SQL models", build)],
     validate=_validate,

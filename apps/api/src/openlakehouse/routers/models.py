@@ -37,6 +37,8 @@ class ModelIn(BaseModel):
     sql: str = Field(min_length=1, max_length=200_000)
     description: str = Field("", max_length=4000)
     tests: list[dict[str, Any]] = Field(default_factory=list, max_length=50)
+    materialization: str = Field("table", max_length=16)
+    unique_key: list[str] = Field(default_factory=list, max_length=8)
 
 
 class ModelPatch(BaseModel):
@@ -44,11 +46,14 @@ class ModelPatch(BaseModel):
     sql: str | None = Field(None, min_length=1, max_length=200_000)
     description: str | None = Field(None, max_length=4000)
     tests: list[dict[str, Any]] | None = Field(None, max_length=50)
+    materialization: str | None = Field(None, max_length=16)
+    unique_key: list[str] | None = Field(None, max_length=8)
 
 
 class BuildIn(BaseModel):
     select: str = Field("", max_length=64)
     dry_run: bool = False
+    full_refresh: bool = False
 
 
 class PreviewIn(BaseModel):
@@ -69,6 +74,8 @@ def _out(row: SqlModel, proj: Project) -> dict[str, Any]:
         "sql": row.sql,
         "description": row.description,
         "tests": row.tests or [],
+        "materialization": row.materialization or "table",
+        "unique_key": row.unique_key or [],
         "depends_on": tf.refs(row.sql),
         "created_by": row.created_by,
         "created_at": row.created_at,
@@ -119,6 +126,7 @@ def create_model(project: str, body: ModelIn, p: Engineer, db: DB) -> dict[str, 
     try:
         name = tf.validate_name(body.name)
         namespace = tf.validate_namespace(body.namespace or tf.default_namespace(proj.name))
+        materialization, unique_key = tf.validate_materialization(body.materialization, body.unique_key)
     except tf.ModelError as e:
         raise HTTPException(422, str(e)) from None
     row = SqlModel(
@@ -128,6 +136,8 @@ def create_model(project: str, body: ModelIn, p: Engineer, db: DB) -> dict[str, 
         sql=body.sql,
         description=body.description,
         tests=_tests(body.tests),
+        materialization=materialization,
+        unique_key=list(unique_key),
         created_by=p.username,
     )
     existing = _rows(db, proj)
@@ -164,6 +174,17 @@ def update_model(project: str, name: str, body: ModelPatch, p: Engineer, db: DB)
         row.description = body.description
     if body.tests is not None:
         row.tests = _tests(body.tests)
+    if body.materialization is not None or body.unique_key is not None:
+        mat = body.materialization if body.materialization is not None else row.materialization
+        keys = body.unique_key if body.unique_key is not None else (row.unique_key or [])
+        if body.materialization == "table" and body.unique_key is None:
+            keys = []
+        try:
+            mat, keys_t = tf.validate_materialization(mat, keys)
+        except tf.ModelError as e:
+            db.rollback()
+            raise HTTPException(422, str(e)) from None
+        row.materialization, row.unique_key = mat, list(keys_t)
     try:
         _check(_defs(_rows(db, proj), replace=row))
     except HTTPException:
@@ -203,6 +224,9 @@ def graph(project: str, p: Viewer, db: DB) -> dict[str, Any]:
                 "depends_on": x.depends_on,
                 "sources": x.sources,
                 "compiled_sql": x.compiled,
+                "compiled_incremental_sql": x.compiled_incremental,
+                "materialization": x.model.materialization,
+                "unique_key": list(x.model.unique_key),
                 "tests": [t.label for t in x.model.tests],
             }
             for x in planned
@@ -246,7 +270,7 @@ def build(project: str, body: BuildIn, p: Engineer, db: DB) -> RunOut:
             tf.plan(_defs(_rows(db, proj)), body.select)
         except tf.ModelError as e:
             raise HTTPException(422, str(e)) from None
-    params = {"project": proj.id, "select": body.select, "dry_run": body.dry_run}
+    params = {"project": proj.id, "select": body.select, "dry_run": body.dry_run, "full_refresh": body.full_refresh}
     try:
         run_id = runner().submit("sql_models", params, p.username)
     except KeyError:
@@ -254,7 +278,11 @@ def build(project: str, body: BuildIn, p: Engineer, db: DB) -> RunOut:
     except ValueError as e:
         raise HTTPException(422, str(e)) from None
     audit(
-        "model.build", "allowed", p.username, proj.name, f"run {run_id} select={body.select!r} dry_run={body.dry_run}"
+        "model.build",
+        "allowed",
+        p.username,
+        proj.name,
+        f"run {run_id} select={body.select!r} dry_run={body.dry_run} full_refresh={body.full_refresh}",
     )
     run = db.scalar(select(PipelineRun).options(selectinload(PipelineRun.steps)).where(PipelineRun.id == run_id))
     assert run is not None

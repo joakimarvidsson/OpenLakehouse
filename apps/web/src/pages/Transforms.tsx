@@ -10,7 +10,16 @@ import { Card, EmptyState, PageHeader, QueryView } from "../components/ui";
 import { hasRole, useUser } from "../lib/auth";
 import { fmtRelative } from "../lib/format";
 import { useProject } from "../lib/project";
-import { MODEL_NAME, MODEL_TEMPLATE, modelRefs, parseTests, TESTS_TEMPLATE, testLabel } from "../lib/transforms";
+import {
+  INCREMENTAL_HINT,
+  MODEL_NAME,
+  MODEL_TEMPLATE,
+  modelRefs,
+  parseKeys,
+  parseTests,
+  TESTS_TEMPLATE,
+  testLabel,
+} from "../lib/transforms";
 
 const ENGINEER_NOTE = "Creating, editing and building models requires the engineer role; analysts can preview them.";
 
@@ -20,15 +29,27 @@ interface Draft {
   description: string;
   sql: string;
   tests: string;
+  materialization: "table" | "incremental";
+  uniqueKey: string;
 }
 
-const blank = (): Draft => ({ name: "", namespace: "", description: "", sql: MODEL_TEMPLATE, tests: TESTS_TEMPLATE });
+const blank = (): Draft => ({
+  name: "",
+  namespace: "",
+  description: "",
+  sql: MODEL_TEMPLATE,
+  tests: TESTS_TEMPLATE,
+  materialization: "table",
+  uniqueKey: "",
+});
 const fromModel = (m: SqlModel): Draft => ({
   name: m.name,
   namespace: m.namespace,
   description: m.description,
   sql: m.sql,
   tests: m.tests.length ? JSON.stringify(m.tests, null, 2) : "",
+  materialization: m.materialization ?? "table",
+  uniqueKey: (m.unique_key ?? []).join(", "),
 });
 
 export function ModelEditor({
@@ -64,7 +85,13 @@ export function ModelEditor({
     mutationFn: async () => {
       const parsed = parseTests(draft.tests);
       if ("error" in parsed) throw new Error(parsed.error);
-      const body = { sql: draft.sql, description: draft.description, tests: parsed.tests };
+      const body = {
+        sql: draft.sql,
+        description: draft.description,
+        tests: parsed.tests,
+        materialization: draft.materialization,
+        unique_key: draft.materialization === "incremental" ? parseKeys(draft.uniqueKey) : [],
+      };
       if (model) return api.updateSqlModel(project, model.name, { ...body, namespace: draft.namespace || undefined });
       return api.createSqlModel(project, { ...body, name: draft.name.trim(), namespace: draft.namespace.trim() || undefined });
     },
@@ -120,6 +147,31 @@ export function ModelEditor({
           <input value={draft.description} onChange={set("description")} disabled={!canEdit} maxLength={4000} data-testid="model-description" />
         </label>
       </div>
+      <div className="row-wrap">
+        <label className="field">
+          <span>Materialization</span>
+          <select
+            value={draft.materialization}
+            onChange={(e) => setDraft({ ...draft, materialization: e.target.value as Draft["materialization"] })}
+            disabled={!canEdit}
+            data-testid="model-materialization"
+          >
+            <option value="table">table (full refresh)</option>
+            <option value="incremental">incremental (append or merge)</option>
+          </select>
+        </label>
+        {draft.materialization === "incremental" && (
+          <label className="field field-grow">
+            <span>Unique key (merge on these columns; empty = append)</span>
+            <input value={draft.uniqueKey} onChange={set("uniqueKey")} disabled={!canEdit} className="mono" placeholder="symbol, trade_date" data-testid="model-unique-key" />
+          </label>
+        )}
+      </div>
+      {draft.materialization === "incremental" && (
+        <p className="muted small mono-wrap" data-testid="model-incremental-hint">
+          Select only new rows on later builds: {INCREMENTAL_HINT}
+        </p>
+      )}
       <label className="field">
         <span>SQL (one SELECT; reference models with {"{{ ref('name') }}"})</span>
         <textarea value={draft.sql} onChange={set("sql")} readOnly={!canEdit} rows={12} spellCheck={false} className="mono" data-testid="model-sql" />
@@ -186,6 +238,7 @@ export default function TransformsPage() {
   const [project, setProject] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
   const [lastRun, setLastRun] = useState<Run | null>(null);
+  const [fullRefresh, setFullRefresh] = useState(false);
 
   useEffect(() => {
     const list: Project[] = projects.data ?? [];
@@ -197,7 +250,7 @@ export default function TransformsPage() {
 
   const models = useQuery({ queryKey: ["sql-models", project], queryFn: () => api.sqlModels(project), enabled: Boolean(project) });
   const graph = useQuery({ queryKey: ["sql-model-graph", project], queryFn: () => api.sqlModelGraph(project), enabled: Boolean(project) });
-  const buildAll = useMutation({ mutationFn: () => api.buildSqlModels(project), onSuccess: setLastRun });
+  const buildAll = useMutation({ mutationFn: () => api.buildSqlModels(project, { full_refresh: fullRefresh }), onSuccess: setLastRun });
   const order = graph.data?.order ?? [];
   const byName = new Map((models.data ?? []).map((m) => [m.name, m]));
   const current = selected ? (byName.get(selected) ?? null) : null;
@@ -227,6 +280,12 @@ export default function TransformsPage() {
                 ))}
               </select>
             </label>
+            {canEdit && (
+              <label className="field-check small" title="Rebuild incremental models from scratch">
+                <input type="checkbox" checked={fullRefresh} onChange={(e) => setFullRefresh(e.target.checked)} data-testid="transforms-full-refresh" />
+                Full refresh
+              </label>
+            )}
             {canEdit && (
               <button type="button" className="btn btn-primary" disabled={!order.length || buildAll.isPending} onClick={() => buildAll.mutate()} data-testid="transforms-build-all">
                 <Icon name="play" /> {buildAll.isPending ? "Starting…" : "Build all"}
@@ -264,6 +323,7 @@ export default function TransformsPage() {
                         <th scope="col">#</th>
                         <th scope="col">Model</th>
                         <th scope="col">Table</th>
+                        <th scope="col">Materialization</th>
                         <th scope="col">Depends on</th>
                         <th scope="col">Tests</th>
                         <th scope="col">Updated</th>
@@ -284,6 +344,11 @@ export default function TransformsPage() {
                             </td>
                             <td className="mono small">
                               <Link to={`/data/${m.namespace}/${m.name}`}>{m.table}</Link>
+                            </td>
+                            <td className="small" data-testid="model-materialization-cell">
+                              {m.materialization === "incremental"
+                                ? `incremental${m.unique_key.length ? ` (merge on ${m.unique_key.join(", ")})` : " (append)"}`
+                                : "table"}
                             </td>
                             <td className="mono small">{m.depends_on.join(", ") || "—"}</td>
                             <td className="small">{m.tests.map(testLabel).join("; ") || "—"}</td>
