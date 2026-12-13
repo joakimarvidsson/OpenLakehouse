@@ -31,6 +31,7 @@ licensing: [`docs/research/licensing.md`](docs/research/licensing.md).
 | [0023](docs/adr/0023-domain-applications.md) | Domain applications: Numerai Classic plugin on synthetic Numerai-shaped data (medallion with per-era rank features; reuses M4 training and batch scoring); `numerai_submit` refused on every path (flag `OLH_NUMERAI_SUBMISSIONS_ENABLED` off by default, no upload client in this release); Signals, Crypto and markets research deferred | Accepted |
 | [0024](docs/adr/0024-governance-and-operations.md) | Governance and operations (M6): service accounts and hashed, role-capped, expiring API tokens; local-CA TLS front door on every browser origin; encrypted scheduled backups (`platform_backup`, AES-256-GCM, admin-only download, isolated restore) | Accepted |
 | [0025](docs/adr/0025-mcp-server.md) | MCP server (M7): Streamable HTTP at `/api/mcp`, API-token auth, role-filtered read-only tools on the reader catalog, audited | Accepted |
+| [0026](docs/adr/0026-sql-models.md) | SQL models (M2): native dbt-style SELECT models with `{{ ref() }}` per project, built by the `sql_models` pipeline in DAG order, data tests before write, full-refresh Iceberg materialization with additive schema evolution, ownership property; dbt-core and SQLMesh not adopted | Accepted |
 
 ## Decision log (small decisions not worth an ADR)
 - 2026-10-11 Pinned: Polaris 1.8.0, RustFS 1.0.1, Postgres 17.11, pyiceberg 0.12.0 (+pyiceberg-core), DuckDB 1.5.6.

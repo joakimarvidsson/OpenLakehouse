@@ -15,6 +15,7 @@ const SchedulesPage = lazy(() => import("./pages/Schedules"));
 const BackfillDetailPage = lazy(() => import("./pages/BackfillDetail"));
 const ConnectionsPage = lazy(() => import("./pages/Connections"));
 const NotebooksPage = lazy(() => import("./pages/Notebooks"));
+const TransformsPage = lazy(() => import("./pages/Transforms"));
 const ComputePage = lazy(() => import("./pages/Compute"));
 const SettingsPage = lazy(() => import("./pages/Settings"));
 const ModelsPage = lazy(() => import("./pages/Models"));
@@ -61,6 +62,7 @@ export function App() {
         <Route path="data" element={<Page><DataExplorerPage /></Page>} />
         <Route path="data/:ns/:table" element={<Page><DataExplorerPage /></Page>} />
         <Route path="sql" element={<Page><SqlEditorPage /></Page>} />
+        <Route path="transforms" element={<Page><TransformsPage /></Page>} />
         <Route path="pipelines" element={<Page><PipelinesPage /></Page>} />
         <Route path="pipelines/runs/:runId" element={<Page><RunDetailPage /></Page>} />
         <Route path="schedules" element={<Page><SchedulesPage /></Page>} />

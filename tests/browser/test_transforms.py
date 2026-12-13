@@ -1,0 +1,64 @@
+"""Transforms page (SQL models, ADR-0026) against the live stack: create a model, preview it, build it.
+
+Needs the Gold tables (scripts/acceptance.sh runs the e2e suite first).
+"""
+
+from __future__ import annotations
+
+import os
+import uuid
+
+import httpx
+import pytest
+from playwright.sync_api import Page, expect
+
+from .conftest import REPORTS, UI, login
+
+ADMIN = os.environ.get("OLH_ADMIN_USER", "admin")
+SQL = "SELECT symbol, count(*) AS days FROM lakehouse.gld_markets.fct_daily_features GROUP BY symbol"
+
+
+@pytest.fixture
+def project(admin_password):
+    tok = httpx.post(f"{UI}/api/auth/login", json={"username": ADMIN, "password": admin_password}).json()[
+        "access_token"
+    ]
+    api = httpx.Client(base_url=f"{UI}/api", headers={"Authorization": f"Bearer {tok}"}, timeout=60)
+    name = f"ui-tf-{uuid.uuid4().hex[:6]}"
+    api.post("/projects", json={"name": name, "description": "browser transforms"}).raise_for_status()
+    yield {"name": name, "api": api}
+    api.close()
+
+
+def test_create_preview_and_build_a_model(page: Page, admin_password, project):
+    login(page, ADMIN, admin_password)
+    page.get_by_test_id("nav-transforms").click()
+    page.get_by_test_id("transforms-project").select_option(project["name"])
+    page.get_by_test_id("model-name").fill("symbol_days")
+    page.get_by_test_id("model-sql").fill(SQL)
+    page.get_by_test_id("model-tests").fill('[{"type": "unique", "column": "symbol"}]')
+    page.get_by_test_id("model-save").click()
+    row = page.get_by_test_id("model-row").filter(has_text="symbol_days")
+    expect(row).to_have_count(1)
+    expect(row).to_contain_text("unique(symbol)")
+
+    page.get_by_test_id("model-preview").click()
+    expect(page.get_by_test_id("model-preview-result")).to_contain_text("row(s)")
+
+    page.get_by_test_id("transforms-build-all").click()
+    expect(page.get_by_test_id("transforms-run")).to_be_visible()
+    REPORTS.mkdir(exist_ok=True)
+    page.screenshot(path=str(REPORTS / "browser-transforms.png"), full_page=True)
+
+    api = project["api"]
+    runs = api.get("/pipelines/runs", params={"pipeline": "sql_models", "limit": 5}).json()
+    run_id = runs[0]["id"]
+    for _ in range(120):
+        run = api.get(f"/pipelines/runs/{run_id}").json()
+        if run["status"] in ("succeeded", "failed"):
+            break
+        page.wait_for_timeout(1000)
+    assert run["status"] == "succeeded", run.get("error")
+    ns = "mdl_" + project["name"].replace("-", "_")
+    n = api.post("/sql/execute", json={"sql": f"SELECT count(*) FROM lakehouse.{ns}.symbol_days"}).json()["rows"][0][0]
+    assert n > 0

@@ -78,6 +78,15 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | Domain (M5): committed Numerai-shaped fixture equals the generator output byte for byte; synthetic generator deterministic and covers every injected bad-row kind | ✅ | `domains/numerai/tests/test_tournament_generator.py` |
 | MySQL source | 🟡 | URL/driver/redaction unit-tested only (`test_failing_sql_connection_test_does_not_leak_password[mysql]`); no MySQL service in the e2e stack |
 
+### M2 — SQL models (ADR-0026)
+| Gate | Status | Test |
+|---|---|---|
+| Models with `{{ ref() }}` build in dependency order into Iceberg tables whose contents equal direct SQL; lineage recorded; a rebuild is a new snapshot and the previous build stays readable | 🟡 | `tests/e2e/test_14_sql_models.py::test_build_matches_direct_sql_with_lineage_and_time_travel`; `apps/api/tests/test_transform.py::test_build_materializes_in_order_with_lineage_and_snapshots` |
+| A failing data test fails the run and leaves the model's table and downstream tables untouched; warn-only tests do not block | 🟡 | `test_14_sql_models.py::test_failing_test_leaves_the_table_untouched`; `test_transform.py::test_failing_test_writes_nothing_and_stops_downstream`, `::test_warn_only_tests_do_not_block` |
+| Models cannot target pipeline namespaces, overwrite tables they do not own, or contain anything but one SELECT; graphs with cycles or unknown refs are refused at save | 🟡 | `test_14_sql_models.py::test_models_cannot_target_pipeline_tables_or_write_sql`; `test_transform.py::test_invalid_graphs_are_refused`, `::test_model_never_overwrites_a_table_it_does_not_own` |
+| Roles: viewer reads, analyst previews, engineer edits and builds | 🟡 | `test_14_sql_models.py::test_roles`; `test_transform.py::test_api_roles` |
+| Transforms page: create, preview and build a model | 🟡 | `tests/browser/test_transforms.py` |
+
 ### M6 — governance and operations (ADR-0024)
 | Gate | Status | Test |
 |---|---|---|
