@@ -1,0 +1,275 @@
+from __future__ import annotations
+
+import io
+import re
+from typing import Annotated, Any, Literal
+
+import duckdb
+import pyarrow.csv as pacsv
+import pyarrow.parquet as pq
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import Response
+from pydantic import BaseModel, Field
+from sqlalchemy import desc, select
+from sqlalchemy.orm import Session
+
+from .. import integrations
+from ..config import get_settings
+from ..db import QueryHistory, SavedQuery, get_db, session_scope, utcnow
+from ..lakehouse.catalog import access_for, get_catalog
+from ..lakehouse.query import CATALOG_ALIAS, SqlRejected, query_service
+from ..lakehouse.trino_engine import READ_STATEMENT_TYPES, TrinoFailure, trino_service
+from ..schemas import QueryHistoryOut, history_out
+from ..security import Analyst, audit
+
+router = APIRouter(prefix="/sql", tags=["sql"])
+
+QID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
+
+
+class ExecuteIn(BaseModel):
+    sql: str = Field(min_length=1, max_length=100_000)
+    engine: Literal["duckdb", "trino"] = "duckdb"
+    limit: int = Field(1000, ge=1, le=10_000)
+    query_id: str | None = Field(None, description="Client-generated id, lets the client cancel the query")
+
+
+@router.get("/engines")
+def engines(p: Analyst) -> list[dict[str, Any]]:
+    tr = integrations.status()["trino"]
+    write = access_for(p) == "write"
+    return [
+        {
+            "name": "duckdb",
+            "available": True,
+            "default": True,
+            "dialect": "duckdb",
+            "catalogs": [CATALOG_ALIAS],
+            "writes": write,
+            "description": "DuckDB (in-process) on Iceberg tables via the Polaris REST catalog",
+        },
+        {
+            "name": "trino",
+            "available": bool(tr["configured"] and tr["reachable"]),
+            "configured": tr["configured"],
+            "version": tr["version"],
+            "error": tr["error"] if tr["configured"] else None,
+            "default": False,
+            "dialect": "trino",
+            "catalogs": [CATALOG_ALIAS],
+            "writes": write,
+            "description": "Trino distributed SQL (full profile) on the same Iceberg tables; read-only catalog "
+            "for analysts, writes through the writer catalog for engineers",
+        },
+    ]
+
+
+def _available(engine: str) -> None:
+    if engine == "trino" and not trino_service().configured():
+        raise HTTPException(400, "Engine 'trino' is not available in this deployment (full profile only)")
+
+
+@router.post("/execute")
+async def execute(body: ExecuteIn, p: Analyst) -> dict[str, Any]:
+    _available(body.engine)
+    if body.query_id and not QID.match(body.query_id):
+        raise HTTPException(422, "query_id must be 8-64 chars [A-Za-z0-9-]")
+    access = access_for(p)
+    with session_scope() as db:
+        hist = QueryHistory(sql=body.sql, engine=body.engine, username=p.username, status="running")
+        if body.query_id:
+            hist.id = body.query_id
+        db.add(hist)
+        db.commit()
+        qid = hist.id
+    status, err, res = "failed", None, None
+    try:
+        if body.engine == "trino":
+            res = await run_in_threadpool(trino_service().execute, body.sql, access, body.limit, qid, None, p.username)
+        else:
+            res = await run_in_threadpool(query_service().execute, body.sql, access, body.limit, qid)
+        status = "succeeded"
+    except SqlRejected as e:
+        err = str(e)
+        audit("sql.execute", "denied", p.username, f"[{body.engine}] {body.sql[:490]}", err)
+        raise HTTPException(
+            403 if "require" in err or "not permitted" in err or "must target" in err else 400, err
+        ) from None
+    except TimeoutError as e:
+        status, err = "cancelled", str(e)
+        raise HTTPException(408, err) from None
+    except duckdb.Error as e:
+        err = str(e).split("\n\nLINE")[0][:2000]
+        # Polaris rejecting a commit for a read-only principal surfaces here as an engine error.
+        if "Forbidden" in err or "403" in err or "not authorized" in err.lower():
+            audit("sql.execute", "denied", p.username, body.sql[:500], err[:500])
+            raise HTTPException(403, err) from None
+        raise HTTPException(400, err) from None
+    except TrinoFailure as e:
+        err = str(e)
+        if e.denied:
+            audit("sql.execute", "denied", p.username, f"[trino] {body.sql[:490]}", err[:500])
+            raise HTTPException(403, err) from None
+        raise HTTPException(400, err) from None
+    finally:
+        with session_scope() as db:
+            h = db.get(QueryHistory, qid)
+            if h is not None:
+                h.status, h.error = status, err
+                if res is not None:
+                    h.elapsed_ms, h.row_count = res.elapsed_ms, res.row_count
+                db.commit()
+    if res.statement_type not in READ_STATEMENT_TYPES:
+        audit("sql.write", "allowed", p.username, f"[{res.engine}] {body.sql[:490]}")
+    return {
+        "query_id": res.query_id,
+        "engine": res.engine,
+        "columns": res.columns,
+        "rows": res.rows,
+        "row_count": res.row_count,
+        "truncated": res.truncated,
+        "elapsed_ms": res.elapsed_ms,
+        "statement_type": res.statement_type,
+    }
+
+
+@router.post("/{query_id}/cancel")
+def cancel(query_id: str, p: Analyst, db: Annotated[Session, Depends(get_db)]) -> dict[str, bool]:
+    h = db.get(QueryHistory, query_id)
+    if h is None:
+        raise HTTPException(404, "Unknown query")
+    if h.username != p.username and not p.has_role("admin"):
+        raise HTTPException(403, "Only the query owner or an admin can cancel it")
+    svc = trino_service() if h.engine == "trino" else query_service()
+    return {"cancelled": svc.cancel(query_id)}
+
+
+@router.get("/history", response_model=list[QueryHistoryOut])
+def history(
+    p: Analyst, db: Annotated[Session, Depends(get_db)], limit: int = Query(50, ge=1, le=500)
+) -> list[QueryHistoryOut]:
+    q = select(QueryHistory).order_by(desc(QueryHistory.started_at)).limit(limit)
+    if not p.has_role("admin"):
+        q = q.where(QueryHistory.username == p.username)
+    return [history_out(h) for h in db.scalars(q)]
+
+
+class SavedIn(BaseModel):
+    name: str = Field(min_length=1, max_length=128)
+    sql: str = Field(min_length=1, max_length=100_000)
+    description: str = ""
+
+
+def _saved(s: SavedQuery) -> dict[str, Any]:
+    return {
+        "id": s.id,
+        "name": s.name,
+        "sql": s.sql,
+        "description": s.description,
+        "created_by": s.created_by,
+        "created_at": s.created_at,
+        "updated_at": s.updated_at,
+    }
+
+
+@router.get("/saved")
+def list_saved(p: Analyst, db: Annotated[Session, Depends(get_db)]) -> list[dict[str, Any]]:
+    return [_saved(s) for s in db.scalars(select(SavedQuery).order_by(SavedQuery.name))]
+
+
+@router.post("/saved", status_code=201)
+def create_saved(body: SavedIn, p: Analyst, db: Annotated[Session, Depends(get_db)]) -> dict[str, Any]:
+    s = SavedQuery(name=body.name, sql=body.sql, description=body.description, created_by=p.username)
+    db.add(s)
+    db.commit()
+    return _saved(s)
+
+
+class SavedPatch(BaseModel):
+    name: str | None = Field(None, min_length=1, max_length=128)
+    sql: str | None = Field(None, min_length=1, max_length=100_000)
+    description: str | None = None
+
+
+@router.patch("/saved/{saved_id}")
+def update_saved(
+    saved_id: str, body: SavedPatch, p: Analyst, db: Annotated[Session, Depends(get_db)]
+) -> dict[str, Any]:
+    """Owner (or admin) edits a saved query. Dashboards that use it pick the new SQL up at their next refresh,
+    where it is checked again (ADR-0020)."""
+    s = db.get(SavedQuery, saved_id)
+    if s is None:
+        raise HTTPException(404, "Not found")
+    if s.created_by != p.username and not p.has_role("admin"):
+        raise HTTPException(403, "Only the owner or an admin can change a saved query")
+    for k, v in body.model_dump(exclude_unset=True).items():
+        if v is not None:
+            setattr(s, k, v)
+    s.updated_at = utcnow()
+    db.commit()
+    audit("sql.saved.update", "allowed", p.username, f"saved query {s.id}", s.name)
+    return _saved(s)
+
+
+@router.delete("/saved/{saved_id}", status_code=204)
+def delete_saved(saved_id: str, p: Analyst, db: Annotated[Session, Depends(get_db)]) -> Response:
+    s = db.get(SavedQuery, saved_id)
+    if s is None:
+        raise HTTPException(404, "Not found")
+    if s.created_by != p.username and not p.has_role("admin"):
+        raise HTTPException(403, "Only the owner or an admin can delete a saved query")
+    db.delete(s)
+    db.commit()
+    return Response(status_code=204)
+
+
+class ExportIn(BaseModel):
+    sql: str = Field(min_length=1, max_length=100_000)
+    format: Literal["csv", "parquet"] = "csv"
+
+
+@router.post("/export")
+async def export(body: ExportIn, p: Analyst) -> Response:
+    try:
+        tbl = await run_in_threadpool(
+            query_service().export_arrow, body.sql, access_for(p), get_settings().export_max_rows
+        )
+    except SqlRejected as e:
+        raise HTTPException(400, str(e)) from None
+    except duckdb.Error as e:
+        raise HTTPException(400, str(e)[:2000]) from None
+    buf = io.BytesIO()
+    if body.format == "csv":
+        pacsv.write_csv(tbl, buf)
+        media = "text/csv"
+    else:
+        pq.write_table(tbl, buf, compression="zstd")
+        media = "application/vnd.apache.parquet"
+    audit("sql.export", "allowed", p.username, body.sql[:500], f"{tbl.num_rows} rows as {body.format}")
+    return Response(
+        buf.getvalue(),
+        media_type=media,
+        headers={"Content-Disposition": f'attachment; filename="query-result.{body.format}"'},
+    )
+
+
+@router.get("/schema")
+def schema(p: Analyst) -> dict[str, Any]:
+    cat = get_catalog(access_for(p))
+    tables = []
+    for ns_t in cat.list_namespaces():
+        ns = ".".join(ns_t)
+        for t in cat.list_tables(ns):
+            try:
+                sch = cat.load_table(t).schema()
+            except Exception:  # noqa: BLE001,S112 — skip unreadable tables in autocomplete
+                continue
+            tables.append(
+                {
+                    "namespace": ns,
+                    "table": t[-1],
+                    "columns": [{"name": f.name, "type": str(f.field_type)} for f in sch.fields],
+                }
+            )
+    return {"catalog": CATALOG_ALIAS, "tables": tables}

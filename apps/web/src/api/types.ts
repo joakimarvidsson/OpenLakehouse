@@ -1,0 +1,809 @@
+// Types mirror docs/api-contract.md (v0, M1). The live OpenAPI document is authoritative.
+
+export type Role = "admin" | "engineer" | "analyst" | "viewer";
+export type Layer = "bronze" | "silver" | "gold" | "platform" | "sandbox" | "other" | (string & {});
+
+export interface User {
+  id: number | string;
+  username: string;
+  display_name: string | null;
+  role: Role;
+  disabled: boolean;
+  created_at: string;
+}
+
+export interface LoginResponse {
+  access_token: string;
+  token_type: string;
+  expires_in: number;
+  user: User;
+}
+
+export interface ServiceHealth {
+  name: string;
+  status: "up" | "down" | (string & {});
+  detail: string | null;
+  latency_ms: number | null;
+}
+
+export interface Health {
+  status: "ok" | "degraded" | (string & {});
+  services: ServiceHealth[];
+}
+
+export type RunStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled" | (string & {});
+export type RunTrigger = "manual" | "schedule" | "retry" | "backfill" | (string & {});
+
+export interface RunStep {
+  name: string;
+  status: string;
+  started_at: string | null;
+  finished_at: string | null;
+  rows_in: number | null;
+  rows_out: number | null;
+  snapshot_id: number | string | null;
+  message: string | null;
+}
+
+export interface Run {
+  id: string;
+  pipeline: string;
+  status: RunStatus;
+  params: Record<string, unknown>;
+  triggered_by: string | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  error: string | null;
+  steps: RunStep[];
+  // Orchestration fields (optional so older payloads and fixtures still type-check).
+  trigger?: RunTrigger;
+  /** 1-based attempt number; a run with max_retries=N can have up to N+1 attempts. */
+  attempt?: number;
+  max_retries?: number;
+  /** Id of the previous attempt this run retries. */
+  retry_of?: string | null;
+  /** Queued run that will not start before this time (a pending automatic retry). */
+  not_before?: string | null;
+  schedule_id?: string | null;
+  backfill_id?: string | null;
+  backfill_index?: number | null;
+  /** Execution backend (ADR-0017): "inprocess" (lite) or "dagster" (full profile). */
+  executor?: string | null;
+  /** Dagster run id once the run was launched/claimed on Dagster. */
+  external_run_id?: string | null;
+  /** Link to the run in the Dagster UI. */
+  external_url?: string | null;
+}
+
+export interface StartRunOptions {
+  max_retries?: number;
+  retry_delay_s?: number;
+}
+
+export interface TableFreshness {
+  namespace: string;
+  table: string;
+  layer: Layer;
+  last_updated: string | null;
+  current_snapshot_id: number | string | null;
+  total_records: number | null;
+}
+
+export type QueryStatus = "running" | "succeeded" | "failed" | "cancelled" | (string & {});
+
+export interface QueryHistory {
+  id: string;
+  sql: string;
+  status: QueryStatus;
+  engine: string;
+  elapsed_ms: number | null;
+  row_count: number | null;
+  error: string | null;
+  username: string;
+  started_at: string;
+}
+
+export interface Alert {
+  level: "error" | "warning" | "info" | (string & {});
+  message: string;
+  at: string;
+  link?: string | null;
+}
+
+export interface Gpu {
+  index: number;
+  name: string;
+  memory_total: number | null;
+  memory_used: number | null;
+  utilization: number | null;
+}
+
+export interface Worker {
+  name: string;
+  kind: string;
+  status: string;
+  running: number | boolean | null;
+}
+
+export interface Compute {
+  cpu_count: number;
+  cpu_percent: number;
+  load_avg: number[];
+  mem_total: number;
+  mem_used: number;
+  disk_total: number;
+  disk_used: number;
+  gpus: Gpu[];
+  gpu_note: string | null;
+  workers: Worker[];
+  queue: { running: number; queued: number };
+  limits: { max_concurrent_runs: number; query_timeout_s: number; max_result_rows: number };
+}
+
+export interface Overview {
+  services: ServiceHealth[];
+  recent_runs: Run[];
+  tables: TableFreshness[];
+  recent_queries: QueryHistory[];
+  alerts: Alert[];
+  resources: Compute;
+}
+
+export type CapabilityStatus = "implemented" | "partial" | "planned" | "unsupported";
+
+export interface Capability {
+  area: string;
+  feature: string;
+  status: CapabilityStatus | (string & {});
+  milestone: string | null;
+  note: string | null;
+}
+
+export interface Project {
+  id: number | string;
+  name: string;
+  description: string | null;
+  template: string | null;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface ProjectTemplate {
+  name: string;
+  title: string;
+  description: string;
+}
+
+export interface Namespace {
+  name: string;
+  layer: Layer;
+  properties: Record<string, string>;
+}
+
+export interface TableRef {
+  namespace: string;
+  name: string;
+  layer: Layer;
+}
+
+export interface Column {
+  id: number;
+  name: string;
+  type: string;
+  required: boolean;
+  doc: string | null;
+}
+
+export interface Snapshot {
+  snapshot_id: number | string;
+  parent_id: number | string | null;
+  timestamp: string;
+  operation: string | null;
+  summary: Record<string, string>;
+}
+
+export interface TableDetail {
+  namespace: string;
+  name: string;
+  layer: Layer;
+  location: string;
+  format_version: number;
+  table_uuid: string;
+  schema: Column[];
+  partition_spec: { source: string; transform: string; name: string }[];
+  sort_order: unknown[];
+  properties: Record<string, string>;
+  current_snapshot_id: number | string | null;
+  snapshots: Snapshot[];
+  total_records: number | null;
+  total_files: number | null;
+  total_size_bytes: number | null;
+  last_updated: string | null;
+}
+
+export type Cell = string | number | boolean | null | Record<string, unknown> | unknown[];
+
+export interface ResultSet {
+  columns: { name: string; type: string }[];
+  rows: Cell[][];
+  row_count: number;
+}
+
+export interface ExecuteResult extends ResultSet {
+  query_id: string;
+  engine: string;
+  elapsed_ms: number;
+  truncated: boolean;
+  statement_type: string;
+}
+
+export interface ColumnProfile {
+  name: string;
+  type: string;
+  null_count: number | null;
+  distinct_approx: number | null;
+  min: Cell;
+  max: Cell;
+  /** The live API returns a string (e.g. "86.5" or a timestamp for dates). */
+  mean: number | string | null;
+}
+
+export interface TableProfile {
+  row_count: number;
+  columns: ColumnProfile[];
+}
+
+export interface QualityCheck {
+  check: string;
+  status: "passed" | "failed" | "warning" | (string & {});
+  observed: Cell;
+  expected: Cell;
+  run_id: string | null;
+  at: string | null;
+}
+
+export interface LineageNode {
+  id: string;
+  label: string;
+  kind: "table" | "source" | "step" | (string & {});
+  layer?: Layer | null;
+}
+
+export interface LineageEdge {
+  source: string;
+  target: string;
+  pipeline: string | null;
+  run_id: string | null;
+}
+
+export interface LineageGraph {
+  nodes: LineageNode[];
+  edges: LineageEdge[];
+}
+
+export interface TableAccess {
+  enforced_by: string;
+  grants: { role: string; privileges: string[]; platform_roles?: string[]; scope?: string | null }[];
+  note: string | null;
+}
+
+export interface SearchHit {
+  kind: "table" | "column" | "namespace" | (string & {});
+  namespace: string;
+  table?: string | null;
+  column?: string | null;
+  type?: string | null;
+}
+
+export interface Engine {
+  name: string;
+  available: boolean;
+  description: string | null;
+  /** Deployment has the engine (full profile); `available` also needs it to be reachable. */
+  configured?: boolean;
+  version?: string | null;
+  error?: string | null;
+  default?: boolean;
+  dialect?: string;
+  catalogs?: string[];
+  /** Whether the current user's statements may write through this engine. */
+  writes?: boolean;
+}
+
+export interface SavedQuery {
+  id: number | string;
+  name: string;
+  sql: string;
+  description: string | null;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface SqlSchema {
+  catalog: string;
+  tables: { namespace: string; table: string; columns: { name: string; type: string }[] }[];
+}
+
+export interface PipelineStep {
+  name: string;
+  description: string | null;
+  inputs: string[];
+  outputs: string[];
+}
+
+export interface PipelineParam {
+  name: string;
+  type: string;
+  default: unknown;
+  description: string | null;
+}
+
+export interface Pipeline {
+  name: string;
+  title: string;
+  description: string | null;
+  domain: string | null;
+  steps: PipelineStep[];
+  params: PipelineParam[];
+  last_run: Run | null;
+}
+
+export interface RunLog {
+  seq: number;
+  at: string;
+  level: string;
+  step: string | null;
+  message: string;
+}
+
+export interface AuditEntry {
+  id: number | string;
+  at: string;
+  username: string | null;
+  action: string;
+  resource: string | null;
+  outcome: "allowed" | "denied" | "error" | (string & {});
+  detail: string | null;
+}
+
+export interface Schedule {
+  id: string;
+  name: string;
+  pipeline: string;
+  cron: string;
+  timezone: string;
+  params: Record<string, unknown>;
+  enabled: boolean;
+  max_retries: number;
+  retry_delay_s: number;
+  next_run_at: string | null;
+  last_run_id: string | null;
+  last_run_status: RunStatus | null;
+  last_fired_at: string | null;
+  skipped_count: number;
+  created_by: string;
+  created_at: string;
+}
+
+export interface ScheduleIn {
+  name: string;
+  pipeline: string;
+  cron: string;
+  timezone?: string;
+  params?: Record<string, unknown>;
+  enabled?: boolean;
+  max_retries?: number;
+  retry_delay_s?: number;
+}
+
+export type SchedulePatch = Partial<Pick<Schedule, "cron" | "timezone" | "params" | "enabled" | "max_retries" | "retry_delay_s">>;
+
+export type BackfillStatus = "running" | "succeeded" | "failed" | "cancelled" | (string & {});
+export type BackfillUnit = "day" | "week" | "month";
+
+export interface Backfill {
+  id: string;
+  pipeline: string;
+  status: BackfillStatus;
+  start_param: string;
+  end_param: string;
+  /** [start, end] date pairs (YYYY-MM-DD), one per window/run. */
+  windows: [string, string][];
+  params: Record<string, unknown>;
+  max_retries: number;
+  completed: number;
+  total: number;
+  error: string | null;
+  created_by: string;
+  created_at: string;
+  finished_at: string | null;
+  /** Only populated by GET /backfills/{id}. */
+  runs: Run[];
+}
+
+export interface BackfillIn {
+  pipeline: string;
+  start: string;
+  end: string;
+  unit?: BackfillUnit;
+  size?: number;
+  start_param?: string;
+  end_param?: string;
+  params?: Record<string, unknown>;
+  max_retries?: number;
+  retry_delay_s?: number;
+}
+
+export interface IntegrationStatus {
+  configured: boolean;
+  reachable: boolean | null;
+  url: string | null;
+  error: string | null;
+  version?: string | null;
+}
+
+export interface OrchestrationStatus {
+  /** "inprocess" (lite) or "dagster" (full profile). */
+  executor: string;
+  dagster?: IntegrationStatus;
+  lineage_export?: { configured: boolean; endpoint: string | null; marquez: IntegrationStatus };
+  last_reconcile_error?: string | null;
+  scheduler_alive: boolean;
+  last_tick: string | null;
+  last_error: string | null;
+  active_runs: unknown[];
+  runs_by_status: Record<string, number>;
+  schedules_enabled: number;
+  backfills_running: number;
+}
+
+export type ConnectionKind = "postgres" | "mysql" | "http" | "s3";
+
+/** A registered external source. The secret is write-only: responses only carry `has_secret`. */
+export interface Connection {
+  id: string;
+  name: string;
+  kind: ConnectionKind;
+  description: string;
+  config: Record<string, unknown>;
+  has_secret: boolean;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ConnectionIn {
+  name: string;
+  kind: ConnectionKind;
+  description?: string;
+  config: Record<string, unknown>;
+  secret?: string;
+}
+
+export interface ConnectionPatch {
+  description?: string;
+  config?: Record<string, unknown>;
+  secret?: string;
+  clear_secret?: boolean;
+}
+
+export interface ConnectionTestResult {
+  ok: boolean;
+  message: string;
+  elapsed_ms: number;
+}
+
+export interface LandingFile {
+  path: string;
+  size: number;
+  modified: string | null;
+}
+
+export interface LandingUpload {
+  path: string;
+  size: number;
+}
+
+// ---------------------------------------------------------------- notebooks (ADR-0019)
+
+export interface NotebookFile {
+  project: string;
+  project_dir: string;
+  name: string;
+  file: string;
+  size: number;
+  modified: number;
+}
+
+export interface NotebookDetail extends NotebookFile {
+  source: string;
+}
+
+export interface NotebookTemplate {
+  name: string;
+  title: string;
+  description: string;
+}
+
+export interface NotebookSession {
+  project: string;
+  name: string;
+  path: string;
+  url: string | null;
+  port: number;
+  expires_in: number;
+}
+
+export interface NotebookOutput {
+  type: string;
+  kind?: string;
+  mimetype?: string;
+  data?: string;
+  rows?: number;
+  columns?: string[];
+  mark?: string;
+}
+
+export interface NotebookRunResult {
+  project: string;
+  name: string;
+  user: string;
+  ok: boolean;
+  error: string | null;
+  traceback?: string | null;
+  outputs: NotebookOutput[];
+  values: Record<string, unknown>;
+  elapsed_ms: number;
+  log?: string;
+}
+
+export interface NotebookServerStatus {
+  configured: boolean;
+  reachable: boolean | null;
+  error: string | null;
+  public_url: string | null;
+  public_port: number;
+  can_edit: boolean;
+}
+
+// ------------------------------------------------------------------ dashboards (ADR-0020)
+
+export type ChartType = "table" | "bar" | "line" | "area" | "scatter" | "kpi";
+export type ChartAggregation = "none" | "sum" | "avg" | "min" | "max" | "count";
+
+export interface ChartSpec {
+  type: ChartType;
+  x?: string | null;
+  y: string[];
+  series?: string | null;
+  aggregation: ChartAggregation;
+  stacked?: boolean;
+}
+
+export interface WidgetPosition {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface DashboardParam {
+  name: string;
+  type: "string" | "number" | "integer" | "date" | "boolean";
+  label?: string;
+  default?: string | number | boolean | null;
+  options?: (string | number)[] | null;
+}
+
+export interface DashboardWidget {
+  id: string;
+  title: string;
+  saved_query_id: string | null;
+  saved_query_name?: string | null;
+  sql: string | null;
+  engine: "duckdb" | "trino";
+  chart: ChartSpec;
+  position: WidgetPosition;
+  updated_at?: string;
+}
+
+export interface DashboardSummary {
+  id: string;
+  name: string;
+  project: string | null;
+  description: string;
+  template: string | null;
+  widget_count: number;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  last_refreshed_at: string | null;
+  refresh_cron: string | null;
+  can_edit: boolean;
+}
+
+export interface Dashboard extends DashboardSummary {
+  layout: Record<string, unknown>;
+  parameters: DashboardParam[];
+  cache_ttl_s: number | null;
+  refresh_timezone: string;
+  next_refresh_at: string | null;
+  last_refresh_error: string | null;
+  widgets: DashboardWidget[];
+}
+
+export interface WidgetIn {
+  title: string;
+  sql?: string | null;
+  saved_query_id?: string | null;
+  engine?: "duckdb" | "trino";
+  chart: Partial<ChartSpec> & { type: ChartType };
+  position?: WidgetPosition;
+}
+
+export interface WidgetResult {
+  widget_id: string;
+  status: "ok" | "error" | "rejected";
+  columns: { name: string; type: string }[];
+  rows: Cell[][];
+  row_count: number;
+  truncated: boolean;
+  error: string | null;
+  elapsed_ms: number | null;
+  refreshed_at: string;
+  refreshed_by: string;
+  refreshed_role: string;
+  cached: boolean;
+  expires_at: string | null;
+}
+
+export interface DashboardResults {
+  dashboard_id: string;
+  params: Record<string, unknown>;
+  last_refreshed_at: string | null;
+  results: Record<string, WidgetResult>;
+}
+
+export interface DashboardTemplate {
+  name: string;
+  title: string;
+  description: string;
+  widgets: number;
+}
+
+// ------------------------------------------------------------------ table maintenance (ADR-0021)
+
+export interface MaintenanceEntry {
+  operation: string;
+  dry_run: boolean;
+  status: string;
+  run_id: string | null;
+  at: string;
+  detail: Record<string, unknown>;
+}
+
+export interface TableMaintenance {
+  table: string;
+  snapshot_count: number;
+  oldest_snapshot_ms: number | null;
+  data_files: number;
+  delete_files: number;
+  total_size_bytes: number;
+  avg_file_size_bytes: number;
+  records: number;
+  refs: { name: string; snapshot_id: string; type: string }[];
+  metadata_log_entries: number;
+  last_maintenance: MaintenanceEntry | null;
+  history: MaintenanceEntry[];
+  orphan_min_age_s: number;
+  pipeline: string;
+  can_run: boolean;
+}
+
+// --- machine learning (ADR-0022) -----------------------------------------------------------------------------
+export interface MlStatus {
+  configured: boolean;
+  reachable: boolean | null;
+  version: string | null;
+  error: string | null;
+  ui_path: string;
+  public_url: string | null;
+  public_port: number;
+  can_promote: boolean;
+}
+
+export interface MlDataset {
+  name: string | null;
+  digest: string | null;
+  source_type: string | null;
+  source: string | null;
+  context: string | null;
+}
+
+export interface MlRun {
+  run_id: string;
+  run_name: string | null;
+  experiment_id: string;
+  status: string | null;
+  start_time: number | null;
+  end_time: number | null;
+  metrics: Record<string, number | null>;
+  params: Record<string, string>;
+  tags: Record<string, string>;
+  datasets: MlDataset[];
+}
+
+export interface MlModelVersion {
+  version: number;
+  aliases: string[];
+  status: string | null;
+  run_id: string | null;
+  created_at: number | null;
+  description: string | null;
+  tags: Record<string, string>;
+  metrics: Record<string, number | null>;
+  params: Record<string, string>;
+  experiment_id: string | null;
+}
+
+export interface MlModel {
+  name: string;
+  description: string | null;
+  created_at: number | null;
+  updated_at: number | null;
+  aliases: Record<string, string>;
+  tags: Record<string, string>;
+  versions: MlModelVersion[];
+}
+
+export interface MlCompare {
+  runs: MlRun[];
+  metrics: string[];
+  params: string[];
+  differing_params: string[];
+}
+
+export interface MlPromoteResult {
+  name: string;
+  alias: string;
+  version: number;
+  previous_version: string | null;
+}
+
+export interface MlUiSession {
+  path: string;
+  url: string | null;
+  port: number;
+  expires_in: number;
+  can_write: boolean;
+}
+
+/** Service accounts and API tokens (ADR-0024). */
+export interface ServiceAccount {
+  id: string;
+  name: string;
+  description: string;
+  owner: string;
+  created_at: string;
+  disabled: boolean;
+}
+
+export interface ApiToken {
+  id: string;
+  name: string;
+  role: Role;
+  service_account: string;
+  service_account_id: string;
+  created_by: string;
+  created_at: string;
+  expires_at: string | null;
+  revoked_at: string | null;
+  last_used_at: string | null;
+  status: string;
+}
+
+/** Only the create response carries the secret; it is never returned again. */
+export interface ApiTokenCreated extends ApiToken {
+  token: string;
+}

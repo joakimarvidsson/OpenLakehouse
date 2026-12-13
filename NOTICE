@@ -1,0 +1,8 @@
+OpenLakehouse
+Copyright 2026 The OpenLakehouse contributors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+It integrates, but does not bundle in source form, third-party software distributed under its
+own licenses; see docs/research/licensing.md for the component list and licenses.
+Docker Compose files under infra/compose were informed by Apache Polaris getting-started guides
+(Apache-2.0, The Apache Software Foundation).

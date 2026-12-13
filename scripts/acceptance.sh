@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Full acceptance run from scratch in an isolated compose project ("olh-acc" by default):
+#   unit tests → fresh deploy (new secrets) → e2e + security → browser → restart → persistence check
+#   → backup → isolated restore ("olh-acc-restore") → persistence check on the restored stack.
+# Only the olh-acc* projects are created/destroyed; your main deployment is untouched.
+# OLH_ACC_PROFILE=full deploys the full profile (Dagster executor + Marquez, ADR-0017) and runs the
+# full-profile e2e suites too (Dagster/Marquez, Trino/Spark engines) and a spark-submit job; the default
+# stays lite. The isolated restore check always uses lite.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+export OLH_PROJECT="${OLH_ACC_PROJECT:-olh-acc}" OLH_NETWORK="${OLH_ACC_PROJECT:-olh-acc}"
+export OLH_ENV_FILE="$ROOT/.env.$OLH_PROJECT"
+OFFSET="${OLH_ACC_PORT_OFFSET:-200}"
+ACC_PROFILE="${OLH_ACC_PROFILE:-lite}"
+case "$ACC_PROFILE" in lite|full) ;; *) echo "OLH_ACC_PROFILE must be lite or full" >&2; exit 2 ;; esac
+export OLH_PROFILE="$ACC_PROFILE" OLH_E2E_PROFILE="$ACC_PROFILE"
+RESTORE="$OLH_PROJECT-restore"
+REPORTS="$ROOT/reports"; mkdir -p "$REPORTS"
+FP="$REPORTS/acceptance-fingerprint.json"; rm -f "$FP"
+log() { printf '\n=== [acceptance] %s ===\n' "$*"; }
+cleanup() {
+  if [[ "${OLH_ACC_KEEP:-0}" != "1" ]]; then
+    docker compose -p "$RESTORE" -f infra/compose/docker-compose.yml --env-file "$ROOT/.env.$RESTORE" down -v >/dev/null 2>&1 || true
+    ./olh compose down -v >/dev/null 2>&1 || true
+    rm -f "$OLH_ENV_FILE" "$ROOT/.env.$RESTORE"
+    rm -rf "$ROOT/.tls/$OLH_PROJECT" "$ROOT/.tls/$RESTORE"
+  fi
+}
+trap cleanup EXIT
+
+log "unit tests"
+uv run pytest apps domains packages -q
+
+log "fresh deploy ($OLH_PROJECT, profile $ACC_PROFILE)"
+cleanup
+OLH_BUILD_CA_BUNDLE="${OLH_BUILD_CA_BUNDLE:-$(grep -s '^OLH_BUILD_CA_BUNDLE=' .env | cut -d= -f2 || true)}" ./olh init >/dev/null
+cat >> "$OLH_ENV_FILE" <<ENV
+OLH_WEB_PORT=$((8080 + OFFSET))
+OLH_WEB_TLS_PORT=$((8444 + OFFSET))
+OLH_API_PORT=$((8000 + OFFSET))
+OLH_POLARIS_PORT=$((8181 + OFFSET))
+OLH_S3_PORT=$((9000 + OFFSET))
+OLH_S3_CONSOLE_PORT=$((9001 + OFFSET))
+OLH_DAGSTER_PORT=$((3000 + OFFSET))
+OLH_MARQUEZ_PORT=$((5000 + OFFSET))
+OLH_MARQUEZ_WEB_PORT=$((3001 + OFFSET))
+OLH_TRINO_PORT=$((8443 + OFFSET))
+OLH_NOTEBOOK_PORT=$((8082 + OFFSET))
+OLH_MLFLOW_PORT=$((8083 + OFFSET))
+# Test deployment: table maintenance may delete orphan files older than 10 s (default floor 1 hour, ADR-0021),
+# so the e2e suite can plant an orphan and see it removed without waiting an hour.
+OLH_ENVIRONMENT=test
+OLH_MAINTENANCE_ORPHAN_MIN_AGE_S=10
+ENV
+./olh up
+log "deployed profile: $ACC_PROFILE"
+./olh status
+
+log "end-to-end + security"
+OLH_E2E_REPORT=acc-e2e scripts/test-e2e.sh
+
+if [[ "$ACC_PROFILE" == "full" ]]; then
+  log "spark batch job runner (spark-submit in a one-off container)"
+  ./olh spark-submit /opt/olh/jobs/engine_check.py | tee "$REPORTS/acc-spark-submit.log"
+  grep -Eq '^OLH_ENGINE_CHECK table=lakehouse.gld_markets.fct_daily_features rows=[1-9][0-9]* ' "$REPORTS/acc-spark-submit.log"
+fi
+
+log "browser"
+set -a; source "$OLH_ENV_FILE"; set +a
+OLH_UI_URL="https://127.0.0.1:$OLH_WEB_TLS_PORT" OLH_UI_CA="$ROOT/.tls/$OLH_PROJECT/ca.crt" \
+  uv run pytest tests/browser -v --junitxml="$REPORTS/acc-browser-junit.xml"
+
+log "record data fingerprint"
+OLH_E2E_FINGERPRINT="$FP" OLH_E2E_REPORT=acc-fingerprint scripts/test-e2e.sh tests/e2e/test_03_persistence.py
+test -s "$FP"
+
+log "restart and verify persistence"
+./olh down
+./olh up
+OLH_E2E_FINGERPRINT="$FP" OLH_E2E_REPORT=acc-restart scripts/test-e2e.sh tests/e2e/test_03_persistence.py
+
+log "backup"
+ARCHIVE="$(scripts/backup.sh | tail -1)"
+echo "archive: $ARCHIVE"
+
+log "restore into isolated project ($RESTORE)"
+scripts/restore.sh "$ARCHIVE" --name "$RESTORE" --port-offset $((OFFSET + 100))
+OLH_ENV_FILE="$ROOT/.env.$RESTORE" OLH_NETWORK="$RESTORE" OLH_PROJECT="$RESTORE" OLH_E2E_FINGERPRINT="$FP" \
+  OLH_E2E_REPORT=acc-restore scripts/test-e2e.sh tests/e2e/test_03_persistence.py
+rm -f "$ARCHIVE"
+log "ALL ACCEPTANCE STEPS PASSED (profile $ACC_PROFILE)"

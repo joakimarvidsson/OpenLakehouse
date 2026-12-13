@@ -1,0 +1,146 @@
+"""Runtime configuration, read from environment variables (prefix ``OLH_``)."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+ORPHAN_MIN_AGE_FLOOR_S = 3600
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="OLH_", extra="ignore")
+
+    version: str = "dev"
+    environment: str = Field("dev", description="dev | test | prod; isolates catalog + bucket prefixes")
+
+    database_url: str = "postgresql+psycopg://olh:olh@localhost:5432/openlakehouse"
+    data_dir: Path = Path("/var/lib/openlakehouse")
+
+    # Auth
+    jwt_secret: SecretStr
+    jwt_ttl_seconds: int = 8 * 3600
+    admin_user: str = "admin"
+    admin_password: SecretStr | None = None
+
+    # Lakehouse
+    polaris_url: str = "http://polaris:8181"
+    polaris_mgmt_url: str = "http://polaris:8182"
+    polaris_realm: str = "OPENLAKEHOUSE"
+    polaris_root_id: str
+    polaris_root_secret: SecretStr
+    catalog: str = "lakehouse"
+    warehouse_bucket: str = "lakehouse"
+    s3_endpoint: str = "http://rustfs:9000"
+    s3_region: str = "us-east-1"
+    s3_root_user: str
+    s3_root_password: SecretStr
+
+    # Execution backend (ADR-0017). "inprocess" (lite) runs pipelines on the API's thread pool;
+    # "dagster" (full profile) launches them as Dagster runs. The control plane stays the run of record.
+    executor: Literal["inprocess", "dagster"] = "inprocess"
+    dagster_url: str | None = Field(None, description="Dagster webserver base URL (GraphQL at /graphql)")
+    dagster_public_url: str | None = Field(None, description="Dagster UI URL for links shown to users")
+    dagster_location: str = "openlakehouse"
+    dagster_timeout_s: float = 10.0
+
+    # Lineage export (ADR-0012): every stored OpenLineage event is also POSTed here when set.
+    openlineage_url: str | None = Field(None, description="e.g. http://marquez:5000/api/v1/lineage")
+    openlineage_timeout_s: float = 5.0
+    marquez_url: str | None = Field(None, description="Marquez API base URL (reachability + links)")
+    marquez_public_url: str | None = None
+
+    # Additional engines (full profile, ADR-0018). Trino is used by the SQL service when configured;
+    # the API renders the engines' catalog credentials into ``engine_secrets_dir/<engine>/``.
+    trino_url: str | None = Field(None, description="Trino coordinator, e.g. https://trino:8443")
+    trino_ro_password: SecretStr | None = Field(None, description="Password of the Trino user olh_ro")
+    trino_rw_password: SecretStr | None = Field(None, description="Password of the Trino user olh_rw")
+    spark_connect_url: str | None = Field(None, description="Spark Connect endpoint, e.g. sc://spark:15002")
+    spark_connect_token: SecretStr | None = Field(
+        None, description="Spark Connect bearer token (table maintenance uses Spark's rewrite_data_files)"
+    )
+    engine_secrets_dir: Path = Path("/run/olh-engines")
+
+    # Notebooks (ADR-0019). The agent in the notebook container stores/runs notebooks; users open the marimo
+    # editor through the web container's notebook origin (``/notebooks/`` on its own port).
+    notebooks_agent_url: str | None = Field(None, description="Notebook agent, e.g. http://notebooks:2719")
+    notebooks_public_url: str | None = Field(
+        None, description="Base URL of the notebook origin as seen by browsers (default: same host, port below)"
+    )
+    notebooks_public_port: int = 8082
+    notebook_token_ttl_s: int = 4 * 3600
+    notebook_run_timeout_s: int = 300
+    notebook_cookie_secure: bool = False
+
+    # MLflow (ADR-0022): tracking server + model registry on the internal `ml` network. Pipelines and the API
+    # use it directly; browsers reach its UI only through the web container's ML origin (``/mlflow/`` on its
+    # own port) behind nginx auth_request with an HttpOnly ``olh_ml`` cookie.
+    mlflow_tracking_uri: str | None = Field(None, description="e.g. http://mlflow:5000/mlflow")
+    mlflow_public_url: str | None = Field(None, description="Base URL of the ML origin as seen by browsers")
+    mlflow_public_port: int = 8083
+    mlflow_token_ttl_s: int = 4 * 3600
+    mlflow_timeout_s: float = 10.0
+    # Least-privilege RustFS identity of the MLflow server (artifacts under s3://<bucket>/<prefix>/ only); the
+    # API creates/updates it at start-up with the root S3 credentials. Empty secret: not managed here.
+    mlflow_s3_user: str = "olh-mlflow"
+    mlflow_s3_secret: SecretStr | None = None
+    mlflow_artifact_prefix: str = "mlflow"
+
+    # Numerai (ADR-0023): tournament submissions are refused unless this is on. Even when on, this release has no
+    # upload client, so the flag only changes the refusal reason. Off by default; never enable it in tests.
+    numerai_submissions_enabled: bool = Field(False, description="Allow Numerai submission attempts (default off)")
+
+    # Platform backups (ADR-0024): archives are encrypted with OLH_BACKUP_KEY (32 random bytes, urlsafe base64),
+    # written to backup_dir (default <data_dir>/backups, a dedicated volume) and the newest backup_retention kept.
+    backup_key: SecretStr | None = Field(None, description="Backup encryption key (never backed up with the archives)")
+    backup_dir: Path | None = None
+    backup_retention: int = Field(7, ge=1, le=365)
+    # Dashboards (ADR-0020): cached widget results expire after this many seconds unless a dashboard sets its own TTL.
+    dashboard_cache_ttl_s: int = 3600
+    dashboard_max_rows: int = 5000
+
+    # Table maintenance (ADR-0021). Orphan files younger than this are never deleted, whatever a run asks for.
+    # The floor is 1 hour; lower values are honoured only with OLH_ENVIRONMENT=test (acceptance runs).
+    maintenance_orphan_min_age_s: int = 3600
+    maintenance_compaction_max_rows: int = 20_000_000
+
+    # MCP server (ADR-0025): read-only tools for AI assistants at /api/mcp, authenticated with platform tokens.
+    mcp_enabled: bool = True
+    # Extra browser origins allowed to call /api/mcp (comma-separated); same-origin requests are always allowed.
+    mcp_allowed_origins: str = ""
+
+    # Limits
+    max_concurrent_runs: int = 2
+    scheduler_enabled: bool = True
+    scheduler_tick_s: float = 5.0
+    query_timeout_s: int = 300
+    max_result_rows: int = 10_000
+    export_max_rows: int = 5_000_000
+    landing_max_bytes: int = 200 * 1024 * 1024  # matches the web proxy client_max_body_size
+    connector_max_download_bytes: int = 1024 * 1024 * 1024
+
+    @property
+    def warehouse_location(self) -> str:
+        return f"s3://{self.warehouse_bucket}/warehouse/{self.catalog}"
+
+    @property
+    def orphan_min_age_s(self) -> int:
+        """Effective safety floor for orphan-file cleanup (never below 1 hour outside test deployments)."""
+        floor = self.maintenance_orphan_min_age_s
+        if self.environment != "test":
+            floor = max(floor, ORPHAN_MIN_AGE_FLOOR_S)
+        return max(floor, 1)
+
+    @property
+    def duckdb_extension_dir(self) -> Path | None:
+        p = Path("/opt/duckdb/extensions")
+        return p if p.exists() else None
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()  # type: ignore[call-arg]

@@ -1,0 +1,270 @@
+# Operator guide (lite and full profiles)
+
+## Install / start / stop
+```bash
+./olh init      # once: generate .env (random secrets). Keep a secure copy of .env.
+./olh up        # build + start + wait for health (idempotent; also used after upgrades)
+./olh status
+./olh down      # stop, keep data
+```
+Settings live in `.env`: ports (`OLH_*_PORT`), bind address (`OLH_BIND`, default 127.0.0.1),
+limits (`OLH_MAX_CONCURRENT_RUNS`, `OLH_QUERY_TIMEOUT_S`, `OLH_MAX_RESULT_ROWS`), Polaris heap
+(`OLH_POLARIS_HEAP`), connector limits (`OLH_LANDING_MAX_BYTES`, default 200 MiB — keep it at or
+below the web proxy's `client_max_body_size`; `OLH_CONNECTOR_MAX_DOWNLOAD_BYTES`, default 1 GiB). Behind a TLS-intercepting proxy set `OLH_BUILD_CA_BUNDLE` for image builds.
+
+## Profiles
+`lite` (default) runs pipelines on the API's thread pool. `full` adds Dagster (code server,
+webserver, daemon) as the pipeline executor and Marquez (API + web) as the OpenLineage backend
+(ADR-0017). Both profiles use the same API, UI, schedules, retries and backfills.
+```bash
+./olh init --profile full   # new .env with OLH_PROFILE=full
+./olh up --profile full     # or: start full on an existing .env (the choice is saved to .env)
+./olh down && ./olh up --profile lite   # back to lite (`down` stops every profile's containers)
+./olh status                # shows the active profile and every container of the project
+```
+The full profile sets for the api service: `OLH_EXECUTOR=dagster`, `OLH_DAGSTER_URL`
+(`http://dagster-webserver:3000`), `OLH_DAGSTER_PUBLIC_URL`, `OLH_OPENLINEAGE_URL`
+(`http://marquez:5000/api/v1/lineage`), `OLH_MARQUEZ_URL`, `OLH_MARQUEZ_PUBLIC_URL`. Any of them can be
+overridden in `.env` (e.g. to export OpenLineage to another backend). UIs: Dagster on
+`OLH_DAGSTER_PORT` (3000), Marquez on `OLH_MARQUEZ_WEB_PORT` (3001), Marquez API on `OLH_MARQUEZ_PORT`
+(5000), all bound to `OLH_BIND`. Neither Dagster nor Marquez has authentication: never expose them
+beyond the host without the reverse proxy + SSO planned for M6.
+
+Engines (full profile, ADR-0018). `./olh up --profile full` appends `OLH_TRINO_RO_PASSWORD`,
+`OLH_TRINO_RW_PASSWORD` and `OLH_SPARK_CONNECT_TOKEN` to `.env` when missing and sets
+`OLH_TRINO_URL=https://trino:8443` and `OLH_SPARK_CONNECT_URL=sc://spark:15002` for the API. The API
+renders the engines' Polaris credentials, Trino's password file and its self-signed certificate into
+the `trino-secrets` / `spark-secrets` volumes at start; Trino and Spark wait for them.
+- Trino: HTTPS on `OLH_TRINO_PORT` (8443, bound to `OLH_BIND`), users `olh_ro` / `olh_rw` with the
+  passwords from `.env`. The certificate is self-signed: get it with
+  `docker compose cp trino:/etc/trino/olh-secrets/tls-cert.pem .` and pass it to your client
+  (`trino --server https://127.0.0.1:8443 --truststore-path ...` or the Python client's `verify=`).
+  Heap 2 GiB (`infra/compose/trino/jvm.config`), `query.max-memory` 1 GB. `DROP TABLE` through
+  Trino fails while Polaris' `drop-with-purge` is disabled; drop through DuckDB or Spark.
+- Spark: the Connect server is reachable on the platform network only and requires the token
+  (`Authorization: Bearer`). Batch jobs: `./olh spark-submit /opt/olh/jobs/engine_check.py` runs a
+  one-off container with the same catalogs (`lakehouse` read-only, `lakehouse_rw` writer). Driver
+  memory `OLH_SPARK_DRIVER_MEMORY` (default 1g).
+- Rotation: `openlakehouse-api rotate-catalog-credentials` also rotates the engine principals; restart
+  `trino` and `spark` afterwards. Changing the Trino passwords in `.env` needs `./olh up --profile full`
+  (API re-renders `password.db`, refreshed by Trino within a minute).
+
+Memory, measured with `docker stats` (20 s samples) during
+`OLH_ACC_PROFILE=full scripts/acceptance.sh` (e2e suite incl. the engine tests, synthetic data) on a
+4 vCPU / 16 GB sandbox, peak per container (2026-10-11, with Trino and Spark):
+
+| Container | Peak RSS | Profile |
+|---|---|---|
+| polaris | 406 MiB | lite |
+| rustfs | 337 MiB | lite |
+| api | 294 MiB | lite |
+| postgres | 131 MiB | lite |
+| web | 9 MiB | lite |
+| trino (heap cap 2 GiB) | 1072 MiB | full |
+| spark (Connect server, driver 1 GiB) | 781 MiB | full |
+| spark-submit job container (one-off) | 494 MiB | full |
+| dagster-code (incl. run workers) | 790 MiB | full |
+| marquez | 359 MiB | full |
+| dagster-daemon | 218 MiB | full |
+| dagster-webserver | 155 MiB | full |
+| marquez-web | 28 MiB | full |
+
+The whole full stack peaked at ~4.3 GiB of container memory at one time (sum per sample: 4436 MiB);
+the lite components account for ~1.2 GiB of that. Trino can grow to its 2 GiB heap plus ~0.5 GiB
+off-heap under real queries (`query.max-memory` 1 GB). Real pipelines need more: each Dagster run
+worker is a separate Python process that loads the plugins (~300–500 MiB plus the data it
+processes), up to `OLH_MAX_CONCURRENT_RUNS` at once. Recommended minimum: **lite 4 GB RAM, full
+12 GB RAM** (16 GB comfortable; ADR-0010's 32 GB figure leaves room for notebooks and ML in M3/M4).
+Marquez heap: `OLH_MARQUEZ_HEAP` (default 384m).
+
+Backups (`./olh backup`) cover the control-plane and Polaris databases and the warehouse bucket. The
+`dagster` and `marquez` databases are not backed up: the control plane is the run of record and keeps
+every OpenLineage event (`GET /api/lineage/openlineage`), so Marquez can be re-fed after a restore.
+A restored stack starts in the lite profile unless started with `--profile full`.
+
+Switching profiles while runs are queued/running: runs launched on Dagster are reconciled only by an
+API with `OLH_EXECUTOR=dagster`; let them finish (or cancel queued ones) before switching to lite.
+
+## Notebooks (ADR-0019)
+The lite profile runs a `notebooks` container (marimo 0.25.1 editor + notebook agent). Users open notebooks from
+the **Notebooks** page; the editor runs on the notebook origin `http://<OLH_BIND>:<OLH_NOTEBOOK_PORT>/notebooks/`
+(default 8082, served by the web container) and requires a notebook session started from the workspace
+(engineer+). Everyone can **Run** a saved notebook headlessly as themselves.
+- Files: volume `<project>_notebooks-data`, `/notebooks/<project>/<name>.py`, mounted only into `notebooks`.
+  Included in `./olh backup` (`notebooks.tar`) and restored by `scripts/restore.sh`.
+- Secret: `OLH_NOTEBOOK_SERVER_TOKEN` (generated by `./olh init`, appended by `./olh up` when missing) — shared by
+  the web container (injected by nginx) and marimo. Rotate: change it in `.env`, `./olh up`.
+- Limits: `OLH_NOTEBOOKS_MEMORY` (2g), `OLH_NOTEBOOKS_CPUS` (2), pids 512; headless runs
+  `OLH_NOTEBOOK_MAX_RUNS` (2 concurrent), `OLH_NOTEBOOK_RUN_TIMEOUT_S` (max 600 s; default per run 300 s);
+  editor kernels close `OLH_NOTEBOOK_SESSION_TTL_S` (600 s) after the browser disconnects; notebook sessions
+  (cookie) last `OLH_NOTEBOOK_TOKEN_TTL_S` (4 h).
+- No egress: the container is on an internal network (`<network>-notebooks`) with only `api` and `web`; packages
+  cannot be installed from the editor. Add libraries by pinning them in `packages/notebooks/pyproject.toml`
+  (`uv lock`) and rebuilding the image.
+- Behind a TLS reverse proxy (M6): publish the notebook origin as its own host or port, set
+  `OLH_NOTEBOOKS_PUBLIC_URL` (e.g. `https://notebooks.example.org`) and `OLH_NOTEBOOK_COOKIE_SECURE=true`.
+- Memory (measured with `docker stats`, 20 s samples, during the lite `scripts/acceptance.sh` of 2026-10-11, which
+  opens the editor in the browser and runs notebooks headlessly): notebooks container peak 290 MiB (api 610, polaris 355, rustfs 230, postgres 84, web 12 MiB);
+  whole lite stack peak ~1.6 GiB (1572 MiB) of container memory at one time. Each open editor session adds a kernel
+  process (~100–200 MiB plus the data it loads).
+- Full profile (`OLH_ACC_PROFILE=full scripts/acceptance.sh`, same sampling): notebooks peak 296 MiB; whole stack
+  peak ~4.3 GiB (4352 MiB; trino 972, dagster-code 766, spark 684 MiB are the largest).
+
+## Dashboards (ADR-0020)
+Dashboards live in the control-plane database (tables `dashboards`, `dashboard_widgets`, `dashboard_results`), so
+they are in every `pg_dump` backup and survive restarts. Widgets run with the role of whoever refreshes; viewers see
+the cached result of the last refresh. Settings: `OLH_DASHBOARD_CACHE_TTL_S` (3600, per-dashboard `cache_ttl_s`
+overrides it), `OLH_DASHBOARD_MAX_ROWS` (5000 rows stored per widget). Scheduled refreshes (`refresh_cron`) run in the
+scheduler tick, one dashboard at a time, as the owner; a disabled owner or one demoted below analyst stops them
+(`last_refresh_error` says why). The Markets overview template is created only when someone clicks it.
+
+## Table maintenance (ADR-0021)
+Iceberg tables accumulate snapshots and small files with every commit. Maintenance is the built-in pipeline
+`table_maintenance` (Pipelines page, or **Data Explorer → table → Maintenance**). Engineers only; **dry run by
+default**; nothing is scheduled automatically.
+
+Runbook:
+1. Look first: Data Explorer → Maintenance shows snapshots, data files, average file size and the last run. Start a
+   dry run (default) and read the run log / history: what would be expired, rewritten, deleted.
+2. Back up if the old snapshots matter (`./olh backup`): **expired snapshots are gone from time travel and from
+   every later backup**. Never run with `dry_run=false` while `./olh backup` is copying the bucket.
+3. Run for real, one operation at a time for large tables, e.g.
+   `{"tables": "gld_markets.*", "operations": "rewrite_data_files,expire_snapshots", "dry_run": false}`.
+   Order within a run: compaction → expiry → orphan cleanup, so the files compaction replaced are deleted by expiry
+   once no retained snapshot needs them.
+4. Orphan cleanup (`remove_orphan_files`) deletes only objects under the table location that no snapshot or metadata
+   references **and** that are older than `orphan_older_than_hours` (default 72 h). The server never allows less than
+   `OLH_MAINTENANCE_ORPHAN_MIN_AGE_S` (default and minimum 3600 s outside test deployments), so files of writes in
+   progress survive. Run it rarely (weekly) and never during a backup or a restore.
+5. Compaction: lite profile rewrites each partition with many small files through pyiceberg in one atomic commit
+   (memory-bound: partitions over `OLH_MAINTENANCE_COMPACTION_MAX_ROWS`, 20 M rows, are refused — use the full
+   profile); full profile calls Spark `rewrite_data_files` (`compaction_engine=auto` picks Spark when
+   `OLH_SPARK_CONNECT_URL`/`OLH_SPARK_CONNECT_TOKEN` are set). A concurrent commit to the same table makes the
+   compaction commit fail without changing data; re-run it.
+6. Failures are per table/operation (history status `failed`, error in `detail`); the run fails if any did. Nothing
+   is partially deleted on a refused orphan scan (e.g. the listing does not contain the table's own data files).
+
+Recommended cadence for pipeline-written tables: weekly `rewrite_data_files,expire_snapshots` (retain 5, older than
+5 days), monthly `remove_orphan_files`. `scripts/acceptance.sh` deploys with `OLH_ENVIRONMENT=test` and a 10 s orphan
+floor so the e2e test can remove a freshly planted file; never set those in production.
+
+## Machine learning (MLflow, ADR-0022)
+Both profiles run an `mlflow` container (MLflow 3.17.1 tracking server + model registry). It has no published port
+and sits only on the internal network `<network>-ml`, together with api, the Dagster services, web, postgres and
+rustfs. Users open it from the **Models** page. The UI is served by the web container on the ML origin
+`http://<OLH_BIND>:<OLH_MLFLOW_PORT>/mlflow/` (default 8083) behind platform auth. Viewers and analysts read;
+engineers and admins can also change things. The AI gateway, secrets and assistant endpoints are always refused.
+- Train: the `train_tabular` pipeline (Pipelines page, SDK `olh.train(...)` or the `train-and-compare` notebook
+  template). Each run registers a new version as `@challenger`. Promote on the Models page (engineers; audited
+  `ml.promote`). Score: the `batch_inference` pipeline (default `@champion`) appends to `gld_ml.predictions_<model>`;
+  schedule it like any pipeline.
+- Storage: the backend store is the Postgres `mlflow` database (created by `db-init`). Artefacts are stored at
+  `s3://lakehouse/mlflow/<experiment>/...` and written only by the server (`--serve-artifacts`) as the RustFS user
+  `olh-mlflow`. That user's policy is limited to the `mlflow/` prefix; the API creates or updates it at every start.
+  Its secret `OLH_MLFLOW_S3_SECRET` is generated by `./olh up`. To rotate it, change it in `.env` and run
+  `./olh up` (the API updates the RustFS user before MLflow restarts).
+- Backups: `./olh backup` dumps the `mlflow` database. The artefacts are in the warehouse bucket copy. A restored
+  stack keeps models, versions, aliases and metrics (checked by `test_03_persistence.py`).
+- The training snapshot of each registered version is tagged `ml_<model>_v<version>` on the feature table, so
+  `table_maintenance` snapshot expiry keeps it and the version stays reproducible. Remove old tags when you
+  archive a model version.
+- Settings: `OLH_MLFLOW_MEMORY` (1g), `OLH_MLFLOW_WORKERS` (2 uvicorn workers), `OLH_MLFLOW_TOKEN_TTL_S`
+  (UI cookie, 4 h), and `OLH_MLFLOW_ALLOWED_ORIGINS` (extra browser origins for state-changing requests, e.g. when
+  publishing the ML origin under another host). Behind a TLS reverse proxy (M6): publish the ML origin as its own
+  host or port and set `OLH_MLFLOW_PUBLIC_URL`.
+- Training runs inside the API process in lite (a Dagster run worker in full). Each family uses a single thread by
+  default (deterministic). Memory grows with the feature table (the snapshot is read into pandas) plus about
+  300–400 MiB for the ML libraries.
+- CPU only. No CUDA libraries are installed (`xgboost-cpu`). GPU images are a follow-up.
+- Image sizes (2026-10-17): `openlakehouse/mlflow` 1.36 GB. `openlakehouse/api` 2.37 GB, of which about 0.6 GB is
+  ML libraries (catboost 268 MB, scipy 139 MB, scikit-learn 48 MB, mlflow-skinny 38 MB, matplotlib 34 MB,
+  xgboost 25 MB, lightgbm 10 MB).
+- Memory: MLFLOW_MEMORY_PLACEHOLDER
+
+## Domain applications (ADR-0023)
+- Numerai Classic runs on synthetic Numerai-shaped data only (`numerai_medallion`). No Numerai data or credentials are
+  used by any path in this release.
+- Submissions to Numerai are **disabled by default**. `OLH_NUMERAI_SUBMISSIONS_ENABLED` (default `false`) only changes
+  the refusal message of `numerai_submit`: this release contains no upload client, so every attempt fails and is
+  audited as a pipeline run. Do not set the flag in a deployment that has no reviewed upload path.
+
+## Persistence
+Docker volumes `<project>_pg-data` (control plane, Polaris and MLflow metadata), `<project>_rustfs-data`
+(warehouse objects and MLflow artefacts), `<project>_api-data`, `<project>_notebooks-data` (notebook files). Startup is ordered by health checks; database
+migrations run automatically at API start; Polaris bootstrap and catalog setup are idempotent.
+Pipeline runs interrupted by a restart are marked failed and can be re-run (runs are idempotent).
+The `platform_backup` pipeline always runs in the API process, also in the full profile (ADR-0024): it needs the
+notebook agent and the backup volume, which the Dagster code location does not have.
+
+In the full profile, runs launched on Dagster are instead reconciled with Dagster's run status at API
+start and on every scheduler tick: still running in Dagster → left alone; finished in Dagster without
+a recorded result (worker crash, terminated run) → failed, and the run's retry policy applies.
+
+## Backup and restore (ADR-0024)
+```bash
+scripts/backup.sh                              # starts the platform_backup pipeline, waits, downloads the archive
+scripts/restore.sh backups/olh-<ts>.tar.gz.enc --name olh-restore --port-offset 100
+```
+`scripts/backup.sh` starts the same `platform_backup` pipeline the scheduler runs, so each backup is a recorded
+run with step logs. It prints the path of `backups/olh-<UTC timestamp>.tar.gz.enc` as its last line. Schedule it
+through the normal schedules API (pipeline `platform_backup`) for regular backups; the server keeps the newest
+`OLH_BACKUP_RETENTION` archives (default 7).
+
+The archive contains pg_dumps of the control-plane, Polaris and MLflow databases, a checksummed copy of the
+warehouse bucket (including MLflow artefacts under `mlflow/`) and the notebook files. It is encrypted with
+AES-256-GCM using `OLH_BACKUP_KEY` from `.env`. No plaintext archive is written to the host or to the backup volume.
+It does **not** contain `.env`.
+
+**Keep `OLH_BACKUP_KEY` separate from the archives.** `./olh init` and `./olh up` generate it when missing. Without
+the key, no archive can be restored. Store a copy of `.env` (or at least that line) somewhere other than `backups/`.
+
+Restores go to an isolated compose project (own network, volumes, ports) using the same `.env`, so the original
+deployment keeps running. Restore decrypts the archive inside the API image. To replace the main deployment:
+`./olh destroy`, then restore with `--name openlakehouse --port-offset 0`.
+Do not run table maintenance with `dry_run=false` (snapshot expiry, orphan cleanup) while a backup is running;
+snapshots expired before a backup are not in it (see Table maintenance).
+`scripts/acceptance.sh` exercises backup + isolated restore automatically.
+
+## Credential rotation
+- Catalog service principals: `docker compose -p openlakehouse -f infra/compose/docker-compose.yml exec api openlakehouse-api rotate-catalog-credentials`
+  (or `POST /api/admin/rotate-catalog-credentials` as admin). Engines reconnect automatically.
+- User passwords: Settings → Users (admin) or `PATCH /api/users/{id}`.
+- Connection secrets (ingestion sources): `PATCH /api/connections/{id}` with a new `secret`
+  (engineer+); schedules keep working because they reference connections by name.
+- `OLH_JWT_SECRET`: changing it logs everyone out and makes stored service secrets unreadable;
+  after changing it, run the rotation command above and re-enter every connection secret.
+- Polaris root / RustFS root / Postgres passwords: change in `.env` and in the respective service
+  (procedure to be scripted in M6).
+
+## Supply chain (ADR-0024)
+```bash
+scripts/supply-chain.sh      # SBOM, licence policy, secret scan; writes reports/supply-chain/
+```
+- **SBOM**: CycloneDX 1.6 JSON of the locked Python environment (`.venv`, from `uv sync --frozen`), written to
+  `reports/supply-chain/sbom-python.cdx.json`. Scanner pinned: `cyclonedx-bom==7.2.1`.
+- **Licence policy**: fails on AGPL, SSPL, Business Source / BSL, Elastic (ELv2) and GPL licences in the dependency
+  tree (`docs/research/licensing.md`). LGPL is allowed and reported. A reviewed exception list lives in the script
+  (currently `docutils`: dual-licensed, GPL classifier only). Components with no licence in their metadata are
+  listed for manual review. The summary is `reports/supply-chain/licences.json`.
+- **Secret scan**: `detect-secrets==1.5.0` against `.secrets.baseline`. The baseline holds reviewed findings only
+  (synthetic test values, keyword names and the local development database URL). A new finding fails the script.
+  Update the baseline only after reviewing the finding.
+- Container images are not yet SBOM-scanned: the script covers the Python lock and the secret scan only. Image and
+  container scanning is a follow-up (ROADMAP M6).
+
+## Upgrades
+Pin a new version in `.env` (`OLH_VERSION`) or pull new code, then `./olh backup && ./olh up`.
+Migrations are forward-only via Alembic. Third-party images are pinned in
+`infra/compose/docker-compose.yml`; bump them deliberately and run `scripts/acceptance.sh`.
+
+## Remote access (ADR-0024)
+Every browser origin is HTTPS. Clients use the web TLS port (`https://<host>:8444` by default) and trust the local CA
+that `./olh up` exports to `.tls/<project>/ca.crt` (`./olh tls-ca` prints its path). Plain HTTP on the web port only
+redirects. The API's plain-HTTP port is bound to `127.0.0.1` for local tools.
+
+To serve a different host name, set `OLH_TLS_HOSTS` (comma-separated names and IPs) and run `./olh tls-rotate`,
+which issues a new web certificate from the same CA and restarts the web proxy. Rotating the CA itself is a deliberate
+operator action; clients must then trust the new `ca.crt`.
+
+Keep Polaris, RustFS and the API on the private network unless engines outside the host need them. Put a reverse
+proxy in front only when you need one in addition to the built-in TLS front door.

@@ -1,0 +1,78 @@
+# Roadmap
+
+Status legend: ✅ done (tested) · 🟡 in progress / partial · ⬜ not started
+
+## M0 — Research and foundation 🟡
+- ✅ OSS comparison, licensing analysis, existing-project survey (`docs/research/`)
+- ✅ ADRs 0001–0014
+- ✅ Monorepo, uv workspace, Docker Compose foundation, backend + frontend skeleton, test framework
+- 🟡 CI (GitHub Actions workflow written; runs once a remote repository exists)
+- ⬜ Architecture diagrams beyond ARCHITECTURE.md mermaid
+
+## M1 — Working lakehouse 🟡
+- ✅ RustFS object storage, Polaris catalog (JDBC/Postgres persistence), Iceberg tables
+- ✅ DuckDB SQL over Polaris (vended credentials), time travel
+- ✅ Bronze/Silver/Gold markets pipeline with validation, quarantine, upsert, incremental watermark
+- ✅ Catalog + storage security tests that bypass the UI
+- ✅ Unified UI: Home, Workspace (projects), Data Explorer, SQL editor, Pipelines, Compute, Settings
+- 🟡 Restart persistence + isolated backup/restore verified by script; to be wired into CI
+- ⬜ Browser E2E in CI
+
+## M2 — Data engineering workflow 🟡
+Done: lite scheduler (cron, retries, backfills), Pandera contracts, dlt-based connectors, full
+profile with Dagster executing the same pipeline plugins (schedules/retries/backfills stay in the
+control plane, ADR-0017) and Marquez + OpenLineage HTTP export. Remaining below.
+
+Event sensors (landing files, upstream table commits); MySQL e2e; SQL transformation framework
+(dbt-core or SQLMesh, ADR pending); dev/test/prod catalogs.
+
+## M3 — Unified analytics workspace 🟡
+Trino 483 + Spark 4.1 against Polaris; cross-engine read/write compatibility tests; Marimo and
+JupyterLab notebooks with platform SDK; dashboards (native charts + optional Superset 6.1);
+table maintenance jobs (compaction, snapshot expiry).
+Done (ADR-0018): Trino 483 + Spark 4.1 on Polaris in the full profile, Trino in the SQL service,
+Spark Connect + batch jobs, cross-engine read/write tests (`tests/e2e/test_07_engines.py`).
+Done (ADR-0019): Marimo notebooks per project (lite profile) behind platform auth on a separate notebook origin,
+data access only through the API as the user, headless runs, Notebooks page (`tests/e2e/test_08_notebooks.py`,
+`tests/browser/test_notebooks.py`). Done (ADR-0020): native dashboards (SQL/saved-query widgets, ECharts, typed
+parameters bound by the engine, refresh with the viewer's role, result cache, optional cron refresh, Markets overview
+template). Done (ADR-0021): `table_maintenance` pipeline (snapshot expiry, orphan cleanup, compaction with pyiceberg in
+lite and Spark in full) and the Data Explorer Maintenance tab (`tests/e2e/test_09_dashboards_maintenance.py`,
+`tests/browser/test_dashboards.py`). Remaining: JupyterLab/JupyterHub (with OIDC), Spark in notebooks, optional
+Superset 6.1 integration.
+
+## M4 — Machine learning 🟡
+MLflow 3.x tracking/registry (Postgres + RustFS artefacts); training adapters (sklearn, LightGBM,
+XGBoost, CatBoost, PyTorch); GPU detection + CUDA images; feature pipeline framework with
+point-in-time retrieval; batch inference; deterministic reproducibility test.
+Done (ADR-0022): MLflow 3.17.1 in both profiles (Postgres backend, artefacts proxied to the RustFS `mlflow/` prefix
+with a prefix-scoped identity, UI on a separate ML origin behind platform auth: viewer reads, engineer writes);
+`packages/ml` with `train_tabular` (sklearn linear, random forest, LightGBM, XGBoost, CatBoost; embargoed time split;
+IC/RMSE/hit rate; Iceberg snapshot lineage; deterministic) and `batch_inference` (`@champion` →
+`gld_ml.predictions_<model>`); point-in-time join helper with leakage tests; `/api/ml/*` with audited promotion; Models
+page; `train-and-compare` notebook template; reproducibility test (`tests/e2e/test_10_ml.py`,
+`tests/browser/test_models.py`). Remaining: PyTorch adapter, GPU detection + CUDA images, a feature pipeline
+framework that uses the point-in-time helper across sources, model serving.
+
+## M5 — Domain applications 🟡
+Done (ADR-0023): Numerai Classic plugin (`domains/numerai`) on synthetic Numerai-shaped data: `numerai_medallion` (Bronze, Silver with quarantine and Pandera contract, per-era rank features in Gold), training and batch scoring through the M4 pipelines, and `numerai_submit` refused on every path (flag `OLH_NUMERAI_SUBMISSIONS_ENABLED` off by default; no upload client). Tests: `tests/e2e/test_11_domains.py`, `tests/browser/test_domains.py`, `domains/numerai/tests`. Accepted lite and full on 2026-10-20.
+Remaining (follow-ups): Signals; Crypto (analytics only, no trading or wallet access); markets research beyond the reference pipeline; Numerai live ingestion with user-supplied credentials via the connector credential store (not started; needs a licence and terms review first).
+
+## M6 — Governance and operations 🟡
+Part 1 (ADR-0024) done: service accounts and API tokens (hashed, role-capped, expiring, revocable, audited); a TLS
+front door with a local CA on every browser origin (HSTS, TLS 1.2+); scheduled encrypted platform backups (the
+`platform_backup` pipeline, AES-256-GCM, admin-only download, isolated restore); supply-chain checks
+(`scripts/supply-chain.sh`: CycloneDX SBOM of the locked environment, licence policy, secret scan against a reviewed
+baseline). Tests: `tests/e2e/test_12_governance.py`, `apps/api/tests/test_tokens.py`, `apps/api/tests/test_backup.py`.
+Remaining (part 2): Keycloak OIDC; per-user catalog principals; Prometheus/OTel/Grafana (opt-in, AGPL caveat);
+container image scanning (the SBOM covers the Python lock only); a recovery runbook beyond `docs/operations.md`.
+
+## M7 — AI-native 🟡
+Done (ADR-0025): MCP server at `/api/mcp` (Streamable HTTP, API-token auth, role-filtered read-only tools on the reader
+catalog, audited; client setup in docs/mcp.md). Tests: `apps/api/tests/test_mcp.py`, `tests/e2e/test_13_mcp.py`.
+Remaining: model-provider abstraction (Ollama default, optional), NL→SQL and explanations in the workspace, MCP
+resources/prompts, OAuth for MCP clients (with OIDC, M6 part 2).
+
+## M8 — Open-source release ⬜
+Docs, contributor guide, code of conduct, security policy, release workflow, versioned images,
+acceptance-test report, v1.0 only when gates pass.

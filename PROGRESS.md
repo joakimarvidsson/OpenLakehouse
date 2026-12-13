@@ -1,0 +1,180 @@
+# Progress log
+
+Resume point for humans and agents. Newest first. Only list things as verified when a test or
+command output proves them.
+
+## Current state (2026-12-04)
+
+**Latest:** M7 part 1 (ADR-0025): read-only MCP server at `/api/mcp` and a Settings → API tokens page; CI acceptance
+now runs green on GitHub (hosted runner disk freed before image builds). Branch `claude/project-thread-hhnd6l`, PR #2
+(stacked on PR #1). GitHub Actions run 67ee1d7, lite acceptance: unit 592 passed; e2e 112 passed, 32 skipped
+(incl. `test_13_mcp.py` 4 of 4); browser 20 passed, 1 skipped (incl. `test_tokens.py`); fingerprint, restart and
+isolated restore 2+2+2. Web: 96 vitest passed.
+
+## Earlier state (2026-11-20)
+
+**Milestone:** M6 part 1 (governance and operations, ADR-0024) accepted on lite and full on 2026-11-20: service
+accounts and API tokens, a local-CA TLS front door on every browser origin, scheduled encrypted backups with isolated
+restore, and supply-chain checks (SBOM, licence policy, secret scan). Remaining M6 items are listed in ROADMAP.
+Earlier milestone status follows.
+
+**Previous milestone:** M5 part 1 (Numerai Classic, ADR-0023) accepted on 2026-10-20 (lite and full); Signals, Crypto and markets research are follow-ups. M0 complete except CI execution (no remote repository yet); M1 complete; M2 in
+progress (lite orchestration, Pandera contracts, connectors and the full profile with Dagster +
+Marquez done and accepted); M3 done (Trino + Spark engines, marimo notebooks, dashboards and table maintenance accepted); M4 in progress (MLflow, training, batch inference, Models page accepted on lite and full; PyTorch/GPU and feature framework remain).
+
+### Verified
+- M5 part 1, Numerai Classic domain (2026-10-20, ADR-0023): `domains/numerai` (`openlakehouse-numerai`) with
+  `numerai_medallion` (synthetic Numerai-shaped rows → Bronze → Silver with quarantine, de-duplication and Pandera
+  contract → per-era rank features in Gold) and `numerai_submit`, which is refused on every path: disabled unless
+  `OLH_NUMERAI_SUBMISSIONS_ENABLED` is on, and even then no upload client exists. Training and batch scoring reuse the
+  M4 pipelines. `OLH_NUMERAI_SUBMISSIONS_ENABLED` defaults to off. Acceptance, lite (`/tmp/claude-0/acc-m5-lite.log`):
+  exit 0; unit 513 passed; e2e 95 passed + 32 skipped (full-profile-only suites and the first, pre-fingerprint persistence
+  pass); browser 19 passed + 1 skipped (Trino UI, full only); fingerprint 2, restart 2, isolated restore 2. Acceptance,
+  full (`/tmp/claude-0/acc-m5-full.log`): exit 0; unit 513 passed; e2e 126 passed + 1 skipped (the first persistence
+  pass before the fingerprint exists; the same test passes three times later); spark-submit
+  `OLH_ENGINE_CHECK rows=1041 symbols=12`; browser 20 passed; fingerprint 2, restart 2, isolated restore 2. M5 tests in
+  both runs: `tests/e2e/test_11_domains.py` 13 passed, `tests/browser/test_domains.py` 1 passed. Unit: 50 Numerai tests
+  (`domains/numerai/tests`). Known gaps: Signals, Crypto and markets research not started; Numerai live ingestion with
+  user-supplied credentials not implemented; no submission client, by design; Gold is rebuilt in full each run.
+- M4 ML lifecycle (2026-10-17, ADR-0022, branch `m4-wip`, not pushed): MLflow 3.17.1 server (own image, hashed
+  requirements, job runner off, non-root, read-only, no published port, internal `ml` network), Postgres `mlflow`
+  backend, artefacts proxied to `s3://lakehouse/mlflow/` as the prefix-scoped RustFS user `olh-mlflow`; ML origin on
+  port 8083 behind nginx `auth_request` (viewer reads, engineer writes, gateway/secrets/assistant denied); `packages/ml`
+  with `train_tabular` (sklearn-linear, random-forest, LightGBM, XGBoost-CPU, CatBoost; embargoed time split; IC per
+  date, RMSE, hit rate; Iceberg dataset + snapshot lineage; deterministic; `challenger` alias; snapshot tag
+  `ml_<model>_v<n>`) and `batch_inference` (`@champion` to `gld_ml.predictions_<model>`); point-in-time join helper;
+  `/api/ml/*` with audited engineer-only promotion; Models page (`nav-models`); `train-and-compare` notebook template.
+  Tests: unit `packages/ml` 58 passed, `apps/api` 302 passed (ML 29), SDK + notebooks 28 passed; web vitest 94
+  passed, tsc + build OK; `tests/e2e/test_10_ml.py` 17 passed; `tests/browser/test_models.py` 2 passed.
+  `scripts/acceptance.sh` lite exit 0 (`/tmp/claude-0/acc-m4-lite.log`): unit 463 passed, e2e 82 passed + 32 skipped,
+  browser 18 passed + 1 skipped (reason in the log), fingerprint 2, restart 2, isolated restore 2. Full
+  (`OLH_ACC_PROFILE=full scripts/acceptance.sh`, exit 0, `/tmp/claude-0/acc-m4-full.log`): unit 463, e2e 113 passed +
+  1 skipped (reason in the log), Spark batch check `rows=1041 symbols=12`, browser 19 passed, 2 + 2 + 2.
+  Image sizes (dev builds, `docker images`): `openlakehouse/mlflow` 1.36 GB, `openlakehouse/api` 2.37 GB (about 0.6 GB
+  of it ML libraries), `openlakehouse/notebooks` 1.04 GB, `openlakehouse/web` 93 MB. Memory: MLflow container
+  565-637 MiB under the 1 GiB limit in a dev stack; a full per-container peak sample was not recovered (see
+  docs/operations.md). Known gaps: GPU/CUDA images and PyTorch adapter not built; feature framework does not yet use
+  the PIT helper across sources; MLflow UI writes are not in the platform audit log (only nginx denials are).
+- M3 part 3, dashboards + table maintenance (2026-10-11, ADR-0020, ADR-0021): native dashboards (SQL/saved-query
+  widgets, KPI/line/area/bar/scatter/table with Apache ECharts 6.1.0, typed `$param`s bound by DuckDB/Trino, refresh
+  with the caller's role and SQL guard, Postgres result cache with TTL, optional cron refresh as the owner, Markets
+  overview template on demand, Dashboards page) and the `table_maintenance` pipeline (snapshot expiry, orphan cleanup
+  with a 72 h window / 1 h floor, compaction via pyiceberg overwrite in lite and Spark `rewrite_data_files` in full,
+  dry run by default, engineers only, Data Explorer Maintenance tab). Also: `PATCH /sql/saved/{id}`; connection
+  name/host/header validation uses `fullmatch` (trailing-newline bug). Lite `scripts/acceptance.sh` exit 0 (log
+  `/tmp/claude-0/acc-m3p3-lite.log`): 375 unit, e2e 65 passed + 32 skipped (incl. 10 in `test_09`; the Trino widget
+  test is full-only), browser 16 passed + 1 skipped (incl. 2 dashboard tests), fingerprint/restart/restore 2+2+2.
+  `OLH_ACC_PROFILE=full scripts/acceptance.sh` exit 0 (`/tmp/claude-0/acc-m3p3-full.log`): 375 unit, e2e 96 passed
+  + 1 skipped (all 11 of `test_09`, compaction on Spark), spark-submit check, browser 17 passed, 2+2+2. Web: 89
+  vitest passed. Known gaps: results cache not keyed by role (fine while all roles read the same catalog; revisit
+  with per-user grants, M6); lite compaction is memory-bound (20 M rows/commit) and leaves an empty intermediate
+  delete snapshot for time travel; viewers cannot refresh; Superset not integrated.
+- M3 part 2, notebooks (2026-10-11, ADR-0019): marimo 0.25.1 in a hardened `notebooks` container (lite
+  profile, internal-only network, non-root, read-only rootfs), editor on a separate notebook origin
+  (`OLH_NOTEBOOK_PORT`, default 8082) behind nginx `auth_request` with an HttpOnly `olh_nb` notebook token
+  (capped at engineer), notebook files per project via the API (viewer+ list/read/run, engineer+
+  create/save/rename/delete/edit), headless runs as the caller, `gold-features` template, Notebooks page.
+  Lite `scripts/acceptance.sh` exit 0: 316 unit, e2e 55 passed + 31 skipped (incl. 8 in `test_08_notebooks`:
+  template run returns the Gold row count as engineer and analyst; CTAS from viewer- and analyst-run notebooks
+  → 403; notebook tokens capped below admin; RBAC + path traversal names; unauthenticated/bogus/API-token
+  requests and websocket upgrade on `/notebooks/` → 401; marimo/agent ports unreachable), 14 browser + 1
+  skipped (incl. 2 notebook tests: create, open and render the template in the editor; viewer can run but not open or edit), restart, backup, isolated
+  restore (notebooks in the fingerprint). `OLH_ACC_PROFILE=full scripts/acceptance.sh` exit 0: 316 unit, e2e 85
+  passed + 1 skipped, 15 browser, restart, isolated restore. Notebook container peak 290 MiB (lite) / 296 MiB
+  (full); lite stack peak ~1.6 GiB. Known gaps: one shared kernel container (no per-user isolation, kernels can
+  read the marimo server token), JupyterLab not built, Spark not available in notebooks.
+- M3 part 1, Trino + Spark (2026-10-11, ADR-0018): `OLH_ACC_PROFILE=full scripts/acceptance.sh` exit 0
+  with 269 unit, e2e 77 passed + 1 skipped (all earlier suites + 24 in `test_07_engines`: Trino via
+  the API matches DuckDB on Gold; Spark create/append/schema evolution read by DuckDB and Trino;
+  Trino CTAS + INSERT read by Spark and DuckDB; DuckDB + PyIceberg writes read by Spark and Trino;
+  time travel by snapshot id agrees in all three; writes through Trino's and Spark's read-only
+  catalogs rejected by Polaris/vended credentials; Trino ACL; Spark Connect token; API guard for
+  viewer/analyst/engineer; denials audited; cancellation), Spark batch job via `./olh spark-submit`
+  (`OLH_ENGINE_CHECK ... rows=1041 symbols=12`), 13 browser (incl. `test_sql_editor_on_trino`),
+  restart, backup and isolated restore. Default lite `scripts/acceptance.sh` afterwards: exit 0 with
+  269 unit, e2e 47 passed + 31 skipped (persistence compare + 6 full-profile + 24 engine tests), 12
+  browser + 1 skipped (Trino UI), restart, isolated restore. Web: 74 vitest passed. Peak memory with
+  Trino + Spark: ~4.3 GiB containers (docs/operations.md). Known gaps: `DROP TABLE` via Trino fails
+  (Polaris purge disabled), export runs on DuckDB only, Trino cert self-signed, Spark not yet in
+  notebooks/UI, Trino service users shared per role.
+- Full profile (2026-10-11, ADR-0017): `OLH_ACC_PROFILE=full scripts/acceptance.sh` exit 0 with 176
+  unit, e2e 53 passed + 1 skipped (all lite suites unchanged + 6 in `test_06_full_profile`: manual,
+  cron-fired and automatic-retry runs execute as Dagster runs and Dagster's GraphQL reports
+  SUCCESS/FAILURE; a direct Dagster launch of a finished run is refused; Marquez lists the
+  `openlakehouse` jobs, the Iceberg datasets and the brz→slv→gld edges), 12 browser, restart, backup
+  and isolated restore. Default lite `scripts/acceptance.sh` re-run afterwards: exit 0 with 176 unit,
+  e2e 47 passed + 7 skipped (persistence compare + the 6 full-profile tests), 12 browser, restart,
+  isolated restore. Dagster 1.13.26 (dagster-postgres 0.29.26) and Marquez 0.51.1 (still the newest
+  image). Peak memory measured: ~2.2 GiB containers for the full stack (docs/operations.md).
+- Connectors UI (2026-10-11): Connections page (write-only secrets, test, delete guard) and an
+  Ingest data flow (SQL/REST/file, landing upload, run now or save as schedule). Acceptance exit 0:
+  153 unit, e2e 47 passed + 1 skipped, 12 browser, restart and isolated restore.
+- M2 ingestion connectors (2026-10-11, ADR-0016): `scripts/acceptance.sh` exit 0 with 153 unit,
+  e2e 47 passed + 1 skipped (incl. 14 in `test_05_connectors`: Postgres append → incremental →
+  merge, REST page-number/cursor/Link-header/offset + bearer connection, landing CSV/Parquet uploads,
+  JSONL over HTTP, schema-drift warning, RBAC and secret non-disclosure in responses/logs/errors/audit),
+  9 browser, restart, backup and isolated restore. `packages/connectors` registers `ingest_sql`,
+  `ingest_rest`, `ingest_file` (dlt 1.31.0 for extraction only; writes through the writer catalog).
+  MySQL is unit-tested only (no MySQL service in the stack).
+- M2 increment (2026-10-11): `scripts/acceptance.sh` exit 0 with 76 unit, e2e 33 passed + 1 skipped
+  (includes `test_04_orchestration`: retries with back-off, cancelling a pending retry, manual
+  retry, cron schedule fires and never overlaps, pause/trigger, backfill windows run in order,
+  validation/RBAC), 9 browser (incl. schedules + backfill UI), restart and isolated restore.
+- Lite scheduler (ADR-0015): cron with time zones/DST, retries, backfills, cancel of queued runs.
+- Pandera contracts on Silver (`slv_markets.ohlcv_daily`) and Gold features, recorded rule by rule
+  as quality results; Gold is written only after its contract passes.
+- `scripts/acceptance.sh` passes end to end from scratch (exit 0, 2026-10-11): unit tests →
+  fresh deploy (separate `olh-acc` project) → e2e + security → browser → data fingerprint →
+  full restart + fingerprint compare → `scripts/backup.sh` → `scripts/restore.sh` into an
+  isolated `olh-acc-restore` stack (own network, ports, volumes) + fingerprint compare.
+- Counts in that run: 53 unit passed; e2e 25 passed, 1 skipped (the persistence compare, which
+  only runs once a fingerprint exists); browser 7 passed; fingerprint/restart/restore 2+2+2 passed.
+- Fresh deploy of postgres 17.11 + RustFS 1.0.1 + Polaris 1.8.0 (JDBC) + API + web via Docker
+  Compose (`./olh up`), with health-ordered startup and idempotent bootstrap.
+- e2e covers: health, auth, project, namespace, Bronze→Silver→Gold pipeline, Silver validity,
+  SQL, incremental watermark run, time travel, idempotent re-run, PyIceberg-vs-DuckDB cross-read,
+  lineage/quality/OpenLineage, profile/search, CSV/Parquet export, overview/capabilities, and
+  9 security tests bypassing the UI (RBAC, SQL write attempts, engine escape hatches, audit,
+  disabled users, reader principal vs Polaris REST, bad catalog creds, anonymous S3, vended
+  credential scope).
+- RustFS STS credential vending through Polaris works: vended read credentials can read the
+  table prefix only and cannot write (test_02_security).
+- Polaris root credentials no longer appear in bootstrap logs (passed via file).
+
+### Fixed during acceptance
+- api `env_file` now follows `OLH_ENV_FILE` so isolated stacks use their own secrets.
+- Postgres healthcheck uses TCP against the `polaris` DB, so Polaris bootstrap no longer races
+  the init-script temporary server.
+- Fingerprint is recorded after browser tests (which create projects/runs).
+
+### Next (priority order)
+1. M4 follow-ups: GPU detection + CUDA images, PyTorch adapter, feature pipeline framework using
+   `openlakehouse_ml.features`, model serving.
+2. Push to the GitHub repository once the owner names it; enable CI.
+2. M2 remaining: MySQL e2e; CDC/streaming; event sensors (landing files, upstream commits — creating
+   control-plane runs, ADR-0017); dev/test/prod catalogs; SQL transformation ADR. Full-profile
+   follow-ups: Dagster asset view of plugin outputs; backups of the dagster/marquez databases (not
+   needed for recovery today); a browser test for the run → Dagster link.
+3. M3: notebooks follow-ups (per-user kernels/JupyterHub with OIDC in M6, Spark in notebooks); optional Superset 6.1;
+   dashboard follow-ups (drag-and-drop layout, cache keyed by principal with per-user grants); decide on Polaris
+   drop-with-purge (Trino DROP TABLE); export via Trino.
+
+### Blockers / environment notes
+- No GitHub repository attached yet; waiting for the owner to choose one. Everything is
+  committed locally in `/home/user/openlakehouse` (git).
+- Build sandbox has no GPU; GPU paths will be validated on the reference workstation.
+- Sandbox egress uses a TLS-intercepting proxy: `.env` sets `OLH_BUILD_CA_BUNDLE`.
+
+## History
+- 2026-11-20 — M6 part 1 (ADR-0024) accepted. `scripts/acceptance.sh` lite and full exit 0 from scratch.
+  Lite: unit 578 passed; end-to-end 108 passed, 32 skipped; browser 19 passed, 1 skipped; persistence 2+2 passed;
+  isolated restore 2 passed. Full: unit 578 passed; end-to-end 139 passed, 1 skipped; Spark check rows=1041; browser
+  20 passed; persistence 2+2 passed; isolated restore 2 passed. The governance suite (`test_12_governance.py`) passed
+  13 of 13 in both profiles.
+  Fixed during acceptance: `/api/` on the application origin carried no security headers (now `api-headers.conf`);
+  the notebook and MLflow health probes lacked HSTS; the isolated restore extracted the notebook archive without
+  `-z`; in the full profile `platform_backup` ran on Dagster, which has no notebook agent, so the backup archived
+  zero notebooks (now `CONTROL_PLANE_PIPELINES`); the browser suite's `SSL_CERT_FILE` was overridable by the host.
+- 2026-10-11 — M0 research (component matrix, licensing, 14 ADRs) and M1 slice implemented.
+  Fixes found on the way: Polaris ≥1.8 JDBC needs `currentSchema`; pyiceberg partitioned writes
+  need `pyiceberg-core`; DuckDB extensions must be baked into the image (no runtime downloads).

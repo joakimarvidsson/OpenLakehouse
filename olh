@@ -1,0 +1,238 @@
+#!/usr/bin/env bash
+# OpenLakehouse operator CLI.
+#   ./olh init [--profile lite|full]  generate .env with random secrets (never committed)
+#   ./olh up [--profile lite|full]    build and start the platform (waits for health); exports the CA to .tls/
+#   ./olh tls-ca                      print the path of the local CA certificate (ADR-0024)
+#   ./olh tls-rotate                  issue a new web server certificate from the same CA and restart the web proxy
+#   ./olh down      stop the platform, all profiles (data volumes are kept)
+#   ./olh status    show service health (all profiles)
+#   ./olh logs [s]  follow logs
+#   ./olh spark-submit APP [ARGS]  run a Spark batch job in a one-off container (full profile)
+#   ./olh backup    write a backup archive to ./backups
+#   ./olh restore F restore a backup archive (stops the platform first)
+#   ./olh destroy   stop and DELETE all data volumes (asks for confirmation)
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+COMPOSE_FILE="$ROOT/infra/compose/docker-compose.yml"
+ENV_FILE="${OLH_ENV_FILE:-$ROOT/.env}"
+export OLH_ENV_FILE="$ENV_FILE"
+PROJECT="${OLH_PROJECT:-openlakehouse}"
+export OLH_NETWORK="${OLH_NETWORK:-$PROJECT}"
+
+# Profile: --profile flag > OLH_PROFILE in the environment > OLH_PROFILE in .env > lite.
+ARGS=()
+CLI_PROFILE=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --profile) CLI_PROFILE="${2:?--profile needs lite or full}"; shift 2 ;;
+    --profile=*) CLI_PROFILE="${1#--profile=}"; shift ;;
+    *) ARGS+=("$1"); shift ;;
+  esac
+done
+set -- "${ARGS[@]+"${ARGS[@]}"}"
+env_profile() { [[ -f "$ENV_FILE" ]] && sed -n 's/^OLH_PROFILE=//p' "$ENV_FILE" | tail -1 || true; }
+PROFILE="${CLI_PROFILE:-${OLH_PROFILE:-$(env_profile)}}"
+PROFILE="${PROFILE:-lite}"
+case "$PROFILE" in lite|full) ;; *) echo "Unknown profile '$PROFILE' (use lite or full)" >&2; exit 2 ;; esac
+export OLH_PROFILE="$PROFILE"
+
+env_get() { [[ -f "$ENV_FILE" ]] && sed -n "s/^$1=//p" "$ENV_FILE" | tail -1 || true; }
+
+# Full profile (ADR-0017): pipelines execute on Dagster, lineage is exported to Marquez.
+# Values from .env win, so operators can point at other endpoints.
+if [[ "$PROFILE" == "full" ]]; then
+  BIND_="$(env_get OLH_BIND)"; BIND_="${BIND_:-127.0.0.1}"
+  DPORT_="$(env_get OLH_DAGSTER_PORT)"; MWPORT_="$(env_get OLH_MARQUEZ_WEB_PORT)"
+  export OLH_EXECUTOR="${OLH_EXECUTOR:-dagster}"
+  export OLH_DAGSTER_URL="${OLH_DAGSTER_URL:-http://dagster-webserver:3000}"
+  export OLH_DAGSTER_PUBLIC_URL="${OLH_DAGSTER_PUBLIC_URL:-http://$BIND_:${DPORT_:-3000}}"
+  export OLH_OPENLINEAGE_URL="${OLH_OPENLINEAGE_URL:-http://marquez:5000/api/v1/lineage}"
+  export OLH_MARQUEZ_URL="${OLH_MARQUEZ_URL:-http://marquez:5000}"
+  export OLH_MARQUEZ_PUBLIC_URL="${OLH_MARQUEZ_PUBLIC_URL:-http://$BIND_:${MWPORT_:-3001}}"
+  # Additional engines on the same Polaris tables (ADR-0018).
+  export OLH_TRINO_URL="${OLH_TRINO_URL:-https://trino:8443}"
+  export OLH_SPARK_CONNECT_URL="${OLH_SPARK_CONNECT_URL:-sc://spark:15002}"
+fi
+
+compose() {
+  docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" --profile "$PROFILE" "$@"
+}
+# Host directory for the exported CA certificate (ca.crt only; the CA key stays in the tls-ca volume).
+TLS_DIR="$ROOT/.tls/$PROJECT"
+export_ca() {
+  mkdir -p "$TLS_DIR"
+  local tmp="$TLS_DIR/ca.crt.tmp"
+  # Reads the public CA certificate from the tls-data volume through the one-shot tls-init service.
+  docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" run --rm --no-deps -T \
+    --entrypoint cat tls-init /tls/ca.crt > "$tmp"
+  mv "$tmp" "$TLS_DIR/ca.crt"
+}
+# down/status/logs act on every profile, so nothing started with --profile full is left behind.
+compose_all() {
+  docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" --profile lite --profile full "$@"
+}
+
+rand() { python3 -c "import secrets;print(secrets.token_urlsafe($1))"; }
+
+# Secrets of the full profile's engines (ADR-0018). Appended to an existing .env when missing, so
+# deployments created before M3 can switch to the full profile without re-initialising.
+ensure_engine_secrets() {
+  local key
+  for key in OLH_TRINO_RO_PASSWORD OLH_TRINO_RW_PASSWORD OLH_SPARK_CONNECT_TOKEN; do
+    if ! grep -q "^$key=" "$ENV_FILE"; then
+      (umask 077; echo "$key=$(rand 30)" >>"$ENV_FILE")
+    fi
+  done
+}
+
+# Token between the web container's notebook origin and the marimo server (ADR-0019). Appended to an existing
+# .env when missing (deployments created before notebooks existed).
+ensure_notebook_secret() {
+  if ! grep -q "^OLH_NOTEBOOK_SERVER_TOKEN=" "$ENV_FILE"; then
+    (umask 077; echo "OLH_NOTEBOOK_SERVER_TOKEN=$(rand 32)" >>"$ENV_FILE")
+  fi
+}
+
+# Secret of the MLflow server's prefix-scoped RustFS identity (ADR-0022). Appended when missing (deployments
+# created before M4); the api service creates/updates the identity with it at start-up.
+ensure_mlflow_secret() {
+  if ! grep -q "^OLH_MLFLOW_S3_SECRET=" "$ENV_FILE"; then
+    (umask 077; echo "OLH_MLFLOW_S3_SECRET=$(rand 30)" >>"$ENV_FILE")
+  fi
+}
+
+# Platform backup encryption key (ADR-0024): 32 random bytes as padded urlsafe base64, which is what the API
+# decodes. Appended when missing (deployments created before M6). Losing it makes existing archives unrestorable,
+# so keep a copy of the env file somewhere other than the backups directory.
+ensure_backup_key() {
+  if ! grep -q "^OLH_BACKUP_KEY=" "$ENV_FILE"; then
+    (umask 077; echo "OLH_BACKUP_KEY=$(python3 -c "import base64,secrets;print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())")" >>"$ENV_FILE")
+  fi
+}
+
+cmd_init() {
+  if [[ -f "$ENV_FILE" ]]; then
+    echo ".env already exists; leaving it unchanged."
+    return
+  fi
+  umask 077
+  cat >"$ENV_FILE" <<EOF
+# Generated by ./olh init on $(date -u +%Y-%m-%dT%H:%M:%SZ). Do not commit.
+OLH_VERSION=dev
+OLH_BIND=127.0.0.1
+OLH_PG_USER=olh
+OLH_PG_PASSWORD=$(rand 24)
+OLH_S3_ROOT_USER=olhroot$(rand 6 | tr -dc 'a-z0-9' | head -c 8)
+OLH_S3_ROOT_PASSWORD=$(rand 30)
+OLH_POLARIS_REALM=OPENLAKEHOUSE
+OLH_POLARIS_ROOT_ID=$(python3 -c "import secrets;print(secrets.token_hex(8))")
+OLH_POLARIS_ROOT_SECRET=$(rand 30)
+OLH_JWT_SECRET=$(rand 48)
+OLH_ADMIN_USER=admin
+OLH_ADMIN_PASSWORD=$(rand 18)
+OLH_WAREHOUSE_BUCKET=lakehouse
+OLH_CATALOG=lakehouse
+OLH_NETWORK=${OLH_NETWORK}
+OLH_BUILD_CA_BUNDLE=${OLH_BUILD_CA_BUNDLE:-}
+OLH_PROFILE=${PROFILE}
+EOF
+  ensure_engine_secrets
+  ensure_notebook_secret
+  ensure_mlflow_secret
+  ensure_backup_key
+  echo "Wrote $ENV_FILE"
+  echo "Initial admin login: admin / $(grep OLH_ADMIN_PASSWORD "$ENV_FILE" | cut -d= -f2)"
+}
+
+cmd_up() {
+  [[ -f "$ENV_FILE" ]] || cmd_init
+  # Remember an explicit --profile so later commands (status, restarts) use the same one.
+  if [[ -n "$CLI_PROFILE" && "$(env_profile)" != "$CLI_PROFILE" ]]; then
+    if grep -q '^OLH_PROFILE=' "$ENV_FILE"; then
+      sed -i "s/^OLH_PROFILE=.*/OLH_PROFILE=$CLI_PROFILE/" "$ENV_FILE"
+    else
+      echo "OLH_PROFILE=$CLI_PROFILE" >>"$ENV_FILE"
+    fi
+  fi
+  if [[ "$PROFILE" == "full" ]]; then ensure_engine_secrets; fi
+  ensure_notebook_secret
+  ensure_mlflow_secret
+  ensure_backup_key
+  # Commit recorded on trained models (ADR-0022); "unknown" outside a git checkout.
+  OLH_GIT_SHA="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
+  export OLH_GIT_SHA
+  compose up -d --build --wait --wait-timeout 900
+  # shellcheck disable=SC1090
+  source "$ENV_FILE"
+  export_ca
+  echo
+  echo "OpenLakehouse is up. Every browser origin is HTTPS (local CA: $TLS_DIR/ca.crt; add it to your trust store)."
+  echo "  Workspace UI : https://${OLH_BIND}:${OLH_WEB_TLS_PORT:-8444}  (http://${OLH_BIND}:${OLH_WEB_PORT:-8080} only redirects)"
+  echo "  Notebooks    : https://${OLH_BIND}:${OLH_NOTEBOOK_PORT:-8082}/notebooks/ (open them from the Notebooks page)"
+  echo "  MLflow       : https://${OLH_BIND}:${OLH_MLFLOW_PORT:-8083}/mlflow/ (open it from the Models page)"
+  echo "  API (local)  : http://127.0.0.1:${OLH_API_PORT:-8000}/api/docs"
+  echo "  Polaris REST : http://${OLH_BIND}:${OLH_POLARIS_PORT:-8181}/api/catalog"
+  echo "  RustFS S3    : http://${OLH_BIND}:${OLH_S3_PORT:-9000} (console :${OLH_S3_CONSOLE_PORT:-9001})"
+  if [[ "$PROFILE" == "full" ]]; then
+    echo "  Dagster UI   : http://${OLH_BIND}:${OLH_DAGSTER_PORT:-3000} (executor for pipeline runs)"
+    echo "  Marquez      : http://${OLH_BIND}:${OLH_MARQUEZ_WEB_PORT:-3001} (API :${OLH_MARQUEZ_PORT:-5000})"
+    echo "  Trino        : https://${OLH_BIND}:${OLH_TRINO_PORT:-8443} (self-signed; engine=trino in the SQL editor)"
+    echo "  Spark Connect: sc://spark:15002 on the platform network; batch jobs: ./olh spark-submit APP"
+  fi
+  echo "  Profile      : $PROFILE"
+}
+
+cmd_down() { compose_all down; }
+cmd_status() {
+  echo "Profile: $PROFILE"
+  compose_all ps
+}
+cmd_logs() { compose_all logs -f --tail=200 "$@"; }
+
+cmd_destroy() {
+  read -r -p "This deletes ALL OpenLakehouse data volumes for project '$PROJECT'. Type the project name to confirm: " ans
+  [[ "$ans" == "$PROJECT" ]] || { echo "Aborted."; exit 1; }
+  compose_all down -v
+}
+
+# One-off Spark container on the platform network with the same catalogs as the Spark Connect server
+# (credentials from the spark-secrets volume rendered by the api service, which must be running).
+cmd_spark_submit() {
+  [[ $# -ge 1 ]] || { echo "usage: ./olh spark-submit APP [ARGS...] (e.g. /opt/olh/jobs/engine_check.py)" >&2; exit 2; }
+  docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" --profile full \
+    run --rm --no-deps -T spark /opt/spark/bin/spark-submit "$@"
+}
+
+cmd_backup() { "$ROOT/scripts/backup.sh" "$@"; }
+
+cmd_tls_ca() {
+  [[ -f "$TLS_DIR/ca.crt" ]] || export_ca
+  echo "$TLS_DIR/ca.crt"
+}
+
+# Issues a new server certificate from the existing CA (SANs from OLH_TLS_HOSTS), then restarts the web proxy.
+cmd_tls_rotate() {
+  docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" run --rm --no-deps -T \
+    --entrypoint python tls-init -m openlakehouse.ops.tls rotate --ca-dir /tls-ca --out-dir /tls
+  compose restart web
+  export_ca
+  echo "server certificate rotated; CA unchanged ($TLS_DIR/ca.crt)"
+}
+cmd_restore() { "$ROOT/scripts/restore.sh" "$@"; }
+
+case "${1:-help}" in
+  init) cmd_init ;;
+  up) cmd_up ;;
+  down) cmd_down ;;
+  status|ps) cmd_status ;;
+  logs) shift; cmd_logs "$@" ;;
+  backup) shift; cmd_backup "$@" ;;
+  tls-ca) cmd_tls_ca ;;
+  tls-rotate) cmd_tls_rotate ;;
+  restore) shift; cmd_restore "$@" ;;
+  destroy) cmd_destroy ;;
+  compose) shift; compose "$@" ;;
+  spark-submit) shift; cmd_spark_submit "$@" ;;
+  *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//' ;;
+esac

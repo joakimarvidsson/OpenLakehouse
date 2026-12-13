@@ -1,0 +1,74 @@
+# syntax=docker/dockerfile:1.7
+# OpenLakehouse API image. Build context: repository root.
+FROM python:3.13.16-slim-bookworm AS build
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy PIP_DISABLE_PIP_VERSION_CHECK=1
+# Optional: a CA bundle for builds behind a TLS-intercepting proxy (OLH_BUILD_CA_BUNDLE). Not kept in the image.
+RUN --mount=type=secret,id=build_ca,required=false \
+    if [ -s /run/secrets/build_ca ]; then cp /run/secrets/build_ca /tmp/ca.crt; fi
+ENV SSL_CERT_FILE=/tmp/ca.crt PIP_CERT=/tmp/ca.crt
+RUN if [ ! -s /tmp/ca.crt ]; then cp /etc/ssl/certs/ca-certificates.crt /tmp/ca.crt; fi \
+ && pip install --no-cache-dir uv==0.11.32
+WORKDIR /src
+COPY pyproject.toml uv.lock ./
+COPY apps/api/pyproject.toml apps/api/pyproject.toml
+COPY domains/markets/pyproject.toml domains/markets/pyproject.toml
+COPY domains/numerai/pyproject.toml domains/numerai/pyproject.toml
+COPY packages/sdk-python/pyproject.toml packages/sdk-python/pyproject.toml
+COPY packages/connectors/pyproject.toml packages/connectors/pyproject.toml
+COPY packages/orchestration-dagster/pyproject.toml packages/orchestration-dagster/pyproject.toml
+COPY packages/notebooks/pyproject.toml packages/notebooks/pyproject.toml
+COPY packages/ml/pyproject.toml packages/ml/pyproject.toml
+COPY apps/api/src apps/api/src
+COPY domains/markets/src domains/markets/src
+COPY domains/numerai/src domains/numerai/src
+COPY packages/sdk-python/src packages/sdk-python/src
+COPY packages/connectors/src packages/connectors/src
+COPY packages/orchestration-dagster/src packages/orchestration-dagster/src
+COPY packages/ml/src packages/ml/src
+# Every workspace member except openlakehouse-notebooks (marimo lives only in the notebook image, ADR-0019).
+RUN uv sync --frozen --no-dev --no-editable --package openlakehouse-api --package openlakehouse-markets --package openlakehouse-numerai \
+      --package openlakehouse-sdk --package openlakehouse-connectors --package openlakehouse-orchestration-dagster \
+      --package openlakehouse-ml \
+ && ! /opt/venv/bin/python -c "import marimo" 2>/dev/null
+# Bake DuckDB extensions so the runtime never downloads code.
+RUN mkdir -p /opt/duckdb/extensions && /opt/venv/bin/python -c "\
+import duckdb; c = duckdb.connect(config={'extension_directory': '/opt/duckdb/extensions'}); \
+[c.execute(f'INSTALL {e}') for e in ('httpfs', 'avro', 'iceberg')]; \
+[c.execute(f'LOAD {e}') for e in ('httpfs', 'avro', 'iceberg')]"
+
+# pg_dump 17 for platform backups (ADR-0024). The control-plane database is PostgreSQL 17, and pg_dump refuses
+# servers newer than itself, so the client comes from the same pinned PostgreSQL image, with the shared libraries it
+# needs beyond the glibc base (identical in this bookworm base). Runs as /opt/pg17/bin/pg_dump with LD_LIBRARY_PATH.
+FROM postgres:17.11-bookworm AS pgclient
+RUN set -eux; mkdir -p /out/bin /out/lib; cp /usr/lib/postgresql/17/bin/pg_dump /out/bin/pg_dump; \
+    ldd /usr/lib/postgresql/17/bin/pg_dump | awk '/=>/ {print $3}' | while read -r lib; do \
+      case "$(basename "$lib")" in libc.so.*|libm.so.*|libresolv.so.*|libdl.so.*|libpthread.so.*|librt.so.*|libutil.so.*) ;; \
+        *) cp -L "$lib" /out/lib/ ;; esac; done
+
+FROM python:3.13.16-slim-bookworm
+LABEL org.opencontainers.image.title="openlakehouse-api" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.source="https://github.com/openlakehouse/openlakehouse"
+# /var/lib/openlakehouse/dagster is DAGSTER_HOME for the full profile's Dagster services (same image).
+# /run/olh-engines/{trino,spark}: mount points of the engine-secret volumes the API renders (full profile,
+# ADR-0018); created here so new volumes inherit olh ownership.
+# /var/lib/openlakehouse/backups: platform backup archives (ADR-0024), a dedicated volume written by the api service
+# (platform_backup runs in the control plane in every profile).
+# libgomp1: OpenMP runtime of LightGBM/XGBoost/CatBoost (ADR-0022, CPU builds).
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1=12.2.0-14+deb12u1 \
+ && rm -rf /var/lib/apt/lists/*
+RUN groupadd --system --gid 10001 olh && useradd --system --uid 10001 --gid olh --home /var/lib/openlakehouse olh \
+ && mkdir -p /var/lib/openlakehouse/dagster /var/lib/openlakehouse/backups /run/olh-engines/trino /run/olh-engines/spark \
+ && chown -R olh:olh /var/lib/openlakehouse /run/olh-engines
+COPY --from=build /opt/venv /opt/venv
+COPY --from=build --chmod=0555 /opt/duckdb /opt/duckdb
+COPY --from=pgclient --chmod=0555 /out /opt/pg17
+ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 OLH_DATA_DIR=/var/lib/openlakehouse \
+    RUNTIME__DLTHUB_TELEMETRY=false RUNTIME__LOG_LEVEL=WARNING
+USER 10001:10001
+WORKDIR /var/lib/openlakehouse
+EXPOSE 8000
+CMD ["openlakehouse-api", "serve", "--port", "8000"]
+# Commit the image was built from, recorded on trained models (ADR-0022). Last, so it never busts the cache.
+ARG OLH_GIT_SHA=unknown
+ENV OLH_GIT_SHA=${OLH_GIT_SHA} MLFLOW_DISABLE_TELEMETRY=true MLFLOW_DISABLE_AGENT_HINT=1

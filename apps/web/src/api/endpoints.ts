@@ -1,0 +1,210 @@
+import { download, request } from "./client";
+import type {
+  ApiToken,
+  ApiTokenCreated,
+  AuditEntry,
+  Backfill,
+  BackfillIn,
+  Capability,
+  Compute,
+  Connection,
+  ConnectionIn,
+  Dashboard,
+  DashboardParam,
+  DashboardResults,
+  DashboardSummary,
+  DashboardTemplate,
+  WidgetIn,
+  TableMaintenance,
+  ConnectionPatch,
+  ConnectionTestResult,
+  Engine,
+  ExecuteResult,
+  Health,
+  LandingFile,
+  LandingUpload,
+  LineageGraph,
+  LoginResponse,
+  MlCompare,
+  MlModel,
+  MlPromoteResult,
+  MlStatus,
+  MlUiSession,
+  NotebookDetail,
+  NotebookFile,
+  NotebookRunResult,
+  NotebookServerStatus,
+  NotebookSession,
+  NotebookTemplate,
+  Namespace,
+  OrchestrationStatus,
+  Overview,
+  Pipeline,
+  ServiceAccount,
+  Project,
+  ProjectTemplate,
+  QualityCheck,
+  QueryHistory,
+  ResultSet,
+  Role,
+  Run,
+  RunLog,
+  SavedQuery,
+  Schedule,
+  ScheduleIn,
+  SchedulePatch,
+  SearchHit,
+  SqlSchema,
+  StartRunOptions,
+  TableAccess,
+  TableDetail,
+  TableProfile,
+  TableRef,
+  User,
+} from "./types";
+
+const enc = encodeURIComponent;
+const tablePath = (ns: string, table: string) => `/catalog/tables/${enc(ns)}/${enc(table)}`;
+
+export const api = {
+  login: (username: string, password: string) =>
+    request<LoginResponse>("/auth/login", { method: "POST", body: { username, password }, anonymous: true }),
+  me: () => request<User>("/auth/me"),
+
+  health: () => request<Health>("/health"),
+  overview: () => request<Overview>("/overview"),
+  compute: () => request<Compute>("/compute"),
+  capabilities: () => request<Capability[]>("/capabilities"),
+
+  projects: () => request<Project[]>("/projects"),
+  projectTemplates: () => request<ProjectTemplate[]>("/projects/templates"),
+  createProject: (body: { name: string; description?: string; template?: string }) =>
+    request<Project>("/projects", { method: "POST", body }),
+  deleteProject: (id: Project["id"]) => request<void>(`/projects/${enc(String(id))}`, { method: "DELETE" }),
+
+  namespaces: () => request<Namespace[]>("/catalog/namespaces"),
+  createNamespace: (body: { name: string; properties?: Record<string, string> }) =>
+    request<Namespace>("/catalog/namespaces", { method: "POST", body }),
+  tables: (ns: string) => request<TableRef[]>(`/catalog/namespaces/${enc(ns)}/tables`),
+  table: (ns: string, table: string) => request<TableDetail>(tablePath(ns, table)),
+  preview: (ns: string, table: string, snapshotId?: string | null, limit = 100) =>
+    request<ResultSet>(`${tablePath(ns, table)}/preview`, { query: { limit, snapshot_id: snapshotId } }),
+  profile: (ns: string, table: string) => request<TableProfile>(`${tablePath(ns, table)}/profile`),
+  quality: (ns: string, table: string) => request<QualityCheck[]>(`${tablePath(ns, table)}/quality`),
+  tableLineage: (ns: string, table: string) => request<LineageGraph>(`${tablePath(ns, table)}/lineage`),
+  access: (ns: string, table: string) => request<TableAccess>(`${tablePath(ns, table)}/access`),
+  search: (q: string, signal?: AbortSignal) => request<SearchHit[]>("/catalog/search", { query: { q }, signal }),
+  lineage: () => request<LineageGraph>("/lineage"),
+
+  engines: () => request<Engine[]>("/sql/engines"),
+  execute: (body: { sql: string; engine?: string; limit?: number; query_id?: string }, signal?: AbortSignal) =>
+    request<ExecuteResult>("/sql/execute", { method: "POST", body, signal }),
+  cancel: (queryId: string) => request<{ cancelled: boolean }>(`/sql/${enc(queryId)}/cancel`, { method: "POST" }),
+  history: (limit = 50) => request<QueryHistory[]>("/sql/history", { query: { limit } }),
+  saved: () => request<SavedQuery[]>("/sql/saved"),
+  saveQuery: (body: { name: string; sql: string; description?: string }) =>
+    request<SavedQuery>("/sql/saved", { method: "POST", body }),
+  deleteSaved: (id: SavedQuery["id"]) => request<void>(`/sql/saved/${enc(String(id))}`, { method: "DELETE" }),
+  exportQuery: (sql: string, format: "csv" | "parquet") =>
+    download("/sql/export", { sql, format }, `query-result.${format}`),
+  sqlSchema: () => request<SqlSchema>("/sql/schema"),
+
+  dashboards: (project?: string) => request<DashboardSummary[]>("/dashboards", { query: { project } }),
+  dashboard: (id: string) => request<Dashboard>(`/dashboards/${enc(id)}`),
+  createDashboard: (body: { name: string; project?: string | null; description?: string; parameters?: DashboardParam[] }) =>
+    request<Dashboard>("/dashboards", { method: "POST", body }),
+  updateDashboard: (
+    id: string,
+    body: Partial<{ name: string; description: string; parameters: DashboardParam[]; refresh_cron: string | null }>,
+  ) => request<Dashboard>(`/dashboards/${enc(id)}`, { method: "PATCH", body }),
+  deleteDashboard: (id: string) => request<void>(`/dashboards/${enc(id)}`, { method: "DELETE" }),
+  addWidget: (id: string, body: WidgetIn) => request<Dashboard>(`/dashboards/${enc(id)}/widgets`, { method: "POST", body }),
+  updateWidget: (id: string, widgetId: string, body: Partial<WidgetIn>) =>
+    request<Dashboard>(`/dashboards/${enc(id)}/widgets/${enc(widgetId)}`, { method: "PATCH", body }),
+  deleteWidget: (id: string, widgetId: string) =>
+    request<void>(`/dashboards/${enc(id)}/widgets/${enc(widgetId)}`, { method: "DELETE" }),
+  dashboardResults: (id: string, params: Record<string, unknown>) =>
+    request<DashboardResults>(`/dashboards/${enc(id)}/results`, { query: { params: JSON.stringify(params) } }),
+  refreshDashboard: (id: string, params: Record<string, unknown>, force = true) =>
+    request<DashboardResults>(`/dashboards/${enc(id)}/refresh`, { method: "POST", body: { params, force } }),
+  dashboardTemplates: () => request<DashboardTemplate[]>("/dashboard-templates"),
+  createDashboardFromTemplate: (name: string, body: { name?: string; project?: string | null } = {}) =>
+    request<Dashboard>(`/dashboard-templates/${enc(name)}`, { method: "POST", body }),
+  tableMaintenance: (ns: string, table: string) => request<TableMaintenance>(`${tablePath(ns, table)}/maintenance`),
+
+  pipelines: () => request<Pipeline[]>("/pipelines"),
+  startRun: (name: string, params: Record<string, unknown>, opts: StartRunOptions = {}) =>
+    request<Run>(`/pipelines/${enc(name)}/runs`, { method: "POST", body: { params, ...opts } }),
+  runs: (pipeline?: string, limit = 50) => request<Run[]>("/pipelines/runs", { query: { pipeline, limit } }),
+  run: (id: string) => request<Run>(`/pipelines/runs/${enc(id)}`),
+  runLogs: (id: string, after: number) => request<RunLog[]>(`/pipelines/runs/${enc(id)}/logs`, { query: { after } }),
+  retryRun: (id: string) => request<Run>(`/pipelines/runs/${enc(id)}/retry`, { method: "POST" }),
+  cancelRun: (id: string) => request<Run>(`/pipelines/runs/${enc(id)}/cancel`, { method: "POST" }),
+
+  orchestrationStatus: () => request<OrchestrationStatus>("/orchestration/status"),
+  schedules: () => request<Schedule[]>("/schedules"),
+  schedule: (id: string) => request<Schedule>(`/schedules/${enc(id)}`),
+  createSchedule: (body: ScheduleIn) => request<Schedule>("/schedules", { method: "POST", body }),
+  updateSchedule: (id: string, body: SchedulePatch) => request<Schedule>(`/schedules/${enc(id)}`, { method: "PATCH", body }),
+  deleteSchedule: (id: string) => request<void>(`/schedules/${enc(id)}`, { method: "DELETE" }),
+  triggerSchedule: (id: string) => request<Run>(`/schedules/${enc(id)}/trigger`, { method: "POST" }),
+  scheduleRuns: (id: string, limit = 20) => request<Run[]>(`/schedules/${enc(id)}/runs`, { query: { limit } }),
+  backfills: (limit = 50) => request<Backfill[]>("/backfills", { query: { limit } }),
+  backfill: (id: string) => request<Backfill>(`/backfills/${enc(id)}`),
+  createBackfill: (body: BackfillIn) => request<Backfill>("/backfills", { method: "POST", body }),
+  cancelBackfill: (id: string) => request<Backfill>(`/backfills/${enc(id)}/cancel`, { method: "POST" }),
+
+  notebookStatus: () => request<NotebookServerStatus>("/notebook-server/status"),
+  notebookTemplates: () => request<NotebookTemplate[]>("/notebook-templates"),
+  notebooks: (project: string) => request<NotebookFile[]>(`/notebooks/${enc(project)}`),
+  notebook: (project: string, name: string) => request<NotebookDetail>(`/notebooks/${enc(project)}/${enc(name)}`),
+  createNotebook: (project: string, body: { name: string; template?: string }) =>
+    request<NotebookFile>(`/notebooks/${enc(project)}`, { method: "POST", body }),
+  renameNotebook: (project: string, name: string, to: string) =>
+    request<NotebookFile>(`/notebooks/${enc(project)}/${enc(name)}/rename`, { method: "POST", body: { to } }),
+  deleteNotebook: (project: string, name: string) =>
+    request<void>(`/notebooks/${enc(project)}/${enc(name)}`, { method: "DELETE" }),
+  runNotebook: (project: string, name: string) =>
+    request<NotebookRunResult>(`/notebooks/${enc(project)}/${enc(name)}/run`, { method: "POST", body: {} }),
+  openNotebook: (project: string, name: string) =>
+    request<NotebookSession>(`/notebooks/${enc(project)}/${enc(name)}/session`, { method: "POST" }),
+  endNotebookSession: () => request<void>("/notebook-server/session", { method: "DELETE", anonymous: true }),
+
+  mlStatus: () => request<MlStatus>("/ml/status"),
+  mlModels: () => request<MlModel[]>("/ml/models"),
+  mlCompare: (runIds: string[]) => request<MlCompare>("/ml/runs/compare", { query: { ids: runIds.join(",") } }),
+  mlPromote: (name: string, body: { version: number; alias?: string; reason?: string }) =>
+    request<MlPromoteResult>(`/ml/models/${enc(name)}/promote`, { method: "POST", body }),
+  mlUiSession: () => request<MlUiSession>("/ml/ui-session", { method: "POST" }),
+  endMlUiSession: () => request<void>("/ml/ui-session", { method: "DELETE", anonymous: true }),
+
+  connections: () => request<Connection[]>("/connections"),
+  createConnection: (body: ConnectionIn) => request<Connection>("/connections", { method: "POST", body }),
+  updateConnection: (id: string, body: ConnectionPatch) =>
+    request<Connection>(`/connections/${enc(id)}`, { method: "PATCH", body }),
+  deleteConnection: (id: string) => request<void>(`/connections/${enc(id)}`, { method: "DELETE" }),
+  testConnection: (id: string) => request<ConnectionTestResult>(`/connections/${enc(id)}/test`, { method: "POST" }),
+  landingFiles: (folder?: string) => request<LandingFile[]>("/files/landing", { query: { folder } }),
+  uploadLanding: (file: File, folder?: string) => {
+    const form = new FormData();
+    form.append("file", file);
+    if (folder) form.append("folder", folder);
+    return request<LandingUpload>("/files/landing", { method: "POST", body: form });
+  },
+
+  users: () => request<User[]>("/users"),
+  createUser: (body: { username: string; password: string; role: Role; display_name?: string }) =>
+    request<User>("/users", { method: "POST", body }),
+  updateUser: (id: User["id"], body: { role?: Role; disabled?: boolean; password?: string }) =>
+    request<User>(`/users/${enc(String(id))}`, { method: "PATCH", body }),
+  audit: (limit = 100) => request<AuditEntry[]>("/audit", { query: { limit } }),
+
+  serviceAccounts: () => request<ServiceAccount[]>("/service-accounts"),
+  createServiceAccount: (body: { name: string; description?: string }) =>
+    request<ServiceAccount>("/service-accounts", { method: "POST", body }),
+  disableServiceAccount: (id: string) => request<void>(`/service-accounts/${enc(id)}`, { method: "DELETE" }),
+  apiTokens: () => request<ApiToken[]>("/tokens"),
+  createApiToken: (accountId: string, body: { name: string; role: Role; expires_in_days?: number }) =>
+    request<ApiTokenCreated>(`/service-accounts/${enc(accountId)}/tokens`, { method: "POST", body }),
+  revokeApiToken: (id: string) => request<void>(`/tokens/${enc(id)}`, { method: "DELETE" }),
+};

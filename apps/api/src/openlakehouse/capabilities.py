@@ -1,0 +1,225 @@
+"""Capability registry: what this build actually does. Drives UI gating and the parity matrix.
+
+Status values: implemented (and covered by automated tests), partial, planned, unsupported.
+Only mark something ``implemented`` when a test exercises it.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+
+def _c(area: str, feature: str, status: str, milestone: str, note: str = "") -> dict[str, Any]:
+    return {"area": area, "feature": feature, "status": status, "milestone": milestone, "note": note}
+
+
+CAPABILITIES: list[dict[str, Any]] = [
+    _c("lakehouse", "Iceberg tables in a Polaris REST catalog on S3 (RustFS)", "implemented", "M1"),
+    _c("lakehouse", "Snapshots and time travel", "implemented", "M1"),
+    _c("lakehouse", "Bronze/Silver/Gold namespaces", "implemented", "M1"),
+    _c("lakehouse", "Schema evolution (additive)", "partial", "M1", "Additive columns via pipelines"),
+    _c(
+        "lakehouse",
+        "Table maintenance (compaction, snapshot expiry, orphan files)",
+        "implemented",
+        "M3",
+        "Built-in table_maintenance pipeline (engineers, dry run by default, never auto-scheduled): snapshot "
+        "expiry that keeps tagged/branch heads, orphan cleanup older than 72 h (floor 1 h), compaction with "
+        "pyiceberg (lite) or Spark rewrite_data_files (full) (ADR-0021)",
+    ),
+    _c("sql", "Interactive SQL on DuckDB", "implemented", "M1"),
+    _c("sql", "Query history, saved queries, CSV/Parquet export, cancellation", "implemented", "M1"),
+    _c(
+        "sql",
+        "Trino distributed SQL",
+        "implemented",
+        "M3",
+        "Full profile: engine=trino in the SQL service; read-only catalog for analysts, writer catalog for "
+        "engineers, Polaris-enforced (ADR-0018). Cross-engine reads/writes verified against DuckDB and Spark",
+    ),
+    _c(
+        "sql",
+        "Spark",
+        "implemented",
+        "M3",
+        "Full profile: Spark 4.1 + Iceberg 1.12 as a Spark Connect server and spark-submit job runner on the "
+        "same Polaris tables (ADR-0018); not yet exposed in the UI or notebooks",
+    ),
+    _c("explorer", "Catalog browser, schema, preview, profile, snapshots", "implemented", "M1"),
+    _c(
+        "explorer",
+        "Table lineage (pipeline-recorded) and OpenLineage events",
+        "partial",
+        "M2",
+        "Recorded by built-in pipelines (table level); exported to Marquez in the full profile",
+    ),
+    _c(
+        "explorer",
+        "Marquez lineage export",
+        "implemented",
+        "M2",
+        "Full profile: every stored OpenLineage event is also POSTed to Marquez (OLH_OPENLINEAGE_URL); "
+        "export failures are logged on the run and never fail it",
+    ),
+    _c("explorer", "Data quality results (Pandera contracts + built-in checks)", "implemented", "M2"),
+    _c("pipelines", "Pipeline runs, steps, logs, history", "implemented", "M1"),
+    _c("pipelines", "Incremental processing with watermarks", "implemented", "M1"),
+    _c(
+        "pipelines",
+        "Cron schedules, backfills, retries with back-off, cancellation of queued runs",
+        "implemented",
+        "M2",
+        "Built-in scheduler is the trigger authority in both profiles (ADR-0015, ADR-0017)",
+    ),
+    _c(
+        "pipelines",
+        "Dagster execution (full profile)",
+        "implemented",
+        "M2",
+        "OLH_EXECUTOR=dagster: runs are launched as Dagster jobs (one op per step); the control plane stays "
+        "the run of record. Dagster schedules/sensors are not used",
+    ),
+    _c("pipelines", "Event sensors (new files, upstream table commits)", "planned", "M2"),
+    _c(
+        "pipelines",
+        "Ingestion connectors (SQL, REST, files)",
+        "implemented",
+        "M2",
+        "ingest_sql (PostgreSQL/MySQL), ingest_rest (paginated JSON APIs), ingest_file (CSV/JSON/Parquet from "
+        "landing zone, S3, HTTP) into Bronze; encrypted connection secrets. MySQL covered by unit tests only",
+    ),
+    _c("pipelines", "Change data capture (Debezium) and streaming ingestion", "planned", "M2"),
+    _c("workspace", "Projects", "implemented", "M1"),
+    _c(
+        "workspace",
+        "Notebooks (Marimo)",
+        "implemented",
+        "M3",
+        "Marimo editor per project behind platform auth (engineers), headless runs as the caller (all roles); "
+        "notebook code reaches data only through the API with the user's own role (ADR-0019). JupyterLab: "
+        "planned",
+    ),
+    _c("workspace", "Files and Git-connected projects", "planned", "M3"),
+    _c(
+        "dashboards",
+        "Dashboards and visualisations",
+        "implemented",
+        "M3",
+        "Native dashboards: SQL/saved-query widgets (KPI, line, area, bar, scatter, table) rendered with "
+        "Apache ECharts, typed parameters bound by the engine, refresh as the viewer's role with a Postgres "
+        "result cache and optional cron refresh; Markets overview template on demand (ADR-0020). Superset: "
+        "optional future",
+    ),
+    _c(
+        "ml",
+        "Experiment tracking and model registry (MLflow)",
+        "implemented",
+        "M4",
+        "MLflow 3 server (Postgres backend, artifacts proxied to the RustFS mlflow/ prefix with a prefix-scoped "
+        "identity), UI on a separate origin behind platform auth (viewer reads, engineer writes); Models page "
+        "with run comparison; promotion to @champion by engineers, audited (ADR-0022)",
+    ),
+    _c(
+        "ml",
+        "Feature pipelines, training, batch inference",
+        "implemented",
+        "M4",
+        "train_tabular (sklearn linear, random forest, LightGBM, XGBoost, CatBoost; embargoed time split, IC/RMSE/"
+        "hit rate, Iceberg snapshot lineage, deterministic) and batch_inference (@champion to "
+        "gld_ml.predictions_<model>); point-in-time feature join helper. CPU only",
+    ),
+    _c("ml", "PyTorch training adapter, GPU detection and CUDA images", "planned", "M4", "Follow-up of ADR-0022"),
+    _c(
+        "domains",
+        "Numerai Classic (synthetic tournament data): medallion, training, batch scoring",
+        "implemented",
+        "M5",
+        "numerai_medallion (synthetic Numerai-shaped rows, quarantine, de-duplication, per-era rank features, Pandera "
+        "contracts) feeds the M4 train_tabular and batch_inference pipelines. No real Numerai data (ADR-0023)",
+    ),
+    _c(
+        "domains",
+        "Numerai submissions",
+        "partial",
+        "M5",
+        "numerai_submit is refused on every path: disabled unless OLH_NUMERAI_SUBMISSIONS_ENABLED is set, and this "
+        "release has no upload client. Attempts are audited as pipeline runs (ADR-0023)",
+    ),
+    _c(
+        "domains",
+        "Numerai live ingestion with user-supplied credentials",
+        "planned",
+        "M5",
+        "Via the connector credential store",
+    ),
+    _c("domains", "Signals research", "planned", "M5", "Follow-up (ADR-0023): not started"),
+    _c(
+        "domains",
+        "Crypto research (analytics only)",
+        "planned",
+        "M5",
+        "Follow-up (ADR-0023); no order placement or wallet access",
+    ),
+    _c("domains", "Markets research beyond the reference pipeline", "planned", "M5", "Follow-up (ADR-0023)"),
+    _c("compute", "Host CPU/memory/disk/GPU reporting, run queue", "implemented", "M1"),
+    _c("compute", "Additional worker nodes", "planned", "M6"),
+    _c("security", "Local users, argon2 password hashing, JWT sessions", "implemented", "M1"),
+    _c("security", "Role-based access control in the API", "implemented", "M1"),
+    _c("security", "Catalog-enforced read/write separation (Polaris principals)", "implemented", "M1"),
+    _c("security", "Audit log", "implemented", "M1"),
+    _c("security", "OIDC single sign-on (Keycloak)", "planned", "M6"),
+    _c(
+        "security",
+        "Row-level security / column masking",
+        "unsupported",
+        "-",
+        "Not enforceable consistently across engines yet; do not rely on UI hiding",
+    ),
+    _c("ops", "One-command deploy, health checks, persistent volumes", "implemented", "M1"),
+    _c("ops", "Backup and restore", "implemented", "M1", "Isolated restore verified by scripts/acceptance.sh"),
+    _c("ops", "Prometheus / Grafana monitoring", "planned", "M6"),
+    _c(
+        "ai",
+        "MCP server (read-only tools for AI assistants)",
+        "implemented",
+        "M7",
+        "ADR-0025: /api/mcp, API-token auth, reader catalog only, audited",
+    ),
+    _c("ai", "AI-assisted SQL and explanations (local LLM)", "planned", "M7"),
+]
+
+
+# Rows whose availability depends on the deployment (profile), with the integration they need.
+_RUNTIME_ROWS = {
+    "Dagster execution (full profile)": "dagster",
+    "Marquez lineage export": "marquez",
+    "Trino distributed SQL": "trino",
+    "Spark": "spark",
+    "Notebooks (Marimo)": "notebooks",
+    "Experiment tracking and model registry (MLflow)": "mlflow",
+}
+
+
+def capabilities_with_runtime() -> list[dict[str, Any]]:
+    """The static registry plus, on deployment-dependent rows, ``active`` (configured here) and a
+    ``runtime`` object (executor, reachability). Other rows are returned unchanged."""
+    from .integrations import status
+
+    st = status()
+    out = []
+    for row in CAPABILITIES:
+        kind = _RUNTIME_ROWS.get(row["feature"])
+        if kind is None:
+            out.append(row)
+            continue
+        if kind == "dagster":
+            rt = {"executor": st["executor"], **st["dagster"]}
+            active = st["executor"] == "dagster"
+        elif kind == "marquez":
+            rt = {"endpoint": st["lineage_export"]["endpoint"], **st["lineage_export"]["marquez"]}
+            active = st["lineage_export"]["configured"]
+        else:
+            rt = dict(st[kind])
+            active = bool(rt["configured"])
+        out.append({**row, "active": active, "runtime": rt})
+    return out

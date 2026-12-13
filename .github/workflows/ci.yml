@@ -1,0 +1,80 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.3.0
+        with:
+          version: "0.11.32"
+      - run: uv sync --frozen
+      - run: uv run ruff check apps domains packages tests
+      - run: uv run pytest apps domains packages -q
+
+  web:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  acceptance:
+    needs: [python, web]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7.0.1
+      # The stack builds several multi-GB images (api, mlflow, notebooks); the hosted runner starts with ~14 GB free.
+      - name: Free runner disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          docker system prune -af >/dev/null || true
+          df -h /
+      - uses: astral-sh/setup-uv@v10.3.0
+        with:
+          version: "0.11.32"
+      - run: uv sync --frozen
+      - run: uv run playwright install --with-deps chromium
+      - name: Full acceptance run (fresh deploy, e2e, security, browser, restart, backup, isolated restore)
+        run: scripts/acceptance.sh
+        env:
+          # The runner is thrown away afterwards; keeping the stack lets the next step collect its logs.
+          OLH_ACC_KEEP: "1"
+      - name: Collect container logs on failure
+        if: failure()
+        run: |
+          mkdir -p reports/containers
+          df -h / > reports/containers/disk.txt || true
+          for p in $(docker compose ls -aq); do
+            docker compose -p "$p" ps -a > "reports/containers/$p-ps.txt" 2>&1 || true
+            docker compose -p "$p" logs --no-color --tail 400 > "reports/containers/$p-logs.txt" 2>&1 || true
+          done
+      - if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: acceptance-reports
+          path: reports/

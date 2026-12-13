@@ -1,0 +1,53 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { WidgetChart } from "../components/Chart";
+import { draftToWidget, initialParams } from "./Dashboards";
+
+describe("dashboard helpers", () => {
+  it("turns the widget form into an API payload placed below existing widgets", () => {
+    const w = draftToWidget(
+      { title: " Close ", source: "sql", sql: "SELECT 1", savedId: "", engine: "duckdb", type: "line", x: "d", y: "close, open", series: "symbol", aggregation: "none", w: 12, h: 4 },
+      7,
+    );
+    expect(w).toEqual({
+      title: "Close",
+      sql: "SELECT 1",
+      saved_query_id: null,
+      engine: "duckdb",
+      chart: { type: "line", x: "d", y: ["close", "open"], series: "symbol", aggregation: "none" },
+      position: { x: 0, y: 7, w: 12, h: 4 },
+    });
+    const kpi = draftToWidget(
+      { title: "n", source: "saved", sql: "", savedId: "abc", engine: "duckdb", type: "kpi", x: "", y: "n", series: "", aggregation: "sum", w: 3, h: 4 },
+      0,
+    );
+    expect(kpi.sql).toBeNull();
+    expect(kpi.saved_query_id).toBe("abc");
+    expect(kpi.position?.h).toBe(2);
+  });
+
+  it("starts parameters from their defaults", () => {
+    expect(
+      initialParams([
+        { name: "symbol", type: "string", default: "" },
+        { name: "from", type: "date", default: "2024-01-01" },
+        { name: "flag", type: "boolean" },
+      ]),
+    ).toEqual({ symbol: "", from: "2024-01-01", flag: false });
+  });
+});
+
+describe("WidgetChart", () => {
+  const cols = [{ name: "n", type: "BIGINT" }];
+  it("renders a KPI from the first row", () => {
+    render(<WidgetChart spec={{ type: "kpi", y: ["n"], aggregation: "none" }} columns={cols} rows={[[1041]]} />);
+    expect(screen.getByTestId("dashboard-chart")).toHaveAttribute("data-value", "1041");
+  });
+
+  it("renders tables and explains missing fields", () => {
+    const { rerender } = render(<WidgetChart spec={{ type: "table", y: [], aggregation: "none" }} columns={cols} rows={[[1], [2]]} />);
+    expect(screen.getByTestId("dashboard-chart").querySelectorAll("tbody tr")).toHaveLength(2);
+    rerender(<WidgetChart spec={{ type: "bar", x: "day", y: ["n"], aggregation: "none" }} columns={cols} rows={[[1]]} />);
+    expect(screen.getByTestId("widget-field-error")).toHaveTextContent("day");
+  });
+});

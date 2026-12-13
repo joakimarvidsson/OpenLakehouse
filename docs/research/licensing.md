@@ -1,0 +1,168 @@
+# Licensing analysis for OpenLakehouse
+
+Status: research note, 2026-10-11. **This is not legal advice.** Have counsel review it before the first public release.
+
+## Goal
+
+The OpenLakehouse **core** is the control plane, UI, Compose files, Helm charts later, and glue code. The goal is to license the core permissively (**Apache-2.0** recommended, to match Iceberg, Polaris, RustFS, Trino and Spark). Third-party services run as **separate, unmodified containers** pulled from upstream registries. We do not copy their code into our repo or our images.
+
+## License inventory (from the repo LICENSE or package metadata; see component-matrix.md for URLs)
+
+| Category | Components |
+|---|---|
+| **Permissive** (Apache-2.0 / MIT / BSD) | Iceberg, pyiceberg, iceberg-rust, Polaris, Lakekeeper, Gravitino, Unity Catalog OSS, Nessie, DuckDB (MIT), Trino, Spark, Doris, StarRocks, RustFS, SeaweedFS, Dagster, Prefect, Airflow, dbt-core (Apache-2.0), SQLMesh, dlt, Kafka, Flink, Debezium, MLflow, Feast, Ray, Marimo, JupyterLab/Hub (BSD-3), Superset, DataHub, Marquez, OpenLineage, GX Core, Pandera (MIT), Keycloak, Prometheus, OTel, Ollama (MIT), llama.cpp (MIT), vLLM, FastAPI (MIT), React (MIT), Vite (MIT), Postgres (PostgreSQL License) |
+| **Strong copyleft, network** (AGPL-3.0) | **Grafana** (AGPL since 2021, per [grafana.com/licensing](https://grafana.com/licensing/)), **MinIO** (AGPL and unmaintained), **Garage** (AGPL) |
+| **Source-available** (not OSI) | **Redpanda** core (BSL-1.1 with a "Streaming or Queuing Service" restriction), **Soda Core 4.x** (Elastic License 2.0), **OpenMetadata ingestion framework** (Collate Community License 1.0, which excludes competing SaaS/PaaS), the **dbt Fusion distribution** (proprietary plus ELv2 components; dbt-core itself is Apache-2.0) |
+| **Proprietary or freemium** | Ilum (listed as "Freemium, Proprietary"; no primary license file found), MinIO AIStor Free/Enterprise |
+
+Evidence for the flagged items:
+- Redpanda BSL: `https://raw.githubusercontent.com/redpanda-data/redpanda/dev/licenses/bsl.md`
+- Soda ELv2: `https://raw.githubusercontent.com/sodadata/soda-core/main/LICENSE`. PyPI `soda-core` 4.26.0 has `license: Proprietary`.
+- OpenMetadata: `https://raw.githubusercontent.com/open-metadata/OpenMetadata/main/ingestion/LICENSE` (Collate Community License). The root `LICENSE` is Apache-2.0. PyPI `openmetadata-ingestion` has carried the Collate license since at least 1.9.0.0.
+- MinIO: E (ecosyste.ms) license `agpl-3.0`. The README says "THIS REPOSITORY IS NO LONGER MAINTAINED".
+- Grafana and Garage: E license `agpl-3.0`.
+
+### Notebook image dependencies (2026-10-11, ADR-0019)
+Only in the `openlakehouse/notebooks` image (not in the API image): `marimo` 0.25.1 (Apache-2.0) and
+`altair` 6.3.0 (BSD-3-Clause), checked from installed package metadata; pandas, pyarrow, duckdb and numpy
+are the versions already pinned for the API. New transitive packages: loro, narwhals, jedi, parso,
+pymdown-extensions, jsonschema, jsonschema-specifications, referencing, rpds-py (MIT); msgspec, pyzmq,
+markdown, websockets (BSD-3-Clause); itsdangerous (BSD-3-Clause); pygments (BSD-2-Clause); docutils
+(public domain core, with BSD-2-Clause/Python-licensed parts per its COPYING). The marimo frontend bundle
+ships inside the wheel (its third-party JS notices are in the package). No copyleft obligations arise;
+all are used unmodified.
+
+### Python dependencies added for ingestion connectors (2026-10-11, ADR-0016)
+`dlt` 1.31.0 (Apache-2.0) and `PyMySQL` 1.2.3 (MIT), checked from installed package metadata. New
+transitive packages: croniter, humanize, pathvalidate, pendulum, pytz, rich-argparse, setuptools,
+sqlglot, tomlkit (MIT); gitpython, gitdb, smmap, semver (BSD-3-Clause); giturlparse, jsonpath-ng,
+requirements-parser (Apache-2.0); simplejson (MIT OR AFL-2.1); orjson (Apache-2.0 OR MIT, with
+MPL-2.0 file-level parts — weak copyleft, used unmodified, so no obligation beyond notices).
+
+### Full profile: Dagster and Marquez (2026-10-11, ADR-0017)
+Checked from installed package metadata (PyPI) and the image labels/repositories:
+- `dagster`, `dagster-graphql`, `dagster-webserver`, `dagster-pipes`, `dagster-shared` 1.13.26 and
+  `dagster-postgres` 0.29.26: Apache-2.0. Part of the API image (workspace member
+  `packages/orchestration-dagster`); only the full profile runs them.
+- Marquez API and web images `marquezproject/marquez{,-web}:0.51.1`: Apache-2.0 (unmodified images,
+  configuration mounted at runtime).
+- New transitive Python packages: backoff, coloredlogs, docstring-parser, filelock, gql, graphene,
+  graphql-core, graphql-relay, humanfriendly, platformdirs, tabulate, tomli, universal-pathlib (MIT);
+  grpcio, grpcio-health-checking, multidict, propcache, requests-toolbelt, toposort, watchdog, yarl
+  (Apache-2.0); structlog (MIT OR Apache-2.0); antlr4-python3-runtime, jinja2, protobuf (BSD);
+  pathlib-abc (PSF-2.0); tqdm (MPL-2.0 AND MIT — weak copyleft, used unmodified).
+- **psycopg2-binary 2.9.13: LGPL-3.0 with exceptions** (pulled in by dagster-postgres). Used as an
+  unmodified, dynamically loaded library, which LGPL permits in an Apache-2.0 distribution; the
+  binary wheel also bundles libpq (PostgreSQL License) and OpenSSL (Apache-2.0). Notices must ship
+  with images we distribute. Flagged here because it is the only LGPL component so far.
+
+### Full profile: Trino and Spark engines (2026-10-11, ADR-0018)
+Checked from installed package metadata (PyPI), Maven Central POMs and the image repositories:
+- Trino image `trinodb/trino:483`: Apache-2.0 (unmodified image; configuration mounted read-only).
+- Spark base image `apache/spark:4.1.3-scala2.13-java21-python3-ubuntu`: Apache-2.0 (Ubuntu base
+  packages under their own licenses, used unmodified). Our image `openlakehouse/spark` adds
+  `org.apache.iceberg:iceberg-spark-runtime-4.1_2.13:1.12.0` and `iceberg-aws-bundle:1.12.0`
+  (Apache-2.0; the AWS bundle shades the AWS SDK v2, Apache-2.0). Images we distribute must carry
+  the bundled NOTICE files.
+- API Python dependencies: `trino` 0.340.0 (Apache-2.0), `sqlglot` 30.22.0 (MIT, now a direct
+  dependency); new transitive `lz4` 4.4.5 (BSD-3-Clause) and `tzlocal` 5.4.4 (MIT).
+- `pyspark-client` 4.1.3 (Apache-2.0), `grpcio-status` 1.84.0 (Apache-2.0),
+  `googleapis-common-protos` 1.75.5 (Apache-2.0): test image at first, API image since ADR-0021.
+
+### Dashboards and table maintenance (2026-10-11, ADR-0020, ADR-0021)
+- Web: `echarts` 6.1.0 (Apache-2.0) with its dependencies `zrender` 6.1.0 (BSD-3-Clause) and `tslib`
+  2.3.0 (0BSD), checked from `package-lock.json` metadata and the packages' LICENSE files. Bundled
+  unmodified into the web image (lazy Dashboards chunk); ECharts' NOTICE (Apache Software Foundation
+  attribution) must ship with the web image we distribute. Alternatives considered: Plotly.js (MIT),
+  Vega/Vega-Lite (BSD-3-Clause), Recharts (MIT) — all permissive too; the choice was on size and
+  canvas rendering, not licence.
+- API: `pyspark-client` 4.1.3, `grpcio-status` 1.84.0, `googleapis-common-protos` 1.75.5 (all
+  Apache-2.0) moved from the test image into the API image (Spark compaction in the full profile).
+  pyiceberg (already pinned, Apache-2.0) provides snapshot expiry; no new dependency for the lite path.
+
+### Machine learning (2026-10-17, ADR-0022)
+Checked from installed package metadata (and the LICENSE file where the metadata is vague):
+- MLflow server image `openlakehouse/mlflow` (our build, 94 packages): `mlflow`, `mlflow-skinny`, `mlflow-tracing`
+  3.17.1 (Apache-2.0), boto3 1.43.114 (Apache-2.0), Flask, FastAPI, uvicorn, gunicorn, SQLAlchemy, alembic
+  (MIT/BSD), huey 3.4.0 (MIT per its repository; no licence in the wheel metadata, and the job runner it serves
+  is disabled). A metadata scan for GPL/MPL/SSPL/BSL/ELv2 flagged only:
+  - **psycopg / psycopg-binary 3.3.6: LGPL-3.0-only** (Postgres driver for the backend store). It is used
+    unmodified as a dynamically loaded library, like psycopg2 in the full profile. Notices must ship with the
+    image.
+  - certifi (MPL-2.0, weak copyleft, unmodified data file; already in the API image).
+- API image (`packages/ml`): `mlflow-skinny` 3.17.1 (Apache-2.0), scikit-learn 1.9.1 (BSD-3-Clause), scipy 1.18.1
+  (BSD-3-Clause), skops 0.16.0 (MIT, per `licenses/LICENSE`; the metadata says only "OSI Approved"), lightgbm
+  4.7.0 (MIT), `xgboost-cpu` 3.4.1 (Apache-2.0), catboost 1.2.10 (Apache-2.0). New transitive packages:
+  - Apache-2.0: databricks-sdk 0.153.0, google-auth 2.62.0, opentelemetry-proto/-sdk 1.45.1,
+    opentelemetry-semantic-conventions 0.66b1 and importlib-metadata 9.0.1. mlflow-skinny depends on these; no
+    Databricks service is called.
+  - BSD: cloudpickle, joblib, threadpoolctl, contourpy, cycler, kiwisolver, prettytable, pyasn1, pyasn1-modules
+    and sqlparse.
+  - MIT: fonttools, graphviz (the Python wrapper only, not the Graphviz binaries), plotly, wcwidth and zipp.
+  - pillow is MIT-CMU (HPND).
+  - matplotlib 3.11.2 is under the PSF-based matplotlib licence. catboost pulls it in, together with plotly and
+    graphviz.
+- System package `libgomp1` 12.2.0-14+deb12u1 (GCC runtime library: GPL-3.0 with the GCC Runtime Library
+  Exception, which allows linking from non-GPL programs) in the API image, for LightGBM and XGBoost OpenMP.
+- No GPU/CUDA libraries: `xgboost-cpu` instead of `xgboost` avoids bundling NVIDIA NCCL (NVIDIA licence).
+
+## What AGPL means for us
+
+AGPL-3.0 §13 adds a network-use clause to the GPL. If you **modify** the program and let users interact with it over a network, you must offer those users the source of *your modified version*. The copyleft reaches the AGPL program and works based on it. It does not reach independent programs that only talk to it over HTTP or a socket (the "mere aggregation" and separate-program reading).
+
+| Pattern | Risk to the Apache-2.0 core | Recommendation |
+|---|---|---|
+| Run the **unmodified upstream** `grafana/grafana` image as its own container. The core talks to it over HTTP and provisions it with JSON/YAML files. | **Low.** These are separate programs. Dashboards and provisioning files are our data, not derived code (dashboards we author can be Apache-2.0). | **Allowed.** It is opt-in in the Full profile. Document it in NOTICE/THIRD_PARTY. |
+| Shipping a Compose file that *references* an AGPL image (the user pulls it) | Low. We do not distribute the binary. | Allowed. Name the license in the docs. |
+| Publishing **our own** image that bundles Grafana, or redistributing Grafana binaries | Medium. We become an AGPL distributor and must provide the corresponding source for that image. | Avoid. Use upstream images. |
+| **Patching** Grafana (forks, rebranding, embedded code) and exposing it to users | **High.** We must publish the modified source under AGPL to all network users. | **Do not.** Use plugins and provisioning instead. (Plugin licensing varies, and the plugin SDK license is **unverified**.) |
+| Importing AGPL **libraries** into the control plane (Go/Python/JS) | **High.** This could make the core a derivative work. | **Prohibited.** Enforce with a CI license scanner. |
+| Embedding Grafana panels in the React UI through an iframe or links | Low. Separate program, HTTP interaction. | Allowed. |
+
+The same rules apply to Garage (if a user chooses it) and to any legacy MinIO deployment. Neither is a default.
+
+## What source-available licenses mean for us
+
+- **BSL / ELv2 / Collate CLA** forbid offering the software *as a competing hosted service*. A self-hosted user is usually fine. But OpenLakehouse aims to be "fully open source", and downstream MSPs and hosting partners **could** be the restricted party. We therefore keep these components **out of the default distribution**:
+  - Redpanda → **reject**; use Apache Kafka (KRaft).
+  - Soda Core 4.x → **reject**; use Pandera, with GX Core as an option (ADR-0011).
+  - OpenMetadata → allowed only as an **opt-in profile** with a visible notice. It is not the default lineage sink (ADR-0012).
+  - dbt: depend on **dbt-core (Apache-2.0)** only. Do not ship or require the Fusion distribution.
+
+## Policy proposal (to put in CONTRIBUTING.md later)
+
+1. Core code: **Apache-2.0** with a NOTICE file. Contributions under the DCO.
+2. Default profiles may include only permissive (OSI) components. AGPL services are allowed only as unmodified, separately run upstream images, and they must be opt-in.
+3. Source-available components need an ADR and an explicit opt-in flag (`--profile openmetadata`, etc.), plus a banner in the UI.
+4. CI runs a license scan (e.g., `pip-licenses`, `license-checker` for npm, and `syft`/`grype` SBOM for images). The build fails on AGPL/GPL/SSPL/BSL/ELv2 in **core** dependency trees.
+5. Recheck licenses every quarter. 2025–2026 already brought several changes: MinIO archived, Soda 4 moved to ELv2, the GX stewardship change, the dbt/Fivetran merger, and SQLMesh moving to the LF.
+
+## Open questions (unverified)
+- The license of Grafana plugin SDKs and whether bundling a custom Grafana plugin is affected.
+- Whether any Superset or JupyterHub extension we would add pulls in GPL code.
+- The exact ELv2 scope of the remaining dbt Fusion components after dbt Core v2 (Apache-2.0) shipped.
+
+### Domain packages (2026-10-20, ADR-0023)
+- `openlakehouse-numerai` (`domains/numerai`, Apache-2.0 like the rest of the core) adds no third-party dependency.
+  Its only dependencies are the workspace package `openlakehouse-api` and `numpy==2.5.4` (BSD-3-Clause, already pinned
+  for the API).
+- **Numerai data is not bundled, downloaded or redistributed.** The fixture
+  `domains/numerai/fixtures/numerai_synthetic_sample.csv` is generated by `generate_fixtures.py` from a seeded
+  generator. It is synthetic and has no Numerai content.
+- `numerapi` (the public Numerai client, MIT) is **not** added. Live ingestion would need a separate licence check of
+  that client and the Numerai terms of use, plus counsel review, before the connector ships (planned, ADR-0023).
+
+
+### Governance and operations (2026-11-20, ADR-0024)
+- **No new Python or JavaScript dependency.** The M6 commits add an entry point (`platform_backup`) and use `cryptography`
+  (Apache-2.0 OR BSD-3-Clause), already pinned before M6, for AES-256-GCM archive encryption. `uv.lock` and the web
+  lockfile are unchanged.
+- **PostgreSQL client tools (new, image-level).** `pg_dump` 17.11 is copied from the pinned `postgres:17.11-bookworm`
+  image into the API image (`apps/api/Dockerfile`, stage `pgclient`). It is licensed under the PostgreSQL License
+  (permissive, no copyleft). The shared libraries it links that are not in the glibc base (libpq and its transitive
+  libraries, such as the LDAP, GSSAPI and Kerberos libraries) are copied with it. Their licences are permissive
+  (PostgreSQL, OpenLDAP, MIT and Heimdal-style); the set is re-checked by the SBOM scan (see `docs/operations.md`).
+- **Local CA and TLS.** The CA is generated with `cryptography` inside the API image; nginx (already present) serves the
+  certificate. No new service image.
+- **Not added:** no backup or encryption SaaS, no external CA, no new container image other than the pinned PostgreSQL
+  build stage.

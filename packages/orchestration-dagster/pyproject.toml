@@ -1,0 +1,23 @@
+[project]
+name = "openlakehouse-orchestration-dagster"
+version = "0.1.0"
+description = "OpenLakehouse full profile: Dagster code location running the control plane's pipeline plugins (ADR-0017)"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+dependencies = [
+  "openlakehouse-api",
+  "dagster==1.13.26",
+  "dagster-graphql==1.13.26",
+  "dagster-webserver==1.13.26",
+  "dagster-postgres==0.29.26",
+]
+
+[build-system]
+requires = ["hatchling==1.32.4"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/openlakehouse_dagster"]
+
+[tool.uv.sources]
+openlakehouse-api = { workspace = true }

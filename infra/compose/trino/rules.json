@@ -1,0 +1,82 @@
+{
+  "catalogs": [
+    {
+      "user": "olh_rw",
+      "catalog": "(lakehouse|lakehouse_rw)",
+      "allow": "all"
+    },
+    {
+      "user": "olh_ro",
+      "catalog": "lakehouse",
+      "allow": "read-only"
+    },
+    {
+      "catalog": ".*",
+      "allow": "none"
+    }
+  ],
+  "schemas": [
+    {
+      "user": "olh_rw",
+      "catalog": "(lakehouse|lakehouse_rw)",
+      "schema": ".*",
+      "owner": true
+    },
+    {
+      "user": "olh_ro",
+      "catalog": "lakehouse",
+      "schema": ".*",
+      "owner": false
+    }
+  ],
+  "tables": [
+    {
+      "user": "olh_rw",
+      "catalog": "(lakehouse|lakehouse_rw)",
+      "privileges": [
+        "SELECT",
+        "INSERT",
+        "DELETE",
+        "UPDATE",
+        "OWNERSHIP"
+      ]
+    },
+    {
+      "user": "olh_ro",
+      "catalog": "lakehouse",
+      "privileges": [
+        "SELECT"
+      ]
+    }
+  ],
+  "system_session_properties": [
+    {
+      "user": "olh_(ro|rw)",
+      "property": "query_max_run_time",
+      "allow": true
+    },
+    {
+      "allow": false
+    }
+  ],
+  "catalog_session_properties": [
+    {
+      "allow": false
+    }
+  ],
+  "procedures": [
+    {
+      "privileges": []
+    }
+  ],
+  "functions": [
+    {
+      "catalog": "system",
+      "schema": "builtin",
+      "function": ".*",
+      "privileges": [
+        "EXECUTE"
+      ]
+    }
+  ]
+}

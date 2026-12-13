@@ -1,0 +1,104 @@
+# Acceptance gates
+
+A gate passes only when its automated test passes on a fresh deployment. Service start-up or a
+screenshot is never evidence. Test locations are relative to the repo root.
+
+## Required end-to-end demonstration (master prompt §14)
+
+| # | Step | Status | Automated by |
+|---|---|---|---|
+| 1 | Deploy from a fresh checkout | ✅ | `scripts/acceptance.sh` (`./olh init && ./olh up`) |
+| 2 | Sign into the unified interface | ✅ | `tests/browser/test_ui.py::test_login_and_navigate` |
+| 3 | Create a project | ✅ | `tests/e2e/test_01_slice.py::test_create_project`, browser test |
+| 4 | Register a catalog and schema | 🟡 | `test_register_schema` (namespace). Catalog is created by bootstrap; multi-catalog registration is M2 |
+| 5 | Ingest a synthetic stock-market dataset | ✅ | `test_run_medallion_pipeline` |
+| 6 | Commit raw data into Bronze Iceberg tables | ✅ | `test_bronze_silver_gold_tables_exist` |
+| 7 | Clean and transform into Silver | ✅ | `test_silver_is_clean` |
+| 8 | Generate reusable Gold features | ✅ | `test_bronze_silver_gold_tables_exist`, `domains/markets/tests/test_features_sql.py` |
+| 9 | Query the resulting dataset in SQL | ✅ | `test_sql_query_gold`, browser test |
+| 10 | Open the dataset in a Python notebook | ✅ | Lite + full: `tests/browser/test_notebooks.py::test_create_open_and_render_template_notebook` (create from the template on the Notebooks page, open the marimo editor on the notebook origin, rendered Gold row count/table/Altair chart computed as the signed-in user), `tests/e2e/test_08_notebooks.py::test_template_notebook_runs_sql_on_gold_as_the_caller` (headless run returns the Gold row count) |
+| 11 | Run the query through an independent engine | ✅ | Full profile: `tests/e2e/test_07_engines.py::test_trino_is_listed_and_reads_gold_like_duckdb` (Trino via the API = DuckDB on Gold), `test_time_travel_by_snapshot_id_agrees` (DuckDB, Trino, Spark), `scripts/acceptance.sh` Spark batch job (`./olh spark-submit`), `tests/browser/test_ui.py::test_sql_editor_on_trino`; lite: `test_second_engine_reads_same_table` (PyIceberg/Arrow vs DuckDB) |
+| 12 | Schedule a pipeline and inspect execution logs | ✅ | `test_04_orchestration.py::test_cron_schedule_fires_and_does_not_overlap`, `test_run_medallion_pipeline`, `tests/browser/test_orchestration.py` |
+| 13 | Train a baseline ML model | ✅ | Lite + full: `tests/e2e/test_10_ml.py::test_training_tracks_params_metrics_dataset_and_code` (`train_tabular` with LightGBM and sklearn-linear on a Gold snapshot, embargoed time split; params, IC per date/RMSE/hit rate, Iceberg dataset + snapshot id, code hash and prediction hash logged; lineage features → model version), `test_training_requires_engineer`, `packages/ml/tests` |
+| 14 | Track and compare in MLflow | ✅ | `test_10_ml.py::test_compare_two_families` (API compare: metrics + differing params), `test_viewer_reads_mlflow_but_cannot_write` (MLflow UI/API through the ML origin), `tests/browser/test_models.py::test_models_page_compare_and_promote` (Models page compare view; MLflow UI opens on the ML origin and lists the model) |
+| 15 | Register the model | ✅ | `test_10_ml.py::test_versions_registered_as_challenger` (versions + `@challenger`, feature table/snapshot tags), `test_training_snapshot_is_tagged_so_expiry_keeps_it`, `test_promotion_is_engineer_only_and_audited` (`@champion`, audited), browser `test_models_page_compare_and_promote` / `test_viewer_sees_models_but_cannot_promote` |
+| 16 | Execute batch inference | ✅ | `test_10_ml.py::test_batch_inference_appends_predictions_with_model_version` (`@champion` scores the training snapshot; row count via `/api/sql/execute` = feature rows; model version, alias, run id, snapshot id recorded; lineage features + model → predictions), `test_retraining_on_the_same_snapshot_reproduces_metrics_and_predictions` |
+| 17 | Display results in a dashboard | ✅ | Lite + full: `tests/browser/test_dashboards.py::test_template_dashboard_renders_charts_and_refreshes` (Markets overview template created on demand; 4 KPIs, line and bar charts drawn on canvas with data, volatility table; Refresh updates the stamp; a symbol parameter narrows every widget), `test_build_a_widget_in_the_ui_and_viewer_reads_it`; `tests/e2e/test_09_dashboards_maintenance.py::test_template_refresh_matches_direct_sql` (widget results = direct SQL on Gold) |
+| 18 | Inspect table and pipeline lineage | ✅ | `test_lineage_and_quality`; full profile also in Marquez: `test_06_full_profile.py::test_marquez_has_jobs_datasets_and_lineage` |
+| 19 | Query platform metadata through MCP | ⬜ | M7 |
+| 20 | Restart the platform and verify persistence | ✅ | `scripts/acceptance.sh` → restart → `tests/e2e/test_03_persistence.py` |
+| 21 | Restore from a backup in an isolated environment | ✅ | `scripts/acceptance.sh` → `scripts/backup.sh` + `scripts/restore.sh` → `test_03_persistence.py` against the restored stack |
+| 22 | Reject an unauthorised operation | ✅ | `tests/e2e/test_02_security.py` (API, SQL, catalog, object storage) |
+
+## Additional gates
+| Gate | Status | Test |
+|---|---|---|
+| Notebook code cannot write with a viewer/analyst role (CTAS → 403 from the API) | ✅ | `test_08_notebooks.py::test_notebook_code_cannot_write_with_a_non_writer_role[viewer,analyst]`, `tests/browser/test_notebooks.py::test_viewer_can_run_but_not_open_or_edit` |
+| Notebook tokens capped below admin; cannot mint sessions or runs | ✅ | `test_08_notebooks.py::test_notebook_tokens_are_capped_below_admin`, `apps/api/tests/test_notebooks.py` |
+| Notebook origin denies unauthenticated access (incl. websocket); marimo/agent ports unreachable from the platform network | ✅ | `test_08_notebooks.py::test_notebook_origin_requires_a_notebook_session`, `test_marimo_and_agent_ports_are_not_reachable_from_the_platform_network` |
+| Notebook names / path traversal / planted symlinks rejected | ✅ | `test_08_notebooks.py::test_notebook_rbac_and_names`, `apps/api/tests/test_notebooks.py`, `packages/notebooks/tests/test_store.py` |
+| Notebooks survive restart, backup and isolated restore | ✅ | `test_03_persistence.py` fingerprint (notebook names + content hashes) in `scripts/acceptance.sh` |
+| Dashboards: viewers view cached results only (no edit/refresh); analysts refresh with their own role and cannot edit others' dashboards | ✅ | `test_09_dashboards_maintenance.py::test_viewer_can_view_but_not_edit_or_refresh`, `test_analyst_cannot_edit_an_engineers_dashboard_but_refreshes_with_own_role`, browser `test_build_a_widget_in_the_ui_and_viewer_reads_it` |
+| Dashboards: write SQL rejected at save and at refresh (also via a saved query changed later), denial audited; parameters bound, injection harmless (DuckDB and Trino) | ✅ | `test_09_dashboards_maintenance.py::test_writes_are_rejected_at_save_and_at_refresh`, `test_parameter_injection_is_harmless`, `test_trino_widget_binds_parameters` (full), `apps/api/tests/test_dashboards.py` |
+| Table maintenance: engineer-only, validated, dry run changes nothing; expiry keeps 5 snapshots and the data; compaction reduces files (pyiceberg lite, Spark full) with data and old snapshots unchanged; planted orphan kept while young, removed after the window, referenced files kept | ✅ | `test_09_dashboards_maintenance.py::test_maintenance_*`, `test_dry_run_*`, `test_expire_*`, `test_compaction_*`, `test_orphan_cleanup_*`, `apps/api/tests/test_maintenance.py` |
+| Dashboards survive restart, backup and isolated restore | ✅ | `test_03_persistence.py` fingerprint (dashboard names, widget counts, owners) in `scripts/acceptance.sh` |
+| ML: retraining on the same snapshot with the same params reproduces metrics and the test-prediction hash; scoring a snapshot twice gives identical predictions | ✅ | `test_10_ml.py::test_retraining_on_the_same_snapshot_reproduces_metrics_and_predictions`, `packages/ml/tests/test_ml_pipelines.py` |
+| ML: MLflow UI denies unauthenticated and forged sessions; platform bearer tokens do not open it and UI tokens do not open the API; viewers cannot write (denials audited); external-call endpoints (gateway, secrets) denied to admins too; MLflow server unreachable from the platform network | ✅ | `test_10_ml.py::test_mlflow_ui_requires_a_platform_session`, `test_platform_tokens_do_not_open_mlflow_and_ui_tokens_do_not_open_the_api`, `test_viewer_reads_mlflow_but_cannot_write`, `test_engineer_writes_through_the_ml_origin_and_external_features_are_denied`, `test_mlflow_server_is_not_on_the_platform_network`, `apps/api/tests/test_ml.py` |
+| ML: promotion engineer-only (viewer/analyst 403, notebook tokens 403), audited with the previous version | ✅ | `test_10_ml.py::test_promotion_is_engineer_only_and_audited`, `apps/api/tests/test_ml.py` |
+| ML: artefacts under `lakehouse/mlflow/`, written by a prefix-scoped identity (no warehouse/root access), not readable anonymously | ✅ | `test_10_ml.py::test_artifacts_live_under_the_mlflow_prefix_with_a_scoped_identity` |
+| ML: point-in-time feature join never uses future or not-yet-available values; label columns refused as features | ✅ | `packages/ml/tests/test_ml_features.py` |
+| ML: registered models, aliases and run metrics survive restart, backup and isolated restore | ✅ | `test_03_persistence.py` fingerprint (models) in `scripts/acceptance.sh` |
+| Time travel to a previous snapshot | ✅ | `test_incremental_run_and_time_travel` |
+| Incremental processing (watermark) and idempotent re-runs | ✅ | `test_incremental_run_and_time_travel`, `test_rerun_is_idempotent` |
+| Read-only catalog principal cannot create/drop/commit | ✅ | `test_reader_principal_cannot_modify_catalog` |
+| Vended credentials are read-only and path-scoped | ✅ | `test_vended_read_credentials_are_read_only_and_path_scoped` |
+| Anonymous object-storage access denied | ✅ | `test_anonymous_object_storage_denied` |
+| Engine escape hatches (local files, HTTP, ATTACH, SET, COPY, secrets) blocked | ✅ | `test_engine_escape_hatches_blocked` |
+| Disabled users lose access immediately | ✅ | `test_disabled_user_loses_access_immediately` |
+| Denials audited | ✅ | `test_denials_are_audited` |
+| Two engines write-interoperate on one table | ✅ | Full profile, `tests/e2e/test_07_engines.py`: `test_spark_writes_duckdb_and_trino_read` (create, append, schema evolution), `test_trino_writes_spark_and_duckdb_read` (CTAS + INSERT), `test_duckdb_and_pyiceberg_writes_spark_reads` |
+| Writes through an engine's read-only catalog are rejected by Polaris / vended credentials (Trino, Spark) | ✅ | `test_07_engines.py::test_polaris_rejects_writes_through_trino_read_only_catalog`, `test_spark_read_only_catalog_rejected_by_polaris` |
+| Trino SQL through the API: same guard rules as DuckDB, denials audited, cancellation | ✅ | `test_07_engines.py::test_api_trino_guard[*]`, `test_api_trino_denials_are_audited`, `test_api_trino_cancel`, `apps/api/tests/test_trino_guard.py` |
+| Trino service-user ACL and Spark Connect token enforced | ✅ | `test_07_engines.py::test_trino_access_control_for_service_users`, `test_spark_connect_requires_token` |
+| Retries with back-off, backfills, cancellation | ✅ | `tests/e2e/test_04_orchestration.py` |
+| Declarative data contracts (Pandera) block bad Silver/Gold writes | ✅ | `apps/api/tests/test_quality.py`, `domains/markets/tests/test_rules.py`, `test_lineage_and_quality` |
+| Deterministic synthetic fixtures | ✅ | `domains/markets/tests/test_synthetic.py` |
+| Ingestion connectors: Postgres table/query → Bronze (append, incremental watermark, merge on key) | ✅ | `tests/e2e/test_05_connectors.py::test_ingest_sql_*`, `packages/connectors/tests/test_connectors_sql.py` |
+| Ingestion connectors: REST API with page-number, cursor, Link-header and offset pagination; bearer auth | ✅ | `test_05_connectors.py::test_ingest_rest_*` (synthetic fixture API), `test_connectors_rest.py` |
+| Ingestion connectors: CSV/Parquet uploads to the landing zone, JSONL over HTTP, additive schema evolution with drift warning | ✅ | `test_05_connectors.py::test_ingest_files_from_landing_and_http`, `test_connectors_files.py` |
+| Connection secrets: write-only, encrypted, absent from responses/logs/errors/audit; viewer cannot create | ✅ | `test_05_connectors.py::test_connection_*`, `apps/api/tests/test_connections.py` |
+| Full profile: runs execute on Dagster (manual, cron-fired, automatic retry) with the control plane as run of record; Dagster reports SUCCESS/FAILURE | ✅ | `tests/e2e/test_06_full_profile.py` (`OLH_ACC_PROFILE=full scripts/acceptance.sh`), `packages/orchestration-dagster/tests/test_jobs.py` |
+| Full profile: a Dagster job refuses a run that is not queued (atomic claim); launch failures and lost Dagster runs are reconciled | ✅ | `test_06_full_profile.py::test_dagster_refuses_a_run_that_is_not_queued`, `apps/api/tests/test_execution.py` |
+| Full profile: OpenLineage events exported over HTTP to Marquez (jobs, Iceberg datasets, lineage edges); export failures never fail a run | ✅ | `test_06_full_profile.py::test_marquez_has_jobs_datasets_and_lineage`, `apps/api/tests/test_openlineage_http.py` |
+| Full profile: the lite e2e suites (01–05), browser tests, restart, backup and isolated restore pass unchanged | ✅ | `OLH_ACC_PROFILE=full scripts/acceptance.sh` |
+| Domain (M5): Numerai medallion on synthetic rows: Bronze equals the generated batch; Silver + quarantine + duplicates = Bronze; quarantine reasons known; Silver contract-clean, one row per (id, era); Gold per-era rank features (tie-aware) and lineage | ✅ | `tests/e2e/test_11_domains.py::test_bronze_holds_exactly_the_generated_batch`, `test_silver_accounts_for_every_bronze_row`, `test_quarantine_records_only_known_reasons`, `test_silver_is_clean_and_one_row_per_key`, `test_gold_features_are_per_era_ranks_and_keep_the_label`, `test_gold_is_listed_with_its_lineage`; `domains/numerai/tests/` |
+| Domain (M5): train_tabular on the Numerai Gold table never uses the label as a feature; champion batch scoring covers live eras | ✅ | `test_11_domains.py::test_training_uses_the_gold_features_and_never_the_label`, `test_champion_batch_scoring_covers_live_eras` |
+| Domain (M5): Numerai submissions refused: engineer-only, a refused attempt is a failed audited run, malformed names 422 before queueing, refused even with the flag on (no upload client) | ✅ | `test_11_domains.py::test_submission_attempts_are_engineer_only`, `test_submission_is_refused_while_the_flag_is_off`, `test_submission_rejects_malformed_model_names_before_queueing`; `domains/numerai/tests/test_pipeline_and_submission.py` (flag default off; flag on still refused) |
+| Domain (M5): Numerai pipelines listed under the `numerai` domain; Pipelines page shows the domain; a viewer cannot start the refused run | ✅ | `test_11_domains.py::test_numerai_pipelines_are_listed_under_their_domain`; `tests/browser/test_domains.py::test_numerai_domain_is_listed_in_the_pipeline_catalog` |
+| Domain (M5): committed Numerai-shaped fixture equals the generator output byte for byte; synthetic generator deterministic and covers every injected bad-row kind | ✅ | `domains/numerai/tests/test_tournament_generator.py` |
+| MySQL source | 🟡 | URL/driver/redaction unit-tested only (`test_failing_sql_connection_test_does_not_leak_password[mysql]`); no MySQL service in the e2e stack |
+
+### M6 — governance and operations (ADR-0024)
+| Gate | Status | Test |
+|---|---|---|
+| API tokens: shown once and never listed again; viewer token reads but cannot write (403); revoked token 401; a token cannot escalate or manage tokens; lifecycle and refused use audited | ✅ | `test_12_governance.py::test_token_is_shown_once_and_never_listed_again`, `::test_viewer_token_reads_but_cannot_write`, `::test_revoked_token_is_401`, `::test_token_cannot_be_escalated_and_cannot_manage_tokens`, `::test_token_lifecycle_is_audited`; `apps/api/tests/test_tokens.py` |
+| TLS: plain HTTP redirects and serves no application; HTTPS validates only against the local CA (the public trust store refuses it); TLS 1.2 or newer; leaf signed by the CA | ✅ | `test_12_governance.py::test_plain_http_redirects_and_does_not_serve_the_app`, `::test_https_validates_against_the_local_ca`, `::test_tls_handshake_uses_tls12_or_newer_and_leaf_is_signed_by_the_ca` |
+| HSTS on every HTTPS response: application, API, notebook and MLflow origins | ✅ | `test_12_governance.py::test_hsts_is_sent_on_every_https_origin` (found and fixed a gap: `/api/` carried no security headers) |
+| Backups: `platform_backup` runs as a recorded run; a schedule fires it; the archive is encrypted (no plaintext dump) and downloadable by an admin only; traversal names refused by the API and never served as an archive | ✅ | `test_12_governance.py::test_backup_run_is_recorded_and_archive_is_encrypted`, `::test_scheduled_backup_fires_and_is_logged`, `::test_backup_download_is_admin_only`, `::test_backup_names_cannot_traverse`; `apps/api/tests/test_backup.py` |
+| Isolated restore of an encrypted archive: persistence fingerprint holds on the restored stack, the running platform is untouched | ✅ | `scripts/acceptance.sh` (backup, `scripts/restore.sh` into `olh-acc-restore`, `test_03_persistence.py`) |
+| Supply chain: SBOM of the locked environment, licence policy (AGPL, SSPL, BSL, ELv2 and GPL denied; LGPL reported), secret scan against a reviewed baseline; scanners pinned | ✅ | `scripts/supply-chain.sh` (writes `reports/supply-chain/`) |
+
+## Financial safety gates (apply from M5)
+No real-money trading, transfers, staking or live submissions by default; separate paper/live
+configuration; explicit permissions; immutable audit records. Tests will assert these defaults.
+
+## How to run
+```bash
+uv sync                          # dev tools + packages
+uv run pytest apps domains packages -q    # unit tests (no services needed)
+./olh up                         # deploy
+scripts/test-e2e.sh              # e2e + security suites (containerised runner on the platform network)
+uv run pytest tests/browser      # browser E2E (needs Chromium; see tests/browser/README)
+scripts/acceptance.sh            # everything above + restart + backup/isolated-restore, from scratch
+OLH_ACC_PROFILE=full scripts/acceptance.sh   # same on the full profile (Dagster + Marquez) + test_06
+```

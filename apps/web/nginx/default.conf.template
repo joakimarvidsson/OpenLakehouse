@@ -1,0 +1,278 @@
+# Rendered by the nginx image entrypoint (envsubst) into /etc/nginx/conf.d/default.conf.
+# Only variables defined in the environment are substituted: OLH_API_UPSTREAM, NGINX_LOCAL_RESOLVERS,
+# OLH_NOTEBOOKS_UPSTREAM, OLH_NOTEBOOK_SERVER_TOKEN, OLH_MLFLOW_UPSTREAM, OLH_WEB_TLS_PORT.
+#
+# TLS front door (ADR-0024): every browser origin is HTTPS only. Plain HTTP on the workspace port (8080) only redirects
+# to HTTPS; the notebook (8081) and ML (8083) origins accept TLS only, so plain HTTP gets nginx's 400, not the app.
+# Certificates come from the tls-data volume (tls-init service, openlakehouse.ops.tls), mounted at /etc/nginx/tls.
+
+server_tokens off;
+
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      '';
+}
+
+server {
+    # Plain HTTP: health probe for the container, and a redirect to the HTTPS workspace. Nothing else is served here.
+    listen 8080;
+    server_name _;
+
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        include /etc/nginx/snippets/security-headers.conf;
+        return 200 "ok\n";
+    }
+
+    location / {
+        include /etc/nginx/snippets/security-headers.conf;
+        return 301 https://$host:${OLH_WEB_TLS_PORT}$request_uri;
+    }
+}
+
+server {
+    # Workspace over TLS (ADR-0024): TLS 1.2+, HSTS, certificate from the local CA (or the operator's own).
+    listen 8443 ssl;
+    server_name _;
+    ssl_certificate /etc/nginx/tls/server.crt;
+    ssl_certificate_key /etc/nginx/tls/server.key;
+    include /etc/nginx/snippets/tls.conf;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # Resolve the API host at request time so the web container starts even
+    # when the api service is not up yet (and follows its IP across restarts).
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;
+    resolver_timeout 5s;
+
+    gzip on;
+    gzip_comp_level 5;
+    gzip_min_length 1024;
+    gzip_types text/plain text/css application/javascript application/json image/svg+xml;
+
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        include /etc/nginx/snippets/security-headers.conf;
+        return 200 "ok\n";
+    }
+
+    location /api/ {
+        include /etc/nginx/snippets/api-headers.conf;
+        set $olh_api ${OLH_API_UPSTREAM};
+        # With a variable in proxy_pass the original request URI (/api/...) is passed unchanged.
+        proxy_pass $olh_api;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header Authorization $http_authorization;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_connect_timeout 10s;
+        proxy_read_timeout 600s;
+        proxy_send_timeout 600s;
+        proxy_buffering off;
+        client_max_body_size 200m;
+    }
+
+    # Fingerprinted build assets: cache forever.
+    location /assets/ {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        try_files $uri =404;
+    }
+
+    # SPA: unknown paths fall back to index.html, which must never be cached.
+    location / {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-cache" always;
+        try_files $uri $uri/ /index.html;
+    }
+}
+
+# Notebook origin (ADR-0019): the marimo editor under /notebooks/ on its own port, so notebook output
+# (arbitrary HTML/JS written by engineers) never runs on the workspace origin that holds the session token.
+# Every request, including the websocket upgrade, is authorised by the API from the HttpOnly `olh_nb`
+# cookie (auth_request); nginx then injects the marimo server token. The marimo port is not published.
+server {
+    listen 8081 ssl;
+    server_name _;
+    ssl_certificate /etc/nginx/tls/server.crt;
+    ssl_certificate_key /etc/nginx/tls/server.key;
+    include /etc/nginx/snippets/tls.conf;
+
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;
+    resolver_timeout 5s;
+
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        include /etc/nginx/snippets/notebook-headers.conf;
+        return 200 "ok\n";
+    }
+
+    location = /_olh_auth {
+        internal;
+        set $olh_api ${OLH_API_UPSTREAM};
+        # With a variable and a URI in proxy_pass, the URI below replaces the request URI.
+        proxy_pass $olh_api/api/notebook-server/auth;
+        proxy_http_version 1.1;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header Authorization "";
+        proxy_set_header Upgrade "";
+        proxy_set_header Connection "";
+        proxy_set_header Cookie $http_cookie;
+        proxy_set_header X-Original-URI $request_uri;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 10s;
+    }
+
+    location @nb_unauthorized {
+        default_type text/plain;
+        include /etc/nginx/snippets/notebook-headers.conf;
+        return 401 "Not signed in to notebooks. Open the notebook from the OpenLakehouse workspace (Notebooks page).\n";
+    }
+
+    location @nb_forbidden {
+        default_type text/plain;
+        include /etc/nginx/snippets/notebook-headers.conf;
+        return 403 "The notebook editor requires the engineer role. Use Run on the Notebooks page instead.\n";
+    }
+
+    location = /notebooks {
+        return 302 /notebooks/;
+    }
+
+    location /notebooks/ {
+        auth_request /_olh_auth;
+        auth_request_set $olh_user $upstream_http_x_olh_user;
+        error_page 401 = @nb_unauthorized;
+        error_page 403 = @nb_forbidden;
+
+        set $olh_nb ${OLH_NOTEBOOKS_UPSTREAM};
+        proxy_pass $olh_nb;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        # Replaces anything the browser sent: marimo only accepts requests carrying the server token.
+        proxy_set_header Authorization "Bearer ${OLH_NOTEBOOK_SERVER_TOKEN}";
+        proxy_set_header X-OLH-User $olh_user;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_connect_timeout 10s;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        proxy_buffering off;
+        client_max_body_size 50m;
+        proxy_hide_header X-Frame-Options;
+        proxy_hide_header Content-Security-Policy;
+        include /etc/nginx/snippets/notebook-headers.conf;
+    }
+
+    location / {
+        default_type text/plain;
+        include /etc/nginx/snippets/notebook-headers.conf;
+        return 404 "Not found\n";
+    }
+}
+
+# ML origin (ADR-0022): the MLflow UI and REST API under /mlflow/ on its own port, so MLflow's UI (third-party JS)
+# never runs on the workspace origin that holds the session token. Every request is authorised by the API from the
+# HttpOnly `olh_ml` cookie (auth_request) with the original method and URI: viewers/analysts may read, engineers and
+# admins may also write; endpoints that would make MLflow call external services are refused. The MLflow server is
+# on an internal network without a published port.
+server {
+    listen 8083 ssl;
+    server_name _;
+    ssl_certificate /etc/nginx/tls/server.crt;
+    ssl_certificate_key /etc/nginx/tls/server.key;
+    include /etc/nginx/snippets/tls.conf;
+
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;
+    resolver_timeout 5s;
+
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        include /etc/nginx/snippets/mlflow-headers.conf;
+        return 200 "ok\n";
+    }
+
+    location = /_olh_ml_auth {
+        internal;
+        set $olh_api ${OLH_API_UPSTREAM};
+        proxy_pass $olh_api/api/ml/mlflow-auth;
+        proxy_http_version 1.1;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header Authorization "";
+        proxy_set_header Cookie $http_cookie;
+        proxy_set_header X-Original-URI $request_uri;
+        proxy_set_header X-Original-Method $request_method;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 10s;
+    }
+
+    location @ml_unauthorized {
+        default_type text/plain;
+        include /etc/nginx/snippets/mlflow-headers.conf;
+        return 401 "Not signed in to MLflow. Open it from the OpenLakehouse workspace (Models page).\n";
+    }
+
+    location @ml_forbidden {
+        default_type text/plain;
+        include /etc/nginx/snippets/mlflow-headers.conf;
+        return 403 "Not allowed: changing MLflow requires the engineer role (some MLflow features are disabled).\n";
+    }
+
+    location = /mlflow {
+        return 302 /mlflow/;
+    }
+
+    location /mlflow/ {
+        auth_request /_olh_ml_auth;
+        auth_request_set $olh_user $upstream_http_x_olh_user;
+        error_page 401 = @ml_unauthorized;
+        error_page 403 = @ml_forbidden;
+
+        set $olh_mlflow ${OLH_MLFLOW_UPSTREAM};
+        proxy_pass $olh_mlflow;
+        proxy_http_version 1.1;
+        # MLflow validates the Host header (DNS-rebinding guard); it knows itself as mlflow:5000.
+        proxy_set_header Host mlflow:5000;
+        proxy_set_header Authorization "";
+        proxy_set_header Cookie "";
+        proxy_set_header X-OLH-User $olh_user;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 10s;
+        proxy_read_timeout 600s;
+        proxy_send_timeout 600s;
+        client_max_body_size 1g;
+        # MLflow's own security headers are replaced by ours (mlflow-headers.conf), never duplicated.
+        proxy_hide_header X-Frame-Options;
+        proxy_hide_header Content-Security-Policy;
+        proxy_hide_header X-Content-Type-Options;
+        proxy_hide_header Referrer-Policy;
+        proxy_hide_header Cross-Origin-Opener-Policy;
+        proxy_hide_header Permissions-Policy;
+        proxy_hide_header Cache-Control;
+        include /etc/nginx/snippets/mlflow-headers.conf;
+    }
+
+    location / {
+        default_type text/plain;
+        include /etc/nginx/snippets/mlflow-headers.conf;
+        return 404 "Not found\n";
+    }
+}

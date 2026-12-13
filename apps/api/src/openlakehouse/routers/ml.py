@@ -1,0 +1,214 @@
+"""Machine learning (ADR-0022): experiments, runs and registered models summarised from MLflow, promotion of a
+model version to an alias (engineer+, audited), and access to the MLflow UI on the ML origin.
+
+Training and batch inference are pipelines (``train_tabular``, ``batch_inference``) started through
+``/api/pipelines/{name}/runs`` like any other.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from ..config import get_settings
+from ..db import get_db
+from ..ml import COOKIE, COOKIE_PATH, MlflowRest, mlflow_access, mlflow_health, model_summary, run_summary
+from ..security import (
+    ML_TOKEN_TYPE,
+    Principal,
+    Viewer,
+    audit,
+    issue_scoped_token,
+    principal_from_token,
+    require_session,
+)
+
+router = APIRouter(prefix="/ml", tags=["ml"])
+
+SessionViewer = Annotated[Principal, Depends(require_session("viewer"))]
+SessionEngineer = Annotated[Principal, Depends(require_session("engineer"))]
+DB = Annotated[Session, Depends(get_db)]
+
+NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-]{0,127}$")
+RUN_ID_RE = re.compile(r"^[0-9a-f]{32}$")
+ALIAS_RE = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
+
+
+def _name(name: str) -> str:
+    if not NAME_RE.fullmatch(name):
+        raise HTTPException(422, "Invalid model name")
+    return name
+
+
+def _public_url() -> str | None:
+    s = get_settings()
+    return s.mlflow_public_url.rstrip("/") if s.mlflow_public_url else None
+
+
+@router.get("/status")
+def status(p: Viewer) -> dict[str, Any]:
+    s = get_settings()
+    return {
+        **mlflow_health(),
+        "ui_path": f"{COOKIE_PATH}/",
+        "public_url": _public_url(),
+        "public_port": s.mlflow_public_port,
+        "can_promote": p.has_role("engineer"),
+    }
+
+
+@router.get("/experiments")
+def experiments(p: Viewer) -> list[dict[str, Any]]:
+    rest = MlflowRest()
+    out = []
+    for e in rest.experiments():
+        if e.get("lifecycle_stage") != "active":
+            continue
+        out.append(
+            {
+                "experiment_id": e["experiment_id"],
+                "name": e["name"],
+                "artifact_location": e.get("artifact_location"),
+                "created_at": e.get("creation_time"),
+                "updated_at": e.get("last_update_time"),
+                "tags": {t["key"]: t["value"] for t in e.get("tags", []) or [] if not t["key"].startswith("mlflow.")},
+            }
+        )
+    return sorted(out, key=lambda e: e["name"])
+
+
+@router.get("/experiments/{experiment_id}/runs")
+def experiment_runs(experiment_id: str, p: Viewer, limit: int = Query(100, ge=1, le=1000)) -> list[dict[str, Any]]:
+    if not experiment_id.isdigit():
+        raise HTTPException(422, "Invalid experiment id")
+    return [run_summary(r) for r in MlflowRest().search_runs([experiment_id], max_results=limit)]
+
+
+@router.get("/runs/compare")
+def compare_runs(
+    p: Viewer, ids: str = Query(..., description="Comma-separated MLflow run ids (2-10)")
+) -> dict[str, Any]:
+    run_ids = [i.strip() for i in ids.split(",") if i.strip()]
+    if not 1 <= len(run_ids) <= 10 or not all(RUN_ID_RE.fullmatch(i) for i in run_ids):
+        raise HTTPException(422, "Give 1-10 MLflow run ids")
+    rest = MlflowRest()
+    runs = [run_summary(rest.run(i), all_metrics=True) for i in run_ids]
+    metric_keys = sorted({k for r in runs for k in r["metrics"]})
+    param_keys = sorted({k for r in runs for k in r["params"]})
+    return {
+        "runs": runs,
+        "metrics": metric_keys,
+        "params": param_keys,
+        # Params whose value differs between the runs (what the comparison is about).
+        "differing_params": [k for k in param_keys if len({str(r["params"].get(k)) for r in runs}) > 1],
+    }
+
+
+@router.get("/runs/{run_id}")
+def get_run(run_id: str, p: Viewer) -> dict[str, Any]:
+    if not RUN_ID_RE.fullmatch(run_id):
+        raise HTTPException(422, "Invalid run id")
+    return run_summary(MlflowRest().run(run_id), all_metrics=True)
+
+
+@router.get("/models")
+def models(p: Viewer) -> list[dict[str, Any]]:
+    rest = MlflowRest()
+    return [model_summary(rest, m["name"]) for m in sorted(rest.registered_models(), key=lambda m: m["name"])]
+
+
+@router.get("/models/{name}")
+def model(name: str, p: Viewer) -> dict[str, Any]:
+    return model_summary(MlflowRest(), _name(name))
+
+
+class PromoteIn(BaseModel):
+    version: int = Field(ge=1)
+    alias: str = Field("champion", min_length=1, max_length=64)
+    reason: str | None = Field(None, max_length=500)
+
+
+@router.post("/models/{name}/promote")
+def promote(name: str, body: PromoteIn, p: SessionEngineer, request: Request) -> dict[str, Any]:
+    """Point ``alias`` (default ``champion``) at a version. Engineers and admins only, from a workspace session
+    (not from notebook code); every promotion is audited with the previous holder of the alias."""
+    _name(name)
+    if not ALIAS_RE.fullmatch(body.alias):
+        raise HTTPException(422, "Invalid alias")
+    rest = MlflowRest()
+    rm = rest.registered_model(name)
+    previous = next((a["version"] for a in rm.get("aliases", []) or [] if a["alias"] == body.alias), None)
+    mv = rest.version(name, str(body.version))
+    if mv.get("status") != "READY":
+        raise HTTPException(409, f"Version {body.version} is not ready ({mv.get('status')})")
+    rest.set_alias(name, body.alias, str(body.version))
+    rest.set_version_tag(name, str(body.version), f"olh.promoted_to_{body.alias}_by", p.username)
+    detail = f"{body.alias}: v{previous or '-'} -> v{body.version}" + (
+        f"; reason: {body.reason}" if body.reason else ""
+    )
+    audit("ml.promote", "allowed", p.username, f"model {name}", detail)
+    return {"name": name, "alias": body.alias, "version": body.version, "previous_version": previous}
+
+
+# --- MLflow UI on the ML origin --------------------------------------------------------------------------------
+
+
+@router.post("/ui-session")
+def ui_session(p: SessionViewer, response: Response) -> dict[str, Any]:
+    """Set the ``olh_ml`` cookie (HttpOnly, SameSite=Strict, path ``/mlflow``) for the ML origin and return where
+    the MLflow UI is. The token is usable only by nginx' auth check of that origin, never as an API token."""
+    s = get_settings()
+    token = issue_scoped_token(p, s.mlflow_token_ttl_s, ML_TOKEN_TYPE, "ui")
+    response.set_cookie(
+        COOKIE,
+        token,
+        max_age=s.mlflow_token_ttl_s,
+        path=COOKIE_PATH,
+        httponly=True,
+        samesite="strict",
+        secure=s.notebook_cookie_secure,
+    )
+    audit("ml.ui_session", "allowed", p.username, "mlflow ui")
+    base = _public_url()
+    path = f"{COOKIE_PATH}/"
+    return {
+        "path": path,
+        "url": f"{base}{path}" if base else None,
+        "port": s.mlflow_public_port,
+        "expires_in": s.mlflow_token_ttl_s,
+        "can_write": p.has_role("engineer"),
+    }
+
+
+@router.delete("/ui-session", status_code=204)
+def end_ui_session() -> Response:
+    r = Response(status_code=204)
+    r.delete_cookie(COOKIE, path=COOKIE_PATH, httponly=True, samesite="strict")
+    return r
+
+
+@router.get("/mlflow-auth", include_in_schema=False)
+def mlflow_auth(request: Request, db: DB) -> Response:
+    """nginx ``auth_request`` for every request to ``/mlflow/`` on the ML origin: the ``olh_ml`` cookie must
+    hold a valid MLflow UI token of an active user; reads need viewer, writes engineer (see
+    :func:`openlakehouse.ml.mlflow_access`)."""
+    uri = request.headers.get("X-Original-URI", "")[:500]
+    method = request.headers.get("X-Original-Method", "GET")[:10]
+    token = request.cookies.get(COOKIE)
+    p = principal_from_token(token, db) if token else None
+    if p is None or p.scope != "mlflow":
+        if token:
+            audit("ml.ui", "denied", None, f"{method} {uri}"[:500], "invalid or expired MLflow UI session")
+        return Response(status_code=401)
+    need = mlflow_access(method, uri)
+    if need == "deny":
+        audit("ml.ui", "denied", p.username, f"{method} {uri}"[:500], "endpoint not available through the platform")
+        return Response(status_code=403)
+    if need == "write" and not p.has_role("engineer"):
+        audit("ml.ui", "denied", p.username, f"{method} {uri}"[:500], f"write requires engineer, has {p.role}")
+        return Response(status_code=403)
+    return Response(status_code=204, headers={"X-OLH-User": p.username, "X-OLH-Role": p.role})

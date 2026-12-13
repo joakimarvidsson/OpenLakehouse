@@ -1,0 +1,6 @@
+# MLflow tracking server image (ADR-0022). Compile with:
+#   uv pip compile --python-version 3.13 --python-platform x86_64-manylinux_2_28 --generate-hashes \
+#     infra/mlflow/requirements.in -o infra/mlflow/requirements.txt
+mlflow==3.17.1
+psycopg[binary]==3.3.6
+boto3==1.43.114

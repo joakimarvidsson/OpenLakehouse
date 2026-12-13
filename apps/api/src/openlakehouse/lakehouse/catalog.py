@@ -1,0 +1,120 @@
+"""Iceberg catalog access through Polaris (PyIceberg), scoped by access level."""
+
+from __future__ import annotations
+
+import threading
+import time
+from datetime import UTC, datetime
+from typing import Any, Literal
+
+from pyiceberg.catalog import Catalog, load_catalog
+from pyiceberg.table import Table
+
+from ..config import get_settings
+from ..security import Principal
+from .polaris import READER, WRITER, load_credential
+
+Access = Literal["read", "write"]
+
+LAYER_PREFIXES = {"brz_": "bronze", "slv_": "silver", "gld_": "gold", "plt_": "platform", "sbx_": "sandbox"}
+
+
+def layer_of(namespace: str) -> str:
+    for prefix, layer in LAYER_PREFIXES.items():
+        if namespace.startswith(prefix):
+            return layer
+    return "other"
+
+
+def access_for(p: Principal) -> Access:
+    return "write" if p.has_role("engineer") else "read"
+
+
+_lock = threading.Lock()
+_cache: dict[Access, tuple[float, Catalog]] = {}
+_TTL = 20 * 60
+
+
+def catalog_properties(access: Access) -> dict[str, str]:
+    s = get_settings()
+    cred = load_credential(WRITER if access == "write" else READER)
+    return {
+        "type": "rest",
+        "uri": f"{s.polaris_url}/api/catalog",
+        "warehouse": s.catalog,
+        "credential": cred.credential,
+        "scope": "PRINCIPAL_ROLE:ALL",
+        "oauth2-server-uri": f"{s.polaris_url}/api/catalog/v1/oauth/tokens",
+        "header.Polaris-Realm": s.polaris_realm,
+        "header.X-Iceberg-Access-Delegation": "vended-credentials",
+    }
+
+
+def get_catalog(access: Access) -> Catalog:
+    with _lock:
+        hit = _cache.get(access)
+        if hit and time.time() - hit[0] < _TTL:
+            return hit[1]
+        cat = load_catalog(f"olh-{access}", **catalog_properties(access))
+        _cache[access] = (time.time(), cat)
+        return cat
+
+
+def reset_catalog_cache() -> None:
+    with _lock:
+        _cache.clear()
+
+
+def _ts(ms: int | None) -> str | None:
+    if ms is None:
+        return None
+    return datetime.fromtimestamp(ms / 1000, UTC).isoformat()
+
+
+def table_detail(tbl: Table) -> dict[str, Any]:
+    md = tbl.metadata
+    ns, name = tbl.name()[-2], tbl.name()[-1]
+    snap = tbl.current_snapshot()
+    summary = dict(snap.summary.additional_properties) if snap and snap.summary else {}
+    schema = tbl.schema()
+    spec = tbl.spec()
+    return {
+        "namespace": ns,
+        "name": name,
+        "layer": layer_of(ns),
+        "location": md.location,
+        "format_version": md.format_version,
+        "table_uuid": str(md.table_uuid),
+        "schema": [
+            {"id": f.field_id, "name": f.name, "type": str(f.field_type), "required": f.required, "doc": f.doc}
+            for f in schema.fields
+        ],
+        "partition_spec": [
+            {"source": schema.find_column_name(pf.source_id), "transform": str(pf.transform), "name": pf.name}
+            for pf in spec.fields
+        ],
+        "sort_order": [
+            {
+                "source": schema.find_column_name(sf.source_id),
+                "transform": str(sf.transform),
+                "direction": str(sf.direction),
+            }
+            for sf in tbl.sort_order().fields
+        ],
+        "properties": dict(md.properties),
+        "current_snapshot_id": str(snap.snapshot_id) if snap else None,
+        "snapshots": [
+            {
+                "snapshot_id": str(s.snapshot_id),
+                "parent_id": str(s.parent_snapshot_id) if s.parent_snapshot_id else None,
+                "timestamp": _ts(s.timestamp_ms),
+                "operation": s.summary.operation.value if s.summary else None,
+                "summary": dict(s.summary.additional_properties) if s.summary else {},
+            }
+            for s in sorted(md.snapshots, key=lambda s: s.timestamp_ms, reverse=True)
+        ],
+        "total_records": int(summary.get("total-records", 0)) if snap else 0,
+        "total_files": int(summary.get("total-data-files", 0)) if snap else 0,
+        "total_size_bytes": int(summary.get("total-files-size", 0)) if snap else 0,
+        "last_updated": _ts(md.last_updated_ms),
+    }

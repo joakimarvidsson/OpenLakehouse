@@ -1,0 +1,49 @@
+# Instructions for coding agents
+
+Read `PROGRESS.md` first: it is the resume point (what is verified, what is next, known blockers).
+
+## Ground rules
+- Do not mark anything complete without an automated test that exercises it. Update
+  `ACCEPTANCE.md`, `PROGRESS.md` and `apps/api/src/openlakehouse/capabilities.py` together.
+- Never commit secrets, `.env*`, datasets, model artefacts or backups (see `.gitignore`).
+- Never spend money, provision paid infrastructure, trade, transfer or submit predictions.
+- Never weaken a security control or skip/disable a test to get green.
+- Pin exact versions (Python in `pyproject.toml` + `uv.lock`, npm in `package-lock.json`,
+  container images by full tag). Verify licenses before adding a dependency; record notable
+  ones in `docs/research/licensing.md`.
+- Significant decisions get an ADR in `docs/adr/` and a row in `DECISIONS.md`.
+
+## Layout
+```
+apps/api            FastAPI control plane (package `openlakehouse`)
+apps/web            React/TypeScript unified workspace
+domains/markets     Markets plugin (synthetic OHLCV medallion pipeline)
+infra/compose       Docker Compose deployment (lite profile)
+tests/e2e           End-to-end + security tests (run in a container on the platform network)
+tests/browser       Playwright browser tests
+scripts/            backup, restore, e2e runner, acceptance
+docs/               ADRs, research, API contract, operations
+```
+
+## Commands
+```bash
+uv sync                                   # Python env for all workspace packages + dev tools
+uv run ruff check apps domains packages tests      # lint
+uv run pytest apps domains packages -q             # unit tests
+cd apps/web && npm ci && npm test && npm run build
+./olh up / ./olh down / ./olh status      # deploy / stop / health
+scripts/test-e2e.sh                       # e2e against running stack
+scripts/acceptance.sh                     # full acceptance run from scratch (destroys the 'olh-acc' project only)
+```
+
+## Adding a pipeline / connector
+Create a package under `domains/<name>` depending on `openlakehouse-api`, implement a
+`openlakehouse.pipelines.base.Pipeline`, register it under the `openlakehouse.pipelines`
+entry-point group, add it to the uv workspace and the API Dockerfile, and add unit tests that
+don't need services plus an e2e test.
+
+## Environment notes (sandboxed agents)
+- If image builds fail TLS verification behind a proxy, set `OLH_BUILD_CA_BUNDLE=/path/to/ca.pem`
+  in `.env` (passed as a BuildKit secret; not baked into images).
+- `pkill -f`/`pgrep -f` with a pattern that appears in your own command line kills your shell;
+  use the `[u]vicorn` bracket trick.

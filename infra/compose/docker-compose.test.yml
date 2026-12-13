@@ -1,0 +1,27 @@
+# Test-only fixtures for the end-to-end suites (never part of a deployment).
+# Started and removed by scripts/test-e2e.sh as a separate compose project attached to the platform
+# network, so `docker compose down` of the platform is unaffected.
+name: ${OLH_FIXTURES_PROJECT:-openlakehouse-fixtures}
+
+services:
+  synthetic-api:
+    # Deterministic synthetic JSON API (stdlib only) for the REST/HTTP connector tests.
+    image: python:3.13.16-slim-bookworm
+    user: "65534:65534"
+    read_only: true
+    command: ["python", "/app/synthetic_api.py"]
+    volumes:
+      - ./fixtures/synthetic_api.py:/app/synthetic_api.py:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    networks:
+      platform:
+        aliases: [synthetic-api]
+
+networks:
+  platform:
+    name: ${OLH_NETWORK:-openlakehouse}
+    external: true

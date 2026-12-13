@@ -1,0 +1,71 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Pipeline } from "../api/types";
+import { CreateScheduleForm } from "./Schedules";
+
+const PIPELINES: Pipeline[] = [
+  { name: "markets_medallion", title: "Markets medallion", description: null, domain: null, steps: [], params: [], last_run: null },
+];
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("CreateScheduleForm", () => {
+  it("posts the schedule and shows the API's 422 detail inline", async () => {
+    const fetchMock = vi.fn(
+      async (_url: string, _init?: RequestInit) =>
+        new Response(JSON.stringify({ detail: "cron expression needs 5 fields: minute hour day-of-month month day-of-week" }), { status: 422 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <CreateScheduleForm pipelines={PIPELINES} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const user = userEvent.setup();
+    await user.type(screen.getByTestId("schedule-name"), "nightly");
+    await user.type(screen.getByTestId("schedule-cron"), "every day");
+    await user.clear(screen.getByTestId("schedule-retries"));
+    await user.type(screen.getByTestId("schedule-retries"), "2");
+    await user.click(screen.getByTestId("schedule-create"));
+
+    expect(await screen.findByTestId("schedule-error")).toHaveTextContent("cron expression needs 5 fields");
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe("/api/schedules");
+    expect(JSON.parse(String(init?.body))).toEqual({
+      name: "nightly",
+      pipeline: "markets_medallion",
+      cron: "every day",
+      timezone: "UTC",
+      params: {},
+      enabled: true,
+      max_retries: 2,
+      retry_delay_s: 60,
+    });
+  });
+
+  it("rejects non-object JSON parameters before calling the API", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const qc = new QueryClient();
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <CreateScheduleForm pipelines={PIPELINES} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const user = userEvent.setup();
+    await user.type(screen.getByTestId("schedule-name"), "x");
+    await user.type(screen.getByTestId("schedule-cron"), "0 6 * * *");
+    await user.type(screen.getByTestId("schedule-params"), "[[1]");
+    await user.click(screen.getByTestId("schedule-create"));
+    expect(await screen.findByTestId("schedule-error")).toHaveTextContent("JSON object");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
