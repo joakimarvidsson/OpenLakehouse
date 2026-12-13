@@ -5,7 +5,12 @@ A single background thread ticks every ``OLH_SCHEDULER_TICK_S`` seconds and
 1. dispatches queued runs that are due (retries whose back-off elapsed, runs queued before a restart),
 2. fires schedules whose ``next_run_at`` has passed,
 3. advances backfills one window at a time,
-4. queues refreshes of dashboards whose refresh cron is due (as the dashboard owner, ADR-0020).
+4. queues refreshes of dashboards whose refresh cron is due (as the dashboard owner, ADR-0020),
+5. every ``OLH_SENSOR_INTERVAL_S`` checks table-change triggers (ADR-0027): a schedule with
+   ``trigger_type="table"`` fires when any watched Iceberg table has a new current snapshot since the last check.
+   The first check only records a baseline; a commit made by a run of the same schedule never re-fires it (no
+   loops when a pipeline writes a table it watches); while the schedule's previous run is still active the
+   change is kept pending and fires after that run ends.
 
 Missed fire times (platform down) are coalesced: an overdue schedule fires once, then its next
 fire time is computed from *now*. A schedule whose previous run is still queued or running is
@@ -19,6 +24,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from collections.abc import Callable, Iterable
 from datetime import date, timedelta
 
 from sqlalchemy import desc, select
@@ -32,6 +38,53 @@ from .runner import PipelineRunner, runner
 log = logging.getLogger(__name__)
 
 ACTIVE = ("queued", "running")
+
+# (snapshot id or "" when the table does not exist, run id recorded on that snapshot or None)
+SnapshotInfo = tuple[str, str | None]
+SnapshotReader = Callable[[Iterable[str]], dict[str, SnapshotInfo]]
+
+
+def current_snapshots(tables: Iterable[str]) -> dict[str, SnapshotInfo]:
+    """Current snapshot of each ``ns.table`` through the reader catalog (one metadata load per table)."""
+    from pyiceberg.exceptions import NoSuchNamespaceError, NoSuchTableError
+
+    from ..lakehouse.catalog import get_catalog
+
+    cat = get_catalog("read")
+    out: dict[str, SnapshotInfo] = {}
+    for t in tables:
+        try:
+            snap = cat.load_table(t).current_snapshot()
+        except (NoSuchTableError, NoSuchNamespaceError):
+            out[t] = ("", None)
+            continue
+        if snap is None:
+            out[t] = ("", None)
+        else:
+            run_id = snap.summary.get("olh.run_id") if snap.summary is not None else None
+            out[t] = (str(snap.snapshot_id), run_id)
+    return out
+
+
+def changed_tables(
+    watch: list[str], seen: dict[str, str], current: dict[str, SnapshotInfo], own_runs: set[str]
+) -> tuple[list[str], dict[str, str]]:
+    """Tables with a new snapshot not written by one of ``own_runs``, and the state to store afterwards.
+
+    A table not in ``seen`` gets a baseline and does not count as changed. A table that disappears is recorded
+    as missing and does not fire; it fires again when it reappears with data.
+    """
+    changed: list[str] = []
+    state: dict[str, str] = {}
+    for t in watch:
+        snap, run_id = current.get(t, ("", None))
+        state[t] = snap
+        if t not in seen or snap == seen[t] or not snap:
+            continue
+        if run_id is not None and run_id in own_runs:
+            continue
+        changed.append(t)
+    return changed, state
 
 
 def backfill_windows(start: date, end: date, unit: str, size: int = 1) -> list[tuple[date, date]]:
@@ -63,8 +116,10 @@ def backfill_windows(start: date, end: date, unit: str, size: int = 1) -> list[t
 
 
 class Scheduler:
-    def __init__(self, r: PipelineRunner | None = None) -> None:
+    def __init__(self, r: PipelineRunner | None = None, snapshots: SnapshotReader | None = None) -> None:
         self.runner = r or runner()
+        self.snapshots = snapshots or current_snapshots
+        self._last_sensor_check = None
         self._stop = threading.Event()
         self._wake = threading.Event()
         self._thread: threading.Thread | None = None
@@ -113,6 +168,7 @@ class Scheduler:
                 log.warning("reconciliation with Dagster skipped this tick: %s", e)
         self.runner.dispatch_due()
         self._fire_schedules()
+        self._check_table_triggers()
         self._advance_backfills()
         self.runner.dispatch_due()
         self._refresh_dashboards()
@@ -158,6 +214,71 @@ class Scheduler:
                         log.warning("schedule %s: invalid params: %s", sc.name, e)
                         sc.skipped_count += 1
                 sc.next_run_at = Cron.parse(sc.cron).next_after(now, sc.timezone)
+            db.commit()
+
+    def _check_table_triggers(self, force: bool = False) -> None:
+        now = utcnow()
+        interval = get_settings().sensor_interval_s
+        if (
+            not force
+            and self._last_sensor_check is not None
+            and (now - self._last_sensor_check).total_seconds() < interval
+        ):
+            return
+        self._last_sensor_check = now
+        with session_scope() as db:
+            sensors = db.scalars(
+                select(Schedule)
+                .where(Schedule.enabled.is_(True), Schedule.trigger_type == "table")
+                .with_for_update(skip_locked=True)
+            ).all()
+            if not sensors:
+                return
+            watched = sorted({t for sc in sensors for t in (sc.watch_tables or [])})
+            try:
+                current = self.snapshots(watched)
+            except Exception as e:  # noqa: BLE001 — catalog outage: try again next interval, keep state
+                log.warning("table triggers: could not read snapshots: %s", e)
+                return
+            for sc in sensors:
+                sc.last_checked_at = now
+                busy = db.scalar(
+                    select(PipelineRun.id).where(PipelineRun.schedule_id == sc.id, PipelineRun.status.in_(ACTIVE))
+                )
+                if busy:
+                    continue  # keep the stored state: a pending change fires once the run has finished
+                writers = {current[t][1] for t in (sc.watch_tables or []) if t in current and current[t][1]}
+                own = (
+                    set(
+                        db.scalars(
+                            select(PipelineRun.id).where(PipelineRun.schedule_id == sc.id, PipelineRun.id.in_(writers))
+                        ).all()
+                    )
+                    if writers
+                    else set()
+                )
+                changed, state = changed_tables(sc.watch_tables or [], dict(sc.watch_state or {}), current, own)
+                if changed and sc.pipeline not in self.runner.pipelines:
+                    log.warning("table trigger %s: pipeline %s not installed; skipping", sc.name, sc.pipeline)
+                    sc.skipped_count += 1
+                elif changed:
+                    try:
+                        sc.last_run_id = self.runner.submit(
+                            sc.pipeline,
+                            sc.params,
+                            f"table:{sc.name}",
+                            trigger="table",
+                            max_retries=sc.max_retries,
+                            retry_delay_s=sc.retry_delay_s,
+                            schedule_id=sc.id,
+                            db=db,
+                        )
+                        sc.last_fired_at = now
+                        log.info("table trigger %s fired by %s", sc.name, ", ".join(changed))
+                    except (ValueError, TypeError) as e:
+                        log.warning("table trigger %s: invalid params: %s", sc.name, e)
+                        sc.skipped_count += 1
+                sc.watch_state = state
             db.commit()
 
     def _advance_backfills(self) -> None:
