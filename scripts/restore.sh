@@ -31,7 +31,7 @@ if [[ "$ARCHIVE" == *.enc ]]; then
   cp "$ARCHIVE" "$WORK/archive.enc"
   echo "[restore] decrypting archive"
   docker run --rm --user "$(id -u):$(id -g)" -e OLH_BACKUP_KEY -v "$WORK:/w" \
-    "openlakehouse/api:${OLH_VERSION:-dev}" python -m openlakehouse.backup decrypt /w/archive.enc /w/archive.tar.gz
+    "${OLH_IMAGE_PREFIX:-openlakehouse}/api:${OLH_VERSION:-dev}" python -m openlakehouse.backup decrypt /w/archive.enc /w/archive.tar.gz
   rm -f "$WORK/archive.enc"
   ARCHIVE="$WORK/archive.tar.gz"
 fi
@@ -67,7 +67,7 @@ done
 echo "[restore] restoring warehouse objects"
 docker run --rm --network "$NAME" --user "$(id -u):$(id -g)" -v "$SRC/objects:/backup:ro" \
   -e OLH_S3_ROOT_USER -e OLH_S3_ROOT_PASSWORD -e OLH_WAREHOUSE_BUCKET -e OLH_S3_ENDPOINT=http://rustfs:9000 \
-  "openlakehouse/api:${OLH_VERSION:-dev}" python -m openlakehouse.ops.objects restore /backup
+  "${OLH_IMAGE_PREFIX:-openlakehouse}/api:${OLH_VERSION:-dev}" python -m openlakehouse.ops.objects restore /backup
 if [[ -f "$SRC/notebooks.tar" ]]; then
   echo "[restore] restoring notebooks"
   compose run --rm --no-deps -T notebooks tar -C /notebooks -xzf - < "$SRC/notebooks.tar"

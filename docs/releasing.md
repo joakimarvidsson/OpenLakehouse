@@ -1,0 +1,47 @@
+# Releasing OpenLakehouse
+
+Releases are tag-driven (ADR-0029). A maintainer cuts one; everything else is automated by
+`.github/workflows/release.yml`.
+
+## Cut a release
+1. Make sure `main` is green in CI (lint, unit, web and lite acceptance). For a release that changes the full
+   profile, also run `OLH_ACC_PROFILE=full scripts/acceptance.sh` and record the result in `PROGRESS.md`.
+2. Pick the version with [Semantic Versioning](https://semver.org/). Before 1.0, breaking changes bump the minor
+   version and need upgrade notes in the changelog.
+3. In one pull request:
+   - move the **Unreleased** entries in `CHANGELOG.md` into `## [X.Y.Z] - YYYY-MM-DD`;
+   - set every version string to `X.Y.Z` (`python3 scripts/release_check.py` lists any that disagree:
+     the `pyproject.toml` files, `apps/web/package.json` and `openlakehouse.__version__`), then `uv lock`
+     and `npm install --package-lock-only` in `apps/web`;
+   - run `python3 scripts/release_check.py --tag vX.Y.Z` until it prints OK.
+4. After it merges: `git tag -s vX.Y.Z -m "OpenLakehouse X.Y.Z" && git push origin vX.Y.Z`.
+
+A tag with a suffix such as `v0.3.0-rc.1` is published as a pre-release.
+
+## What the workflow does
+1. **verify:** `release_check.py --tag` (tag, version strings and changelog agree), ruff, unit tests and
+   `scripts/supply-chain.sh` (Python SBOM, licence policy, secret scan). Any failure stops the release before
+   anything is published.
+2. **images:** builds every image listed by `release_check.py --images` for `linux/amd64` and pushes
+   `ghcr.io/<owner>/openlakehouse/<name>:X.Y.Z`, each with a BuildKit SBOM and a provenance attestation and OCI
+   labels for source, version, revision and licence. Tags are never moved: there is no `latest`.
+3. **release:** creates the GitHub release with the changelog section, the list of images and the Python SBOM
+   (`sbom-python.cdx.json`) attached.
+
+New GHCR packages start private. Make them public once in the package settings if anyone outside the repository
+should pull them.
+
+## Deploy a published release
+Check out the matching tag (the compose files and `olh` come from the repository), then add to `.env`:
+
+```bash
+OLH_IMAGE_PREFIX=ghcr.io/<owner>/openlakehouse
+OLH_VERSION=X.Y.Z
+```
+
+`./olh up` then pulls the published images instead of building them. Inspect an image's attestations with
+`docker buildx imagetools inspect ghcr.io/<owner>/openlakehouse/api:X.Y.Z --format '{{ json .SBOM }}'`.
+
+## Upgrading
+Back up first (`./olh backup`, and keep `.env`). Check out the new tag, set `OLH_VERSION`, and run `./olh up`;
+the API applies database migrations on start. Read the changelog's upgrade notes for anything manual.

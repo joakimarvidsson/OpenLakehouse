@@ -196,6 +196,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     _c("ops", "Backup and restore", "implemented", "M1", "Isolated restore verified by scripts/acceptance.sh"),
     _c(
         "ops",
+        "Versioned release images",
+        "implemented",
+        "M8",
+        "Tag-driven release workflow pushes ghcr.io/<owner>/openlakehouse/<name>:<version> with SBOM and provenance; "
+        "OLH_IMAGE_PREFIX deploys them (ADR-0029, docs/releasing.md). No release has been tagged yet",
+    ),
+    _c(
+        "ops",
         "Prometheus metrics and alert rules",
         "implemented",
         "M6",

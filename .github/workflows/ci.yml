@@ -24,6 +24,9 @@ jobs:
       - run: uv sync --frozen
       - run: uv run ruff check apps domains packages tests
       - run: uv run pytest apps domains packages -q
+      - name: Supply-chain checks (SBOM, licence policy, secret scan; also gate releases)
+        run: scripts/supply-chain.sh
+      - run: python3 scripts/release_check.py
 
   web:
     runs-on: ubuntu-24.04

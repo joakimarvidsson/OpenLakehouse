@@ -4,12 +4,12 @@ A self-hosted, fully open-source data and AI platform: an Apache Iceberg lakehou
 S3-compatible storage with an Apache Polaris catalog, SQL analytics, pipelines and governance in
 one unified workspace. No SaaS accounts, no telemetry, no proprietary dependencies.
 
-> **Status: early development (pre-0.1).** The first vertical slice works and is tested end to end:
-> RustFS → Polaris → Iceberg → DuckDB → API → unified UI → Bronze/Silver/Gold pipeline.
-> Marimo notebooks, scheduling/orchestration, Trino/Spark (full profile), ML with MLflow, dashboards, API tokens,
-> TLS, encrypted backups and a read-only [MCP server](docs/mcp.md) for AI assistants are in place; SSO and the
-> in-workspace assistant are on the [roadmap](ROADMAP.md) and are shown as *not available yet* in the UI. See the honest
-> [capability matrix](docs/parity-matrix.md) and [acceptance gates](ACCEPTANCE.md).
+> **Status: pre-1.0, under active development.** Tested end to end: RustFS → Polaris → Iceberg → DuckDB → API →
+> unified UI, Bronze/Silver/Gold pipelines, dbt-style SQL models, cron and table-change triggers, marimo notebooks,
+> Trino/Spark and Dagster (full profile), ML with MLflow, dashboards, API tokens, TLS, encrypted backups, Prometheus
+> metrics and a read-only [MCP server](docs/mcp.md) for AI assistants. SSO and the in-workspace assistant are on the
+> [roadmap](ROADMAP.md) and are shown as *not available yet* in the UI. See the honest
+> [capability matrix](docs/parity-matrix.md), [acceptance gates](ACCEPTANCE.md) and [changelog](CHANGELOG.md).
 
 ## Quick start (Linux or macOS with Docker)
 
@@ -23,11 +23,13 @@ git clone <this repo> openlakehouse && cd openlakehouse
 
 | URL | What |
 |---|---|
-| http://127.0.0.1:8080 | Unified workspace (sign in as `admin` with the printed password) |
-| http://127.0.0.1:8082/notebooks/ | Marimo notebook editor (open notebooks from the **Notebooks** page) |
+| https://127.0.0.1:8444 | Unified workspace (sign in as `admin` with the printed password; trust `.tls/<project>/ca.crt`) |
+| https://127.0.0.1:8082/notebooks/ | Marimo notebook editor (open notebooks from the **Notebooks** page) |
+| https://127.0.0.1:8083/mlflow/ | MLflow (open it from the **Models** page) |
 | http://127.0.0.1:8000/api/docs | REST API (OpenAPI / Swagger UI) |
 | http://127.0.0.1:8181/api/catalog | Polaris Iceberg REST catalog |
-| http://127.0.0.1:9000, :9001 | RustFS S3 API and console |
+
+To run a published release instead of building from source, see [docs/releasing.md](docs/releasing.md).
 
 Then open **Pipelines → Markets: Bronze → Silver → Gold → Run**, and query the result in the
 **SQL editor**:
@@ -39,8 +41,8 @@ ORDER BY trade_date DESC, ret_1d_xs_rank DESC
 LIMIT 20;
 ```
 
-Everything binds to `127.0.0.1` by default. Do not expose the ports to a network without a TLS
-reverse proxy (see `docs/operations.md`).
+Everything binds to `127.0.0.1` by default. Browser origins are HTTPS with a local CA; see `docs/operations.md`
+before exposing anything to a network.
 
 ## Operations
 
@@ -86,6 +88,10 @@ Authorisation is enforced by the API, by the Polaris catalog (read-only vs. read
 and by object storage (vended credentials scoped to a table and to read-only access). These
 controls are tested by bypassing the UI (`tests/e2e/test_02_security.py`). Row-level security and
 column masking are **not** implemented. Report vulnerabilities per [SECURITY.md](SECURITY.md).
+
+## Contributing
+
+Contributions are welcome: read [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## License
 

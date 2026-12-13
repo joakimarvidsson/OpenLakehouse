@@ -13,7 +13,7 @@ vi.mock("../lib/auth", () => ({
 
 import { ApiTokensTab, claudeMcpCommand, mcpUrl } from "./ApiTokens";
 
-const SECRET = "olh_0123456789abcdef_" + "s".repeat(43);
+const SECRET = "olh_0123456789abcdef_" + "s".repeat(43);  // pragma: allowlist secret (fake token for the test)
 const account = { id: "sa1", name: "claude-assistant", description: "", owner: "eng", created_at: "2026-12-04T00:00:00Z", disabled: false };
 const token = {
   id: "0123456789abcdef",

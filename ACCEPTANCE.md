@@ -101,6 +101,14 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | Metrics (full profile): the bundled Prometheus scrapes the API (`up == 1`) and loads the starter alert rules | 🟡 | `test_16_metrics.py::test_prometheus_scrapes_the_api` (`OLH_ACC_PROFILE=full scripts/acceptance.sh`) |
 | Supply chain: SBOM of the locked environment, licence policy (AGPL, SSPL, BSL, ELv2 and GPL denied; LGPL reported), secret scan against a reviewed baseline; scanners pinned | ✅ | `scripts/supply-chain.sh` (writes `reports/supply-chain/`) |
 
+### M8 — release engineering (ADR-0029)
+| Gate | Status | Test |
+|---|---|---|
+| Version strings, release tag and CHANGELOG section must agree before anything is built; mismatches are refused | ✅ | `apps/api/tests/test_release.py::test_tree_is_consistent`, `::test_mismatches_are_reported` |
+| The released image list equals the compose file's own images, and every compose reference honours `OLH_IMAGE_PREFIX` and `OLH_VERSION` | ✅ | `test_release.py::test_compose_images_are_prefixable_and_released` |
+| Release workflow: triggered only by version tags, verifies before publishing, pushes images with SBOM and provenance, least-privilege permissions | ✅ | `test_release.py::test_release_workflow_gates_and_permissions` |
+| A tag push publishes images and a GitHub release | 🟡 | Not run yet: no release has been tagged |
+
 ## Financial safety gates (apply from M5)
 No real-money trading, transfers, staking or live submissions by default; separate paper/live
 configuration; explicit permissions; immutable audit records. Tests will assert these defaults.

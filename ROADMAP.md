@@ -79,6 +79,9 @@ catalog, audited; client setup in docs/mcp.md). Tests: `apps/api/tests/test_mcp.
 Remaining: model-provider abstraction (Ollama default, optional), NL→SQL and explanations in the workspace, MCP
 resources/prompts, OAuth for MCP clients (with OIDC, M6 part 2).
 
-## M8 — Open-source release ⬜
-Docs, contributor guide, code of conduct, security policy, release workflow, versioned images,
-acceptance-test report, v1.0 only when gates pass.
+## M8 — Open-source release 🟡
+Done (ADR-0029): contributor guide, code of conduct, security policy, changelog, issue and PR templates, tag-driven
+release workflow publishing versioned images to GHCR with SBOM and provenance, `OLH_IMAGE_PREFIX` to deploy them
+(docs/releasing.md). Tests: `apps/api/tests/test_release.py`.
+Remaining: first published release, an acceptance-test report attached to each release, arm64 images, v1.0 only
+when every gate passes.

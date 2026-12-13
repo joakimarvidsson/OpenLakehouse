@@ -172,7 +172,16 @@ cmd_up() {
   # Commit recorded on trained models (ADR-0022); "unknown" outside a git checkout.
   OLH_GIT_SHA="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
   export OLH_GIT_SHA
-  compose up -d --build --wait --wait-timeout 900
+  # Released images (ADR-0029): with OLH_IMAGE_PREFIX set in .env, pull the published images for
+  # OLH_VERSION instead of building from source.
+  local prefix
+  prefix="$(sed -n 's/^OLH_IMAGE_PREFIX=//p' "$ENV_FILE" | tail -1)"
+  if [[ -n "$prefix" && "$prefix" != "openlakehouse" ]]; then
+    compose pull --quiet
+    compose up -d --no-build --wait --wait-timeout 900
+  else
+    compose up -d --build --wait --wait-timeout 900
+  fi
   # shellcheck disable=SC1090
   source "$ENV_FILE"
   export_ca

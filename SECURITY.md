@@ -1,19 +1,36 @@
 # Security policy
 
-OpenLakehouse is pre-release software. Until a public repository with private vulnerability
-reporting exists, report vulnerabilities privately to the maintainers rather than in public issues.
+## Reporting a vulnerability
+Report vulnerabilities privately, never in a public issue, pull request or discussion. On GitHub use
+**Security → Report a vulnerability** (a private security advisory). Include the version or commit, the profile
+(lite or full), steps to reproduce and the impact you expect.
+
+We aim to acknowledge a report within 5 working days and to agree a fix and disclosure date with you. Credit is
+given in the advisory unless you prefer otherwise. Please do not test against deployments you do not own.
+
+## Supported versions
+OpenLakehouse is pre-1.0. Security fixes go into `main` and the next release; older releases are not patched.
 
 ## What is enforced today (and tested)
-- API authentication (argon2id passwords, signed JWT sessions) and role-based authorisation.
+- API authentication (argon2id passwords, signed JWT sessions), service accounts with hashed API tokens shown once,
+  and role-based authorisation (viewer, analyst, engineer, admin) on every endpoint.
 - Catalog-level read/write separation enforced by Apache Polaris.
 - Short-lived, table-scoped, read-only storage credentials for read access (RustFS STS via Polaris).
 - SQL engine hardening (no local/HTTP file access, no ATTACH/INSTALL/SET/COPY/secrets).
-- Audit log of logins, denials, writes, exports and admin actions.
+- TLS on every browser origin through a local CA, HTTP only redirects, HSTS and security headers.
+- Encrypted (AES-256-GCM) scheduled backups, downloadable by admins only.
+- Audit log of logins, denials, writes, exports, token lifecycle and admin actions.
+- Supply chain: SBOM, licence policy and secret scan (`scripts/supply-chain.sh`); released images carry SBOM and
+  provenance attestations (see [docs/releasing.md](docs/releasing.md)).
+
+These controls are tested by bypassing the UI (`tests/e2e/test_02_security.py`, `tests/e2e/test_12_governance.py`).
 
 ## Known limitations
-- No TLS termination in the default deployment; services bind to 127.0.0.1. Use a TLS reverse
-  proxy for remote access.
-- No OIDC/SSO yet (Keycloak planned, M6). No API tokens/service accounts for users yet.
-- Catalog grants are catalog-wide (not per namespace/table) and shared per access level.
+- The local CA is self-signed: clients must trust it explicitly. Put a reverse proxy with a public certificate in
+  front for wider access. Every port binds to 127.0.0.1 by default (`OLH_BIND`).
+- No OIDC/SSO yet (Keycloak planned, M6 part 2).
+- Catalog grants are catalog-wide (not per namespace/table) and shared per access level; there are no per-user
+  catalog principals yet.
 - Row-level security and column masking are not supported.
-- The Polaris root credential and RustFS root credential live in `.env`; protect that file.
+- The Polaris and RustFS root credentials and the backup key live in `.env`; protect that file and store the backup
+  key apart from the backups.
