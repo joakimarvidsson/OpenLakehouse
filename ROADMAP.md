@@ -23,8 +23,12 @@ Done: lite scheduler (cron, retries, backfills), Pandera contracts, dlt-based co
 profile with Dagster executing the same pipeline plugins (schedules/retries/backfills stay in the
 control plane, ADR-0017) and Marquez + OpenLineage HTTP export. Remaining below.
 
-Event sensors (landing files, upstream table commits); MySQL e2e; SQL transformation framework
-(dbt-core or SQLMesh, ADR pending); dev/test/prod catalogs.
+Done (ADR-0026): SQL models — dbt-style SELECT models per project with `{{ ref() }}`, DAG builds through the
+`sql_models` pipeline, data tests before write, Iceberg full-refresh materialization, Transforms page
+(`apps/api/tests/test_transform.py`, `tests/e2e/test_14_sql_models.py`, `tests/browser/test_transforms.py`).
+Incremental models (append, or merge on a unique key; `{{ this }}` and `is_incremental()`) included.
+Remaining: event sensors (landing files, upstream table commits); MySQL e2e; dev/test/prod
+catalogs.
 
 ## M3 — Unified analytics workspace 🟡
 Trino 483 + Spark 4.1 against Polaris; cross-engine read/write compatibility tests; Marimo and

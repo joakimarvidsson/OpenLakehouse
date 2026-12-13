@@ -89,6 +89,15 @@ CAPABILITIES: list[dict[str, Any]] = [
         "landing zone, S3, HTTP) into Bronze; encrypted connection secrets. MySQL covered by unit tests only",
     ),
     _c("pipelines", "Change data capture (Debezium) and streaming ingestion", "planned", "M2"),
+    _c(
+        "pipelines",
+        "SQL models (dbt-style transformations)",
+        "implemented",
+        "M2",
+        "SELECT models per project with {{ ref() }} dependencies, built in DAG order by the sql_models pipeline; "
+        "data tests run before the Iceberg table is written; full refresh with additive schema evolution; "
+        "incremental models append or merge on a unique key; Transforms page (ADR-0026)",
+    ),
     _c("workspace", "Projects", "implemented", "M1"),
     _c(
         "workspace",

@@ -35,6 +35,7 @@ openlakehouse-api = "openlakehouse.cli:main"
 [project.entry-points."openlakehouse.pipelines"]
 table_maintenance = "openlakehouse.maintenance:pipeline"
 platform_backup = "openlakehouse.backup:pipeline"
+sql_models = "openlakehouse.transform:pipeline"
 
 [build-system]
 requires = ["hatchling==1.32.4"]

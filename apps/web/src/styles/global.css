@@ -1996,3 +1996,11 @@ table.grid tbody tr:hover td {
     min-height: 300px;
   }
 }
+
+/* Transforms (SQL models, ADR-0026) */
+.field-grow {
+  flex: 1 1 240px;
+}
+table.list tr.selected td {
+  background: var(--accent-soft);
+}

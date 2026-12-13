@@ -30,6 +30,7 @@ from .routers import (
     lineage,
     mcp,
     ml,
+    models,
     notebooks,
     orchestration,
     pipelines,
@@ -124,6 +125,7 @@ def create_app(run_startup: bool = True) -> FastAPI:
         backups.router,
         admin.router,
         mcp.router,
+        models.router,
     ):
         app.include_router(r, prefix="/api")
 

@@ -807,3 +807,43 @@ export interface ApiToken {
 export interface ApiTokenCreated extends ApiToken {
   token: string;
 }
+
+/** A data test on a SQL model (ADR-0026). */
+export interface SqlModelTest {
+  type: "not_null" | "unique" | "accepted_values" | "min_rows" | "expression";
+  column?: string;
+  values?: (string | number | boolean)[];
+  min_rows?: number;
+  expression?: string;
+  warn_only?: boolean;
+}
+
+export interface SqlModel {
+  id: string;
+  project: string;
+  name: string;
+  namespace: string;
+  table: string;
+  sql: string;
+  description: string;
+  tests: SqlModelTest[];
+  materialization: "table" | "incremental";
+  unique_key: string[];
+  depends_on: string[];
+  created_by: string;
+  created_at: string;
+  updated_by: string | null;
+  updated_at: string | null;
+}
+
+export interface SqlModelGraph {
+  project: string;
+  order: string[];
+  models: { name: string; table: string; depends_on: string[]; sources: string[]; compiled_sql: string; tests: string[] }[];
+}
+
+export interface SqlModelPreview extends ResultSet {
+  compiled_sql: string;
+  truncated: boolean;
+  elapsed_ms: number;
+}

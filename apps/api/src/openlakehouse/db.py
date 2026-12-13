@@ -383,3 +383,23 @@ class MaintenanceRecord(Base):
     status: Mapped[str] = mapped_column(String(16))
     detail: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class SqlModel(Base):
+    """A SQL model of a workspace project, materialized as an Iceberg table by ``sql_models`` (ADR-0026)."""
+
+    __tablename__ = "sql_models"
+    __table_args__ = (UniqueConstraint("project_id", "name", name="uq_sql_models_project_name"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    project_id: Mapped[str] = mapped_column(String(32), ForeignKey("projects.id"), index=True)
+    name: Mapped[str] = mapped_column(String(63))
+    namespace: Mapped[str] = mapped_column(String(63))
+    sql: Mapped[str] = mapped_column(Text)
+    description: Mapped[str] = mapped_column(Text, default="")
+    tests: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    materialization: Mapped[str] = mapped_column(String(16), default="table")
+    unique_key: Mapped[list[str]] = mapped_column(JSON, default=list)
+    created_by: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

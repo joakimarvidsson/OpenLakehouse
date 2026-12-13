@@ -8,11 +8,12 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
+from sqlalchemy import delete as sa_delete
 from sqlalchemy import desc, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ..db import AuditEvent, Project, User, get_db
+from ..db import AuditEvent, Project, SqlModel, User, get_db
 from ..lakehouse.catalog import reset_catalog_cache
 from ..lakehouse.polaris import rotate_service_credentials
 from ..lakehouse.query import query_service
@@ -88,6 +89,8 @@ def delete_project(project_id: str, p: Admin, db: Annotated[Session, Depends(get
     proj = db.get(Project, project_id)
     if proj is None:
         raise HTTPException(404, "Project not found")
+    # Model definitions go with the project; their Iceberg tables stay in the lakehouse (ADR-0026).
+    db.execute(sa_delete(SqlModel).where(SqlModel.project_id == proj.id))
     db.delete(proj)
     db.commit()
     audit("project.delete", "allowed", p.username, proj.name)

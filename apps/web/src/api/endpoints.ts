@@ -36,6 +36,10 @@ import type {
   NotebookServerStatus,
   NotebookSession,
   NotebookTemplate,
+  SqlModel,
+  SqlModelGraph,
+  SqlModelPreview,
+  SqlModelTest,
   Namespace,
   OrchestrationStatus,
   Overview,
@@ -131,6 +135,39 @@ export const api = {
   createDashboardFromTemplate: (name: string, body: { name?: string; project?: string | null } = {}) =>
     request<Dashboard>(`/dashboard-templates/${enc(name)}`, { method: "POST", body }),
   tableMaintenance: (ns: string, table: string) => request<TableMaintenance>(`${tablePath(ns, table)}/maintenance`),
+
+  sqlModels: (project: string) => request<SqlModel[]>(`/projects/${enc(project)}/models`),
+  sqlModelGraph: (project: string) => request<SqlModelGraph>(`/projects/${enc(project)}/models-graph`),
+  createSqlModel: (
+    project: string,
+    body: {
+      name: string;
+      namespace?: string;
+      sql: string;
+      description?: string;
+      tests?: SqlModelTest[];
+      materialization?: "table" | "incremental";
+      unique_key?: string[];
+    },
+  ) => request<SqlModel>(`/projects/${enc(project)}/models`, { method: "POST", body }),
+  updateSqlModel: (
+    project: string,
+    name: string,
+    body: {
+      namespace?: string;
+      sql?: string;
+      description?: string;
+      tests?: SqlModelTest[];
+      materialization?: "table" | "incremental";
+      unique_key?: string[];
+    },
+  ) => request<SqlModel>(`/projects/${enc(project)}/models/${enc(name)}`, { method: "PUT", body }),
+  deleteSqlModel: (project: string, name: string) =>
+    request<void>(`/projects/${enc(project)}/models/${enc(name)}`, { method: "DELETE" }),
+  previewSqlModel: (project: string, name: string, limit = 100) =>
+    request<SqlModelPreview>(`/projects/${enc(project)}/models/${enc(name)}/preview`, { method: "POST", body: { limit } }),
+  buildSqlModels: (project: string, body: { select?: string; dry_run?: boolean; full_refresh?: boolean } = {}) =>
+    request<Run>(`/projects/${enc(project)}/models/build`, { method: "POST", body }),
 
   pipelines: () => request<Pipeline[]>("/pipelines"),
   startRun: (name: string, params: Record<string, unknown>, opts: StartRunOptions = {}) =>
