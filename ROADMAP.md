@@ -69,7 +69,8 @@ front door with a local CA on every browser origin (HSTS, TLS 1.2+); scheduled e
 `platform_backup` pipeline, AES-256-GCM, admin-only download, isolated restore); supply-chain checks
 (`scripts/supply-chain.sh`: CycloneDX SBOM of the locked environment, licence policy, secret scan against a reviewed
 baseline). Tests: `tests/e2e/test_12_governance.py`, `apps/api/tests/test_tokens.py`, `apps/api/tests/test_backup.py`.
-Remaining (part 2): Keycloak OIDC; per-user catalog principals; Prometheus/OTel/Grafana (opt-in, AGPL caveat);
+Done (ADR-0028): Prometheus metrics endpoint and a bundled Prometheus with starter alerts (full profile).
+Remaining (part 2): Keycloak OIDC; per-user catalog principals; OTel traces; Grafana dashboards (opt-in, AGPL caveat);
 container image scanning (the SBOM covers the Python lock only); a recovery runbook beyond `docs/operations.md`.
 
 ## M7 — AI-native 🟡

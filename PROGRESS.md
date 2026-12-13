@@ -10,7 +10,8 @@ models per project with `{{ ref() }}`, DAG builds through the `sql_models` pipel
 refresh and incremental (append / merge on `unique_key`) materialization, Transforms page. GitHub Actions run on
 504d9b9, lite acceptance: unit 642 passed; e2e 117 passed, 32 skipped (incl. `test_14_sql_models.py` 5 of 5);
 browser 21 passed, 1 skipped (incl. `test_transforms.py`); fingerprint, restart, isolated restore 2+2+2.
-In progress: table-change triggers (ADR-0027, schedules with `watch_tables`).
+Table-change triggers (ADR-0027, PR #4) merged: acceptance on 3e8a8a1, e2e 118 passed (incl. `test_15_table_triggers.py`).
+In progress: Prometheus metrics (ADR-0028).
 
 ## Earlier state (2026-12-04)
 

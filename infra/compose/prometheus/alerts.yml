@@ -1,0 +1,30 @@
+# Starter alert rules (ADR-0028). Prometheus evaluates them and shows them under Alerts; routing them to a
+# notification channel needs an Alertmanager, which is not part of the stack.
+groups:
+  - name: openlakehouse
+    rules:
+      - alert: OpenLakehouseApiDown
+        expr: up{job="openlakehouse-api"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations: { summary: "The OpenLakehouse API is not answering metrics scrapes" }
+      - alert: OpenLakehouseSchedulerStopped
+        expr: olh_scheduler_up == 0 or (time() - olh_scheduler_last_tick_timestamp_seconds) > 300
+        for: 5m
+        labels: { severity: critical }
+        annotations: { summary: "The built-in scheduler is not ticking: schedules, retries and triggers are not firing" }
+      - alert: OpenLakehouseRunsQueuedTooLong
+        expr: olh_runs_oldest_queued_age_seconds > 1800
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: "A pipeline run has been queued for more than 30 minutes" }
+      - alert: OpenLakehousePipelineFailed
+        expr: olh_pipeline_last_run_success == 0
+        for: 1m
+        labels: { severity: warning }
+        annotations: { summary: "The last run of pipeline {{ $labels.pipeline }} failed" }
+      - alert: OpenLakehouseDataQualityFailures
+        expr: olh_quality_failures_24h > 0
+        for: 1m
+        labels: { severity: warning }
+        annotations: { summary: "Blocking data-quality checks failed in the last 24 hours" }

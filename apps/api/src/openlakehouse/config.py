@@ -119,6 +119,8 @@ class Settings(BaseSettings):
     scheduler_tick_s: float = 5.0
     # How often table-change triggers poll the catalog for new snapshots (ADR-0027).
     sensor_interval_s: float = 30.0
+    # Bearer token Prometheus uses for GET /api/metrics (ADR-0028); admins can also read metrics.
+    metrics_token: SecretStr | None = None
     query_timeout_s: int = 300
     max_result_rows: int = 10_000
     export_max_rows: int = 5_000_000

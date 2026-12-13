@@ -188,6 +188,16 @@ engineers and admins can also change things. The AI gateway, secrets and assista
   the refusal message of `numerai_submit`: this release contains no upload client, so every attempt fails and is
   audited as a pipeline run. Do not set the flag in a deployment that has no reviewed upload path.
 
+## Metrics and alerts (ADR-0028)
+- `GET /api/metrics` serves Prometheus metrics to `Authorization: Bearer $OLH_METRICS_TOKEN` (in `.env`, added by
+  `./olh up`) or to an admin. Example: `curl -s -H "Authorization: Bearer $OLH_METRICS_TOKEN"
+  http://127.0.0.1:8000/api/metrics`.
+- The full profile runs Prometheus on `http://127.0.0.1:9090` (loopback only; it has no login) with starter alert
+  rules in `infra/compose/prometheus/alerts.yml`. Retention: `OLH_PROMETHEUS_RETENTION` (default `15d`).
+- Rotate the token by editing `OLH_METRICS_TOKEN` in `.env` and running `./olh up` (API and Prometheus restart).
+- Useful queries: `olh_pipeline_last_run_success == 0`, `olh_runs_oldest_queued_age_seconds`,
+  `histogram_quantile(0.95, sum by (le, route) (rate(olh_http_request_duration_seconds_bucket[5m])))`.
+
 ## Persistence
 Docker volumes `<project>_pg-data` (control plane, Polaris and MLflow metadata), `<project>_rustfs-data`
 (warehouse objects and MLflow artefacts), `<project>_api-data`, `<project>_notebooks-data` (notebook files). Startup is ordered by health checks; database

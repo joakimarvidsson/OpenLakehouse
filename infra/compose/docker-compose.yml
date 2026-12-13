@@ -450,6 +450,41 @@ services:
       retries: 30
     networks: [lakehouse]
 
+  # Metrics (ADR-0028): Prometheus scrapes /api/metrics with OLH_METRICS_TOKEN and evaluates starter alert rules.
+  # The UI has no login, so it is published on the loopback bind only. Grafana is not bundled (AGPL-3.0).
+  prometheus:
+    <<: *restart
+    image: prom/prometheus:v3.17.0-busybox
+    profiles: [full]
+    depends_on:
+      api: { condition: service_healthy }
+    user: "65534:65534"
+    read_only: true
+    environment:
+      OLH_METRICS_TOKEN: ${OLH_METRICS_TOKEN:-}
+    # The token goes from the environment to a tmpfs file Prometheus reads (it is never written to a volume).
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        [ -n "$$OLH_METRICS_TOKEN" ] || { echo "OLH_METRICS_TOKEN is not set (./olh up adds it)" >&2; exit 1; } &&
+        umask 077 && printf '%s' "$$OLH_METRICS_TOKEN" > /run/prometheus/metrics-token && unset OLH_METRICS_TOKEN &&
+        exec /bin/prometheus --config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/prometheus
+        --storage.tsdb.retention.time=${OLH_PROMETHEUS_RETENTION:-15d}
+    tmpfs:
+      - /run/prometheus:uid=65534,gid=65534,mode=0700
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:${OLH_PROMETHEUS_PORT:-9090}:9090"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9090/-/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    networks: [lakehouse]
+
   # ------------------------------------------------------------------ engines (full profile, ADR-0018)
 
   # Trino 483, single node. Catalogs `lakehouse` (Polaris reader principal) and `lakehouse_rw` (writer
@@ -514,6 +549,7 @@ services:
 volumes:
   pg-data:
   rustfs-data:
+  prometheus-data:
   api-data:
   # Platform backup archives (ADR-0024): written only by the api service; never holds plaintext.
   backup-data:
