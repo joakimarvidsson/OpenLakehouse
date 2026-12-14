@@ -49,6 +49,10 @@ jobs:
 
   acceptance:
     needs: [python, web]
+    # The full stack run (~18 min) already passed on the pull request; the squash-merge push to main
+    # repeats the same tree, so main runs only the fast python/web jobs. Run it by hand on main
+    # with workflow_dispatch when needed.
+    if: github.event_name != 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
