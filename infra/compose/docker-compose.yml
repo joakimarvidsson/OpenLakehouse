@@ -108,7 +108,7 @@ services:
 
   # One-shot: initialise Polaris' JDBC schema and root principal (idempotent).
   polaris-bootstrap:
-    image: apache/polaris-admin-tool:1.8.0
+    image: apache/polaris-admin-tool:1.9.1
     depends_on:
       postgres: { condition: service_healthy }
     environment:
@@ -130,7 +130,7 @@ services:
 
   polaris:
     <<: *restart
-    image: apache/polaris:1.8.0
+    image: apache/polaris:1.9.1
     depends_on:
       postgres: { condition: service_healthy }
       rustfs: { condition: service_healthy }

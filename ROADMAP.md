@@ -77,7 +77,6 @@ Done (ADR-0028): Prometheus metrics endpoint and a bundled Prometheus with start
 Done (ADR-0032): OIDC single sign-on (Keycloak tested), roles from provider groups, just-in-time accounts.
 Done (ADR-0035): per-user Polaris principals for interactive catalog access (`tests/e2e/test_23_principals.py`).
 Done (ADR-0037): vulnerability scanning of the Python and web locks and of every image (CI and before release).
-Follow-up: Polaris 1.9 (fewer image findings) needs the manual JDBC schema v6 migration; plan it with an upgrade test.
 Remaining (part 2): single logout and SCIM; OTel traces; Grafana dashboards (opt-in, AGPL caveat); a recovery runbook
 beyond `docs/operations.md`.
 

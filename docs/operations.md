@@ -365,6 +365,8 @@ python3 scripts/vuln_scan.py images api=openlakehouse/api:dev ...  # built image
 Pin a new version in `.env` (`OLH_VERSION`) or pull new code, then `./olh backup && ./olh up`.
 Migrations are forward-only via Alembic. Third-party images are pinned in
 `infra/compose/docker-compose.yml`; bump them deliberately and run `scripts/acceptance.sh`.
+- Polaris 1.9 needs JDBC schema v6. Deployments first started on Polaris 1.8.0 (every OpenLakehouse release so far)
+  already have it; check with `SELECT * FROM polaris_schema.version` in the `polaris` database (expect 6).
 
 ## Remote access (ADR-0024)
 Every browser origin is HTTPS. Clients use the web TLS port (`https://<host>:8444` by default) and trust the local CA
