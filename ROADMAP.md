@@ -60,8 +60,9 @@ IC/RMSE/hit rate; Iceberg snapshot lineage; deterministic) and `batch_inference`
 page; `train-and-compare` notebook template; reproducibility test (`tests/e2e/test_10_ml.py`,
 `tests/browser/test_models.py`). Done (ADR-0033): feature views and point-in-time training sets (`build_training_set`,
 Features page). Done (ADR-0036): online model serving (`POST /api/ml/models/{name}/predict`, instances or
-feature-table lookup as the caller, equal to batch inference; Models page "Try a model"). Remaining: PyTorch adapter,
-GPU detection + CUDA images and an online feature store.
+feature-table lookup as the caller, equal to batch inference; Models page "Try a model"). Done (ADR-0040): PyTorch
+`pytorch-mlp` family (deterministic on CPU, no pickle), GPU detection on the Models page and `./olh gpu enable` (CUDA
+torch build, GPU reservation). Remaining: an online feature store.
 
 ## M5 — Domain applications 🟡
 Done (ADR-0023): Numerai Classic plugin (`domains/numerai`) on synthetic Numerai-shaped data: `numerai_medallion` (Bronze, Silver with quarantine and Pandera contract, per-era rank features in Gold), training and batch scoring through the M4 pipelines, and `numerai_submit` refused on every path (flag `OLH_NUMERAI_SUBMISSIONS_ENABLED` off by default; no upload client). Tests: `tests/e2e/test_11_domains.py`, `tests/browser/test_domains.py`, `domains/numerai/tests`. Accepted lite and full on 2026-10-20.
@@ -78,8 +79,10 @@ Done (ADR-0032): OIDC single sign-on (Keycloak tested), roles from provider grou
 Done (ADR-0035): per-user Polaris principals for interactive catalog access (`tests/e2e/test_23_principals.py`).
 Done (ADR-0037): vulnerability scanning of the Python and web locks and of every image (CI and before release).
 Done (ADR-0038): OpenTelemetry traces (API, DuckDB, pipelines, Polaris) with opt-in Jaeger (`tests/e2e/test_24_tracing.py`).
-Remaining (part 2): single logout and SCIM; Grafana dashboards (opt-in, AGPL caveat); a recovery runbook
-beyond `docs/operations.md`.
+Done (ADR-0039): SCIM 2.0 provisioning and single logout (sign out everywhere, RP-initiated and back-channel logout;
+`tests/e2e/test_25_scim_logout.py`).
+Done: recovery runbook `docs/runbook.md` (symptom-first procedures; `openlakehouse-api reset-password`; checked by
+`apps/api/tests/test_runbook.py`). Remaining (part 2): Grafana dashboards (opt-in, AGPL caveat).
 
 ## M7 — AI-native 🟡
 Done (ADR-0025): MCP server at `/api/mcp` (Streamable HTTP, API-token auth, role-filtered read-only tools on the reader
@@ -95,5 +98,7 @@ M6 part 2), GPU scheduling for the model server.
 Done (ADR-0029): contributor guide, code of conduct, security policy, changelog, issue and PR templates, tag-driven
 release workflow publishing versioned images to GHCR with SBOM and provenance, `OLH_IMAGE_PREFIX` to deploy them
 (docs/releasing.md). Tests: `apps/api/tests/test_release.py`.
-Remaining: first published release, an acceptance-test report attached to each release, arm64 images, v1.0 only
+Done (ADR-0041): multi-platform images (linux/amd64 + linux/arm64), each platform scanned; CI builds every image
+for arm64 and smoke-tests the api image (`arm64-images` job).
+Remaining: first published release, an acceptance-test report attached to each release, v1.0 only
 when every gate passes.

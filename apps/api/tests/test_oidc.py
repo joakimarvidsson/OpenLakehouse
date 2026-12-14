@@ -397,3 +397,159 @@ def test_realm_fixture_matches_the_defaults():
     mapper = realm["clients"][0]["protocolMappers"][0]
     assert mapper["config"]["claim.name"] == Settings.model_fields["oidc_role_claim"].default
     assert realm["clients"][0]["attributes"]["pkce.code.challenge.method"] == "S256"
+
+
+# ---- single logout (ADR-0039) -------------------------------------------------------------------------------------
+
+
+def _me(env, token):
+    return env["client"].get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
+
+
+def test_sign_out_everywhere_ends_sessions_and_returns_end_session_url(env, monkeypatch):
+    from openlakehouse import oidc
+    from openlakehouse.db import User, session_scope
+    from openlakehouse.security import hash_password, issue_token
+
+    q, cookie, _ = start(env)
+    t1 = finish(env, q, cookie)["sso_token"]
+    q, cookie, _ = start(env)
+    t2 = finish(env, q, cookie, code="c2")["sso_token"]
+    assert _me(env, t1).status_code == 200 and _me(env, t2).status_code == 200
+    # A notebook token minted from the session inherits its epoch.
+    from openlakehouse.security import issue_notebook_token, principal_from_token
+
+    with session_scope() as db:
+        nb_token = issue_notebook_token(principal_from_token(t1, db), 600, "test")
+    assert _me(env, nb_token).status_code == 200
+
+    real = oidc.discovery
+
+    def with_end_session(*a, **kw):
+        return {**real(*a, **kw), "end_session_endpoint": env["idp"].url + "/realm/logout"}
+
+    monkeypatch.setattr(oidc, "discovery", with_end_session)
+    r = env["client"].post("/api/auth/logout", headers={"Authorization": f"Bearer {t1}"})
+    assert r.status_code == 200, r.text
+    url = urlsplit(r.json()["end_session_url"])
+    assert f"{url.scheme}://{url.netloc}{url.path}" == env["idp"].url + "/realm/logout"
+    qs = parse_qs(url.query)
+    assert qs["client_id"] == [CLIENT_ID] and qs["post_logout_redirect_uri"] == ["https://workspace.test/login"]
+    # Both sessions are gone, not only the one that signed out.
+    for t in (t1, t2):
+        r = _me(env, t)
+        assert r.status_code == 401 and "Signed out" in r.json()["detail"]
+    assert _me(env, nb_token).status_code == 401
+    assert _audit("auth.logout")[0][:2] == ("ada", "allowed")
+    # Signing in again works.
+    q, cookie, _ = start(env)
+    assert _me(env, finish(env, q, cookie, code="c3")["sso_token"]).status_code == 200
+
+    # A local account: no end_session_url, sessions end too.
+    with session_scope() as db:
+        u = User(username="lin", display_name="lin", role="viewer", password_hash=hash_password("l" * 12))
+        db.add(u)
+        db.commit()
+        tok = issue_token(u)[0]
+    r = env["client"].post("/api/auth/logout", headers={"Authorization": f"Bearer {tok}"})
+    assert r.json() == {"end_session_url": None} and _me(env, tok).status_code == 401
+
+
+def test_admin_disable_and_password_reset_end_sessions(env):
+    from openlakehouse.db import User, session_scope
+    from openlakehouse.security import hash_password, issue_token
+
+    with session_scope() as db:
+        admin = User(username="root", display_name="root", role="admin", password_hash=hash_password("r" * 12))
+        bob = User(username="bob", display_name="bob", role="viewer", password_hash=hash_password("b" * 12))
+        db.add_all([admin, bob])
+        db.commit()
+        admin_token, bob_token, bob_id = issue_token(admin)[0], issue_token(bob)[0], bob.id
+    h = {"Authorization": f"Bearer {admin_token}"}
+    c = env["client"]
+    assert c.patch(f"/api/users/{bob_id}", json={"password": "n" * 12}, headers=h).status_code == 200
+    assert _me(env, bob_token).status_code == 401
+    bob_token = c.post("/api/auth/login", json={"username": "bob", "password": "n" * 12}).json()["access_token"]
+    assert _me(env, bob_token).status_code == 200
+    assert c.patch(f"/api/users/{bob_id}", json={"disabled": True}, headers=h).status_code == 200
+    assert c.patch(f"/api/users/{bob_id}", json={"disabled": False}, headers=h).status_code == 200
+    assert _me(env, bob_token).status_code == 401  # re-enabling does not bring the old session back
+    assert _me(env, admin_token).status_code == 200
+
+
+def _logout_token(idp, **over):
+    now = int(time.time())
+    claims = {
+        "iss": idp.issuer,
+        "aud": CLIENT_ID,
+        "iat": now,
+        "jti": f"j-{time.monotonic_ns()}",
+        "sub": "u-123",
+        "events": {"http://schemas.openid.net/event/backchannel-logout": {}},
+    }
+    claims.update(over)
+    return idp.sign({k: v for k, v in claims.items() if v is not None})
+
+
+def test_backchannel_logout(env):
+    from openlakehouse import oidc
+
+    idp, c = env["idp"], env["client"]
+    q, cookie, _ = start(env)
+    token = finish(env, q, cookie)["sso_token"]
+    url = "/api/auth/oidc/backchannel-logout"
+
+    bad = {
+        "no event": _logout_token(idp, events=None),
+        "nonce": _logout_token(idp, nonce="n"),
+        "other audience": _logout_token(idp, aud="someone-else"),
+        "other issuer": _logout_token(idp, iss="https://evil.test"),
+        "stale": _logout_token(idp, iat=int(time.time()) - 3600),
+        "no sub": _logout_token(idp, sub=None, sid="s1"),
+        "forged": idp.sign(
+            jwt.decode(_logout_token(idp), options={"verify_signature": False}),
+            key=rsa.generate_private_key(public_exponent=65537, key_size=2048),
+        ),
+    }
+    for case, t in bad.items():
+        r = c.post(url, data={"logout_token": t})
+        assert r.status_code == 400, case
+        assert r.json()["error"] == "invalid_request" and r.headers["cache-control"] == "no-store", case
+    assert c.post(url, data={}).status_code == 400
+    assert _me(env, token).status_code == 200  # nothing above signed the user out
+
+    good = _logout_token(idp)
+    r = c.post(url, data={"logout_token": good})
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
+    assert _me(env, token).status_code == 401
+    assert _audit("auth.sso.logout")[-1][:2] == ("ada", "allowed")
+    # Replay of the same token is refused; an unknown subject is accepted and changes nothing.
+    assert c.post(url, data={"logout_token": good}).status_code == 400
+    assert c.post(url, data={"logout_token": _logout_token(idp, sub="nobody")}).status_code == 200
+    oidc.clear_cache()
+
+
+def test_scim_provisioned_account_is_bound_on_first_sign_in(env):
+    from openlakehouse.db import User, session_scope
+
+    sso_only = {"password_hash": "!sso", "auth_source": "oidc"}  # SCIM-provisioned: no password
+    with session_scope() as db:
+        u = User(username="ada", display_name="Ada", role="analyst", scim_active=True, disabled=False, **sso_only)
+        off = User(username="grace", display_name="Grace", role="viewer", scim_active=False, disabled=True, **sso_only)
+        db.add_all([u, off])
+        db.commit()
+        uid = u.id
+    q, cookie, _ = start(env)
+    token = finish(env, q, cookie)["sso_token"]
+    me = _me(env, token).json()
+    assert me["id"] == uid and me["role"] == "analyst"
+    assert _audit("auth.sso.bind")[0][:2] == ("ada", "allowed") and _audit("auth.sso.provision") == []
+    with session_scope() as db:
+        assert db.get(User, uid).external_id == f"{env['idp'].issuer}|u-123"
+    # Next sign-in finds it by subject.
+    q, cookie, _ = start(env)
+    assert _me(env, finish(env, q, cookie, code="c2")["sso_token"]).json()["id"] == uid
+    # A deactivated SCIM account is bound but refused.
+    q, cookie, _ = start(env)
+    frag = finish(env, q, cookie, code="c3", preferred_username="grace", sub="u-9")
+    assert "disabled" in frag["sso_error"]

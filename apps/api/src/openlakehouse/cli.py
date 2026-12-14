@@ -1,12 +1,38 @@
-"""``openlakehouse-api`` command: serve | migrate | bootstrap | rotate-catalog-credentials."""
+"""``openlakehouse-api`` command: serve | migrate | bootstrap | rotate-catalog-credentials | reset-password."""
 
 from __future__ import annotations
 
 import argparse
+import getpass
 import os
+import sys
 
 
-def main() -> None:
+def reset_password(username: str, password: str) -> None:
+    """Set a local account's password from the host (recovery runbook): enables the account and ends its
+    sessions. Refuses single sign-on accounts, whose credentials live in the identity provider."""
+    from sqlalchemy import func, select
+
+    from .db import User, session_scope
+    from .security import audit, hash_password, revoke_sessions
+
+    if len(password) < 12:
+        raise SystemExit("password must be at least 12 characters")
+    with session_scope() as db:
+        user = db.scalar(select(User).where(func.lower(User.username) == username.lower()))
+        if user is None:
+            raise SystemExit(f"no user {username!r}")
+        if (user.auth_source or "local") != "local":
+            raise SystemExit(f"{user.username} signs in with single sign-on; reset it in the identity provider")
+        user.password_hash = hash_password(password)
+        user.disabled = False
+        revoke_sessions(user)
+        db.commit()
+        audit("user.password_reset", "allowed", None, user.username, "from the host (openlakehouse-api reset-password)")
+    print(f"password of {username} reset; its sessions were ended")
+
+
+def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(prog="openlakehouse-api")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sv = sub.add_parser("serve")
@@ -15,7 +41,9 @@ def main() -> None:
     sub.add_parser("migrate")
     sub.add_parser("bootstrap")
     sub.add_parser("rotate-catalog-credentials")
-    args = ap.parse_args()
+    rp = sub.add_parser("reset-password", help="set a local user's password (read from stdin or a prompt)")
+    rp.add_argument("username")
+    args = ap.parse_args(argv)
 
     if args.cmd == "serve":
         import uvicorn
@@ -41,6 +69,14 @@ def main() -> None:
         print("rotated:", ", ".join(rotate_service_credentials()))
         print("Restart the api service so engines reconnect with the new secrets; in the full profile also")
         print("restart trino and spark, which read their re-rendered catalog credentials at start.")
+    elif args.cmd == "reset-password":
+        if sys.stdin.isatty():
+            pw = getpass.getpass("new password: ")
+            if getpass.getpass("again: ") != pw:
+                raise SystemExit("passwords differ")
+        else:
+            pw = sys.stdin.readline().rstrip("\n")
+        reset_password(args.username, pw)
 
 
 if __name__ == "__main__":

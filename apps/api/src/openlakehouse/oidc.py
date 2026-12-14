@@ -228,6 +228,73 @@ def validate_id_token(token: str, nonce: str, jwks_uri: str) -> dict[str, Any]:
     return claims
 
 
+BACKCHANNEL_EVENT = "http://schemas.openid.net/event/backchannel-logout"
+_seen_logout_jtis: dict[str, float] = {}
+
+
+def validate_logout_token(token: str) -> str:
+    """Validate an OpenID Connect back-channel logout token (ADR-0039) and return the user's external id
+    ("<issuer>|<sub>"). Signed by the provider's JWKS, issued to this client, recent, carrying the logout event and
+    a ``sub``, never a ``nonce``; each ``jti`` is accepted once."""
+    s = get_settings()
+    try:
+        header = jwt.get_unverified_header(token)
+    except jwt.PyJWTError:
+        raise OidcError("malformed logout token", "unparseable header") from None
+    alg = header.get("alg")
+    if alg not in ALLOWED_ALGS:
+        raise OidcError("unsupported logout token algorithm", f"alg={alg}")
+    key = _signing_key(discovery()["jwks_uri"], header.get("kid"), alg)
+    try:
+        claims = jwt.decode(
+            token,
+            key=key,
+            algorithms=[alg],
+            audience=s.oidc_client_id,
+            issuer=s.oidc_issuer,
+            options={"require": ["iat", "iss", "aud", "jti"]},
+            leeway=60,
+        )
+    except jwt.PyJWTError as e:
+        raise OidcError("invalid logout token", f"logout_token: {type(e).__name__}: {e}") from None
+    events = claims.get("events")
+    if not isinstance(events, dict) or BACKCHANNEL_EVENT not in events:
+        raise OidcError("invalid logout token", "no back-channel logout event")
+    if "nonce" in claims:
+        raise OidcError("invalid logout token", "nonce present")
+    if not claims.get("sub"):
+        raise OidcError("logout tokens without sub are not supported", "sid-only logout token")
+    if time.time() - float(claims["iat"]) > 300:
+        raise OidcError("stale logout token", "iat older than 5 minutes")
+    now = time.monotonic()
+    for jti, until in list(_seen_logout_jtis.items()):
+        if until < now:
+            del _seen_logout_jtis[jti]
+    if claims["jti"] in _seen_logout_jtis:
+        raise OidcError("replayed logout token", "jti seen before")
+    _seen_logout_jtis[claims["jti"]] = now + 600
+    return f"{s.oidc_issuer}|{claims['sub']}"[:256]
+
+
+def end_session_url() -> str | None:
+    """The provider's RP-initiated logout URL that returns the browser to the login page, if it offers one."""
+    s = get_settings()
+    try:
+        end = discovery().get("end_session_endpoint")
+    except OidcError:
+        return None
+    if not isinstance(end, str) or not end:
+        return None
+    from urllib.parse import urlencode, urlsplit
+
+    parts = urlsplit(s.oidc_redirect_url or "")
+    back = f"{parts.scheme}://{parts.netloc}/login" if parts.scheme and parts.netloc else None
+    query = {"client_id": s.oidc_client_id or ""}
+    if back:
+        query["post_logout_redirect_uri"] = back
+    return f"{end}{'&' if '?' in end else '?'}{urlencode(query)}"
+
+
 def _signing_key(jwks_uri: str, kid: str | None, alg: str):
     for refresh in (False, True):  # a new key after rotation: fetch the set once more
         for k in _jwks(jwks_uri, refresh=refresh).get("keys", []):

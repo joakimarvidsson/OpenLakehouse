@@ -36,7 +36,10 @@
       "webOrigins": [],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "+"
+        "post.logout.redirect.uris": "+",
+        "backchannel.logout.url": "http://api:8000/api/auth/oidc/backchannel-logout",
+        "backchannel.logout.session.required": "true",
+        "backchannel.logout.revoke.offline.tokens": "false"
       },
       "protocolMappers": [
         {
@@ -52,7 +55,8 @@
             "claim.name": "groups"
           }
         }
-      ]
+      ],
+      "frontchannelLogout": false
     }
   ],
   "users": [
@@ -110,6 +114,25 @@
         }
       ],
       "groups": [],
+      "requiredActions": []
+    },
+    {
+      "username": "sso-scim",
+      "enabled": true,
+      "email": "sso-scim@example.test",
+      "emailVerified": true,
+      "firstName": "Sso",
+      "lastName": "Scim",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "sso-scim-pw",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/olh-analysts"
+      ],
       "requiredActions": []
     }
   ]

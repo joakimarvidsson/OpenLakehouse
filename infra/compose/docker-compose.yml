@@ -170,6 +170,8 @@ services:
       secrets: [build_ca]
       args:
         OLH_GIT_SHA: ${OLH_GIT_SHA:-unknown}
+        # CUDA PyTorch for GPU training (ADR-0040), e.g. https://download.pytorch.org/whl/cu132; empty = CPU build.
+        OLH_TORCH_INDEX: ${OLH_TORCH_INDEX:-}
     image: ${OLH_IMAGE_PREFIX:-openlakehouse}/api:${OLH_VERSION:-dev}
     depends_on:
       postgres: { condition: service_healthy }

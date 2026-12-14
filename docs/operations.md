@@ -175,7 +175,19 @@ engineers and admins can also change things. The AI gateway, secrets and assista
 - Training runs inside the API process in lite (a Dagster run worker in full). Each family uses a single thread by
   default (deterministic). Memory grows with the feature table (the snapshot is read into pandas) plus about
   300–400 MiB for the ML libraries.
-- CPU only. No CUDA libraries are installed (`xgboost-cpu`). GPU images are a follow-up.
+- Families: `sklearn-linear`, `random-forest`, `lightgbm`, `xgboost`, `catboost` and `pytorch-mlp` (ADR-0040;
+  hyperparameters `hidden_layers`, `hidden_units`, `epochs`, `batch_size`, `learning_rate`, `weight_decay`,
+  `num_threads`, `device` = `auto`|`cpu`|`cuda`). The images are CPU builds (`xgboost-cpu`, torch `+cpu`).
+
+## GPU training (ADR-0040)
+- Needs an NVIDIA driver and the NVIDIA Container Toolkit on the host (`docker info` lists the `nvidia` runtime).
+- `./olh gpu enable` rebuilds the api image with CUDA PyTorch (`OLH_TORCH_INDEX`, default
+  `https://download.pytorch.org/whl/cu132`; pick the index that matches your driver) and starts the stack with
+  `infra/compose/docker-compose.gpu.yml`, which reserves the GPUs for `api` and `dagster-daemon` (`OLH_GPU_COUNT`,
+  default all). `./olh gpu status` prints what PyTorch sees; the Models page shows it too.
+- `pytorch-mlp` with `device: auto` (default) uses the GPU when one is visible; `device: cpu` forces CPU (bit-identical
+  reruns); `device: cuda` fails the run if no GPU is visible. The run records `train_device`.
+- `./olh gpu disable` goes back to the CPU image and drops the reservation. Other families stay on CPU.
 - Image sizes (2026-10-17): `openlakehouse/mlflow` 1.36 GB. `openlakehouse/api` 2.37 GB, of which about 0.6 GB is
   ML libraries (catboost 268 MB, scipy 139 MB, scikit-learn 48 MB, mlflow-skinny 38 MB, matplotlib 34 MB,
   xgboost 25 MB, lightgbm 10 MB).
@@ -294,7 +306,26 @@ engineers and admins can also change things. The AI gateway, secrets and assista
 - Accounts are created on first sign-in. An SSO user has no workspace password; admins can disable it (that wins
   over the provider) but not change its role or password. A local account with the same username is never linked:
   that sign-in is refused. The local admin keeps password login, so a provider outage does not lock you out.
-- Events: `auth.sso`, `auth.sso.provision`, `auth.sso.role`, `auth.login`.
+- Events: `auth.sso`, `auth.sso.provision`, `auth.sso.role`, `auth.sso.bind`, `auth.sso.logout`, `auth.login`,
+  `auth.logout`.
+
+## SCIM provisioning and single logout (ADR-0039)
+- **Sign out** in the user menu ends every session of that user (all browsers and notebook tokens; API tokens stay
+  valid). For single sign-on users the browser then goes to the provider's logout page, which returns to `/login`;
+  allow `https://<workspace host>:<OLH_WEB_PORT>/login` as a post-logout redirect URI in the provider.
+- **Back-channel logout**: set the client's back-channel logout URL to
+  `https://<workspace host>:<OLH_WEB_PORT>/api/auth/oidc/backchannel-logout` (or `http://api:8000/...` when the
+  provider runs on the compose network). Signing out at the provider, or an admin ending the user's provider
+  sessions, then ends the workspace sessions within seconds. Keycloak: client > Advanced > "Backchannel logout URL",
+  "Backchannel logout session required" may stay on.
+- **SCIM**: set `OLH_SCIM_TOKEN` to a long random value (`python3 -c 'import secrets;print(secrets.token_urlsafe(32))'`)
+  and `./olh up`; in the provider, configure SCIM 2.0 with base URL `https://<workspace host>:<OLH_WEB_PORT>/api/scim/v2`
+  and that bearer token. Push the groups named in `OLH_OIDC_ROLE_MAP`: membership decides the role (highest wins).
+  A user without a mapped group, or deactivated, is disabled and signed out; deleting a user disables it for good
+  (the username stays reserved). Provisioned users sign in with single sign-on; the first sign-in binds the account.
+- Admin disable and admin password resets also end the user's sessions.
+- Events: `scim.user.create`, `scim.user.update`, `scim.user.access`, `scim.user.delete`, `scim.group.*`,
+  `scim.auth` (refused token).
 
 ## Persistence
 Docker volumes `<project>_pg-data` (control plane, Polaris and MLflow metadata), `<project>_rustfs-data`

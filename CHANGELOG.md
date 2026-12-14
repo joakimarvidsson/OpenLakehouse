@@ -12,6 +12,16 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 No version has been released yet. The tree carries version 0.1.0; the first tag will publish everything below.
 
 ### Added
+- Recovery runbook (`docs/runbook.md`) and `openlakehouse-api reset-password` to recover a local account from
+  the host.
+- arm64 images (ADR-0041): every released image is published for linux/amd64 and linux/arm64 (Apple silicon,
+  Graviton, Ampere); CI builds all images for arm64 on every pull request.
+- PyTorch and GPU training (ADR-0040): a `pytorch-mlp` model family for `train_tabular` (reproducible on CPU,
+  stored without pickle); the Models page shows whether training can use a GPU; `./olh gpu enable` builds CUDA
+  PyTorch and gives the training services the host's NVIDIA GPUs.
+- SCIM provisioning and single logout (ADR-0039): an identity provider can create, update and deactivate users
+  and groups at `/api/scim/v2` (set `OLH_SCIM_TOKEN`); Sign out ends every session of the user and, for single
+  sign-on, the provider session; the provider can end workspace sessions over OpenID Connect back-channel logout.
 - OpenTelemetry tracing (ADR-0038): set `OLH_OTEL_ENDPOINT`, or run `./olh tracing enable` for a local Jaeger, to
   see each request, query and pipeline run as a trace that continues into Polaris.
 - Vulnerability scanning (ADR-0037): `scripts/vuln_scan.py` checks the Python and web locks and every container

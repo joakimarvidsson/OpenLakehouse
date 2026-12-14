@@ -34,7 +34,9 @@ sbom = json.load(open(sbom_path, encoding="utf-8"))
 
 # Denied in the core dependency tree (docs/research/licensing.md): strong copyleft, source-available and
 # proprietary-style licences. LGPL is allowed (dynamic linking or unmodified use) and reported, not denied.
-DENY = re.compile(r"AGPL|\bSSPL\b|Business Source|\bBSL\b|Elastic License|\bELv2\b|\bSSPL-1\.0\b|Commons Clause", re.I)
+# "BSL-1.0" is the SPDX id of the permissive Boost Software License (in torch); the Business Source License is
+# BUSL-1.1 or spelled out, so a bare BSL is still denied but BSL-1.0 is not.
+DENY = re.compile(r"AGPL|\bSSPL\b|Business Source|\bBUSL\b|\bBSL\b(?!-1\.0)|Elastic License|\bELv2\b|\bSSPL-1\.0\b|Commons Clause", re.I)
 GPL_ONLY = re.compile(r"(?<!L)GPL", re.I)  # matches GPL but not LGPL
 # Reviewed exceptions: the PyPI metadata carries a GPL classifier, but the project is dual-licensed and offers
 # BSD-2-Clause and public domain. The choice is recorded here so the check stays strict for everything else.

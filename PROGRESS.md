@@ -5,6 +5,24 @@ command output proves them.
 
 ## Current state (2026-12-14)
 
+M6 recovery runbook: `docs/runbook.md`; `openlakehouse-api reset-password` (`test_cli.py`); `test_runbook.py` checks
+every olh/CLI command, script, compose service, setting, endpoint, pipeline and link the runbook names.
+
+M8 arm64 (ADR-0041): release.yml builds/scans/pushes linux/amd64+linux/arm64; CI `arm64-images` job builds all
+images for arm64 under QEMU and smoke-tests the arm64 api image. Local emulation was not available in the
+sandbox; the CI job is the evidence. Base images and lock checked for arm64 (Marquez is amd64-only).
+
+M4 PyTorch + GPU (ADR-0040): `pytorch-mlp` family (`torch_mlp.py`, model-from-code `torch_pyfunc.py`), torch 2.15.0
+CPU wheels, `/api/ml/status` `compute`, Models page line, `./olh gpu enable|disable|status` +
+`docker-compose.gpu.yml` + `OLH_TORCH_INDEX` build arg. Unit: ml (+5), `test_gpu_compose.py` (4); e2e
+`test_10_ml.py::test_pytorch_family_trains_reproducibly_registers_and_serves`. Not run on real GPU hardware.
+
+M6 SCIM + single logout (ADR-0039): `routers/scim.py` (Users/Groups, roles via `OLH_OIDC_ROLE_MAP`), per-user
+session epoch (`sep` claim), `POST /api/auth/logout`, `POST /api/auth/oidc/backchannel-logout`; migration
+`b5d7f9a1c3e6`. Unit `test_scim.py` (7), `test_oidc.py` (+4), web `auth.test.tsx`; e2e `test_25_scim_logout.py`
+(Keycloak realm fixture has the back-channel URL; verified locally that Keycloak 26.8.2 admin logout posts a
+logout token our validator accepts).
+
 M6 OpenTelemetry tracing (ADR-0038): `openlakehouse.tracing`, spans for requests, DuckDB, pipeline runs/steps,
 Polaris via propagated context; `./olh tracing enable` (Jaeger 2.23.0). Unit `test_tracing.py` (6); e2e
 `test_24_tracing.py` against the Jaeger fixture (acceptance sets `OLH_OTEL_ENDPOINT`).

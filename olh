@@ -11,6 +11,7 @@
 #   ./olh assistant enable [MODEL]  run the workspace assistant on a local Ollama model (ADR-0030) and pull it
 #   ./olh assistant pull|disable    download the configured model again / turn the assistant off
 #   ./olh tracing enable|disable    OpenTelemetry traces to a local Jaeger (ADR-0038)
+#   ./olh gpu enable|disable|status NVIDIA GPUs for training: CUDA PyTorch build + GPU reservation (ADR-0040)
 #   ./olh backup    write a backup archive to ./backups
 #   ./olh restore F restore a backup archive (stops the platform first)
 #   ./olh destroy   stop and DELETE all data volumes (asks for confirmation)
@@ -63,8 +64,11 @@ EXTRA_PROFILES=()
 [[ "$(env_get OLH_ASSISTANT_ENABLED)" == "1" ]] && EXTRA_PROFILES+=(--profile assistant)
 # The opt-in trace store (ADR-0038).
 [[ "$(env_get OLH_TRACING_ENABLED)" == "1" ]] && EXTRA_PROFILES+=(--profile tracing)
+# GPU training (ADR-0040): the override reserves NVIDIA GPUs for the services that train.
+COMPOSE_FILES=(-f "$COMPOSE_FILE")
+[[ "$(env_get OLH_GPU_ENABLED)" == "1" ]] && COMPOSE_FILES+=(-f "$ROOT/infra/compose/docker-compose.gpu.yml")
 compose() {
-  docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" --profile "$PROFILE" ${EXTRA_PROFILES[@]+"${EXTRA_PROFILES[@]}"} "$@"
+  docker compose -p "$PROJECT" --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" --profile "$PROFILE" ${EXTRA_PROFILES[@]+"${EXTRA_PROFILES[@]}"} "$@"
 }
 # Host directory for the exported CA certificate (ca.crt only; the CA key stays in the tls-ca volume).
 TLS_DIR="$ROOT/.tls/$PROJECT"
@@ -72,13 +76,13 @@ export_ca() {
   mkdir -p "$TLS_DIR"
   local tmp="$TLS_DIR/ca.crt.tmp"
   # Reads the public CA certificate from the tls-data volume through the one-shot tls-init service.
-  docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" run --rm --no-deps -T \
+  docker compose -p "$PROJECT" --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" run --rm --no-deps -T \
     --entrypoint cat tls-init /tls/ca.crt > "$tmp"
   mv "$tmp" "$TLS_DIR/ca.crt"
 }
 # down/status/logs act on every profile, so nothing started with --profile full is left behind.
 compose_all() {
-  docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" --profile lite --profile full --profile assistant --profile tracing "$@"
+  docker compose -p "$PROJECT" --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" --profile lite --profile full --profile assistant --profile tracing "$@"
 }
 
 rand() { python3 -c "import secrets;print(secrets.token_urlsafe($1))"; }
@@ -227,7 +231,7 @@ cmd_destroy() {
 # (credentials from the spark-secrets volume rendered by the api service, which must be running).
 cmd_spark_submit() {
   [[ $# -ge 1 ]] || { echo "usage: ./olh spark-submit APP [ARGS...] (e.g. /opt/olh/jobs/engine_check.py)" >&2; exit 2; }
-  docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" --profile full \
+  docker compose -p "$PROJECT" --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" --profile full \
     run --rm --no-deps -T spark /opt/spark/bin/spark-submit "$@"
 }
 
@@ -240,7 +244,7 @@ cmd_tls_ca() {
 
 # Issues a new server certificate from the existing CA (SANs from OLH_TLS_HOSTS), then restarts the web proxy.
 cmd_tls_rotate() {
-  docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" run --rm --no-deps -T \
+  docker compose -p "$PROJECT" --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" run --rm --no-deps -T \
     --entrypoint python tls-init -m openlakehouse.ops.tls rotate --ca-dir /tls-ca --out-dir /tls
   compose restart web
   export_ca
@@ -314,6 +318,36 @@ cmd_tracing() {
   esac
 }
 
+# GPU training (ADR-0040): CUDA PyTorch in the api image and the GPU override for api and dagster-daemon.
+TORCH_CUDA_INDEX="https://download.pytorch.org/whl/cu132"
+cmd_gpu() {
+  [[ -f "$ENV_FILE" ]] || cmd_init
+  case "${1:-}" in
+    enable)
+      if ! docker info --format '{{json .Runtimes}}' 2>/dev/null | grep -q nvidia \
+         && ! docker info --format '{{json .CDISpecDirs}}' 2>/dev/null | grep -q cdi; then
+        echo "Docker has no NVIDIA runtime: install the NVIDIA driver and the NVIDIA Container Toolkit first." >&2
+        exit 1
+      fi
+      env_set OLH_GPU_ENABLED 1
+      env_set OLH_TORCH_INDEX "${OLH_TORCH_INDEX:-$TORCH_CUDA_INDEX}"
+      COMPOSE_FILES=(-f "$COMPOSE_FILE" -f "$ROOT/infra/compose/docker-compose.gpu.yml")
+      cmd_up
+      cmd_gpu status
+      ;;
+    disable)
+      env_set OLH_GPU_ENABLED 0
+      sed -i '/^OLH_TORCH_INDEX=/d' "$ENV_FILE"
+      COMPOSE_FILES=(-f "$COMPOSE_FILE")
+      cmd_up
+      ;;
+    status)
+      compose exec -T api python -c "from openlakehouse_ml.torch_mlp import devices; import json; print(json.dumps(devices()))"
+      ;;
+    *) echo "usage: ./olh gpu enable | disable | status" >&2; exit 2 ;;
+  esac
+}
+
 case "${1:-help}" in
   init) cmd_init ;;
   up) cmd_up ;;
@@ -329,5 +363,6 @@ case "${1:-help}" in
   spark-submit) shift; cmd_spark_submit "$@" ;;
   assistant) shift; cmd_assistant "$@" ;;
   tracing) shift; cmd_tracing "$@" ;;
-  *) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' ;;
+  gpu) shift; cmd_gpu "$@" ;;
+  *) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac

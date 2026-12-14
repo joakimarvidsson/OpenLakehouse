@@ -178,7 +178,14 @@ CAPABILITIES: list[dict[str, Any]] = [
         "lookup by entity and as-of read as the caller; pyfunc with the training signature, so results equal batch "
         "inference; LRU of 4 models in the API process, audited (ADR-0036). CPU only, no online key-value store",
     ),
-    _c("ml", "PyTorch training adapter, GPU detection and CUDA images", "planned", "M4", "Follow-up of ADR-0022"),
+    _c(
+        "ml",
+        "PyTorch training adapter and GPU training",
+        "implemented",
+        "M4",
+        "pytorch-mlp family in train_tabular (deterministic on CPU, stored without pickle); GPU detection on the "
+        "Models page; ./olh gpu enable builds CUDA PyTorch and reserves GPUs (ADR-0040; not CI-tested on GPUs)",
+    ),
     _c(
         "domains",
         "Numerai Classic (synthetic tournament data): medallion, training, batch scoring",
@@ -234,6 +241,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "security",
+        "SCIM provisioning and single logout",
+        "implemented",
+        "M6",
+        "SCIM 2.0 users and groups at /api/scim/v2 (roles from groups); sign out ends every session and the "
+        "provider session; OpenID Connect back-channel logout (ADR-0039)",
+    ),
+    _c(
+        "security",
         "Row-level security / column masking",
         "unsupported",
         "-",
@@ -243,10 +258,19 @@ CAPABILITIES: list[dict[str, Any]] = [
     _c("ops", "Backup and restore", "implemented", "M1", "Isolated restore verified by scripts/acceptance.sh"),
     _c(
         "ops",
+        "Recovery runbook",
+        "implemented",
+        "M6",
+        "docs/runbook.md: symptom-first recovery (disk, API start, sign-in, leaked credentials, catalog, storage, "
+        "full restore); openlakehouse-api reset-password; every command it names is checked by a test",
+    ),
+    _c(
+        "ops",
         "Versioned release images",
         "implemented",
         "M8",
-        "Tag-driven release workflow pushes ghcr.io/<owner>/openlakehouse/<name>:<version> with SBOM and provenance; "
+        "Tag-driven release workflow pushes multi-platform (amd64 + arm64, ADR-0041) "
+        "ghcr.io/<owner>/openlakehouse/<name>:<version> with SBOM and provenance; "
         "OLH_IMAGE_PREFIX deploys them (ADR-0029, docs/releasing.md). No release has been tagged yet",
     ),
     _c(

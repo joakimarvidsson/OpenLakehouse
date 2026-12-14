@@ -49,6 +49,10 @@ def test_seed_changes_stochastic_models():
         ("sklearn-linear", '{"fit_intercept": 1}', "invalid type"),
         ("xgboost", '{"learning_rate": -1}', "non-negative"),
         ("catboost", '{"depth": true}', "invalid type"),
+        ("pytorch-mlp", '{"device": "tpu"}', "device must be one of"),
+        ("pytorch-mlp", '{"epochs": 0}', "at least 1"),
+        ("pytorch-mlp", '{"hidden_layers": 50}', "at most 8"),
+        ("pytorch-mlp", '{"dropout": 0.1}', "unknown hyperparameters"),
     ],
 )
 def test_hyperparams_are_validated(family, raw, msg):
@@ -124,3 +128,35 @@ def test_train_defaults_are_valid():
 def test_inference_params_are_validated(p, msg):
     with pytest.raises(ValueError, match=msg):
         validate_inference(p)
+
+
+def test_pytorch_device_selection(monkeypatch):
+    import torch
+    from openlakehouse_ml import torch_mlp
+
+    info = torch_mlp.devices()
+    assert info["torch"] == torch.__version__ and isinstance(info["devices"], list)
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    assert torch_mlp.resolve_device("auto") == "cpu" and torch_mlp.resolve_device("cpu") == "cpu"
+    with pytest.raises(ValueError, match="no CUDA GPU"):
+        torch_mlp.resolve_device("cuda")
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(torch.cuda, "device_count", lambda: 1)
+    monkeypatch.setattr(torch.cuda, "get_device_name", lambda i: "Fake GPU")
+    assert torch_mlp.resolve_device("auto") == "cuda"
+    assert torch_mlp.devices()["devices"] == ["Fake GPU"]
+
+
+def test_pytorch_training_restores_process_settings_and_handles_missing_values():
+    import torch
+
+    X, y, _ = _data()
+    X = X.copy()
+    X.iloc[::7, 1] = np.nan
+    before = (torch.get_num_threads(), torch.are_deterministic_algorithms_enabled())
+    fm = fit("pytorch-mlp", X, y, parse_hyperparams("pytorch-mlp", {"epochs": 5, "num_threads": 2}), seed=1)
+    assert (torch.get_num_threads(), torch.are_deterministic_algorithms_enabled()) == before
+    assert fm.info == {"device": "cpu"} and np.isfinite(fm.predict(X)).all()
+    # Seeds matter.
+    other = fit("pytorch-mlp", X, y, parse_hyperparams("pytorch-mlp", {"epochs": 5}), seed=2).predict(X)
+    assert predictions_hash(other) != predictions_hash(fm.predict(X))

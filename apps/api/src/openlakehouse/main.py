@@ -37,6 +37,7 @@ from .routers import (
     orchestration,
     pipelines,
     platform,
+    scim,
     sql,
     tokens,
 )
@@ -134,6 +135,7 @@ def create_app(run_startup: bool = True) -> FastAPI:
         metrics_router.router,
         assistant.router,
         features.router,
+        scim.router,
     ):
         app.include_router(r, prefix="/api")
 
@@ -158,6 +160,10 @@ def create_app(run_startup: bool = True) -> FastAPI:
     from . import tracing
 
     tracing.configure(app)
+
+    @app.exception_handler(scim.ScimError)
+    async def _scim_error(request: Request, exc: scim.ScimError) -> JSONResponse:
+        return scim.scim_error_response(exc)
 
     @app.exception_handler(ForbiddenError)
     async def _forbidden(request: Request, exc: ForbiddenError) -> JSONResponse:

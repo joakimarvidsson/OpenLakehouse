@@ -403,3 +403,41 @@ def test_train_and_compare_template_runs_as_a_viewer(users, trained, suffix):
     assert res["ok"] is True, (res.get("error"), res.get("traceback"), res.get("log"))
     assert res["values"]["n_models"] >= 1 and res["values"]["n_versions"] >= 2
     assert res["values"]["user"] == res["user"]
+
+
+# --- PyTorch (ADR-0040) -------------------------------------------------------------------------------------------
+def test_pytorch_family_trains_reproducibly_registers_and_serves(users, suffix, admin):
+    eng, a = users["engineer"], users["analyst"]
+    st = admin.ok("GET", "/ml/status")["compute"]
+    assert st["torch"] and st["torch"].startswith("2.")
+    name = f"e2e_torch_{suffix}"
+    params = {
+        "model_name": name,
+        "model_family": "pytorch-mlp",
+        "hyperparams": json.dumps({"epochs": 20, "hidden_units": 16}),
+        "embargo": 5,
+        "seed": 7,
+    }
+    first = message(run_ok(eng, "train_tabular", params))
+    run = a.ok("GET", f"/ml/runs/{first['mlflow_run_id']}")
+    assert run["params"]["model_family"] == "pytorch-mlp" and run["params"]["hp_device"] == "auto"
+    assert run["params"]["train_device"] == ("cuda" if st["cuda_available"] else "cpu")
+    assert run["params"]["lib_torch"].split("+")[0] == st["torch"].split("+")[0]
+    if not st["cuda_available"]:  # bit-identical on CPU
+        again = message(run_ok(eng, "train_tabular", params))
+        runs = [a.ok("GET", f"/ml/runs/{x['mlflow_run_id']}") for x in (first, again)]
+        assert runs[0]["tags"]["olh.test_predictions_sha256"] == runs[1]["tags"]["olh.test_predictions_sha256"]
+    # The registered model (a model from code: weights and JSON, no pickle) loads and serves online.
+    snap = int(first["feature_snapshot_id"])
+    feats = run["params"]["features"].split(",")
+    rows = sql(
+        a,
+        f"SELECT {', '.join(feats)} FROM lakehouse.{FEATURES} AT (VERSION => {snap}) "
+        "ORDER BY trade_date DESC, symbol LIMIT 3",
+    )
+    instances = [dict(zip(feats, r, strict=True)) for r in rows]
+    body = {"version": first["model_version"], "instances": instances}
+    got = a.ok("POST", f"/ml/models/{name}/predict", json=body)
+    preds = [p["prediction"] for p in got["predictions"]]
+    assert len(preds) == 3 and all(isinstance(x, float) for x in preds)
+    assert [p["prediction"] for p in a.ok("POST", f"/ml/models/{name}/predict", json=body)["predictions"]] == preds

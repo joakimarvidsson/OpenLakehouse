@@ -296,6 +296,11 @@ def test_ml_not_configured(control_db, monkeypatch):
     assert c.get("/api/ml/models", headers=_h(tok)).status_code == 503
     st = c.get("/api/ml/status", headers=_h(tok)).json()
     assert st["configured"] is False
+    # Training compute (ADR-0040) is reported even without MLflow: PyTorch version and visible GPUs.
+    import torch
+
+    assert st["compute"]["torch"] == torch.__version__
+    assert st["compute"]["cuda_available"] is torch.cuda.is_available() and isinstance(st["compute"]["devices"], list)
 
 
 # --------------------------------------------------------------------------------------------- RustFS admin

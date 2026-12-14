@@ -19,7 +19,7 @@ from ..lakehouse.catalog import reset_catalog_cache
 from ..lakehouse.polaris import rotate_service_credentials
 from ..lakehouse.query import query_service
 from ..schemas import UserOut, user_out
-from ..security import ROLES, Admin, Engineer, Viewer, audit, hash_password
+from ..security import ROLES, Admin, Engineer, Viewer, audit, hash_password, revoke_sessions
 
 router = APIRouter(tags=["admin"])
 
@@ -157,6 +157,9 @@ def update_user(user_id: str, body: UserPatch, p: Admin, db: Annotated[Session, 
         u.disabled = body.disabled
     if body.password:
         u.password_hash = hash_password(body.password)
+    if body.disabled or (body.password and u.id != p.id):
+        # Single logout (ADR-0039): a disabled account or one whose password an admin reset loses its sessions.
+        revoke_sessions(u)
     db.commit()
     if body.role is not None or body.disabled:
         # Per-user catalog principal (ADR-0035): revoke what the new role does not allow, delete when disabled.

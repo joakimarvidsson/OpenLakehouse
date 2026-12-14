@@ -30,6 +30,10 @@ RUN uv sync --frozen --no-dev --no-editable --package openlakehouse-api --packag
       --package openlakehouse-sdk --package openlakehouse-connectors --package openlakehouse-orchestration-dagster \
       --package openlakehouse-ml \
  && ! /opt/venv/bin/python -c "import marimo" 2>/dev/null
+# GPU images (ADR-0040): replace the locked CPU torch with the same version from a CUDA wheel index (pulls NVIDIA's
+# CUDA runtime wheels, several GB). Empty by default: the published images are CPU builds.
+ARG OLH_TORCH_INDEX=
+RUN if [ -n "$OLH_TORCH_INDEX" ]; then       v="$(/opt/venv/bin/python -c 'import torch; print(torch.__version__.split("+")[0])')";       uv pip install --python /opt/venv/bin/python --index-url "$OLH_TORCH_INDEX" --extra-index-url https://pypi.org/simple         --index-strategy unsafe-best-match --reinstall-package torch "torch==$v"       && /opt/venv/bin/python -c "import torch; assert torch.version.cuda, 'not a CUDA build'; print('torch', torch.__version__)";     fi
 # Bake DuckDB extensions so the runtime never downloads code.
 RUN mkdir -p /opt/duckdb/extensions && /opt/venv/bin/python -c "\
 import duckdb; c = duckdb.connect(config={'extension_directory': '/opt/duckdb/extensions'}); \

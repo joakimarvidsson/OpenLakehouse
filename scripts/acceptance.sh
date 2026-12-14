@@ -60,6 +60,8 @@ OLH_OIDC_ISSUER=http://olh-keycloak:8080/realms/openlakehouse
 OLH_OIDC_CLIENT_ID=openlakehouse-workspace
 OLH_OIDC_CLIENT_SECRET=olh-e2e-client-secret-not-for-production
 OLH_OIDC_REDIRECT_URL=https://web:8443/api/auth/oidc/callback
+# SCIM provisioning (ADR-0039): a per-run bearer token the e2e suite plays the identity provider with.
+OLH_SCIM_TOKEN=$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')
 # Tracing (ADR-0038) into the Jaeger fixture that scripts/test-e2e.sh starts; spans sent before it is up are dropped.
 OLH_OTEL_ENDPOINT=http://olh-jaeger:4318
 OLH_POLARIS_OTEL_DISABLED=false

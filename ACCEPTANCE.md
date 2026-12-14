@@ -119,6 +119,16 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | A promotion is picked up after the alias TTL; loaded models are bounded by an LRU | ✅ | `test_serving.py` |
 | Models page: "Try a model" sends instances or a lookup and shows predictions | ✅ | `apps/web/src/pages/Models.test.tsx` |
 
+
+### M4 — PyTorch and GPU training (ADR-0040)
+| Gate | Status | Test |
+|---|---|---|
+| `pytorch-mlp` trains through `train_tabular` in the stack, records the device, is bit-identical on CPU for a seed, registers and serves online predictions | ✅ | `tests/e2e/test_10_ml.py::test_pytorch_family_trains_reproducibly_registers_and_serves`; `packages/ml/tests/test_ml_models.py::test_training_is_deterministic[pytorch-mlp]` |
+| The logged model is code + state_dict + JSON (no pickle), pins torch without the wheel label, and reloads with identical predictions | ✅ | `packages/ml/tests/test_ml_pipelines.py::test_pytorch_model_logs_without_pickle_and_reloads_identically` |
+| Hyperparameters validated (device, ranges, unknown names); process-wide torch settings restored; missing values imputed | ✅ | `test_ml_models.py::test_hyperparams_are_validated`, `::test_pytorch_training_restores_process_settings_and_handles_missing_values` |
+| GPU detection: `auto` picks CUDA when visible, `cuda` without a GPU is refused; `/api/ml/status` and the Models page report PyTorch, CUDA and GPUs | ✅ | `test_ml_models.py::test_pytorch_device_selection`; `apps/api/tests/test_ml.py`; `apps/web/src/pages/Models.test.tsx` |
+| `./olh gpu enable`: the override reserves GPUs for api and dagster-daemon only; the api build takes the CUDA torch index and refuses a non-CUDA result | ✅ | `apps/api/tests/test_gpu_compose.py` |
+| Training on real GPU hardware | 🟡 | Not run in CI (no GPU runner); CUDA wheel resolution checked with `uv pip install --dry-run` (2026-12-14) |
 ### M6 — tracing (ADR-0038)
 | Gate | Status | Test |
 |---|---|---|
@@ -130,6 +140,7 @@ screenshot is never evidence. Test locations are relative to the repo root.
 ### M6 — governance and operations (ADR-0024)
 | Gate | Status | Test |
 |---|---|---|
+| Recovery runbook names only real commands, scripts, services, settings, endpoints, pipelines and links; `reset-password` re-enables a local account, ends its sessions, is audited and refuses SSO accounts | ✅ | `apps/api/tests/test_runbook.py`; `apps/api/tests/test_cli.py` |
 | API tokens: shown once and never listed again; viewer token reads but cannot write (403); revoked token 401; a token cannot escalate or manage tokens; lifecycle and refused use audited | ✅ | `test_12_governance.py::test_token_is_shown_once_and_never_listed_again`, `::test_viewer_token_reads_but_cannot_write`, `::test_revoked_token_is_401`, `::test_token_cannot_be_escalated_and_cannot_manage_tokens`, `::test_token_lifecycle_is_audited`; `apps/api/tests/test_tokens.py` |
 | TLS: plain HTTP redirects and serves no application; HTTPS validates only against the local CA (the public trust store refuses it); TLS 1.2 or newer; leaf signed by the CA | ✅ | `test_12_governance.py::test_plain_http_redirects_and_does_not_serve_the_app`, `::test_https_validates_against_the_local_ca`, `::test_tls_handshake_uses_tls12_or_newer_and_leaf_is_signed_by_the_ca` |
 | HSTS on every HTTPS response: application, API, notebook and MLflow origins | ✅ | `test_12_governance.py::test_hsts_is_sent_on_every_https_origin` (found and fixed a gap: `/api/` carried no security headers) |
@@ -150,6 +161,16 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | Forged or replayed callbacks, wrong issuer/audience/nonce, expired, unsigned or HS-signed ID tokens, foreign keys and off-site `next` are refused; a local username cannot be taken over | ✅ | `test_19_sso.py::test_a_forged_callback_is_refused`; `apps/api/tests/test_oidc.py` |
 | Login page offers "Sign in with …" only when configured, adopts the token from the fragment and scrubs it | ✅ | `apps/web/src/pages/Login.test.tsx` |
 
+
+### M6 — SCIM provisioning and single logout (ADR-0039)
+| Gate | Status | Test |
+|---|---|---|
+| SCIM creates a user, a mapped group grants its role, the first single sign-on binds the same account; deactivation ends its session at once; delete hides and disables it | ✅ | `tests/e2e/test_25_scim_logout.py::test_provision_bind_on_sso_and_deprovision`; `apps/api/tests/test_scim.py`; `test_oidc.py::test_scim_provisioned_account_is_bound_on_first_sign_in` |
+| SCIM needs its own bearer token (404 when off, 401 otherwise, session tokens refused); errors and lists use SCIM formats; local accounts are never visible to or taken over by SCIM | ✅ | `test_25_scim_logout.py::test_scim_requires_its_token`; `test_scim.py::test_disabled_without_token_and_auth_required`, `::test_never_takes_over_local_accounts`, `::test_errors_are_scim_shaped` |
+| Roles follow group membership, renames, replacement and deletion (highest mapped role, else the default role, else disabled) | ✅ | `test_scim.py::test_user_lifecycle_and_roles_follow_groups`, `::test_group_rename_replace_and_delete_recompute_roles` |
+| Sign out ends every session and notebook token of the user and returns the provider's logout URL for SSO users | ✅ | `test_25_scim_logout.py::test_sign_out_everywhere_returns_the_provider_logout`; `test_oidc.py::test_sign_out_everywhere_ends_sessions_and_returns_end_session_url`; `apps/web/src/lib/auth.test.tsx` |
+| Keycloak back-channel logout ends the workspace session; forged, foreign, stale, replayed, nonce-carrying or sid-only logout tokens are refused | ✅ | `test_25_scim_logout.py::test_provider_logout_reaches_the_workspace_over_the_back_channel`; `test_oidc.py::test_backchannel_logout` |
+| Admin disable and admin password reset end the user's sessions | ✅ | `test_oidc.py::test_admin_disable_and_password_reset_end_sessions` |
 ### M7 — workspace assistant (ADR-0030)
 | Gate | Status | Test |
 |---|---|---|
@@ -167,6 +188,7 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | Version strings, release tag and CHANGELOG section must agree before anything is built; mismatches are refused | ✅ | `apps/api/tests/test_release.py::test_tree_is_consistent`, `::test_mismatches_are_reported` |
 | The released image list equals the compose file's own images, and every compose reference honours `OLH_IMAGE_PREFIX` and `OLH_VERSION` | ✅ | `test_release.py::test_compose_images_are_prefixable_and_released` |
 | Release workflow: triggered only by version tags, verifies before publishing, pushes images with SBOM and provenance, least-privilege permissions | ✅ | `test_release.py::test_release_workflow_gates_and_permissions` |
+| arm64 (ADR-0041): every released image builds for linux/arm64 in CI; the arm64 api image runs as aarch64, loads its DuckDB extensions and trains LightGBM/XGBoost/CatBoost/PyTorch; releases push and scan both platforms | 🟡 | CI job `arm64-images`; `test_release.py::test_ci_builds_every_image_for_arm64`, `::test_release_workflow_gates_and_permissions` (✅ once the job is green on the PR) |
 | A tag push publishes images and a GitHub release | 🟡 | Not run yet: no release has been tagged |
 
 ## Financial safety gates (apply from M5)
