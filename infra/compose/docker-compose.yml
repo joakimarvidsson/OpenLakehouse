@@ -63,7 +63,7 @@ x-dagster: &dagster
 services:
   postgres:
     <<: *restart
-    image: postgres:17.11-alpine
+    image: postgres:17.12-alpine
     environment:
       POSTGRES_USER: ${OLH_PG_USER:-olh}
       POSTGRES_PASSWORD: ${OLH_PG_PASSWORD:?run ./olh init}
@@ -81,7 +81,7 @@ services:
 
   rustfs:
     <<: *restart
-    image: rustfs/rustfs:1.0.1
+    image: rustfs/rustfs:1.0.7
     environment:
       RUSTFS_ACCESS_KEY: ${OLH_S3_ROOT_USER:?run ./olh init}
       RUSTFS_SECRET_KEY: ${OLH_S3_ROOT_PASSWORD:?run ./olh init}
@@ -338,7 +338,7 @@ services:
   # One-shot: create the mlflow (both profiles) and dagster/marquez (full profile) databases on volumes
   # initialised before they existed (init.sql only runs on a fresh volume). Idempotent.
   db-init:
-    image: postgres:17.11-alpine
+    image: postgres:17.12-alpine
     depends_on:
       postgres: { condition: service_healthy }
     user: "70:70"

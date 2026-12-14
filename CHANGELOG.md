@@ -54,3 +54,5 @@ No version has been released yet. The tree carries version 0.1.0; the first tag 
 - Upgraded dependencies and images with known vulnerabilities: Python base images 3.13.18 with OS security
   updates applied at build, nginx 1.31.7, MLflow 3.18.1, React Router 8.5.4, and certifi, filelock,
   gitpython, OpenTelemetry, pyasn1, semver and setuptools.
+- Updated third-party images with fixed vulnerabilities: Postgres 17.12, RustFS 1.0.7 (and MySQL 8.4.13 in the
+  test fixtures).

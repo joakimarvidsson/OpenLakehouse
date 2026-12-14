@@ -39,7 +39,7 @@ import duckdb; c = duckdb.connect(config={'extension_directory': '/opt/duckdb/ex
 # pg_dump 17 for platform backups (ADR-0024). The control-plane database is PostgreSQL 17, and pg_dump refuses
 # servers newer than itself, so the client comes from the same pinned PostgreSQL image, with the shared libraries it
 # needs beyond the glibc base (identical in this bookworm base). Runs as /opt/pg17/bin/pg_dump with LD_LIBRARY_PATH.
-FROM postgres:17.11-bookworm AS pgclient
+FROM postgres:17.12-bookworm AS pgclient
 RUN set -eux; mkdir -p /out/bin /out/lib; cp /usr/lib/postgresql/17/bin/pg_dump /out/bin/pg_dump; \
     ldd /usr/lib/postgresql/17/bin/pg_dump | awk '/=>/ {print $3}' | while read -r lib; do \
       case "$(basename "$lib")" in libc.so.*|libm.so.*|libresolv.so.*|libdl.so.*|libpthread.so.*|librt.so.*|libutil.so.*) ;; \
