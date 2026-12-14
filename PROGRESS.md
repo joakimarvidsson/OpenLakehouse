@@ -5,6 +5,10 @@ command output proves them.
 
 ## Current state (2026-12-14)
 
+M4 online model serving (ADR-0036): `POST /api/ml/models/{name}/predict` (instances or feature-table lookup as
+the caller), Models page "Try a model". Unit `packages/ml/tests/test_serving.py` (11), `test_ml.py` (+3), web
+`Models.test.tsx`; e2e `test_10_ml.py::test_online_predictions_match_batch_inference`.
+
 **Latest:** `main` holds all platform work (PR #1 merged). SQL models (ADR-0026, PR #3 merged): dbt-style SELECT
 models per project with `{{ ref() }}`, DAG builds through the `sql_models` pipeline, data tests before write, full
 refresh and incremental (append / merge on `unique_key`) materialization, Transforms page. GitHub Actions run on

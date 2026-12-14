@@ -169,6 +169,15 @@ CAPABILITIES: list[dict[str, Any]] = [
         "them onto labels with no future leakage into gld_ml.training_<name>; Features page (ADR-0033). "
         "No online store",
     ),
+    _c(
+        "ml",
+        "Online model serving",
+        "implemented",
+        "M4",
+        "POST /api/ml/models/{name}/predict by version or alias (default champion): instances or a feature-table "
+        "lookup by entity and as-of read as the caller; pyfunc with the training signature, so results equal batch "
+        "inference; LRU of 4 models in the API process, audited (ADR-0036). CPU only, no online key-value store",
+    ),
     _c("ml", "PyTorch training adapter, GPU detection and CUDA images", "planned", "M4", "Follow-up of ADR-0022"),
     _c(
         "domains",

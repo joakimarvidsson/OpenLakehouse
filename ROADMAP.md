@@ -59,7 +59,9 @@ IC/RMSE/hit rate; Iceberg snapshot lineage; deterministic) and `batch_inference`
 `gld_ml.predictions_<model>`); point-in-time join helper with leakage tests; `/api/ml/*` with audited promotion; Models
 page; `train-and-compare` notebook template; reproducibility test (`tests/e2e/test_10_ml.py`,
 `tests/browser/test_models.py`). Done (ADR-0033): feature views and point-in-time training sets (`build_training_set`,
-Features page). Remaining: PyTorch adapter, GPU detection + CUDA images, model serving and an online feature store.
+Features page). Done (ADR-0036): online model serving (`POST /api/ml/models/{name}/predict`, instances or
+feature-table lookup as the caller, equal to batch inference; Models page "Try a model"). Remaining: PyTorch adapter,
+GPU detection + CUDA images and an online feature store.
 
 ## M5 — Domain applications 🟡
 Done (ADR-0023): Numerai Classic plugin (`domains/numerai`) on synthetic Numerai-shaped data: `numerai_medallion` (Bronze, Silver with quarantine and Pandera contract, per-era rank features in Gold), training and batch scoring through the M4 pipelines, and `numerai_submit` refused on every path (flag `OLH_NUMERAI_SUBMISSIONS_ENABLED` off by default; no upload client). Tests: `tests/e2e/test_11_domains.py`, `tests/browser/test_domains.py`, `domains/numerai/tests`. Accepted lite and full on 2026-10-20.

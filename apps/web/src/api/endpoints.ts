@@ -34,6 +34,8 @@ import type {
   LoginResponse,
   MlCompare,
   MlModel,
+  MlPredictIn,
+  MlPrediction,
   MlPromoteResult,
   MlStatus,
   MlUiSession,
@@ -248,6 +250,8 @@ export const api = {
   mlCompare: (runIds: string[]) => request<MlCompare>("/ml/runs/compare", { query: { ids: runIds.join(",") } }),
   mlPromote: (name: string, body: { version: number; alias?: string; reason?: string }) =>
     request<MlPromoteResult>(`/ml/models/${enc(name)}/promote`, { method: "POST", body }),
+  mlPredict: (name: string, body: MlPredictIn) =>
+    request<MlPrediction>(`/ml/models/${enc(name)}/predict`, { method: "POST", body }),
   mlUiSession: () => request<MlUiSession>("/ml/ui-session", { method: "POST" }),
   endMlUiSession: () => request<void>("/ml/ui-session", { method: "DELETE", anonymous: true }),
 

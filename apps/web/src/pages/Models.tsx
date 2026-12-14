@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { errorMessage } from "../api/client";
 import { api } from "../api/endpoints";
-import type { MlCompare, MlModel, MlModelVersion } from "../api/types";
+import type { MlCompare, MlModel, MlModelVersion, MlPredictIn } from "../api/types";
 import { Icon } from "../components/Icon";
 import { Card, EmptyState, PageHeader, QueryView } from "../components/ui";
 import { hasRole, useUser } from "../lib/auth";
@@ -198,6 +198,159 @@ function CompareView({ selected }: { selected: Selected[] }) {
   );
 }
 
+/** Parse the "Try it" form into a predict request; returns an error message for bad input. */
+export function buildPredictRequest(form: {
+  target: string;
+  mode: "lookup" | "instances";
+  entities: string;
+  asOf: string;
+  instances: string;
+}): MlPredictIn | string {
+  const body: MlPredictIn = {};
+  const t = form.target.trim();
+  if (/^v?\d+$/.test(t)) body.version = Number(t.replace(/^v/, ""));
+  else if (/^@?[a-z][a-z0-9_-]{0,63}$/.test(t)) body.alias = t.replace(/^@/, "");
+  else return "Target must be an alias such as champion or a version number";
+  if (form.mode === "lookup") {
+    const entities = form.entities
+      .split(/[\s,]+/)
+      .map((e) => e.trim())
+      .filter(Boolean);
+    if (entities.length === 0) return "Enter at least one entity";
+    body.lookup = form.asOf ? { entities, as_of: form.asOf } : { entities };
+  } else {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(form.instances);
+    } catch (e) {
+      return `Instances must be JSON: ${(e as Error).message}`;
+    }
+    const list = Array.isArray(parsed) ? parsed : [parsed];
+    if (list.length === 0 || list.some((x) => typeof x !== "object" || x === null || Array.isArray(x)))
+      return "Instances must be an object or a list of objects of feature values";
+    body.instances = list as Record<string, number | null>[];
+  }
+  return body;
+}
+
+export function PredictPanel({ models }: { models: MlModel[] }) {
+  const [model, setModel] = useState(models[0]?.name ?? "");
+  const [target, setTarget] = useState("champion");
+  const [mode, setMode] = useState<"lookup" | "instances">("lookup");
+  const [entities, setEntities] = useState("");
+  const [asOf, setAsOf] = useState("");
+  const [instances, setInstances] = useState("");
+  const [formError, setFormError] = useState<string | null>(null);
+  const predict = useMutation({ mutationFn: (body: MlPredictIn) => api.mlPredict(model, body) });
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const body = buildPredictRequest({ target, mode, entities, asOf, instances });
+    if (typeof body === "string") {
+      setFormError(body);
+      return;
+    }
+    setFormError(null);
+    predict.mutate(body);
+  };
+  const res = predict.data;
+  const keys = res ? Object.keys(res.predictions[0] ?? {}).filter((k) => k !== "prediction") : [];
+  return (
+    <form className="form" onSubmit={submit} data-testid="predict-form">
+      <div className="row-wrap">
+        <label className="field">
+          <span>Model</span>
+          <select value={model} onChange={(e) => setModel(e.target.value)} data-testid="predict-model">
+            {models.map((m) => (
+              <option key={m.name} value={m.name}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Alias or version</span>
+          <input value={target} onChange={(e) => setTarget(e.target.value)} data-testid="predict-target" />
+        </label>
+        <label className="field">
+          <span>Input</span>
+          <select value={mode} onChange={(e) => setMode(e.target.value as "lookup" | "instances")} data-testid="predict-mode">
+            <option value="lookup">Look up features by entity</option>
+            <option value="instances">Feature values (JSON)</option>
+          </select>
+        </label>
+      </div>
+      {mode === "lookup" ? (
+        <div className="row-wrap">
+          <label className="field">
+            <span>Entities (comma separated)</span>
+            <input value={entities} onChange={(e) => setEntities(e.target.value)} placeholder="SYM001, SYM002" data-testid="predict-entities" />
+          </label>
+          <label className="field">
+            <span>As of (optional)</span>
+            <input type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} data-testid="predict-asof" />
+          </label>
+        </div>
+      ) : (
+        <label className="field">
+          <span>Instances</span>
+          <textarea
+            rows={4}
+            className="mono"
+            value={instances}
+            onChange={(e) => setInstances(e.target.value)}
+            placeholder='[{"ret_1d": 0.01, "vol_20d": 0.2}]'
+            data-testid="predict-instances"
+          />
+        </label>
+      )}
+      <div>
+        <button type="submit" className="btn btn-primary" disabled={!model || predict.isPending} data-testid="predict-run">
+          <Icon name="play" /> {predict.isPending ? "Predicting…" : "Predict"}
+        </button>
+      </div>
+      {(formError || predict.isError) && (
+        <div className="err" role="alert" data-testid="predict-error">
+          {formError ?? errorMessage(predict.error)}
+        </div>
+      )}
+      {res && (
+        <div className="stack" data-testid="predict-result">
+          <p className="muted small">
+            {model} v{res.version}
+            {res.alias ? ` (@${res.alias})` : ""} · features {res.features.join(", ")} · {res.inference_ms} ms
+          </p>
+          <table className="list">
+            <thead>
+              <tr>
+                {keys.map((k) => (
+                  <th key={k} scope="col">
+                    {k}
+                  </th>
+                ))}
+                <th scope="col" className="num">
+                  prediction
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {res.predictions.map((p, i) => (
+                <tr key={i} data-testid="prediction-row">
+                  {keys.map((k) => (
+                    <td key={k} className="mono">
+                      {String(p[k] ?? "")}
+                    </td>
+                  ))}
+                  <td className="num mono">{p.prediction.toPrecision(6)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </form>
+  );
+}
+
 export default function ModelsPage() {
   const user = useUser();
   const canEdit = hasRole(user, "engineer");
@@ -296,6 +449,15 @@ export default function ModelsPage() {
             }
           </QueryView>
           {!canEdit && <p className="muted small">Promoting a version to champion requires the engineer role.</p>}
+        </Card>
+      )}
+      {st?.configured && hasRole(user, "analyst") && (models.data?.length ?? 0) > 0 && (
+        <Card title="Try a model">
+          <p className="muted small">
+            Online predictions from a registered model (default <span className="mono">@champion</span>), the same as batch_inference
+            gives for the same features. API: <span className="mono">POST /api/ml/models/&lt;name&gt;/predict</span>.
+          </p>
+          <PredictPanel models={models.data!} />
         </Card>
       )}
       {st?.configured && (
