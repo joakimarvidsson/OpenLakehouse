@@ -5,6 +5,12 @@ command output proves them.
 
 ## Current state (2026-12-14)
 
+M6 SCIM + single logout (ADR-0039): `routers/scim.py` (Users/Groups, roles via `OLH_OIDC_ROLE_MAP`), per-user
+session epoch (`sep` claim), `POST /api/auth/logout`, `POST /api/auth/oidc/backchannel-logout`; migration
+`b5d7f9a1c3e6`. Unit `test_scim.py` (7), `test_oidc.py` (+4), web `auth.test.tsx`; e2e `test_25_scim_logout.py`
+(Keycloak realm fixture has the back-channel URL; verified locally that Keycloak 26.8.2 admin logout posts a
+logout token our validator accepts).
+
 M6 OpenTelemetry tracing (ADR-0038): `openlakehouse.tracing`, spans for requests, DuckDB, pipeline runs/steps,
 Polaris via propagated context; `./olh tracing enable` (Jaeger 2.23.0). Unit `test_tracing.py` (6); e2e
 `test_24_tracing.py` against the Jaeger fixture (acceptance sets `OLH_OTEL_ENDPOINT`).

@@ -74,6 +74,8 @@ class Principal:
     role: str
     # "session": interactive login token; "notebook": short-lived token handed to notebook code.
     scope: str = "session"
+    # Session epoch of the user when the token was issued (ADR-0039); scoped tokens inherit it.
+    epoch: int = 0
 
     def has_role(self, minimum: str) -> bool:
         return ROLE_RANK[self.role] >= ROLE_RANK[minimum]
@@ -86,6 +88,7 @@ def issue_token(user: User) -> tuple[str, int]:
         "sub": user.id,
         "usr": user.username,
         "role": user.role,
+        "sep": user.session_epoch or 0,
         "iat": now,
         "exp": now + timedelta(seconds=s.jwt_ttl_seconds),
         "iss": "openlakehouse",
@@ -108,11 +111,24 @@ def issue_scoped_token(p: Principal, ttl_seconds: int, typ: str, purpose: str) -
         "role": p.role,
         "typ": typ,
         "pur": purpose,
+        "sep": p.epoch,
         "iat": now,
         "exp": now + timedelta(seconds=ttl_seconds),
         "iss": "openlakehouse",
     }
     return jwt.encode(payload, s.jwt_secret.get_secret_value(), algorithm="HS256")
+
+
+def session_revoked(user: User, claims: dict) -> bool:
+    """True when the user signed out everywhere after the token was issued (ADR-0039): every sign-out bumps the
+    user's session epoch, and a token carries the epoch it was issued in."""
+    return int(claims.get("sep") or 0) != int(user.session_epoch or 0)
+
+
+def revoke_sessions(user: User) -> None:
+    """End every session and notebook token of ``user`` (the caller commits)."""
+    user.session_epoch = int(user.session_epoch or 0) + 1
+    user.sessions_revoked_at = datetime.now(UTC)
 
 
 def _effective_role(role: str, scope: str) -> str:
@@ -130,10 +146,16 @@ def principal_from_token(token: str, db: Session) -> Principal | None:
     except jwt.PyJWTError:
         return None
     user = db.scalar(select(User).where(User.id == claims.get("sub")))
-    if user is None or user.disabled:
+    if user is None or user.disabled or session_revoked(user, claims):
         return None
     scope = _SCOPES.get(claims.get("typ"), "session")
-    return Principal(id=user.id, username=user.username, role=_effective_role(user.role, scope), scope=scope)
+    return Principal(
+        id=user.id,
+        username=user.username,
+        role=_effective_role(user.role, scope),
+        scope=scope,
+        epoch=int(user.session_epoch or 0),
+    )
 
 
 def audit(
@@ -189,8 +211,18 @@ def current_principal(
     user = db.scalar(select(User).where(User.id == claims["sub"]))
     if user is None or user.disabled:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "User disabled or removed")
+    if session_revoked(user, claims):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Signed out; sign in again")
     scope = "notebook" if claims.get("typ") == NOTEBOOK_TOKEN_TYPE else "session"
-    return _traced(Principal(id=user.id, username=user.username, role=_effective_role(user.role, scope), scope=scope))
+    return _traced(
+        Principal(
+            id=user.id,
+            username=user.username,
+            role=_effective_role(user.role, scope),
+            scope=scope,
+            epoch=int(user.session_epoch or 0),
+        )
+    )
 
 
 def _traced(p: Principal) -> Principal:

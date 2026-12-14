@@ -80,9 +80,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Forget the notebook-origin cookie too (HttpOnly, so only the API can clear it).
     api.endNotebookSession().catch(() => undefined);
     api.endMlUiSession().catch(() => undefined);
-    setToken(null);
-    qc.clear();
-    setState({ status: "anonymous", user: null });
+    // End every session of this user server-side (ADR-0039), then, for single sign-on, the provider's session.
+    const ended = getToken() ? api.logout().catch(() => null) : Promise.resolve(null);
+    void ended.then((res) => {
+      setToken(null);
+      qc.clear();
+      setState({ status: "anonymous", user: null });
+      if (res?.end_session_url) window.location.assign(res.end_session_url);
+    });
   }, [qc]);
 
   const value = useMemo<AuthCtx>(

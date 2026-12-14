@@ -27,7 +27,7 @@ not claim feature parity with commercial Databricks. Last reviewed: 2026-10-11 (
 | Model serving | `/api/ml/models/{name}/predict` on MLflow pyfunc, as the caller (ADR-0036) | Implemented (CPU, in the API process) |
 | Databricks Assistant / Genie | SQL editor Ask panel: NL→SQL and explanations on a local model (opt-in Ollama, or any OpenAI-compatible endpoint); schemas only, never rows | Implemented and tested (single-turn; no chat or Genie-style spaces) |
 | MCP / agent access | MCP server, read-only default (`/api/mcp`, ADR-0025, docs/mcp.md) | Implemented and tested (M7) |
-| SSO (SAML/OIDC), SCIM | OIDC single sign-on (Keycloak tested; groups → roles); SCIM not yet | Partial (ADR-0032) |
+| SSO (SAML/OIDC), SCIM | OIDC single sign-on (Keycloak tested; groups → roles), SCIM 2.0 users and groups, single logout (RP-initiated and back-channel); no SAML | Yes (ADR-0032, ADR-0039) |
 | Audit logs | Control-plane audit log | Implemented and tested |
 | Tracing / query profiles | OpenTelemetry spans for requests, queries, pipeline runs and Polaris; opt-in Jaeger (ADR-0038) | Implemented and tested (no per-operator query profile) |
 | System tables / monitoring | Health/compute endpoints, `/api/metrics` and bundled Prometheus with alert rules (full profile); Grafana not bundled (AGPL) | Implemented; the Prometheus scrape test runs on the full profile only |

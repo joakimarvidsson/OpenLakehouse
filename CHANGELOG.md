@@ -12,6 +12,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 No version has been released yet. The tree carries version 0.1.0; the first tag will publish everything below.
 
 ### Added
+- SCIM provisioning and single logout (ADR-0039): an identity provider can create, update and deactivate users
+  and groups at `/api/scim/v2` (set `OLH_SCIM_TOKEN`); Sign out ends every session of the user and, for single
+  sign-on, the provider session; the provider can end workspace sessions over OpenID Connect back-channel logout.
 - OpenTelemetry tracing (ADR-0038): set `OLH_OTEL_ENDPOINT`, or run `./olh tracing enable` for a local Jaeger, to
   see each request, query and pipeline run as a trace that continues into Polaris.
 - Vulnerability scanning (ADR-0037): `scripts/vuln_scan.py` checks the Python and web locks and every container

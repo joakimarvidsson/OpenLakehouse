@@ -148,6 +148,9 @@ class Settings(BaseSettings):
     # Role for users who match no mapping; empty refuses them.
     oidc_default_role: str = ""
     oidc_display_name: str = "single sign-on"
+    # SCIM 2.0 provisioning (ADR-0039): the identity provider pushes users and groups to /api/scim/v2 with this
+    # bearer token. Off (404) unless set.
+    scim_token: SecretStr | None = None
 
     # Workspace assistant (ADR-0030): natural language -> SQL with a model behind an OpenAI-compatible
     # chat-completions endpoint (Ollama by default). Off unless assistant_url is set. Only the question and the

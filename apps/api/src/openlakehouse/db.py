@@ -51,6 +51,33 @@ class User(Base):
     auth_source: Mapped[str] = mapped_column(String(16), default="local", server_default="local")
     external_id: Mapped[str | None] = mapped_column(String(256), nullable=True, unique=True, index=True)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # SCIM (ADR-0039): the identity provider's id for this user; set only for SCIM-provisioned accounts.
+    scim_external_id: Mapped[str | None] = mapped_column(String(256), nullable=True, index=True)
+    # SCIM `active` as last pushed by the provider (None: not a SCIM account). The account is enabled only when
+    # active and one of its groups (or OLH_OIDC_DEFAULT_ROLE) grants a role.
+    scim_active: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    # Single logout (ADR-0039): every sign-out everywhere bumps the epoch; tokens of an older epoch are refused.
+    session_epoch: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    sessions_revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ScimGroup(Base):
+    """A group pushed by the identity provider over SCIM (ADR-0039); its display name maps to a role through
+    OLH_OIDC_ROLE_MAP, the same mapping single sign-on uses."""
+
+    __tablename__ = "scim_groups"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    display_name: Mapped[str] = mapped_column(String(256), unique=True)
+    external_id: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ScimGroupMember(Base):
+    __tablename__ = "scim_group_members"
+    group_id: Mapped[str] = mapped_column(
+        String(32), ForeignKey("scim_groups.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[str] = mapped_column(String(32), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
 
 
 class Project(Base):

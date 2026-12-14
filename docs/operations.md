@@ -294,7 +294,26 @@ engineers and admins can also change things. The AI gateway, secrets and assista
 - Accounts are created on first sign-in. An SSO user has no workspace password; admins can disable it (that wins
   over the provider) but not change its role or password. A local account with the same username is never linked:
   that sign-in is refused. The local admin keeps password login, so a provider outage does not lock you out.
-- Events: `auth.sso`, `auth.sso.provision`, `auth.sso.role`, `auth.login`.
+- Events: `auth.sso`, `auth.sso.provision`, `auth.sso.role`, `auth.sso.bind`, `auth.sso.logout`, `auth.login`,
+  `auth.logout`.
+
+## SCIM provisioning and single logout (ADR-0039)
+- **Sign out** in the user menu ends every session of that user (all browsers and notebook tokens; API tokens stay
+  valid). For single sign-on users the browser then goes to the provider's logout page, which returns to `/login`;
+  allow `https://<workspace host>:<OLH_WEB_PORT>/login` as a post-logout redirect URI in the provider.
+- **Back-channel logout**: set the client's back-channel logout URL to
+  `https://<workspace host>:<OLH_WEB_PORT>/api/auth/oidc/backchannel-logout` (or `http://api:8000/...` when the
+  provider runs on the compose network). Signing out at the provider, or an admin ending the user's provider
+  sessions, then ends the workspace sessions within seconds. Keycloak: client > Advanced > "Backchannel logout URL",
+  "Backchannel logout session required" may stay on.
+- **SCIM**: set `OLH_SCIM_TOKEN` to a long random value (`python3 -c 'import secrets;print(secrets.token_urlsafe(32))'`)
+  and `./olh up`; in the provider, configure SCIM 2.0 with base URL `https://<workspace host>:<OLH_WEB_PORT>/api/scim/v2`
+  and that bearer token. Push the groups named in `OLH_OIDC_ROLE_MAP`: membership decides the role (highest wins).
+  A user without a mapped group, or deactivated, is disabled and signed out; deleting a user disables it for good
+  (the username stays reserved). Provisioned users sign in with single sign-on; the first sign-in binds the account.
+- Admin disable and admin password resets also end the user's sessions.
+- Events: `scim.user.create`, `scim.user.update`, `scim.user.access`, `scim.user.delete`, `scim.group.*`,
+  `scim.auth` (refused token).
 
 ## Persistence
 Docker volumes `<project>_pg-data` (control plane, Polaris and MLflow metadata), `<project>_rustfs-data`

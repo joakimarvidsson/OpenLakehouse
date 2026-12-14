@@ -234,6 +234,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "security",
+        "SCIM provisioning and single logout",
+        "implemented",
+        "M6",
+        "SCIM 2.0 users and groups at /api/scim/v2 (roles from groups); sign out ends every session and the "
+        "provider session; OpenID Connect back-channel logout (ADR-0039)",
+    ),
+    _c(
+        "security",
         "Row-level security / column masking",
         "unsupported",
         "-",

@@ -85,6 +85,8 @@ export const api = {
   login: (username: string, password: string) =>
     request<LoginResponse>("/auth/login", { method: "POST", body: { username, password }, anonymous: true }),
   me: () => request<User>("/auth/me"),
+  /** Sign out everywhere (ADR-0039); for single sign-on users, also where to end the provider session. */
+  logout: () => request<{ end_session_url: string | null }>("/auth/logout", { method: "POST" }),
   ssoConfig: () => request<{ enabled: boolean; name: string | null }>("/auth/oidc/config", { anonymous: true }),
 
   health: () => request<Health>("/health"),

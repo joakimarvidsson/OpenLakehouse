@@ -150,6 +150,16 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | Forged or replayed callbacks, wrong issuer/audience/nonce, expired, unsigned or HS-signed ID tokens, foreign keys and off-site `next` are refused; a local username cannot be taken over | ✅ | `test_19_sso.py::test_a_forged_callback_is_refused`; `apps/api/tests/test_oidc.py` |
 | Login page offers "Sign in with …" only when configured, adopts the token from the fragment and scrubs it | ✅ | `apps/web/src/pages/Login.test.tsx` |
 
+
+### M6 — SCIM provisioning and single logout (ADR-0039)
+| Gate | Status | Test |
+|---|---|---|
+| SCIM creates a user, a mapped group grants its role, the first single sign-on binds the same account; deactivation ends its session at once; delete hides and disables it | ✅ | `tests/e2e/test_25_scim_logout.py::test_provision_bind_on_sso_and_deprovision`; `apps/api/tests/test_scim.py`; `test_oidc.py::test_scim_provisioned_account_is_bound_on_first_sign_in` |
+| SCIM needs its own bearer token (404 when off, 401 otherwise, session tokens refused); errors and lists use SCIM formats; local accounts are never visible to or taken over by SCIM | ✅ | `test_25_scim_logout.py::test_scim_requires_its_token`; `test_scim.py::test_disabled_without_token_and_auth_required`, `::test_never_takes_over_local_accounts`, `::test_errors_are_scim_shaped` |
+| Roles follow group membership, renames, replacement and deletion (highest mapped role, else the default role, else disabled) | ✅ | `test_scim.py::test_user_lifecycle_and_roles_follow_groups`, `::test_group_rename_replace_and_delete_recompute_roles` |
+| Sign out ends every session and notebook token of the user and returns the provider's logout URL for SSO users | ✅ | `test_25_scim_logout.py::test_sign_out_everywhere_returns_the_provider_logout`; `test_oidc.py::test_sign_out_everywhere_ends_sessions_and_returns_end_session_url`; `apps/web/src/lib/auth.test.tsx` |
+| Keycloak back-channel logout ends the workspace session; forged, foreign, stale, replayed, nonce-carrying or sid-only logout tokens are refused | ✅ | `test_25_scim_logout.py::test_provider_logout_reaches_the_workspace_over_the_back_channel`; `test_oidc.py::test_backchannel_logout` |
+| Admin disable and admin password reset end the user's sessions | ✅ | `test_oidc.py::test_admin_disable_and_password_reset_end_sessions` |
 ### M7 — workspace assistant (ADR-0030)
 | Gate | Status | Test |
 |---|---|---|
