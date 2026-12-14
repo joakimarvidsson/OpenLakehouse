@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 
 from .. import features as fv
 from ..db import FeatureView, get_db, utcnow
-from ..lakehouse.catalog import access_for, get_catalog
+from ..lakehouse.catalog import principal_catalog
 from ..security import Analyst, Engineer, Principal, Viewer, audit
 
 router = APIRouter(prefix="/features", tags=["features"])
@@ -75,7 +75,7 @@ def _get(db: Session, name: str) -> FeatureView:
 
 def _load_table(p: Principal, table: str) -> Any:
     try:
-        return get_catalog(access_for(p)).load_table(table)
+        return principal_catalog(p).load_table(table)
     except (NoSuchTableError, NoSuchNamespaceError):
         raise HTTPException(422, f"Table {table} not found") from None
 
@@ -212,7 +212,7 @@ def _total_records(snap: Any) -> int | None:
 @router.get("/training-sets")
 def training_sets(p: Viewer) -> list[dict[str, Any]]:
     """Training sets built by ``build_training_set`` that the caller can read (``gld_ml.training_*``)."""
-    cat = get_catalog(access_for(p))
+    cat = principal_catalog(p)
     try:
         idents = cat.list_tables(TRAINING_NAMESPACE)
     except NoSuchNamespaceError:

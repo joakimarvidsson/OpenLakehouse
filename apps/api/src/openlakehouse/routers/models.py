@@ -242,7 +242,9 @@ async def preview(project: str, name: str, body: PreviewIn, p: Analyst, db: DB) 
     planned = {x.model.name: x for x in _check(_defs(_rows(db, proj)))}
     compiled = planned[name].compiled
     try:
-        res = await run_in_threadpool(query_service().execute, compiled, access_for(p), body.limit)
+        res = await run_in_threadpool(
+            query_service().execute, compiled, access_for(p), body.limit, None, None, None, "prod", p
+        )
     except SqlRejected as e:
         raise HTTPException(400, str(e)) from None
     except TimeoutError as e:

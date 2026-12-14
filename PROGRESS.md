@@ -39,7 +39,10 @@ connector unit test against the real server passed locally (`OLH_CONNECTORS_TEST
 M2 catalog environments (ADR-0034): dev and test Polaris catalogs next to prod; runs, schedules, backfills, SQL
 (DuckDB) and the Data Explorer per environment; `<env>:ns.table` lineage/quality names; `POST /api/catalog/promote`.
 Unit 12 (`test_environments.py`), web 6 (`Environments.test.tsx`), e2e `test_22_environments.py`.
-Next candidates: per-user catalog principals, model serving.
+M6 per-user catalog principals (ADR-0035): `olh_u_<id>` per user/service account, sessions scoped to one principal
+role, revoke on downgrade, delete on disable, `GET /api/catalog/principals`. Unit 9 (`test_principals.py`), e2e
+`test_23_principals.py`.
+Next candidates: model serving.
 
 ## Earlier state (2026-12-04)
 

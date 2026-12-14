@@ -51,6 +51,8 @@ class Settings(BaseSettings):
     catalog: str = "lakehouse"
     # Extra catalog environments next to prod (ADR-0034): each is its own Polaris catalog ``<catalog>_<env>``.
     catalog_environments: str = "dev,test"
+    # Per-user Polaris principals for interactive catalog access (ADR-0035); off = shared service principals.
+    catalog_user_principals: bool = True
     warehouse_bucket: str = "lakehouse"
     s3_endpoint: str = "http://rustfs:9000"
     s3_region: str = "us-east-1"

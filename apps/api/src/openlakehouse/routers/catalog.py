@@ -15,12 +15,13 @@ from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from ..config import PROD, get_settings
-from ..db import LineageEdge, MaintenanceRecord, QualityResult, get_db
-from ..lakehouse.catalog import access_for, get_catalog, layer_of, scoped_ident, table_detail
+from ..db import CatalogPrincipal, LineageEdge, MaintenanceRecord, QualityResult, get_db
+from ..lakehouse import principals
+from ..lakehouse.catalog import access_for, layer_of, principal_catalog, scoped_ident, table_detail
 from ..lakehouse.polaris import PolarisAdmin
 from ..lakehouse.query import CATALOG_ALIAS, query_service
 from ..schemas import LineageGraph, ResultSet
-from ..security import Analyst, Engineer, Viewer, audit
+from ..security import Admin, Analyst, Engineer, Viewer, audit
 from .lineage import build_graph
 
 router = APIRouter(prefix="/catalog", tags=["catalog"])
@@ -63,7 +64,7 @@ class NamespaceIn(BaseModel):
 
 @router.get("/namespaces", response_model=list[NamespaceOut])
 def list_namespaces(p: Viewer, env: Env) -> list[NamespaceOut]:
-    cat = get_catalog(access_for(p), env)
+    cat = principal_catalog(p, env)
     out = []
     for ns in cat.list_namespaces():
         name = ".".join(ns)
@@ -80,7 +81,7 @@ def create_namespace(body: NamespaceIn, p: Engineer, env: Env) -> NamespaceOut:
     if not NS_PREFIX.match(body.name):
         raise HTTPException(422, "Namespace must match (brz|slv|gld|plt|sbx)_<name> in lowercase")
     try:
-        get_catalog("write", env).create_namespace(body.name, body.properties)
+        principal_catalog(p, env, "write").create_namespace(body.name, body.properties)
     except NamespaceAlreadyExistsError:
         raise HTTPException(409, f"Namespace {body.name} already exists") from None
     audit("catalog.namespace.create", "allowed", p.username, body.name if env == PROD else f"{env}:{body.name}")
@@ -91,7 +92,7 @@ def create_namespace(body: NamespaceIn, p: Engineer, env: Env) -> NamespaceOut:
 def list_tables(ns: str, p: Viewer, env: Env) -> list[dict[str, str]]:
     _ident(ns)
     try:
-        tables = get_catalog(access_for(p), env).list_tables(ns)
+        tables = principal_catalog(p, env).list_tables(ns)
     except NoSuchNamespaceError:
         raise HTTPException(404, f"Namespace {ns} not found") from None
     return [{"namespace": ns, "name": t[-1], "layer": layer_of(ns)} for t in tables]
@@ -100,7 +101,7 @@ def list_tables(ns: str, p: Viewer, env: Env) -> list[dict[str, str]]:
 def _load(ns: str, table: str, p, env: str = PROD) -> Any:
     ident = _ident(ns, table)
     try:
-        return get_catalog(access_for(p), env).load_table(ident)
+        return principal_catalog(p, env).load_table(ident)
     except (NoSuchTableError, NoSuchNamespaceError):
         raise HTTPException(404, f"Table {ident} not found") from None
 
@@ -122,14 +123,14 @@ def preview(
     _load(ns, table, p, env)
     at = f" AT (VERSION => {int(snapshot_id)})" if snapshot_id is not None else ""
     sql = f"SELECT * FROM {CATALOG_ALIAS}.{ns}.{table}{at} LIMIT {limit}"
-    res = query_service().execute(sql, access_for(p), limit, environment=env)
+    res = query_service().execute(sql, access_for(p), limit, environment=env, principal=p)
     return ResultSet(columns=res.columns, rows=res.rows, row_count=res.row_count)  # type: ignore[arg-type]
 
 
 @router.get("/tables/{ns}/{table}/profile")
 def profile(ns: str, table: str, p: Analyst, env: Env) -> dict[str, Any]:
     _load(ns, table, p, env)
-    cur = query_service().cursor(access_for(p), env)
+    cur = query_service().cursor(access_for(p), env, p)
     try:
         rows = cur.execute(f"SUMMARIZE {CATALOG_ALIAS}.{ns}.{table}").fetchall()
         cols = [d[0] for d in cur.description]
@@ -261,8 +262,14 @@ def access(ns: str, table: str, p: Viewer, env: Env) -> dict[str, Any]:
         grants.append(
             {"role": role, "platform_roles": platform_roles, "scope": f"catalog {catalog}", "privileges": privs}
         )
+    per_user = get_settings().catalog_user_principals
     return {
         "enforced_by": "polaris",
+        # The Polaris identity this caller's interactive requests use (ADR-0035).
+        "principal": principals.principal_name(p.id)
+        if per_user
+        else ("olh_writer" if p.has_role("engineer") else "olh_reader"),
+        "principal_role": "olh_writers" if p.has_role("engineer") else "olh_readers",
         "grants": grants,
         "note": "Privileges are enforced by the Polaris catalog for every engine (DuckDB, PyIceberg, …) and "
         "data files are read with short-lived credentials vended per table. Row-level security and "
@@ -273,7 +280,7 @@ def access(ns: str, table: str, p: Viewer, env: Env) -> dict[str, Any]:
 @router.get("/search")
 def search(p: Viewer, env: Env, q: str = Query(min_length=1, max_length=100)) -> list[dict[str, Any]]:
     needle = q.lower()
-    cat = get_catalog(access_for(p), env)
+    cat = principal_catalog(p, env)
     hits: list[dict[str, Any]] = []
     for ns_t in cat.list_namespaces():
         ns = ".".join(ns_t)
@@ -345,7 +352,7 @@ def promote(body: PromoteIn, p: Engineer, db: Annotated[Session, Depends(get_db)
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Promoting into prod requires the admin role")
 
     try:
-        src = get_catalog("write", src_env).load_table(ident)
+        src = principal_catalog(p, src_env, "write").load_table(ident)
     except (NoSuchTableError, NoSuchNamespaceError):
         raise HTTPException(404, f"Table {ident} not found in {src_env}") from None
     snap = src.current_snapshot()
@@ -354,7 +361,7 @@ def promote(body: PromoteIn, p: Engineer, db: Annotated[Session, Depends(get_db)
     data = src.scan(snapshot_id=snap.snapshot_id).to_arrow()
     marker = {"olh.promoted_from": f"{src_env}:{ident}@{snap.snapshot_id}", "olh.promoted_by": p.username}
 
-    dst_cat = get_catalog("write", dst_env)
+    dst_cat = principal_catalog(p, dst_env, "write")
     try:
         dst_cat.create_namespace(body.namespace)
     except NamespaceAlreadyExistsError:
@@ -397,3 +404,19 @@ def promote(body: PromoteIn, p: Engineer, db: Annotated[Session, Depends(get_db)
         "rows": data.num_rows,
         "created": created,
     }
+
+
+@router.get("/principals")
+def catalog_principals(p: Admin, db: Annotated[Session, Depends(get_db)]) -> list[dict[str, Any]]:
+    """Polaris principals of users and service accounts (ADR-0035); secrets are never returned."""
+    rows = db.scalars(select(CatalogPrincipal).order_by(CatalogPrincipal.owner_name)).all()
+    return [
+        {
+            "owner": r.owner_name,
+            "principal": r.principal,
+            "principal_roles": [x for x in r.roles.split(",") if x],
+            "created_at": r.created_at,
+            "last_used_at": r.last_used_at,
+        }
+        for r in rows
+    ]

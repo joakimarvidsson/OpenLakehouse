@@ -34,8 +34,9 @@ def env(control_db, monkeypatch):
         return [{"namespace": ns, "name": "fct_daily_features", "layer": "gold"}]
 
     class FakeQueries:
-        def execute(self, sql, access, limit, query_id=None, timeout_s=None, params=None):
+        def execute(self, sql, access, limit, query_id=None, timeout_s=None, params=None, principal=None):
             seen["sql"].append((sql, access, limit))
+            seen.setdefault("principals", []).append(principal.username if principal else None)
             from openlakehouse.lakehouse.query import check_allowed
 
             stype = check_allowed(sql, access)
@@ -125,6 +126,7 @@ def test_run_sql_is_read_only_even_for_admin(env):
     res = ok.json()["result"]
     assert res["isError"] is False and res["structuredContent"]["rows"] == [[42]]
     assert env["seen"]["sql"][-1] == ("SELECT 42 AS n", "read", 5)
+    assert env["seen"]["principals"][-1] is not None  # runs as the caller's own catalog principal (ADR-0035)
     bad = rpc(
         env,
         "admin",

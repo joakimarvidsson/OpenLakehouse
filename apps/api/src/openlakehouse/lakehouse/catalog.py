@@ -31,28 +31,34 @@ def access_for(p: Principal) -> Access:
 
 
 _lock = threading.Lock()
-_cache: dict[tuple[Access, str], tuple[float, Catalog]] = {}
+# Keyed by (owner, access, environment); owner is "svc" for the shared service principals, else a user id.
+_cache: dict[tuple[str, Access, str], tuple[float, Catalog]] = {}
 _TTL = 20 * 60
 
 
-def catalog_properties(access: Access, environment: str = "prod") -> dict[str, str]:
+def _properties(credential: str, scope: str, environment: str) -> dict[str, str]:
     s = get_settings()
-    cred = load_credential(WRITER if access == "write" else READER)
     return {
         "type": "rest",
         "uri": f"{s.polaris_url}/api/catalog",
         "warehouse": s.catalog_for(environment),
-        "credential": cred.credential,
-        "scope": "PRINCIPAL_ROLE:ALL",
+        "credential": credential,
+        "scope": scope,
         "oauth2-server-uri": f"{s.polaris_url}/api/catalog/v1/oauth/tokens",
         "header.Polaris-Realm": s.polaris_realm,
         "header.X-Iceberg-Access-Delegation": "vended-credentials",
     }
 
 
+def catalog_properties(access: Access, environment: str = "prod") -> dict[str, str]:
+    """Catalog client properties of the shared service principal for an access level (pipelines)."""
+    cred = load_credential(WRITER if access == "write" else READER)
+    return _properties(cred.credential, "PRINCIPAL_ROLE:ALL", environment)
+
+
 def get_catalog(access: Access, environment: str = "prod") -> Catalog:
     """The platform catalog client for an access level in an environment (ADR-0034; default prod)."""
-    key = (access, environment)
+    key = ("svc", access, environment)
     with _lock:
         hit = _cache.get(key)
         if hit and time.time() - hit[0] < _TTL:
@@ -62,9 +68,51 @@ def get_catalog(access: Access, environment: str = "prod") -> Catalog:
         return cat
 
 
+def user_principals_enabled() -> bool:
+    return get_settings().catalog_user_principals
+
+
+def principal_catalog(p: Principal, environment: str = "prod", access: Access | None = None) -> Catalog:
+    """The catalog client of a caller: their own Polaris principal (ADR-0035), scoped to their effective access
+    (or ``access`` when given, e.g. "read" for a writer that only browses). Falls back to the shared service
+    principal of the same access level when per-user principals are switched off."""
+    access = access or access_for(p)
+    if not user_principals_enabled():
+        return get_catalog(access, environment)
+    key = (p.id, access, environment)
+    with _lock:
+        hit = _cache.get(key)
+        if hit and time.time() - hit[0] < _TTL:
+            return hit[1]
+    from . import principals
+
+    oc = principals.credential_for(p, access)
+    cat = load_catalog(
+        f"olh-u-{p.id}-{access}-{environment}", **_properties(oc.credential.credential, oc.scope, environment)
+    )
+    with _lock:
+        _cache[key] = (time.time(), cat)
+    return cat
+
+
+def forget_owner(owner_id: str) -> None:
+    with _lock:
+        for key in [k for k in _cache if k[0] == owner_id]:
+            del _cache[key]
+
+
 def reset_catalog_cache() -> None:
     with _lock:
         _cache.clear()
+
+
+def _register() -> None:
+    from . import principals
+
+    principals.on_forget(forget_owner)
+
+
+_register()
 
 
 def _ts(ms: int | None) -> str | None:

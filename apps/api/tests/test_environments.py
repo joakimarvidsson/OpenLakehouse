@@ -88,11 +88,13 @@ def env(control_db, monkeypatch, tmp_path):
     tbl = cats["dev"].create_table("slv_t.prices", schema=pa.schema([("ticker", pa.string()), ("close", pa.float64())]))
     tbl.append(pa.table({"ticker": ["A", "B"], "close": [1.0, 2.0]}))
     calls = []
-    monkeypatch.setattr(
-        routes,
-        "get_catalog",
-        lambda access, environment="prod": calls.append((access, environment)) or cats[environment],
-    )
+    from openlakehouse.lakehouse.catalog import access_for
+
+    def fake_catalog(p, environment="prod", access=None):
+        calls.append((access or access_for(p), environment))
+        return cats[environment]
+
+    monkeypatch.setattr(routes, "principal_catalog", fake_catalog)
     sessions = {}
     with session_scope() as db:
         for role in ("viewer", "analyst", "engineer", "admin"):

@@ -25,12 +25,15 @@ import threading
 import time
 import uuid
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import duckdb
 
 from ..config import get_settings
-from .catalog import Access, catalog_properties
+from .catalog import Access, catalog_properties, user_principals_enabled
+
+if TYPE_CHECKING:
+    from ..security import Principal
 
 log = logging.getLogger(__name__)
 
@@ -139,11 +142,14 @@ class _Engine:
     environment: str = "prod"
     created: float = field(default_factory=time.time)
     con: duckdb.DuckDBPyConnection | None = None
+    # Own credential of a user or service account (ADR-0035): "client_id:secret" and the Polaris scope.
+    credential: str | None = None
+    scope: str = "PRINCIPAL_ROLE:ALL"
 
     def open(self) -> None:
         s = get_settings()
-        props = catalog_properties(self.access, self.environment)
-        client_id, client_secret = props["credential"].split(":", 1)
+        credential = self.credential or catalog_properties(self.access, self.environment)["credential"]
+        client_id, client_secret = credential.split(":", 1)
         config: dict[str, Any] = {
             "autoinstall_known_extensions": False,
             "autoload_known_extensions": False,
@@ -162,7 +168,7 @@ class _Engine:
                 CLIENT_ID '{_escape(client_id)}',
                 CLIENT_SECRET '{_escape(client_secret)}',
                 OAUTH2_SERVER_URI '{_escape(s.polaris_url)}/api/catalog/v1/oauth/tokens',
-                OAUTH2_SCOPE 'PRINCIPAL_ROLE:ALL',
+                OAUTH2_SCOPE '{_escape(self.scope)}',
                 EXTRA_HTTP_HEADERS MAP {{'Polaris-Realm': '{_escape(s.polaris_realm)}'}}
             )"""
         )
@@ -187,10 +193,13 @@ class QueryService:
     """Process-wide registry of engines and running queries."""
 
     RECYCLE_S = 20 * 60
+    # Per-caller engines (ADR-0035) are kept for the most recently active callers only.
+    MAX_USER_ENGINES = 16
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._engines: dict[tuple[Access, str], _Engine] = {}
+        self._user_engines: dict[tuple[str, Access, str], _Engine] = {}
         self._running: dict[str, duckdb.DuckDBPyConnection] = {}
 
     def _engine(self, access: Access, environment: str = "prod") -> _Engine:
@@ -203,13 +212,45 @@ class QueryService:
                 self._engines[key] = eng
             return eng
 
+    def _user_engine(self, p: Principal, access: Access, environment: str) -> _Engine:
+        """An engine authenticated as the caller's own Polaris principal, scoped to ``access``."""
+        from . import principals
+
+        key = (p.id, access, environment)
+        with self._lock:
+            eng = self._user_engines.pop(key, None)
+            if eng is not None and time.time() - eng.created <= self.RECYCLE_S:
+                self._user_engines[key] = eng  # re-insert: most recently used last
+                return eng
+        oc = principals.credential_for(p, access)
+        eng = _Engine(access, environment, credential=oc.credential.credential, scope=oc.scope)
+        eng.open()
+        with self._lock:
+            self._user_engines[key] = eng
+            while len(self._user_engines) > self.MAX_USER_ENGINES:
+                self._user_engines.pop(next(iter(self._user_engines)))
+        return eng
+
+    def _for(self, access: Access, environment: str, principal: Principal | None) -> _Engine:
+        if principal is not None and user_principals_enabled():
+            return self._user_engine(principal, access, environment)
+        return self._engine(access, environment)
+
+    def forget_owner(self, owner_id: str) -> None:
+        with self._lock:
+            for key in [k for k in self._user_engines if k[0] == owner_id]:
+                del self._user_engines[key]
+
     def reset(self) -> None:
         with self._lock:
             self._engines.clear()
+            self._user_engines.clear()
 
-    def cursor(self, access: Access, environment: str = "prod") -> duckdb.DuckDBPyConnection:
-        """A raw cursor for trusted internal callers (pipelines). Not exposed to users."""
-        return self._engine(access, environment).cursor()
+    def cursor(
+        self, access: Access, environment: str = "prod", principal: Principal | None = None
+    ) -> duckdb.DuckDBPyConnection:
+        """A raw cursor for trusted internal callers (pipelines, profiling). Not exposed to users."""
+        return self._for(access, environment, principal).cursor()
 
     def execute(
         self,
@@ -220,13 +261,14 @@ class QueryService:
         timeout_s: int | None = None,
         params: dict[str, Any] | None = None,
         environment: str = "prod",
+        principal: Principal | None = None,
     ) -> QueryResult:
         """Run one guarded statement. ``params`` are bound by DuckDB to ``$name`` placeholders (prepared
         statement values, never spliced into the SQL text)."""
         stype = check_allowed(sql, access)
         qid = query_id or uuid.uuid4().hex
         limit = max(1, min(limit, get_settings().max_result_rows))
-        cur = self._engine(access, environment).cursor()
+        cur = self._for(access, environment, principal).cursor()
         timer = threading.Timer(timeout_s or get_settings().query_timeout_s, cur.interrupt)
         with self._lock:
             self._running[qid] = cur
@@ -263,11 +305,13 @@ class QueryService:
             statement_type=stype,
         )
 
-    def export_arrow(self, sql: str, access: Access, max_rows: int, environment: str = "prod"):
+    def export_arrow(
+        self, sql: str, access: Access, max_rows: int, environment: str = "prod", principal: Principal | None = None
+    ):
         stype = check_allowed(sql, access)
         if stype != "select":
             raise SqlRejected("Only SELECT statements can be exported")
-        cur = self._engine(access, environment).cursor()
+        cur = self._for(access, environment, principal).cursor()
         try:
             return cur.execute(f"SELECT * FROM ({sql}) LIMIT {int(max_rows)}").to_arrow_table()
         finally:
@@ -288,5 +332,8 @@ _service: QueryService | None = None
 def query_service() -> QueryService:
     global _service
     if _service is None:
+        from . import principals
+
         _service = QueryService()
+        principals.on_forget(_service.forget_owner)
     return _service

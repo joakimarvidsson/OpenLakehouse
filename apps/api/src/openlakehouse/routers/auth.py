@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from .. import oidc
 from ..config import get_settings
 from ..db import User, get_db, utcnow
+from ..lakehouse import principals
 from ..schemas import UserOut, user_out
 from ..security import CurrentUser, audit, issue_token, verify_password
 
@@ -138,7 +139,11 @@ def oidc_callback(
     else:
         if user.role != ident.role:
             audit("auth.sso.role", "allowed", user.username, client, f"{user.role} -> {ident.role} (from provider)")
+        role_changed = user.role != ident.role
         user.role, user.display_name = ident.role, ident.display_name
+        if role_changed:
+            db.commit()
+            principals.access_changed(user.id, user.username, user.role)
     user.last_login_at = utcnow()
     db.commit()
     token, _ = issue_token(user)

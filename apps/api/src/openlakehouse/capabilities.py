@@ -207,6 +207,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     _c("security", "Local users, argon2 password hashing, JWT sessions", "implemented", "M1"),
     _c("security", "Role-based access control in the API", "implemented", "M1"),
     _c("security", "Catalog-enforced read/write separation (Polaris principals)", "implemented", "M1"),
+    _c(
+        "security",
+        "Per-user catalog principals",
+        "implemented",
+        "M6",
+        "Interactive catalog access (Data Explorer, SQL, MCP) runs as the caller's own Polaris principal, scoped "
+        "to their effective role; pipelines keep service principals (ADR-0035)",
+    ),
     _c("security", "Audit log", "implemented", "M1"),
     _c(
         "security",

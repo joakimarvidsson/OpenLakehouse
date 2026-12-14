@@ -6,6 +6,8 @@ os.environ.setdefault("OLH_POLARIS_ROOT_ID", "x")
 os.environ.setdefault("OLH_POLARIS_ROOT_SECRET", "x")
 os.environ.setdefault("OLH_S3_ROOT_USER", "x")
 os.environ.setdefault("OLH_S3_ROOT_PASSWORD", "x")
+# Per-user Polaris principals (ADR-0035) are exercised by test_principals.py with a fake Polaris.
+os.environ.setdefault("OLH_CATALOG_USER_PRINCIPALS", "false")
 
 import pytest  # noqa: E402
 

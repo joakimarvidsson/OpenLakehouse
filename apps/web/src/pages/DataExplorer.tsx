@@ -497,6 +497,16 @@ function AccessTab({ t }: { t: TableDetail }) {
         <div className="stack">
           <p>
             Access is enforced by <strong>{a.enforced_by}</strong>.
+            {a.principal && (
+              <>
+                {" "}
+                Your requests use the Polaris principal{" "}
+                <span className="mono" data-testid="access-principal">
+                  {a.principal}
+                </span>{" "}
+                with the role <span className="mono">{a.principal_role}</span>.
+              </>
+            )}
           </p>
           {a.note && <p className="muted">{a.note}</p>}
           {a.grants.length === 0 ? (
