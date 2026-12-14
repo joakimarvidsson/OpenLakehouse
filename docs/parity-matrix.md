@@ -29,6 +29,6 @@ not claim feature parity with commercial Databricks. Last reviewed: 2026-10-11 (
 | MCP / agent access | MCP server, read-only default (`/api/mcp`, ADR-0025, docs/mcp.md) | Implemented and tested (M7) |
 | SSO (SAML/OIDC), SCIM | Keycloak OIDC | Planned (M6) |
 | Audit logs | Control-plane audit log | Implemented and tested |
-| System tables / monitoring | Health/compute endpoints; Prometheus/Grafana planned | Partially implemented |
+| System tables / monitoring | Health/compute endpoints, `/api/metrics` and bundled Prometheus with alert rules (full profile); Grafana not bundled (AGPL) | Implemented; the Prometheus scrape test runs on the full profile only |
 | Repos / Git folders | – | Planned (M3) |
 | Multi-cloud managed service, serverless compute, Photon | – | Unsupported (out of scope for self-hosted OSS) |

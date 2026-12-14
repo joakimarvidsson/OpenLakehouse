@@ -1,0 +1,30 @@
+# Changelog
+
+All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
+and versions follow [Semantic Versioning](https://semver.org/). Before 1.0, a minor version may change APIs and
+configuration; upgrade notes say how.
+
+A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every version string to `X.Y.Z`
+(`scripts/release_check.py` lists them) and pushing the tag `vX.Y.Z`. See [docs/releasing.md](docs/releasing.md).
+
+## [Unreleased]
+
+No version has been released yet. The tree carries version 0.1.0; the first tag will publish everything below.
+
+### Added
+- Release engineering (ADR-0029): tag-driven release workflow that publishes versioned images to GHCR with SBOM
+  and provenance attestations, `scripts/release_check.py`, `OLH_IMAGE_PREFIX` to deploy published images,
+  contributor guide, code of conduct, issue and pull request templates, this changelog.
+- Prometheus metrics endpoint and bundled Prometheus with starter alert rules in the full profile (ADR-0028).
+- Table-change triggers: schedules that run a pipeline when watched Iceberg tables change (ADR-0027).
+- SQL models: dbt-style SELECT models with `{{ ref() }}`, data tests, table and incremental (append or merge)
+  materialization, and a Transforms page (ADR-0026).
+- Read-only MCP server for AI assistants and a Settings → API tokens page (ADR-0025).
+- Service accounts and API tokens, TLS front door with a local CA, encrypted scheduled backups with isolated
+  restore, supply-chain checks (M6 part 1, ADR-0024).
+- Numerai Classic domain with submissions refused on every path (M5, ADR-0023).
+- MLflow tracking and registry, training and batch inference pipelines, Models page (M4).
+- Trino and Spark engines, marimo notebooks, dashboards and table maintenance (M3).
+- Pipelines as plugins, built-in scheduler, connectors, Pandera contracts; Dagster and Marquez in the full
+  profile (M2).
+- Iceberg lakehouse on RustFS with an Apache Polaris catalog, DuckDB SQL, and a unified React workspace (M0–M1).

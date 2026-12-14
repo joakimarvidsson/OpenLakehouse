@@ -9,7 +9,7 @@ ENV_FILE="${OLH_ENV_FILE:-$ROOT/.env}"
 set -a; source "$ENV_FILE"; set +a
 SECRET_ARGS=()
 if [[ -n "${OLH_BUILD_CA_BUNDLE:-}" ]]; then SECRET_ARGS=(--secret "id=build_ca,src=$OLH_BUILD_CA_BUNDLE"); fi
-DOCKER_BUILDKIT=1 docker build -q "${SECRET_ARGS[@]}" --build-arg "API_IMAGE=openlakehouse/api:${OLH_VERSION:-dev}" \
+DOCKER_BUILDKIT=1 docker build -q "${SECRET_ARGS[@]}" --build-arg "API_IMAGE=${OLH_IMAGE_PREFIX:-openlakehouse}/api:${OLH_VERSION:-dev}" \
   -t openlakehouse/e2e:dev -f "$ROOT/tests/Dockerfile" "$ROOT/tests" >/dev/null
 mkdir -p "$ROOT/reports"
 if [[ $# -eq 0 ]]; then set -- tests/e2e; fi

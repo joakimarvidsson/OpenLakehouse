@@ -11,7 +11,13 @@ refresh and incremental (append / merge on `unique_key`) materialization, Transf
 504d9b9, lite acceptance: unit 642 passed; e2e 117 passed, 32 skipped (incl. `test_14_sql_models.py` 5 of 5);
 browser 21 passed, 1 skipped (incl. `test_transforms.py`); fingerprint, restart, isolated restore 2+2+2.
 Table-change triggers (ADR-0027, PR #4) merged: acceptance on 3e8a8a1, e2e 118 passed (incl. `test_15_table_triggers.py`).
-In progress: Prometheus metrics (ADR-0028).
+Prometheus metrics (ADR-0028, PR #5) merged: acceptance on 47dd49c, unit 651, e2e 119 passed, 33 skipped
+(`test_16_metrics.py` access test passed; the Prometheus scrape test is full-profile only, so its gate stays 🟡).
+M8 release engineering (ADR-0029): CONTRIBUTING, CODE_OF_CONDUCT (Contributor Covenant 2.1), refreshed SECURITY,
+CHANGELOG, issue/PR templates, tag-driven `release.yml` (GHCR images with SBOM and provenance), `scripts/release_check.py`
+(also run in CI with `scripts/supply-chain.sh`), `OLH_IMAGE_PREFIX` to deploy published images (docs/releasing.md).
+Tests: `apps/api/tests/test_release.py` (6). No release tagged yet.
+Next candidates: M7 NL→SQL with a local model (Ollama), M2 file-arrival sensors, M6 OIDC.
 
 ## Earlier state (2026-12-04)
 

@@ -42,7 +42,7 @@ x-platform-env: &platform-env
 
 x-dagster: &dagster
   <<: *restart
-  image: openlakehouse/api:${OLH_VERSION:-dev}
+  image: ${OLH_IMAGE_PREFIX:-openlakehouse}/api:${OLH_VERSION:-dev}
   # Built by the api service (same image); never pulled.
   pull_policy: never
   profiles: [full]
@@ -167,7 +167,7 @@ services:
       secrets: [build_ca]
       args:
         OLH_GIT_SHA: ${OLH_GIT_SHA:-unknown}
-    image: openlakehouse/api:${OLH_VERSION:-dev}
+    image: ${OLH_IMAGE_PREFIX:-openlakehouse}/api:${OLH_VERSION:-dev}
     depends_on:
       postgres: { condition: service_healthy }
       polaris: { condition: service_healthy }
@@ -207,7 +207,7 @@ services:
   # certificate (tls-data volume, read by nginx as uid 101). Idempotent; re-issues the server certificate when
   # OLH_TLS_HOSTS changes or it is near expiry. No network: it only touches its volumes.
   tls-init:
-    image: openlakehouse/api:${OLH_VERSION:-dev}
+    image: ${OLH_IMAGE_PREFIX:-openlakehouse}/api:${OLH_VERSION:-dev}
     pull_policy: never
     user: "0:0"
     restart: "no"
@@ -226,7 +226,7 @@ services:
     build:
       context: ../../apps/web
       secrets: [build_ca]
-    image: openlakehouse/web:${OLH_VERSION:-dev}
+    image: ${OLH_IMAGE_PREFIX:-openlakehouse}/web:${OLH_VERSION:-dev}
     depends_on:
       api: { condition: service_healthy }
       tls-init: { condition: service_completed_successfully }
@@ -266,7 +266,7 @@ services:
       context: ../..
       dockerfile: infra/notebooks/Dockerfile
       secrets: [build_ca]
-    image: openlakehouse/notebooks:${OLH_VERSION:-dev}
+    image: ${OLH_IMAGE_PREFIX:-openlakehouse}/notebooks:${OLH_VERSION:-dev}
     depends_on:
       api: { condition: service_healthy }
     environment:
@@ -303,7 +303,7 @@ services:
     build:
       context: ../mlflow
       secrets: [build_ca]
-    image: openlakehouse/mlflow:${OLH_VERSION:-dev}
+    image: ${OLH_IMAGE_PREFIX:-openlakehouse}/mlflow:${OLH_VERSION:-dev}
     depends_on:
       db-init: { condition: service_completed_successfully }
       api: { condition: service_healthy }
@@ -527,7 +527,7 @@ services:
     build:
       context: ../spark
       secrets: [build_ca]
-    image: openlakehouse/spark:${OLH_VERSION:-dev}
+    image: ${OLH_IMAGE_PREFIX:-openlakehouse}/spark:${OLH_VERSION:-dev}
     profiles: [full]
     depends_on:
       api: { condition: service_healthy }
