@@ -28,7 +28,7 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials
 
 from .. import __version__
-from ..config import get_settings
+from ..config import PROD, get_settings
 from ..db import QueryHistory, session_scope
 from ..lakehouse.query import SqlRejected, query_service
 from ..security import Principal, audit, current_principal
@@ -101,33 +101,33 @@ def _dump(v: Any) -> Any:
 
 
 def _list_namespaces(p: Principal, a: dict[str, Any]) -> Any:
-    return {"namespaces": _dump(catalog_routes.list_namespaces(reader(p)))}
+    return {"namespaces": _dump(catalog_routes.list_namespaces(reader(p), PROD))}
 
 
 def _list_tables(p: Principal, a: dict[str, Any]) -> Any:
-    return {"tables": catalog_routes.list_tables(a["namespace"], reader(p))}
+    return {"tables": catalog_routes.list_tables(a["namespace"], reader(p), PROD)}
 
 
 def _describe_table(p: Principal, a: dict[str, Any]) -> Any:
-    return catalog_routes.get_table(a["namespace"], a["table"], reader(p))
+    return catalog_routes.get_table(a["namespace"], a["table"], reader(p), PROD)
 
 
 def _search(p: Principal, a: dict[str, Any]) -> Any:
     q = str(a["query"]).strip()
     if not 1 <= len(q) <= 100:
         raise ValueError("query must be 1-100 characters")
-    return {"hits": catalog_routes.search(reader(p), q)}
+    return {"hits": catalog_routes.search(reader(p), PROD, q)}
 
 
 def _table_quality(p: Principal, a: dict[str, Any]) -> Any:
     with session_scope() as db:
-        rows = catalog_routes.quality(a["namespace"], a["table"], reader(p), db, int(a.get("limit", 20)))
+        rows = catalog_routes.quality(a["namespace"], a["table"], reader(p), PROD, db, int(a.get("limit", 20)))
     return {"results": json.loads(json.dumps(rows, default=str))}
 
 
 def _table_lineage(p: Principal, a: dict[str, Any]) -> Any:
     with session_scope() as db:
-        return _dump(catalog_routes.table_lineage(a["namespace"], a["table"], reader(p), db))
+        return _dump(catalog_routes.table_lineage(a["namespace"], a["table"], reader(p), PROD, db))
 
 
 def _list_pipelines(p: Principal, a: dict[str, Any]) -> Any:

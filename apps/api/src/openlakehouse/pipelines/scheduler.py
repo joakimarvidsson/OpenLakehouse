@@ -50,17 +50,24 @@ SnapshotInfo = tuple[str, str | None]
 SnapshotReader = Callable[[Iterable[str]], dict[str, SnapshotInfo]]
 
 
+def env_key(environment: str | None, table: str) -> str:
+    """Key of a watched table: ``ns.table`` in prod, ``<env>:ns.table`` in another environment (ADR-0034)."""
+    return table if (environment or "prod") == "prod" else f"{environment}:{table}"
+
+
 def current_snapshots(tables: Iterable[str]) -> dict[str, SnapshotInfo]:
-    """Current snapshot of each ``ns.table`` through the reader catalog (one metadata load per table)."""
+    """Current snapshot of each ``ns.table`` (or ``<env>:ns.table``) through the reader catalog of its
+    environment (one metadata load per table)."""
     from pyiceberg.exceptions import NoSuchNamespaceError, NoSuchTableError
 
     from ..lakehouse.catalog import get_catalog
 
-    cat = get_catalog("read")
     out: dict[str, SnapshotInfo] = {}
     for t in tables:
+        env, _, name = t.rpartition(":")
+        cat = get_catalog("read", env or "prod")
         try:
-            snap = cat.load_table(t).current_snapshot()
+            snap = cat.load_table(name).current_snapshot()
         except (NoSuchTableError, NoSuchNamespaceError):
             out[t] = ("", None)
             continue
@@ -267,6 +274,7 @@ class Scheduler:
                             max_retries=sc.max_retries,
                             retry_delay_s=sc.retry_delay_s,
                             schedule_id=sc.id,
+                            environment=sc.environment or "prod",
                             db=db,
                         )
                         sc.last_fired_at = now
@@ -294,7 +302,7 @@ class Scheduler:
             ).all()
             if not sensors:
                 return
-            watched = sorted({t for sc in sensors for t in (sc.watch_tables or [])})
+            watched = sorted({env_key(sc.environment, t) for sc in sensors for t in (sc.watch_tables or [])})
             try:
                 current = self.snapshots(watched)
             except Exception as e:  # noqa: BLE001 — catalog outage: try again next interval, keep state
@@ -302,12 +310,17 @@ class Scheduler:
                 return
             for sc in sensors:
                 sc.last_checked_at = now
+                mine = {
+                    t: current[env_key(sc.environment, t)]
+                    for t in (sc.watch_tables or [])
+                    if env_key(sc.environment, t) in current
+                }
                 busy = db.scalar(
                     select(PipelineRun.id).where(PipelineRun.schedule_id == sc.id, PipelineRun.status.in_(ACTIVE))
                 )
                 if busy:
                     continue  # keep the stored state: a pending change fires once the run has finished
-                writers = {current[t][1] for t in (sc.watch_tables or []) if t in current and current[t][1]}
+                writers = {mine[t][1] for t in (sc.watch_tables or []) if t in mine and mine[t][1]}
                 own = (
                     set(
                         db.scalars(
@@ -317,7 +330,7 @@ class Scheduler:
                     if writers
                     else set()
                 )
-                changed, state = changed_tables(sc.watch_tables or [], dict(sc.watch_state or {}), current, own)
+                changed, state = changed_tables(sc.watch_tables or [], dict(sc.watch_state or {}), mine, own)
                 if changed and sc.pipeline not in self.runner.pipelines:
                     log.warning("table trigger %s: pipeline %s not installed; skipping", sc.name, sc.pipeline)
                     sc.skipped_count += 1
@@ -331,6 +344,7 @@ class Scheduler:
                             max_retries=sc.max_retries,
                             retry_delay_s=sc.retry_delay_s,
                             schedule_id=sc.id,
+                            environment=sc.environment or "prod",
                             db=db,
                         )
                         sc.last_fired_at = now
@@ -386,6 +400,7 @@ class Scheduler:
                                 max_retries=sc.max_retries,
                                 retry_delay_s=sc.retry_delay_s,
                                 schedule_id=sc.id,
+                                environment=sc.environment or "prod",
                                 db=db,
                             )
                             sc.last_fired_at = now
@@ -440,6 +455,7 @@ class Scheduler:
                     retry_delay_s=bf.retry_delay_s,
                     backfill_id=bf.id,
                     backfill_index=nxt_index,
+                    environment=bf.environment or "prod",
                     db=db,
                 )
             db.commit()

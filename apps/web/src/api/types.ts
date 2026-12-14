@@ -71,6 +71,8 @@ export interface Run {
   schedule_id?: string | null;
   backfill_id?: string | null;
   backfill_index?: number | null;
+  /** Catalog environment the run wrote to (ADR-0034); "prod" when absent. */
+  environment?: string;
   /** Execution backend (ADR-0017): "inprocess" (lite) or "dagster" (full profile). */
   executor?: string | null;
   /** Dagster run id once the run was launched/claimed on Dagster. */
@@ -82,6 +84,7 @@ export interface Run {
 export interface StartRunOptions {
   max_retries?: number;
   retry_delay_s?: number;
+  environment?: string;
 }
 
 export interface TableFreshness {
@@ -239,6 +242,25 @@ export interface ExecuteResult extends ResultSet {
   elapsed_ms: number;
   truncated: boolean;
   statement_type: string;
+  environment?: string;
+}
+
+export interface CatalogEnvironment {
+  name: string;
+  catalog: string;
+  default: boolean;
+  /** Minimum role needed to promote a table INTO this environment. */
+  promote_requires: Role;
+}
+
+export interface PromoteResult {
+  table: string;
+  from_environment: string;
+  to_environment: string;
+  source_snapshot_id: string;
+  snapshot_id: string | null;
+  rows: number;
+  created: boolean;
 }
 
 export interface ColumnProfile {
@@ -394,6 +416,7 @@ export interface Schedule {
   skipped_count: number;
   created_by: string;
   created_at: string;
+  environment?: string;
 }
 
 export interface ScheduleIn {
@@ -407,6 +430,7 @@ export interface ScheduleIn {
   enabled?: boolean;
   max_retries?: number;
   retry_delay_s?: number;
+  environment?: string;
 }
 
 export type SchedulePatch = Partial<Pick<Schedule, "cron" | "timezone" | "params" | "enabled" | "max_retries" | "retry_delay_s">>;

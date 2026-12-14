@@ -8,7 +8,7 @@ not claim feature parity with commercial Databricks. Last reviewed: 2026-10-11 (
 |---|---|---|
 | Delta Lake tables, ACID commits | Apache Iceberg v2 via Polaris (atomic catalog commits) | Implemented and tested |
 | Time travel | Iceberg snapshots; `AT (VERSION => id)` in SQL; snapshot picker in UI | Implemented and tested |
-| Unity Catalog: catalogs/schemas/tables | Polaris catalog + namespaces (brz/slv/gld/plt/sbx) | Partially implemented (single catalog) |
+| Unity Catalog: catalogs/schemas/tables | Polaris catalogs per environment (prod, dev, test; ADR-0034) + namespaces (brz/slv/gld/plt/sbx); table promotion between environments | Implemented and tested (environments; no arbitrary user-created catalogs) |
 | Unity Catalog: grants | Polaris catalog roles, read vs write principals | Partially implemented (catalog-wide, per access level) |
 | Unity Catalog: row filters / column masks | – | Unsupported |
 | Credential vending / storage isolation | Polaris STS vending on RustFS, path-scoped, read-only for readers | Implemented and tested |

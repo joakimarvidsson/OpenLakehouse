@@ -309,8 +309,8 @@ function CapabilitiesTab() {
 }
 
 function CatalogsTab() {
-  const schema = useQuery({ queryKey: ["sql-schema"], queryFn: api.sqlSchema, staleTime: 60_000 });
-  const nss = useQuery({ queryKey: ["namespaces"], queryFn: api.namespaces });
+  const schema = useQuery({ queryKey: ["sql-schema", "prod"], queryFn: () => api.sqlSchema(), staleTime: 60_000 });
+  const nss = useQuery({ queryKey: ["namespaces", "prod"], queryFn: () => api.namespaces() });
   const byLayer = useMemo(() => {
     const m = new Map<string, number>();
     for (const n of nss.data ?? []) m.set(n.layer, (m.get(n.layer) ?? 0) + 1);

@@ -98,6 +98,8 @@ class PipelineRun(Base):
     # Execution backend (ADR-0017): "inprocess" or "dagster"; the Dagster run id once launched/claimed.
     executor: Mapped[str | None] = mapped_column(String(16), nullable=True)
     external_run_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    # Catalog environment the run reads and writes (ADR-0034): "prod" or a configured extra environment.
+    environment: Mapped[str] = mapped_column(String(16), default="prod", server_default="prod")
     steps: Mapped[list[RunStep]] = relationship(
         back_populates="run", order_by="RunStep.position", cascade="all, delete-orphan"
     )
@@ -279,6 +281,8 @@ class Schedule(Base):
     # (landing/<folder>/<glob>); ``watch_state`` then holds {"seen": [...], "pending": [...]}.
     watch_path: Mapped[str | None] = mapped_column(String(256), nullable=True)
     last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Catalog environment its runs use, and where watched tables are read (ADR-0034).
+    environment: Mapped[str] = mapped_column(String(16), default="prod", server_default="prod")
 
 
 class Backfill(Base):
@@ -296,6 +300,7 @@ class Backfill(Base):
     retry_delay_s: Mapped[int] = mapped_column(Integer, default=60)
     completed: Mapped[int] = mapped_column(Integer, default=0)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    environment: Mapped[str] = mapped_column(String(16), default="prod", server_default="prod")
     created_by: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

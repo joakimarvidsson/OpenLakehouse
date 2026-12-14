@@ -14,9 +14,9 @@ from pyiceberg.exceptions import (
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
-from ..config import get_settings
+from ..config import PROD, get_settings
 from ..db import LineageEdge, MaintenanceRecord, QualityResult, get_db
-from ..lakehouse.catalog import access_for, get_catalog, layer_of, table_detail
+from ..lakehouse.catalog import access_for, get_catalog, layer_of, scoped_ident, table_detail
 from ..lakehouse.polaris import PolarisAdmin
 from ..lakehouse.query import CATALOG_ALIAS, query_service
 from ..schemas import LineageGraph, ResultSet
@@ -27,6 +27,20 @@ router = APIRouter(prefix="/catalog", tags=["catalog"])
 
 IDENT = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
 NS_PREFIX = re.compile(r"^(brz|slv|gld|plt|sbx)_[a-z0-9_]+$")
+
+
+def environment_param(
+    environment: str = Query("prod", max_length=16, description="Catalog environment (ADR-0034)"),
+) -> str:
+    """Validate the ``environment`` query parameter against the configured catalog environments."""
+    try:
+        get_settings().catalog_for(environment)
+    except ValueError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from None
+    return environment
+
+
+Env = Annotated[str, Depends(environment_param)]
 
 
 def _ident(*parts: str) -> str:
@@ -48,8 +62,8 @@ class NamespaceIn(BaseModel):
 
 
 @router.get("/namespaces", response_model=list[NamespaceOut])
-def list_namespaces(p: Viewer) -> list[NamespaceOut]:
-    cat = get_catalog(access_for(p))
+def list_namespaces(p: Viewer, env: Env) -> list[NamespaceOut]:
+    cat = get_catalog(access_for(p), env)
     out = []
     for ns in cat.list_namespaces():
         name = ".".join(ns)
@@ -62,54 +76,60 @@ def list_namespaces(p: Viewer) -> list[NamespaceOut]:
 
 
 @router.post("/namespaces", response_model=NamespaceOut, status_code=201)
-def create_namespace(body: NamespaceIn, p: Engineer) -> NamespaceOut:
+def create_namespace(body: NamespaceIn, p: Engineer, env: Env) -> NamespaceOut:
     if not NS_PREFIX.match(body.name):
         raise HTTPException(422, "Namespace must match (brz|slv|gld|plt|sbx)_<name> in lowercase")
     try:
-        get_catalog("write").create_namespace(body.name, body.properties)
+        get_catalog("write", env).create_namespace(body.name, body.properties)
     except NamespaceAlreadyExistsError:
         raise HTTPException(409, f"Namespace {body.name} already exists") from None
-    audit("catalog.namespace.create", "allowed", p.username, body.name)
+    audit("catalog.namespace.create", "allowed", p.username, body.name if env == PROD else f"{env}:{body.name}")
     return NamespaceOut(name=body.name, layer=layer_of(body.name), properties=body.properties)
 
 
 @router.get("/namespaces/{ns}/tables")
-def list_tables(ns: str, p: Viewer) -> list[dict[str, str]]:
+def list_tables(ns: str, p: Viewer, env: Env) -> list[dict[str, str]]:
     _ident(ns)
     try:
-        tables = get_catalog(access_for(p)).list_tables(ns)
+        tables = get_catalog(access_for(p), env).list_tables(ns)
     except NoSuchNamespaceError:
         raise HTTPException(404, f"Namespace {ns} not found") from None
     return [{"namespace": ns, "name": t[-1], "layer": layer_of(ns)} for t in tables]
 
 
-def _load(ns: str, table: str, p) -> Any:
+def _load(ns: str, table: str, p, env: str = PROD) -> Any:
     ident = _ident(ns, table)
     try:
-        return get_catalog(access_for(p)).load_table(ident)
+        return get_catalog(access_for(p), env).load_table(ident)
     except (NoSuchTableError, NoSuchNamespaceError):
         raise HTTPException(404, f"Table {ident} not found") from None
 
 
 @router.get("/tables/{ns}/{table}")
-def get_table(ns: str, table: str, p: Viewer) -> dict[str, Any]:
-    return table_detail(_load(ns, table, p))
+def get_table(ns: str, table: str, p: Viewer, env: Env) -> dict[str, Any]:
+    return {**table_detail(_load(ns, table, p, env)), "environment": env}
 
 
 @router.get("/tables/{ns}/{table}/preview", response_model=ResultSet)
 def preview(
-    ns: str, table: str, p: Analyst, limit: int = Query(100, ge=1, le=1000), snapshot_id: int | None = None
+    ns: str,
+    table: str,
+    p: Analyst,
+    env: Env,
+    limit: int = Query(100, ge=1, le=1000),
+    snapshot_id: int | None = None,
 ) -> ResultSet:
-    _load(ns, table, p)
+    _load(ns, table, p, env)
     at = f" AT (VERSION => {int(snapshot_id)})" if snapshot_id is not None else ""
-    res = query_service().execute(f"SELECT * FROM {CATALOG_ALIAS}.{ns}.{table}{at} LIMIT {limit}", access_for(p), limit)
+    sql = f"SELECT * FROM {CATALOG_ALIAS}.{ns}.{table}{at} LIMIT {limit}"
+    res = query_service().execute(sql, access_for(p), limit, environment=env)
     return ResultSet(columns=res.columns, rows=res.rows, row_count=res.row_count)  # type: ignore[arg-type]
 
 
 @router.get("/tables/{ns}/{table}/profile")
-def profile(ns: str, table: str, p: Analyst) -> dict[str, Any]:
-    _load(ns, table, p)
-    cur = query_service().cursor(access_for(p))
+def profile(ns: str, table: str, p: Analyst, env: Env) -> dict[str, Any]:
+    _load(ns, table, p, env)
+    cur = query_service().cursor(access_for(p), env)
     try:
         rows = cur.execute(f"SUMMARIZE {CATALOG_ALIAS}.{ns}.{table}").fetchall()
         cols = [d[0] for d in cur.description]
@@ -137,9 +157,14 @@ def profile(ns: str, table: str, p: Analyst) -> dict[str, Any]:
 
 @router.get("/tables/{ns}/{table}/quality")
 def quality(
-    ns: str, table: str, p: Viewer, db: Annotated[Session, Depends(get_db)], limit: int = Query(50, le=500)
+    ns: str,
+    table: str,
+    p: Viewer,
+    env: Env,
+    db: Annotated[Session, Depends(get_db)],
+    limit: int = Query(50, le=500),
 ) -> list[dict[str, Any]]:
-    ident = _ident(ns, table)
+    ident = scoped_ident(env, _ident(ns, table))
     rows = db.scalars(
         select(QualityResult).where(QualityResult.table_ident == ident).order_by(desc(QualityResult.at)).limit(limit)
     ).all()
@@ -158,14 +183,19 @@ def quality(
 
 @router.get("/tables/{ns}/{table}/maintenance")
 def maintenance(
-    ns: str, table: str, p: Viewer, db: Annotated[Session, Depends(get_db)], limit: int = Query(20, ge=1, le=200)
+    ns: str,
+    table: str,
+    p: Viewer,
+    env: Env,
+    db: Annotated[Session, Depends(get_db)],
+    limit: int = Query(20, ge=1, le=200),
 ) -> dict[str, Any]:
     """Maintenance view of a table (ADR-0021): snapshot/file statistics and recent maintenance operations.
     Running maintenance is a ``table_maintenance`` pipeline run (engineers)."""
     from .. import maintenance as mt
 
-    ident = _ident(ns, table)
-    stats = mt.table_stats(_load(ns, table, p))
+    ident = scoped_ident(env, _ident(ns, table))
+    stats = mt.table_stats(_load(ns, table, p, env))
     rows = db.scalars(
         select(MaintenanceRecord)
         .where(MaintenanceRecord.table_ident == ident)
@@ -196,8 +226,8 @@ def maintenance(
 
 
 @router.get("/tables/{ns}/{table}/lineage", response_model=LineageGraph)
-def table_lineage(ns: str, table: str, p: Viewer, db: Annotated[Session, Depends(get_db)]) -> LineageGraph:
-    ident = _ident(ns, table)
+def table_lineage(ns: str, table: str, p: Viewer, env: Env, db: Annotated[Session, Depends(get_db)]) -> LineageGraph:
+    ident = scoped_ident(env, _ident(ns, table))
     edges = db.scalars(select(LineageEdge).order_by(desc(LineageEdge.at))).all()
     # walk upstream and downstream from the table
     keep: set[int] = set()
@@ -217,18 +247,19 @@ def table_lineage(ns: str, table: str, p: Viewer, db: Annotated[Session, Depends
 
 
 @router.get("/tables/{ns}/{table}/access")
-def access(ns: str, table: str, p: Viewer) -> dict[str, Any]:
+def access(ns: str, table: str, p: Viewer, env: Env) -> dict[str, Any]:
     _ident(ns, table)
     s = get_settings()
+    catalog = s.catalog_for(env)
     admin = PolarisAdmin()
     grants = []
     for role, platform_roles in (
         ("lakehouse_writer", ["admin", "engineer"]),
         ("lakehouse_reader", ["analyst", "viewer"]),
     ):
-        privs = sorted({g.get("privilege", "") for g in admin.list_grants(s.catalog, role)})
+        privs = sorted({g.get("privilege", "") for g in admin.list_grants(catalog, role)})
         grants.append(
-            {"role": role, "platform_roles": platform_roles, "scope": f"catalog {s.catalog}", "privileges": privs}
+            {"role": role, "platform_roles": platform_roles, "scope": f"catalog {catalog}", "privileges": privs}
         )
     return {
         "enforced_by": "polaris",
@@ -240,9 +271,9 @@ def access(ns: str, table: str, p: Viewer) -> dict[str, Any]:
 
 
 @router.get("/search")
-def search(p: Viewer, q: str = Query(min_length=1, max_length=100)) -> list[dict[str, Any]]:
+def search(p: Viewer, env: Env, q: str = Query(min_length=1, max_length=100)) -> list[dict[str, Any]]:
     needle = q.lower()
-    cat = get_catalog(access_for(p))
+    cat = get_catalog(access_for(p), env)
     hits: list[dict[str, Any]] = []
     for ns_t in cat.list_namespaces():
         ns = ".".join(ns_t)
@@ -264,3 +295,105 @@ def search(p: Viewer, q: str = Query(min_length=1, max_length=100)) -> list[dict
             if len(hits) > 200:
                 return hits
     return hits
+
+
+# ------------------------------------------------------------------ environments (ADR-0034)
+
+
+@router.get("/environments")
+def environments(p: Viewer) -> list[dict[str, Any]]:
+    """Catalog environments: ``prod`` (the main catalog) and the configured extras such as dev and test."""
+    s = get_settings()
+    return [
+        {
+            "name": e,
+            "catalog": s.catalog_for(e),
+            "default": e == PROD,
+            "promote_requires": "admin" if e == PROD else "engineer",
+        }
+        for e in s.environments
+    ]
+
+
+class PromoteIn(BaseModel):
+    namespace: str = Field(min_length=1, max_length=63)
+    table: str = Field(min_length=1, max_length=63)
+    from_environment: str = Field(min_length=1, max_length=16)
+    to_environment: str = Field(PROD, min_length=1, max_length=16)
+
+
+@router.post("/promote")
+def promote(body: PromoteIn, p: Engineer, db: Annotated[Session, Depends(get_db)]) -> dict[str, Any]:
+    """Copy the current snapshot of a table from one environment into another (ADR-0034).
+
+    The target table is created with the source schema and partition spec if it does not exist, otherwise
+    its schema is widened (union by name) and its contents replaced in one Iceberg overwrite commit, so
+    readers of the target never see a partial promotion. Promoting into prod needs the admin role."""
+    s = get_settings()
+    src_env, dst_env = body.from_environment, body.to_environment
+    for e in (src_env, dst_env):
+        try:
+            s.catalog_for(e)
+        except ValueError as err:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(err)) from None
+    ident = _ident(body.namespace, body.table)
+    target_ref = f"{dst_env}:{ident}"
+    if src_env == dst_env:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Source and target environment are the same")
+    if dst_env == PROD and not p.has_role("admin"):
+        audit("catalog.promote", "denied", p.username, target_ref, "promoting into prod requires admin")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Promoting into prod requires the admin role")
+
+    try:
+        src = get_catalog("write", src_env).load_table(ident)
+    except (NoSuchTableError, NoSuchNamespaceError):
+        raise HTTPException(404, f"Table {ident} not found in {src_env}") from None
+    snap = src.current_snapshot()
+    if snap is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"{src_env}:{ident} has no snapshot to promote")
+    data = src.scan(snapshot_id=snap.snapshot_id).to_arrow()
+    marker = {"olh.promoted_from": f"{src_env}:{ident}@{snap.snapshot_id}", "olh.promoted_by": p.username}
+
+    dst_cat = get_catalog("write", dst_env)
+    try:
+        dst_cat.create_namespace(body.namespace)
+    except NamespaceAlreadyExistsError:
+        pass
+    created = False
+    try:
+        dst = dst_cat.load_table(ident)
+    except NoSuchTableError:
+        props = {k: v for k, v in src.properties.items() if not k.startswith("olh.promoted_")}
+        dst = dst_cat.create_table(
+            ident, schema=src.schema(), partition_spec=src.spec(), sort_order=src.sort_order(), properties=props
+        )
+        created = True
+    with dst.transaction() as tx:
+        if not created:
+            with tx.update_schema() as us:
+                us.union_by_name(src.schema())
+        tx.overwrite(data)
+        tx.set_properties(marker)
+    dst = dst.refresh()
+    new_snap = dst.current_snapshot()
+
+    db.add(
+        LineageEdge(
+            source=scoped_ident(src_env, ident),
+            target=scoped_ident(dst_env, ident),
+            pipeline="catalog.promote",
+            step=f"{src_env}->{dst_env}",
+            run_id="-",
+        )
+    )
+    db.commit()
+    audit("catalog.promote", "allowed", p.username, f"{src_env}:{ident} -> {target_ref} ({data.num_rows} rows)")
+    return {
+        "table": ident,
+        "from_environment": src_env,
+        "to_environment": dst_env,
+        "source_snapshot_id": str(snap.snapshot_id),
+        "snapshot_id": str(new_snap.snapshot_id) if new_snap else None,
+        "rows": data.num_rows,
+        "created": created,
+    }

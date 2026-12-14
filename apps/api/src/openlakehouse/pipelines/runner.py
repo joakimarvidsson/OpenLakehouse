@@ -119,6 +119,7 @@ class PipelineRunner:
         schedule_id: str | None = None,
         backfill_id: str | None = None,
         backfill_index: int | None = None,
+        environment: str = "prod",
         db: Any = None,
     ) -> str:
         """Create a queued run and dispatch it. Pass ``db`` to create it inside a caller's transaction
@@ -127,6 +128,7 @@ class PipelineRunner:
         if p is None:
             raise KeyError(name)
         resolved = p.resolve_params(params)
+        get_settings().catalog_for(environment)  # ValueError for an unknown environment
         run = PipelineRun(
             pipeline=name,
             params=resolved,
@@ -139,6 +141,7 @@ class PipelineRunner:
             backfill_id=backfill_id,
             backfill_index=backfill_index,
             executor=self.executor,
+            environment=environment,
         )
         for i, st in enumerate(p.steps):
             run.steps.append(RunStep(position=i, name=st.name, status="pending"))

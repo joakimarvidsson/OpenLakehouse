@@ -22,6 +22,7 @@ import {
   Tabs,
 } from "../components/ui";
 import { hasRole, useUser } from "../lib/auth";
+import { PROD, useCatalogEnv } from "../lib/environment";
 import { fmtBytes, fmtCell, fmtDate, fmtNumber, fmtRelative } from "../lib/format";
 
 const LAYER_ORDER = ["bronze", "silver", "gold", "platform", "sandbox", "other"];
@@ -48,7 +49,8 @@ function groupByLayer(nss: Namespace[]): [string, Namespace[]][] {
 }
 
 function NamespaceTables({ ns, activeTable }: { ns: string; activeTable?: string }) {
-  const q = useQuery({ queryKey: ["tables", ns], queryFn: () => api.tables(ns) });
+  const { env } = useCatalogEnv();
+  const q = useQuery({ queryKey: ["tables", ns, env], queryFn: () => api.tables(ns, env) });
   if (q.isPending) return <div className="tree-msg muted">Loading…</div>;
   if (q.isError) return <div className="tree-msg err">{errorMessage(q.error)}</div>;
   if (q.data.length === 0) return <div className="tree-msg muted">No tables</div>;
@@ -72,7 +74,8 @@ function NamespaceTables({ ns, activeTable }: { ns: string; activeTable?: string
 }
 
 function CatalogTree({ activeNs, activeTable }: { activeNs?: string; activeTable?: string }) {
-  const nss = useQuery({ queryKey: ["namespaces"], queryFn: api.namespaces });
+  const { env } = useCatalogEnv();
+  const nss = useQuery({ queryKey: ["namespaces", env], queryFn: () => api.namespaces(env) });
   const [open, setOpen] = useState<Set<string>>(() => new Set(activeNs ? [activeNs] : []));
   const [filter, setFilter] = useState("");
   useEffect(() => {
@@ -132,6 +135,7 @@ function CatalogTree({ activeNs, activeTable }: { activeNs?: string; activeTable
 
 function CreateNamespaceDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const qc = useQueryClient();
+  const { env } = useCatalogEnv();
   const [name, setName] = useState("");
   const [props, setProps] = useState("");
   const valid = PREFIXES.some((p) => name.startsWith(p) && name.length > p.length) && /^[a-z0-9_]+$/.test(name);
@@ -142,7 +146,7 @@ function CreateNamespaceDialog({ open, onClose }: { open: boolean; onClose: () =
         const idx = line.indexOf("=");
         if (idx > 0) properties[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
       }
-      return api.createNamespace({ name, properties: Object.keys(properties).length ? properties : undefined });
+      return api.createNamespace({ name, properties: Object.keys(properties).length ? properties : undefined }, env);
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["namespaces"] });
@@ -266,9 +270,10 @@ function SchemaTab({ t }: { t: TableDetail }) {
 }
 
 function PreviewTab({ t, snapshot, setSnapshot }: { t: TableDetail; snapshot: string; setSnapshot: (s: string) => void }) {
+  const { env } = useCatalogEnv();
   const q = useQuery({
-    queryKey: ["preview", t.namespace, t.name, snapshot],
-    queryFn: () => api.preview(t.namespace, t.name, snapshot || null),
+    queryKey: ["preview", t.namespace, t.name, snapshot, env],
+    queryFn: () => api.preview(t.namespace, t.name, snapshot || null, 100, env),
   });
   const snaps = [...t.snapshots].sort((a, b) => b.timestamp.localeCompare(a.timestamp));
   return (
@@ -353,7 +358,8 @@ function fmtMean(v: number | string | null | undefined): string {
 }
 
 function ProfileTab({ t }: { t: TableDetail }) {
-  const q = useQuery({ queryKey: ["profile", t.namespace, t.name], queryFn: () => api.profile(t.namespace, t.name), staleTime: 60_000 });
+  const { env } = useCatalogEnv();
+  const q = useQuery({ queryKey: ["profile", t.namespace, t.name, env], queryFn: () => api.profile(t.namespace, t.name, env), staleTime: 60_000 });
   return (
     <QueryView q={q} lines={6}>
       {(p) => (
@@ -403,7 +409,8 @@ function ProfileTab({ t }: { t: TableDetail }) {
 }
 
 function QualityTab({ t }: { t: TableDetail }) {
-  const q = useQuery({ queryKey: ["quality", t.namespace, t.name], queryFn: () => api.quality(t.namespace, t.name) });
+  const { env } = useCatalogEnv();
+  const q = useQuery({ queryKey: ["quality", t.namespace, t.name, env], queryFn: () => api.quality(t.namespace, t.name, env) });
   return (
     <QueryView q={q}>
       {(checks) =>
@@ -452,7 +459,8 @@ function nodeMatchesTable(n: { id: string; label: string }, ns: string, table: s
 
 function LineageTab({ t }: { t: TableDetail }) {
   const navigate = useNavigate();
-  const q = useQuery({ queryKey: ["lineage", t.namespace, t.name], queryFn: () => api.tableLineage(t.namespace, t.name) });
+  const { env } = useCatalogEnv();
+  const q = useQuery({ queryKey: ["lineage", t.namespace, t.name, env], queryFn: () => api.tableLineage(t.namespace, t.name, env) });
   return (
     <QueryView q={q}>
       {(g) => {
@@ -481,7 +489,8 @@ function LineageTab({ t }: { t: TableDetail }) {
 }
 
 function AccessTab({ t }: { t: TableDetail }) {
-  const q = useQuery({ queryKey: ["access", t.namespace, t.name], queryFn: () => api.access(t.namespace, t.name) });
+  const { env } = useCatalogEnv();
+  const q = useQuery({ queryKey: ["access", t.namespace, t.name, env], queryFn: () => api.access(t.namespace, t.name, env) });
   return (
     <QueryView q={q}>
       {(a) => (
@@ -543,7 +552,8 @@ const MAINT_OPS = [
 function MaintenanceTab({ t }: { t: TableDetail }) {
   const qc = useQueryClient();
   const ident = `${t.namespace}.${t.name}`;
-  const q = useQuery({ queryKey: ["maintenance", t.namespace, t.name], queryFn: () => api.tableMaintenance(t.namespace, t.name) });
+  const { env } = useCatalogEnv();
+  const q = useQuery({ queryKey: ["maintenance", t.namespace, t.name, env], queryFn: () => api.tableMaintenance(t.namespace, t.name, env) });
   const [ops, setOps] = useState<string[]>(MAINT_OPS.map((o) => o.id));
   const [dryRun, setDryRun] = useState(true);
   const [retain, setRetain] = useState(5);
@@ -558,8 +568,8 @@ function MaintenanceTab({ t }: { t: TableDetail }) {
         retain_last: retain,
         older_than_hours: olderH,
         orphan_older_than_hours: orphanH,
-      }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["maintenance", t.namespace, t.name] }),
+      }, { environment: env }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["maintenance", t.namespace, t.name, env] }),
   });
   return (
     <QueryView q={q}>
@@ -706,7 +716,10 @@ function TableView({ ns, table }: { ns: string; table: string }) {
   const [params, setParams] = useSearchParams();
   const tab = TABS.some((t) => t.id === params.get("tab")) ? params.get("tab")! : "overview";
   const snapshot = params.get("snapshot") ?? "";
-  const q = useQuery({ queryKey: ["table", ns, table], queryFn: () => api.table(ns, table) });
+  const { env } = useCatalogEnv();
+  const user = useUser();
+  const [promoting, setPromoting] = useState(false);
+  const q = useQuery({ queryKey: ["table", ns, table, env], queryFn: () => api.table(ns, table, env) });
 
   const setTab = (id: string) =>
     setParams(
@@ -743,13 +756,25 @@ function TableView({ ns, table }: { ns: string; table: string }) {
               {t.namespace}.<strong>{t.name}</strong>
             </span>
             <LayerBadge layer={t.layer} />
+            {env !== PROD && (
+              <span className="env-chip" data-testid="table-env">
+                {env}
+              </span>
+            )}
           </span>
         }
         subtitle={`${fmtNumber(t.total_records)} records · ${fmtBytes(t.total_size_bytes)} · updated ${fmtRelative(t.last_updated)}`}
         actions={
-          <Link className="btn" to={`/sql?sql=${encodeURIComponent(sql)}`} data-testid="query-table">
-            <Icon name="code" /> Query in SQL Editor
-          </Link>
+          <>
+            {hasRole(user, "engineer") && (
+              <button type="button" className="btn" onClick={() => setPromoting(true)} data-testid="promote-table">
+                <Icon name="upload" /> Promote
+              </button>
+            )}
+            <Link className="btn" to={`/sql?sql=${encodeURIComponent(sql)}`} data-testid="query-table">
+              <Icon name="code" /> Query in SQL Editor
+            </Link>
+          </>
         }
       />
       <Tabs tabs={TABS} active={tab} onChange={setTab} testIdPrefix="table-tab" />
@@ -780,18 +805,95 @@ function TableView({ ns, table }: { ns: string; table: string }) {
           </CapabilityGate>
         )}
       </div>
+      <PromoteDialog ns={ns} table={table} open={promoting} onClose={() => setPromoting(false)} />
     </div>
   );
 }
 
+/** Copy the current snapshot of a table into another catalog environment (ADR-0034). */
+export function PromoteDialog({ ns, table, open, onClose }: { ns: string; table: string; open: boolean; onClose: () => void }) {
+  const qc = useQueryClient();
+  const user = useUser();
+  const { env } = useCatalogEnv();
+  const envs = useQuery({ queryKey: ["environments"], queryFn: api.environments, staleTime: 5 * 60_000, enabled: open });
+  const targets = (envs.data ?? []).filter((e) => e.name !== env);
+  const [target, setTarget] = useState("");
+  const chosen = targets.find((e) => e.name === target) ?? targets[0];
+  const allowed = chosen ? hasRole(user, chosen.promote_requires) : false;
+  const promote = useMutation({
+    mutationFn: () => api.promote({ namespace: ns, table, from_environment: env, to_environment: chosen!.name }),
+    onSuccess: (r) => void qc.invalidateQueries({ queryKey: ["table", ns, table, r.to_environment] }),
+  });
+  const close = () => {
+    promote.reset();
+    onClose();
+  };
+  return (
+    <Dialog
+      title={`Promote ${ns}.${table}`}
+      open={open}
+      onClose={close}
+      testId="promote-dialog"
+      footer={
+        <>
+          <button type="button" className="btn" onClick={close}>
+            {promote.isSuccess ? "Close" : "Cancel"}
+          </button>
+          {!promote.isSuccess && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={!chosen || !allowed || promote.isPending}
+              onClick={() => promote.mutate()}
+              data-testid="promote-confirm"
+            >
+              {promote.isPending ? "Promoting…" : `Promote to ${chosen?.name ?? "…"}`}
+            </button>
+          )}
+        </>
+      }
+    >
+      <div className="form">
+        <p className="muted">
+          Copies the current snapshot from <strong>{env}</strong> into the target environment in one atomic commit. An existing target
+          table keeps its history (time travel) and gains any new columns.
+        </p>
+        <label className="field">
+          <span>Target environment</span>
+          <select value={chosen?.name ?? ""} onChange={(e) => setTarget(e.target.value)} data-testid="promote-target">
+            {targets.map((e) => (
+              <option key={e.name} value={e.name}>
+                {e.name}
+              </option>
+            ))}
+          </select>
+          {chosen && !allowed && <small className="err">Promoting into {chosen.name} requires the {chosen.promote_requires} role.</small>}
+        </label>
+        {promote.isError && (
+          <div className="banner banner-err" role="alert">
+            {errorMessage(promote.error)}
+          </div>
+        )}
+        {promote.isSuccess && (
+          <div className="banner banner-ok" role="status" data-testid="promote-result">
+            Promoted {fmtNumber(promote.data.rows)} rows to {promote.data.to_environment}
+            {promote.data.created ? " (new table)" : ""}, snapshot <span className="mono">{promote.data.snapshot_id}</span>.
+          </div>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
 function CatalogHome({ canCreate, onCreate }: { canCreate: boolean; onCreate: () => void }) {
-  const nss = useQuery({ queryKey: ["namespaces"], queryFn: api.namespaces });
+  const { env } = useCatalogEnv();
+  const nss = useQuery({ queryKey: ["namespaces", env], queryFn: () => api.namespaces(env) });
   const groups = useMemo(() => groupByLayer(nss.data ?? []), [nss.data]);
   return (
     <div className="stack">
       <PageHeader
         title="Data Explorer"
-        subtitle="Iceberg namespaces and tables in the lakehouse catalog"
+        subtitle={env === PROD ? "Iceberg namespaces and tables in the lakehouse catalog" : `Iceberg namespaces and tables in the ${env} catalog`}
         actions={
           canCreate && (
             <button type="button" className="btn btn-primary" onClick={onCreate} data-testid="create-namespace">
@@ -835,6 +937,7 @@ export default function DataExplorerPage() {
   const [creating, setCreating] = useState(false);
   const canCreate = hasRole(user, "engineer");
   const activeNs = ns ?? params.get("ns") ?? undefined;
+  const { env } = useCatalogEnv();
 
   return (
     <div className="split">
@@ -856,7 +959,7 @@ export default function DataExplorerPage() {
         <CatalogTree activeNs={activeNs} activeTable={table} />
       </aside>
       <section className="split-main">
-        {ns && table ? <TableView key={`${ns}.${table}`} ns={ns} table={table} /> : <CatalogHome canCreate={canCreate} onCreate={() => setCreating(true)} />}
+        {ns && table ? <TableView key={`${ns}.${table}.${env}`} ns={ns} table={table} /> : <CatalogHome canCreate={canCreate} onCreate={() => setCreating(true)} />}
       </section>
       <CreateNamespaceDialog open={creating} onClose={() => setCreating(false)} />
     </div>

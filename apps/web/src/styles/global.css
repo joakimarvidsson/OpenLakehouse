@@ -717,6 +717,22 @@ input[type="checkbox"] {
 .project-select select {
   max-width: 200px;
 }
+/* Non-prod catalog environment: make it obvious you are not looking at prod (ADR-0034). */
+.env-select.env-nonprod select {
+  background: var(--warn-bg);
+  color: var(--warn);
+  border-color: var(--warn);
+  font-weight: 600;
+}
+.env-chip {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
 .content {
   flex: 1;
   padding: var(--sp-4) var(--sp-5);

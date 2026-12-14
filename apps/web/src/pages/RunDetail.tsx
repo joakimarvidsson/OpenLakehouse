@@ -196,6 +196,11 @@ export default function RunDetailPage() {
         title={
           <span className="title-row">
             Run of {def?.title ?? r.pipeline} <StatusChip status={r.status} testId="run-detail-status" />
+            {r.environment && r.environment !== "prod" && (
+              <span className="env-chip" data-testid="run-detail-env">
+                {r.environment}
+              </span>
+            )}
           </span>
         }
         subtitle={<span className="mono">{r.id}</span>}

@@ -10,7 +10,7 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | 1 | Deploy from a fresh checkout | ✅ | `scripts/acceptance.sh` (`./olh init && ./olh up`) |
 | 2 | Sign into the unified interface | ✅ | `tests/browser/test_ui.py::test_login_and_navigate` |
 | 3 | Create a project | ✅ | `tests/e2e/test_01_slice.py::test_create_project`, browser test |
-| 4 | Register a catalog and schema | 🟡 | `test_register_schema` (namespace). Catalog is created by bootstrap; multi-catalog registration is M2 |
+| 4 | Register a catalog and schema | ✅ | `test_register_schema` (namespace); dev/test catalogs next to prod created by bootstrap, namespaces per environment: `tests/e2e/test_22_environments.py::test_dev_only_table_and_namespace_creation` |
 | 5 | Ingest a synthetic stock-market dataset | ✅ | `test_run_medallion_pipeline` |
 | 6 | Commit raw data into Bronze Iceberg tables | ✅ | `test_bronze_silver_gold_tables_exist` |
 | 7 | Clean and transform into Silver | ✅ | `test_silver_is_clean` |
@@ -89,6 +89,16 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | Incremental models add only new rows on later builds: append, or merge on `unique_key` (update + insert); full refresh rebuilds; duplicate keys in a batch refused before writing | ✅ | `test_14_sql_models.py::test_incremental_model_appends_and_merges_only_new_rows`; `test_transform.py::test_incremental_*` |
 | Roles: viewer reads, analyst previews, engineer edits and builds | ✅ | `test_14_sql_models.py::test_roles`; `test_transform.py::test_api_roles` |
 | Transforms page: create, preview and build a model | ✅ | `tests/browser/test_transforms.py` |
+
+### M2 — catalog environments (ADR-0034)
+| Gate | Status | Test |
+|---|---|---|
+| dev and test are separate Polaris catalogs next to prod, listed by the API | ✅ | `tests/e2e/test_22_environments.py::test_environments_are_listed`; `apps/api/tests/test_environments.py::test_default_environments_and_catalog_names` |
+| A pipeline run in dev writes only to dev: prod snapshots are unchanged and SQL in dev sees the dev data | ✅ | `test_22_environments.py::test_dev_run_leaves_prod_untouched` |
+| Lineage and quality of dev runs are recorded as `dev:ns.table`, apart from prod | ✅ | `test_22_environments.py::test_dev_lineage_and_quality_are_scoped`; `test_environments.py::test_scoped_ident_only_prefixes_tables_outside_prod` |
+| Unknown environments are refused for SQL, browsing and runs; Trino serves prod only | ✅ | `test_22_environments.py::test_environment_validation`; `test_environments.py::test_sql_environment_check` |
+| Promotion copies the current snapshot (create or replace in one commit, schema widened, history kept), records its origin, adds lineage, is audited; analysts refused, engineers into dev/test only, admins into prod | ✅ | `test_22_environments.py::test_promotion`; `test_environments.py::test_promotion_*` |
+| Web: environment switcher, promote dialog, run/schedule environment field | ✅ | `apps/web/src/pages/Environments.test.tsx` |
 
 ### M4 — feature views and training sets (ADR-0033)
 | Gate | Status | Test |

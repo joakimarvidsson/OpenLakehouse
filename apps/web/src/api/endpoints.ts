@@ -1,3 +1,4 @@
+import { envQuery } from "../lib/environment";
 import { download, request } from "./client";
 import type {
   ApiToken,
@@ -8,6 +9,7 @@ import type {
   AuditEntry,
   Backfill,
   BackfillIn,
+  CatalogEnvironment,
   Capability,
   Compute,
   Connection,
@@ -71,6 +73,7 @@ import type {
   TableRef,
   TrainingSet,
   User,
+  PromoteResult,
 } from "./types";
 
 const enc = encodeURIComponent;
@@ -93,22 +96,37 @@ export const api = {
     request<Project>("/projects", { method: "POST", body }),
   deleteProject: (id: Project["id"]) => request<void>(`/projects/${enc(String(id))}`, { method: "DELETE" }),
 
-  namespaces: () => request<Namespace[]>("/catalog/namespaces"),
-  createNamespace: (body: { name: string; properties?: Record<string, string> }) =>
-    request<Namespace>("/catalog/namespaces", { method: "POST", body }),
-  tables: (ns: string) => request<TableRef[]>(`/catalog/namespaces/${enc(ns)}/tables`),
-  table: (ns: string, table: string) => request<TableDetail>(tablePath(ns, table)),
-  preview: (ns: string, table: string, snapshotId?: string | null, limit = 100) =>
-    request<ResultSet>(`${tablePath(ns, table)}/preview`, { query: { limit, snapshot_id: snapshotId } }),
-  profile: (ns: string, table: string) => request<TableProfile>(`${tablePath(ns, table)}/profile`),
-  quality: (ns: string, table: string) => request<QualityCheck[]>(`${tablePath(ns, table)}/quality`),
-  tableLineage: (ns: string, table: string) => request<LineageGraph>(`${tablePath(ns, table)}/lineage`),
-  access: (ns: string, table: string) => request<TableAccess>(`${tablePath(ns, table)}/access`),
-  search: (q: string, signal?: AbortSignal) => request<SearchHit[]>("/catalog/search", { query: { q }, signal }),
+  environments: () => request<CatalogEnvironment[]>("/catalog/environments"),
+  promote: (body: { namespace: string; table: string; from_environment: string; to_environment: string }) =>
+    request<PromoteResult>("/catalog/promote", { method: "POST", body }),
+  namespaces: (env?: string) => request<Namespace[]>("/catalog/namespaces", { query: { environment: envQuery(env) } }),
+  createNamespace: (body: { name: string; properties?: Record<string, string> }, env?: string) =>
+    request<Namespace>("/catalog/namespaces", { method: "POST", body, query: { environment: envQuery(env) } }),
+  tables: (ns: string, env?: string) =>
+    request<TableRef[]>(`/catalog/namespaces/${enc(ns)}/tables`, { query: { environment: envQuery(env) } }),
+  table: (ns: string, table: string, env?: string) =>
+    request<TableDetail>(tablePath(ns, table), { query: { environment: envQuery(env) } }),
+  preview: (ns: string, table: string, snapshotId?: string | null, limit = 100, env?: string) =>
+    request<ResultSet>(`${tablePath(ns, table)}/preview`, {
+      query: { limit, snapshot_id: snapshotId, environment: envQuery(env) },
+    }),
+  profile: (ns: string, table: string, env?: string) =>
+    request<TableProfile>(`${tablePath(ns, table)}/profile`, { query: { environment: envQuery(env) } }),
+  quality: (ns: string, table: string, env?: string) =>
+    request<QualityCheck[]>(`${tablePath(ns, table)}/quality`, { query: { environment: envQuery(env) } }),
+  tableLineage: (ns: string, table: string, env?: string) =>
+    request<LineageGraph>(`${tablePath(ns, table)}/lineage`, { query: { environment: envQuery(env) } }),
+  access: (ns: string, table: string, env?: string) =>
+    request<TableAccess>(`${tablePath(ns, table)}/access`, { query: { environment: envQuery(env) } }),
+  search: (q: string, signal?: AbortSignal, env?: string) =>
+    request<SearchHit[]>("/catalog/search", { query: { q, environment: envQuery(env) }, signal }),
   lineage: () => request<LineageGraph>("/lineage"),
 
   engines: () => request<Engine[]>("/sql/engines"),
-  execute: (body: { sql: string; engine?: string; limit?: number; query_id?: string }, signal?: AbortSignal) =>
+  execute: (
+    body: { sql: string; engine?: string; limit?: number; query_id?: string; environment?: string },
+    signal?: AbortSignal,
+  ) =>
     request<ExecuteResult>("/sql/execute", { method: "POST", body, signal }),
   cancel: (queryId: string) => request<{ cancelled: boolean }>(`/sql/${enc(queryId)}/cancel`, { method: "POST" }),
   history: (limit = 50) => request<QueryHistory[]>("/sql/history", { query: { limit } }),
@@ -116,9 +134,9 @@ export const api = {
   saveQuery: (body: { name: string; sql: string; description?: string }) =>
     request<SavedQuery>("/sql/saved", { method: "POST", body }),
   deleteSaved: (id: SavedQuery["id"]) => request<void>(`/sql/saved/${enc(String(id))}`, { method: "DELETE" }),
-  exportQuery: (sql: string, format: "csv" | "parquet") =>
-    download("/sql/export", { sql, format }, `query-result.${format}`),
-  sqlSchema: () => request<SqlSchema>("/sql/schema"),
+  exportQuery: (sql: string, format: "csv" | "parquet", env?: string) =>
+    download("/sql/export", { sql, format, environment: env ?? "prod" }, `query-result.${format}`),
+  sqlSchema: (env?: string) => request<SqlSchema>("/sql/schema", { query: { environment: envQuery(env) } }),
   assistantStatus: () => request<AssistantStatus>("/assistant/status"),
   assistantSql: (body: { question: string; engine?: string; tables?: string[] }, signal?: AbortSignal) =>
     request<AssistantSql>("/assistant/sql", { method: "POST", body, signal }),
@@ -146,7 +164,8 @@ export const api = {
   dashboardTemplates: () => request<DashboardTemplate[]>("/dashboard-templates"),
   createDashboardFromTemplate: (name: string, body: { name?: string; project?: string | null } = {}) =>
     request<Dashboard>(`/dashboard-templates/${enc(name)}`, { method: "POST", body }),
-  tableMaintenance: (ns: string, table: string) => request<TableMaintenance>(`${tablePath(ns, table)}/maintenance`),
+  tableMaintenance: (ns: string, table: string, env?: string) =>
+    request<TableMaintenance>(`${tablePath(ns, table)}/maintenance`, { query: { environment: envQuery(env) } }),
 
   sqlModels: (project: string) => request<SqlModel[]>(`/projects/${enc(project)}/models`),
   sqlModelGraph: (project: string) => request<SqlModelGraph>(`/projects/${enc(project)}/models-graph`),

@@ -11,6 +11,8 @@ import { Card, Dialog, EmptyState, PageHeader, QueryView, StatusChip } from "../
 import { hasRole, useUser } from "../lib/auth";
 import { fmtRelative } from "../lib/format";
 import { clampRetries } from "../lib/orchestration";
+import { EnvironmentField } from "../components/EnvironmentField";
+import { PROD, useCatalogEnv } from "../lib/environment";
 
 type Kind = "number" | "integer" | "boolean" | "json" | "date" | "text";
 
@@ -54,12 +56,14 @@ function RunDialog({ pipeline, open, onClose }: { pipeline: Pipeline; open: bool
   );
   const [retries, setRetries] = useState("0");
   const [retryDelay, setRetryDelay] = useState("60");
+  const { env: currentEnv } = useCatalogEnv();
+  const [environment, setEnvironment] = useState(currentEnv);
   const [formError, setFormError] = useState<string | null>(null);
   const start = useMutation({
     mutationFn: (params: Record<string, unknown>) => {
       const max_retries = clampRetries(retries);
       const opts = max_retries > 0 ? { max_retries, retry_delay_s: Math.max(0, Math.min(3600, parseInt(retryDelay, 10) || 0)) } : {};
-      return api.startRun(pipeline.name, params, opts);
+      return api.startRun(pipeline.name, params, environment === PROD ? opts : { ...opts, environment });
     },
     onSuccess: (run) => {
       void qc.invalidateQueries({ queryKey: ["runs"] });
@@ -136,6 +140,7 @@ function RunDialog({ pipeline, open, onClose }: { pipeline: Pipeline; open: bool
             </label>
           );
         })}
+        <EnvironmentField value={environment} onChange={setEnvironment} testId="run-environment" />
         <div className="row-wrap">
           <label className="field">
             <span>Automatic retries</span>

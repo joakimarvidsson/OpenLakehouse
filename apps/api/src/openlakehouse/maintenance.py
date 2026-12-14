@@ -542,11 +542,17 @@ def table_stats(tbl: Any) -> dict[str, Any]:
 
 def _record(ctx: StepContext, ident: str, op: str, dry_run: bool, status: str, detail: dict[str, Any]) -> None:
     from .db import MaintenanceRecord, session_scope
+    from .lakehouse.catalog import scoped_ident
 
     with session_scope() as db:
         db.add(
             MaintenanceRecord(
-                table_ident=ident, run_id=ctx.run_id, operation=op, dry_run=dry_run, status=status, detail=detail
+                table_ident=scoped_ident(getattr(ctx, "environment", "prod"), ident),
+                run_id=ctx.run_id,
+                operation=op,
+                dry_run=dry_run,
+                status=status,
+                detail=detail,
             )
         )
         db.commit()

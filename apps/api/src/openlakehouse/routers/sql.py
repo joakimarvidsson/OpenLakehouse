@@ -34,6 +34,7 @@ class ExecuteIn(BaseModel):
     engine: Literal["duckdb", "trino"] = "duckdb"
     limit: int = Field(1000, ge=1, le=10_000)
     query_id: str | None = Field(None, description="Client-generated id, lets the client cancel the query")
+    environment: str = Field("prod", min_length=1, max_length=16, description="Catalog environment (ADR-0034)")
 
 
 @router.get("/engines")
@@ -71,9 +72,25 @@ def _available(engine: str) -> None:
         raise HTTPException(400, "Engine 'trino' is not available in this deployment (full profile only)")
 
 
+def _environment(env: str, engine: str = "duckdb") -> str:
+    """Validate a catalog environment (ADR-0034); only DuckDB attaches non-prod catalogs."""
+    try:
+        get_settings().catalog_for(env)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None
+    if env != "prod" and engine != "duckdb":
+        raise HTTPException(400, f"Engine '{engine}' only serves the prod catalog; use DuckDB for {env}")
+    return env
+
+
+def _tag(env: str) -> str:
+    return "" if env == "prod" else f"@{env}"
+
+
 @router.post("/execute")
 async def execute(body: ExecuteIn, p: Analyst) -> dict[str, Any]:
     _available(body.engine)
+    env = _environment(body.environment, body.engine)
     if body.query_id and not QID.match(body.query_id):
         raise HTTPException(422, "query_id must be 8-64 chars [A-Za-z0-9-]")
     access = access_for(p)
@@ -90,11 +107,11 @@ async def execute(body: ExecuteIn, p: Analyst) -> dict[str, Any]:
         if body.engine == "trino":
             res = await run_in_threadpool(trino_service().execute, body.sql, access, body.limit, qid, None, p.username)
         else:
-            res = await run_in_threadpool(query_service().execute, body.sql, access, body.limit, qid)
+            res = await run_in_threadpool(query_service().execute, body.sql, access, body.limit, qid, None, None, env)
         status = "succeeded"
     except SqlRejected as e:
         err = str(e)
-        audit("sql.execute", "denied", p.username, f"[{body.engine}] {body.sql[:490]}", err)
+        audit("sql.execute", "denied", p.username, f"[{body.engine}{_tag(env)}] {body.sql[:480]}", err)
         raise HTTPException(
             403 if "require" in err or "not permitted" in err or "must target" in err else 400, err
         ) from None
@@ -124,7 +141,7 @@ async def execute(body: ExecuteIn, p: Analyst) -> dict[str, Any]:
                     h.elapsed_ms, h.row_count = res.elapsed_ms, res.row_count
                 db.commit()
     if res.statement_type not in READ_STATEMENT_TYPES:
-        audit("sql.write", "allowed", p.username, f"[{res.engine}] {body.sql[:490]}")
+        audit("sql.write", "allowed", p.username, f"[{res.engine}{_tag(env)}] {body.sql[:480]}")
     return {
         "query_id": res.query_id,
         "engine": res.engine,
@@ -134,6 +151,7 @@ async def execute(body: ExecuteIn, p: Analyst) -> dict[str, Any]:
         "truncated": res.truncated,
         "elapsed_ms": res.elapsed_ms,
         "statement_type": res.statement_type,
+        "environment": env,
     }
 
 
@@ -230,13 +248,15 @@ def delete_saved(saved_id: str, p: Analyst, db: Annotated[Session, Depends(get_d
 class ExportIn(BaseModel):
     sql: str = Field(min_length=1, max_length=100_000)
     format: Literal["csv", "parquet"] = "csv"
+    environment: str = Field("prod", min_length=1, max_length=16)
 
 
 @router.post("/export")
 async def export(body: ExportIn, p: Analyst) -> Response:
+    env = _environment(body.environment)
     try:
         tbl = await run_in_threadpool(
-            query_service().export_arrow, body.sql, access_for(p), get_settings().export_max_rows
+            query_service().export_arrow, body.sql, access_for(p), get_settings().export_max_rows, env
         )
     except SqlRejected as e:
         raise HTTPException(400, str(e)) from None
@@ -258,8 +278,8 @@ async def export(body: ExportIn, p: Analyst) -> Response:
 
 
 @router.get("/schema")
-def schema(p: Analyst) -> dict[str, Any]:
-    cat = get_catalog(access_for(p))
+def schema(p: Analyst, environment: str = Query("prod", max_length=16)) -> dict[str, Any]:
+    cat = get_catalog(access_for(p), _environment(environment))
     tables = []
     for ns_t in cat.list_namespaces():
         ns = ".".join(ns_t)
@@ -275,4 +295,4 @@ def schema(p: Analyst) -> dict[str, Any]:
                     "columns": [{"name": f.name, "type": str(f.field_type)} for f in sch.fields],
                 }
             )
-    return {"catalog": CATALOG_ALIAS, "tables": tables}
+    return {"catalog": CATALOG_ALIAS, "environment": environment, "tables": tables}

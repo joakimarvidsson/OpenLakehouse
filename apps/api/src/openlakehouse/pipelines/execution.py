@@ -23,7 +23,7 @@ from typing import Any
 import pyarrow as pa
 from sqlalchemy import select, update
 
-from ..config import get_settings
+from ..config import get_settings, scoped_ident
 from ..db import (
     LineageEdge,
     OpenLineageEvent,
@@ -68,19 +68,20 @@ def step_run_uuid(run_id: str, step: str) -> str:
 class StepContext:
     """The :class:`~openlakehouse.pipelines.base.StepContext` implementation given to plugin steps."""
 
-    def __init__(self, run_id: str, pipeline: str, params: dict[str, Any]) -> None:
+    def __init__(self, run_id: str, pipeline: str, params: dict[str, Any], environment: str = "prod") -> None:
         from ..lakehouse.catalog import get_catalog
 
         self.run_id = run_id
         self.pipeline = pipeline
         self.params = params
-        self.catalog = get_catalog("write")
+        self.environment = environment
+        self.catalog = get_catalog("write", environment)
         self.current_step: str | None = None
 
     def sql(self, query: str) -> pa.Table:
         from ..lakehouse.query import query_service
 
-        cur = query_service().cursor("write")
+        cur = query_service().cursor("write", self.environment)
         try:
             return cur.execute(query).to_arrow_table()
         finally:
@@ -99,7 +100,7 @@ class StepContext:
             db.add(
                 QualityResult(
                     run_id=self.run_id,
-                    table_ident=table,
+                    table_ident=scoped_ident(self.environment, table),
                     check=check,
                     status=status,
                     observed=None if observed is None else str(observed),
@@ -119,8 +120,8 @@ class StepContext:
                 for tgt in targets:
                     db.add(
                         LineageEdge(
-                            source=src,
-                            target=tgt,
+                            source=scoped_ident(self.environment, src),
+                            target=scoped_ident(self.environment, tgt),
                             pipeline=self.pipeline,
                             step=self.current_step or "",
                             run_id=self.run_id,
@@ -132,7 +133,7 @@ class StepContext:
     def openlineage_event(self, event_type: str, inputs: list[str], outputs: list[str]) -> dict[str, Any]:
         """An OpenLineage 2-0-2 RunEvent for the current step, with the pipeline run as parent."""
         s = get_settings()
-        ns = f"polaris://{s.catalog}"
+        ns = f"polaris://{s.catalog_for(self.environment)}"
         step = self.current_step or ""
         return {
             "eventType": event_type,
@@ -177,13 +178,20 @@ class ClaimedRun:
     pipeline: str
     params: dict[str, Any]
     attempt: int
+    environment: str = "prod"
 
     def as_dict(self) -> dict[str, Any]:
-        return {"run_id": self.run_id, "pipeline": self.pipeline, "params": self.params, "attempt": self.attempt}
+        return {
+            "run_id": self.run_id,
+            "pipeline": self.pipeline,
+            "params": self.params,
+            "attempt": self.attempt,
+            "environment": self.environment,
+        }
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> ClaimedRun:
-        return cls(d["run_id"], d["pipeline"], dict(d["params"]), int(d["attempt"]))
+        return cls(d["run_id"], d["pipeline"], dict(d["params"]), int(d["attempt"]), d.get("environment", "prod"))
 
 
 class StepFailed(RuntimeError):
@@ -232,10 +240,10 @@ class RunExecution:
                 return None
             run = db.get(PipelineRun, run_id)
             assert run is not None
-            return ClaimedRun(run.id, run.pipeline, dict(run.params), run.attempt)
+            return ClaimedRun(run.id, run.pipeline, dict(run.params), run.attempt, run.environment or "prod")
 
     def context(self, run: ClaimedRun) -> StepContext:
-        return StepContext(run.run_id, run.pipeline, run.params)
+        return StepContext(run.run_id, run.pipeline, run.params, run.environment)
 
     def begin(self, run: ClaimedRun, ctx: StepContext | None = None, note: str = "") -> StepContext | None:
         """Log the start. Returns ``None`` (after failing the run) when the pipeline is not installed."""
@@ -330,6 +338,7 @@ class RunExecution:
                     schedule_id=run.schedule_id,
                     backfill_id=run.backfill_id,
                     backfill_index=run.backfill_index,
+                    environment=run.environment or "prod",
                 )
                 for i, st in enumerate(self.pipelines[run.pipeline].steps):
                     nxt.steps.append(RunStep(position=i, name=st.name, status="pending"))

@@ -32,7 +32,7 @@ def control_db(tmp_path, monkeypatch):
     db.get_engine.cache_clear()
     db._session_factory.cache_clear()
     db.Base.metadata.create_all(db.get_engine())
-    monkeypatch.setattr(catalog, "get_catalog", lambda access: f"catalog:{access}")
+    monkeypatch.setattr(catalog, "get_catalog", lambda access, environment="prod": f"catalog:{access}")
     yield db
     db.get_engine().dispose()
     db.get_engine.cache_clear()

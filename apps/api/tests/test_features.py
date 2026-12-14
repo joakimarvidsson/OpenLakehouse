@@ -55,7 +55,7 @@ def env(control_db, monkeypatch, tmp_path):
         )
     )
     seen = []
-    monkeypatch.setattr(routes, "get_catalog", lambda access: seen.append(access) or cat)
+    monkeypatch.setattr(routes, "get_catalog", lambda access, environment="prod": seen.append(access) or cat)
     sessions = {}
     with session_scope() as db:
         for role in ("viewer", "analyst", "engineer"):
