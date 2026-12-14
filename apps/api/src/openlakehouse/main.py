@@ -21,6 +21,7 @@ from .pipelines.runner import runner
 from .pipelines.scheduler import scheduler
 from .routers import (
     admin,
+    assistant,
     auth,
     backups,
     catalog,
@@ -130,6 +131,7 @@ def create_app(run_startup: bool = True) -> FastAPI:
         mcp.router,
         models.router,
         metrics_router.router,
+        assistant.router,
     ):
         app.include_router(r, prefix="/api")
 

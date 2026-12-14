@@ -2004,3 +2004,32 @@ table.grid tbody tr:hover td {
 table.list tr.selected td {
   background: var(--accent-soft);
 }
+
+/* SQL editor "Ask" panel (ADR-0030) */
+.assistant {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.assistant textarea {
+  width: 100%;
+  resize: vertical;
+}
+.assistant-result {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.assistant-sql {
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 8px;
+  margin: 0;
+  max-height: 240px;
+  overflow: auto;
+}

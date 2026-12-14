@@ -1,0 +1,277 @@
+"""Workspace assistant (ADR-0030): context selection, reply parsing, validation, repair, and the API."""
+
+from __future__ import annotations
+
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import pytest
+from fastapi.testclient import TestClient
+from openlakehouse import assistant
+
+TABLES = [
+    ("brz_markets", "raw_ohlcv"),
+    ("slv_markets", "ohlcv_daily"),
+    ("gld_markets", "fct_daily_features"),
+    ("gld_sales", "fct_orders"),
+]
+COLUMNS = {
+    "fct_daily_features": [("symbol", "string"), ("trade_date", "date"), ("close", "double"), ("ret_1d", "double")],
+    "fct_orders": [("order_id", "long"), ("amount", "double")],
+    "ohlcv_daily": [("symbol", "string"), ("close", "double")],
+    "raw_ohlcv": [("payload", "string")],
+}
+
+
+def test_rank_tables_prefers_pinned_then_overlap_then_gold():
+    q = "average daily close per symbol from features"
+    assert assistant.rank_tables(q, TABLES, [], 2) == [
+        ("gld_markets", "fct_daily_features"),
+        ("slv_markets", "ohlcv_daily"),
+    ]
+    assert assistant.rank_tables(q, TABLES, ["gld_sales.fct_orders"], 2)[0] == ("gld_sales", "fct_orders")
+    # Pinned tables that do not exist (or are not readable) are ignored rather than trusted.
+    assert ("gld_x", "secret") not in assistant.rank_tables(q, TABLES, ["gld_x.secret"], 10)
+    assert len(assistant.rank_tables(q, TABLES, [], 10)) == len(TABLES)
+    assert assistant.rank_tables("orders amount", TABLES, [], 1) == [("gld_sales", "fct_orders")]
+
+
+@pytest.mark.parametrize(
+    ("reply", "sql", "expl"),
+    [
+        ('{"sql": "SELECT 1", "explanation": "one"}', "SELECT 1", "one"),
+        ('Sure!\n```json\n{"sql": "SELECT 2", "explanation": "two"}\n```', "SELECT 2", "two"),
+        (
+            "<think>hmm {not json}</think>\n```sql\nSELECT 3\n```\nThis returns three.",
+            "SELECT 3",
+            "This returns three.",
+        ),
+        ("SELECT 4", "SELECT 4", ""),
+        ('{"sql": "", "explanation": "No table has prices"}', "", "No table has prices"),
+    ],
+)
+def test_parse_reply(reply, sql, expl):
+    assert assistant.parse_reply(reply) == (sql, expl)
+
+
+ALLOWED = {"lakehouse.gld_markets.fct_daily_features"}
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "trino"])
+def test_validate(engine):
+    ok = "SELECT symbol, avg(close) FROM lakehouse.gld_markets.fct_daily_features GROUP BY 1"
+    assert assistant.validate(ok, engine, ALLOWED) is None
+    cte = "WITH x AS (SELECT * FROM lakehouse.gld_markets.fct_daily_features) SELECT * FROM x LIMIT 5"
+    assert assistant.validate(cte, engine, ALLOWED) is None
+    assert "SELECT" in assistant.validate("DELETE FROM lakehouse.gld_markets.fct_daily_features", engine, ALLOWED)
+    assert "one statement" in assistant.validate(
+        "SELECT 1 FROM lakehouse.gld_markets.fct_daily_features; SELECT 2", engine, ALLOWED
+    )
+    assert "Unknown" in assistant.validate("SELECT * FROM lakehouse.gld_sales.fct_orders", engine, ALLOWED)
+    assert "Unknown" in assistant.validate("SELECT * FROM fct_daily_features", engine, ALLOWED)
+    assert "Unknown" in assistant.validate("SELECT * FROM read_csv('/etc/passwd')", engine, ALLOWED)
+    assert "no lakehouse table" in assistant.validate("SELECT 1", engine, ALLOWED)
+    assert assistant.validate("", engine, ALLOWED) is not None
+
+
+# ---- a fake OpenAI-compatible model server -----------------------------------------------------------------------
+
+
+class FakeModel:
+    def __init__(self):
+        self.replies: list[str] = []
+        self.requests: list[dict] = []
+        self.status = 200
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}/v1"
+
+    def _handler(self):
+        fake = self
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):  # noqa: N802
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                fake.requests.append({"path": self.path, "body": body, "auth": self.headers.get("Authorization")})
+                content = fake.replies.pop(0) if fake.replies else '{"sql": "", "explanation": ""}'
+                data = json.dumps({"choices": [{"message": {"role": "assistant", "content": content}}]}).encode()
+                self.send_response(fake.status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+        return H
+
+
+@pytest.fixture
+def env(control_db, monkeypatch):
+    from openlakehouse.config import get_settings
+    from openlakehouse.db import User, session_scope
+    from openlakehouse.main import create_app
+    from openlakehouse.routers import sql as sql_routes
+    from openlakehouse.security import hash_password, issue_token
+
+    model = FakeModel()
+    monkeypatch.setenv("OLH_ASSISTANT_URL", model.url)
+    monkeypatch.setenv("OLH_ASSISTANT_MODEL", "test-model:1b")
+    get_settings.cache_clear()
+    sessions = {}
+    with session_scope() as db:
+        for role in ("viewer", "analyst", "engineer"):
+            u = User(username=role, display_name=role, role=role, password_hash=hash_password("x" * 12))
+            db.add(u)
+            db.flush()
+            sessions[role] = issue_token(u)[0]
+        db.commit()
+    monkeypatch.setattr(assistant, "list_all_tables", lambda: list(TABLES))
+    monkeypatch.setattr(assistant, "load_columns", lambda ns, t: COLUMNS[t])
+
+    def never(*a, **k):
+        raise AssertionError("the assistant must never execute SQL")
+
+    monkeypatch.setattr(sql_routes, "query_service", never)
+    client = TestClient(create_app(run_startup=False))
+
+    def call(role, path, body=None):
+        h = {"Authorization": f"Bearer {sessions[role]}"}
+        if body is None:
+            return client.get(f"/api/assistant/{path}", headers=h)
+        return client.post(f"/api/assistant/{path}", json=body, headers=h)
+
+    yield {"call": call, "model": model}
+    model.server.shutdown()
+    get_settings.cache_clear()
+
+
+def _audit(action):
+    from openlakehouse.db import AuditEvent, session_scope
+
+    with session_scope() as db:
+        return [(e.username, e.outcome, e.resource, e.detail) for e in db.query(AuditEvent).filter_by(action=action)]
+
+
+GOOD = json.dumps(
+    {
+        "sql": "SELECT symbol, avg(close) AS avg_close FROM lakehouse.gld_markets.fct_daily_features GROUP BY symbol;",
+        "explanation": "Average close per symbol.",
+    }
+)
+
+
+def test_suggest_sql_sends_schemas_not_rows_and_never_executes(env):
+    env["model"].replies = [GOOD]
+    r = env["call"]("analyst", "sql", {"question": "average close per symbol"})
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert out["valid"] is True and out["error"] is None and out["attempts"] == 1
+    assert out["sql"].endswith("GROUP BY symbol")  # trailing semicolon removed
+    assert out["explanation"] == "Average close per symbol."
+    assert out["model"] == "test-model:1b"
+    assert out["tables"][0] == "lakehouse.gld_markets.fct_daily_features"
+    req = env["model"].requests[0]
+    assert req["path"] == "/v1/chat/completions"
+    assert req["body"]["model"] == "test-model:1b" and req["body"]["temperature"] == 0
+    assert req["auth"] is None
+    system = req["body"]["messages"][0]["content"]
+    assert "lakehouse.gld_markets.fct_daily_features(symbol string, trade_date date" in system
+    assert req["body"]["messages"][1] == {"role": "user", "content": "average close per symbol"}
+    assert _audit("assistant.sql") == [
+        ("analyst", "allowed", "average close per symbol", "valid=True attempts=1 model=test-model:1b")
+    ]
+
+
+def test_invalid_answer_gets_one_repair_round(env):
+    bad = json.dumps({"sql": "DELETE FROM lakehouse.gld_markets.fct_daily_features", "explanation": "x"})
+    env["model"].replies = [bad, GOOD]
+    out = env["call"]("analyst", "sql", {"question": "average close per symbol"}).json()
+    assert out["valid"] is True and out["attempts"] == 2
+    repair = env["model"].requests[1]["body"]["messages"]
+    assert repair[-2] == {"role": "assistant", "content": bad}
+    assert "rejected: Only SELECT queries" in repair[-1]["content"]
+
+
+def test_still_invalid_after_repair_is_returned_flagged(env):
+    other = json.dumps({"sql": "SELECT * FROM lakehouse.gld_hr.salaries", "explanation": "x"})
+    env["model"].replies = [other, other]
+    out = env["call"]("analyst", "sql", {"question": "salaries please"}).json()
+    assert out["valid"] is False and out["attempts"] == 2
+    assert "lakehouse.gld_hr.salaries" in out["error"]
+
+
+def test_model_can_say_the_tables_cannot_answer(env):
+    env["model"].replies = ['{"sql": "", "explanation": "No table holds weather data."}']
+    out = env["call"]("analyst", "sql", {"question": "weather in Paris"}).json()
+    assert out == {**out, "sql": "", "valid": False, "error": None, "explanation": "No table holds weather data."}
+    assert out["attempts"] == 1
+
+
+def test_pinned_tables_and_api_key(env, monkeypatch):
+    from openlakehouse.config import get_settings
+
+    monkeypatch.setenv("OLH_ASSISTANT_API_KEY", "k-123")  # pragma: allowlist secret
+    get_settings.cache_clear()
+    env["model"].replies = [
+        json.dumps({"sql": "SELECT sum(amount) FROM lakehouse.gld_sales.fct_orders", "explanation": ""})
+    ]
+    out = env["call"]("analyst", "sql", {"question": "total", "tables": ["gld_sales.fct_orders"]}).json()
+    assert out["valid"] is True and out["tables"][0] == "lakehouse.gld_sales.fct_orders"
+    assert env["model"].requests[0]["auth"] == "Bearer k-123"
+    r = env["call"]("analyst", "sql", {"question": "total", "tables": ["../etc"]})
+    assert r.status_code == 422
+
+
+def test_roles_status_and_errors(env, monkeypatch):
+    from openlakehouse.config import get_settings
+    from openlakehouse.routers import assistant as routes
+
+    def capability():
+        from openlakehouse.capabilities import capabilities_with_runtime
+
+        return next(c for c in capabilities_with_runtime() if c["feature"].startswith("AI-assisted SQL"))
+
+    assert capability()["active"] is True and capability()["runtime"]["model"] == "test-model:1b"
+    st = env["call"]("viewer", "status").json()
+    assert st["configured"] is True and st["executes_sql"] is False and st["endpoint_host"] == "127.0.0.1"
+    assert "never table rows" in st["sends"]
+    assert env["call"]("viewer", "sql", {"question": "anything"}).status_code == 403
+    assert env["call"]("viewer", "explain", {"sql": "SELECT 1"}).status_code == 403
+    assert env["call"]("engineer", "sql", {"question": "x"}).status_code == 422  # too short
+
+    env["model"].status = 500
+    r = env["call"]("analyst", "sql", {"question": "average close"})
+    assert r.status_code == 502 and "HTTP 500" in r.json()["detail"]
+    env["model"].status = 200
+
+    assert routes._SLOTS.acquire(blocking=False) and routes._SLOTS.acquire(blocking=False)
+    try:
+        assert env["call"]("analyst", "sql", {"question": "average close"}).status_code == 429
+    finally:
+        routes._SLOTS.release()
+        routes._SLOTS.release()
+
+    monkeypatch.setenv("OLH_ASSISTANT_URL", "http://127.0.0.1:9/v1")
+    get_settings.cache_clear()
+    r = env["call"]("analyst", "sql", {"question": "average close"})
+    assert r.status_code == 502 and "unreachable" in r.json()["detail"]
+
+    monkeypatch.delenv("OLH_ASSISTANT_URL")
+    get_settings.cache_clear()
+    assert env["call"]("viewer", "status").json()["configured"] is False
+    assert capability()["active"] is False and capability()["status"] == "implemented"
+    assert env["call"]("analyst", "sql", {"question": "average close"}).status_code == 503
+
+
+def test_explain_uses_only_referenced_table_schemas(env):
+    env["model"].replies = ["<think>...</think>Returns the average close for each symbol."]
+    sql = "SELECT symbol, avg(close) FROM lakehouse.gld_markets.fct_daily_features GROUP BY 1"
+    r = env["call"]("analyst", "explain", {"sql": sql})
+    assert r.status_code == 200
+    assert r.json() == {"explanation": "Returns the average close for each symbol.", "model": "test-model:1b"}
+    system = env["model"].requests[0]["body"]["messages"][0]["content"]
+    assert "fct_daily_features(symbol string" in system and "fct_orders" not in system
+    assert _audit("assistant.explain")[0][:2] == ("analyst", "allowed")

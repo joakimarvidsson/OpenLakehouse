@@ -25,7 +25,7 @@ not claim feature parity with commercial Databricks. Last reviewed: 2026-10-11 (
 | MLflow tracking + registry | MLflow 3 (planned) | Planned (M4) |
 | Feature store | Gold feature tables today; Feast/point-in-time API planned | Partially implemented (tables only) |
 | Model serving | FastAPI/MLflow runtime (planned) | Planned (M4) |
-| Databricks Assistant / Genie | Local-LLM assistant (optional) | Planned (M7) |
+| Databricks Assistant / Genie | SQL editor Ask panel: NL→SQL and explanations on a local model (opt-in Ollama, or any OpenAI-compatible endpoint); schemas only, never rows | Implemented and tested (single-turn; no chat or Genie-style spaces) |
 | MCP / agent access | MCP server, read-only default (`/api/mcp`, ADR-0025, docs/mcp.md) | Implemented and tested (M7) |
 | SSO (SAML/OIDC), SCIM | Keycloak OIDC | Planned (M6) |
 | Audit logs | Control-plane audit log | Implemented and tested |

@@ -52,6 +52,9 @@ OLH_MLFLOW_PORT=$((8083 + OFFSET))
 # so the e2e suite can plant an orphan and see it removed without waiting an hour.
 OLH_ENVIRONMENT=test
 OLH_MAINTENANCE_ORPHAN_MIN_AGE_S=10
+# Workspace assistant (ADR-0030) against the scripted model fixture that scripts/test-e2e.sh starts.
+OLH_ASSISTANT_URL=http://olh-fake-model:8000/v1
+OLH_ASSISTANT_MODEL=fake-model
 ENV
 ./olh up
 log "deployed profile: $ACC_PROFILE"
@@ -68,8 +71,12 @@ fi
 
 log "browser"
 set -a; source "$OLH_ENV_FILE"; set +a
+# The scripted assistant model (ADR-0030) for the SQL editor's Ask panel; removed right after.
+FAKE_MODEL=(docker compose -p "$OLH_NETWORK-fixtures" -f infra/compose/docker-compose.test.yml)
+"${FAKE_MODEL[@]}" up -d --wait --wait-timeout 120 fake-model >/dev/null
 OLH_UI_URL="https://127.0.0.1:$OLH_WEB_TLS_PORT" OLH_UI_CA="$ROOT/.tls/$OLH_PROJECT/ca.crt" \
   uv run pytest tests/browser -v --junitxml="$REPORTS/acc-browser-junit.xml"
+"${FAKE_MODEL[@]}" down --remove-orphans >/dev/null 2>&1 || true
 
 log "record data fingerprint"
 OLH_E2E_FINGERPRINT="$FP" OLH_E2E_REPORT=acc-fingerprint scripts/test-e2e.sh tests/e2e/test_03_persistence.py

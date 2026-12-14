@@ -166,3 +166,9 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
   certificate. No new service image.
 - **Not added:** no backup or encryption SaaS, no external CA, no new container image other than the pinned PostgreSQL
   build stage.
+
+## Assistant models (ADR-0030)
+The workspace assistant does not bundle model weights. `./olh assistant enable` pulls Ollama (MIT, image
+`ollama/ollama:0.40.18`) and, at the operator's request, a model from the Ollama registry. The default,
+`qwen2.5-coder:7b`, is Apache-2.0. Operators who choose another model accept its licence; some popular weights
+(for example Llama community licences) carry use restrictions.

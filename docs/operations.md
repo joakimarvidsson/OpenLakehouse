@@ -198,6 +198,18 @@ engineers and admins can also change things. The AI gateway, secrets and assista
 - Useful queries: `olh_pipeline_last_run_success == 0`, `olh_runs_oldest_queued_age_seconds`,
   `histogram_quantile(0.95, sum by (le, route) (rate(olh_http_request_duration_seconds_bucket[5m])))`.
 
+## Workspace assistant (ADR-0030)
+- Off by default. `./olh assistant enable [MODEL]` adds `OLH_ASSISTANT_ENABLED=1`, `OLH_ASSISTANT_URL=http://ollama:11434/v1`
+  and `OLH_ASSISTANT_MODEL` (default `qwen2.5-coder:7b`) to `.env`, starts Ollama (`assistant` profile, no published
+  port) and downloads the model (needs internet once; 7B models need about 5 GB of disk and 6–8 GB of RAM;
+  `OLH_ASSISTANT_MEM_LIMIT`, default `12g`). `./olh assistant pull` downloads it again; `./olh assistant disable`
+  turns it off (the model volume `ollama-models` is kept).
+- Any other OpenAI-compatible endpoint works: set `OLH_ASSISTANT_URL` (and `OLH_ASSISTANT_API_KEY` if it needs one)
+  in `.env` and run `./olh up`. A hosted endpoint receives the question and the names and types of up to
+  `OLH_ASSISTANT_MAX_TABLES` (8) readable tables' columns; never rows.
+- Suggestions are checked (one read-only query, only tables from the prompt) and never executed by the assistant.
+  Calls are audited as `assistant.sql` and `assistant.explain`. `OLH_ASSISTANT_TIMEOUT_S` (default 120) bounds a call.
+
 ## Persistence
 Docker volumes `<project>_pg-data` (control plane, Polaris and MLflow metadata), `<project>_rustfs-data`
 (warehouse objects and MLflow artefacts), `<project>_api-data`, `<project>_notebooks-data` (notebook files). Startup is ordered by health checks; database
