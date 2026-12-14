@@ -852,3 +852,28 @@ export interface SqlModelPreview extends ResultSet {
   truncated: boolean;
   elapsed_ms: number;
 }
+
+/** Workspace assistant (ADR-0030): suggestions only; the server never executes them. */
+export interface AssistantStatus {
+  configured: boolean;
+  model: string | null;
+  endpoint_host: string | null;
+  executes_sql: false;
+  sends: string;
+}
+
+export interface AssistantSql {
+  sql: string;
+  explanation: string;
+  valid: boolean;
+  error: string | null;
+  tables: string[];
+  engine: string;
+  model: string;
+  attempts: number;
+}
+
+export interface AssistantExplanation {
+  explanation: string;
+  model: string;
+}

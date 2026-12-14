@@ -12,6 +12,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 No version has been released yet. The tree carries version 0.1.0; the first tag will publish everything below.
 
 ### Added
+- Workspace assistant (ADR-0030): Ask panel in the SQL editor turns questions into checked SQL and explains
+  queries, on a local model (`./olh assistant enable` runs Ollama) or any OpenAI-compatible endpoint. Sends schemas,
+  never rows; never executes.
 - Release engineering (ADR-0029): tag-driven release workflow that publishes versioned images to GHCR with SBOM
   and provenance attestations, `scripts/release_check.py`, `OLH_IMAGE_PREFIX` to deploy published images,
   contributor guide, code of conduct, issue and pull request templates, this changelog.

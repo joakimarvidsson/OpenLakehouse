@@ -8,6 +8,8 @@
 #   ./olh status    show service health (all profiles)
 #   ./olh logs [s]  follow logs
 #   ./olh spark-submit APP [ARGS]  run a Spark batch job in a one-off container (full profile)
+#   ./olh assistant enable [MODEL]  run the workspace assistant on a local Ollama model (ADR-0030) and pull it
+#   ./olh assistant pull|disable    download the configured model again / turn the assistant off
 #   ./olh backup    write a backup archive to ./backups
 #   ./olh restore F restore a backup archive (stops the platform first)
 #   ./olh destroy   stop and DELETE all data volumes (asks for confirmation)
@@ -55,8 +57,11 @@ if [[ "$PROFILE" == "full" ]]; then
   export OLH_SPARK_CONNECT_URL="${OLH_SPARK_CONNECT_URL:-sc://spark:15002}"
 fi
 
+# The opt-in assistant model server (ADR-0030) runs with either profile once enabled.
+EXTRA_PROFILES=()
+[[ "$(env_get OLH_ASSISTANT_ENABLED)" == "1" ]] && EXTRA_PROFILES=(--profile assistant)
 compose() {
-  docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" --profile "$PROFILE" "$@"
+  docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" --profile "$PROFILE" ${EXTRA_PROFILES[@]+"${EXTRA_PROFILES[@]}"} "$@"
 }
 # Host directory for the exported CA certificate (ca.crt only; the CA key stays in the tls-ca volume).
 TLS_DIR="$ROOT/.tls/$PROJECT"
@@ -70,7 +75,7 @@ export_ca() {
 }
 # down/status/logs act on every profile, so nothing started with --profile full is left behind.
 compose_all() {
-  docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" --profile lite --profile full "$@"
+  docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" --profile lite --profile full --profile assistant "$@"
 }
 
 rand() { python3 -c "import secrets;print(secrets.token_urlsafe($1))"; }
@@ -240,6 +245,46 @@ cmd_tls_rotate() {
 }
 cmd_restore() { "$ROOT/scripts/restore.sh" "$@"; }
 
+env_set() {  # env_set KEY VALUE: replace or append one line of .env
+  if grep -q "^$1=" "$ENV_FILE"; then
+    sed -i "s|^$1=.*|$1=$2|" "$ENV_FILE"
+  else
+    (umask 077; echo "$1=$2" >>"$ENV_FILE")
+  fi
+}
+
+# Workspace assistant (ADR-0030): Ollama in the `assistant` profile; the API reaches it at http://ollama:11434/v1.
+cmd_assistant() {
+  [[ -f "$ENV_FILE" ]] || cmd_init
+  case "${1:-}" in
+    enable)
+      local model="${2:-$(env_get OLH_ASSISTANT_MODEL)}"
+      model="${model:-qwen2.5-coder:7b}"
+      [[ "$model" =~ ^[A-Za-z0-9._/:-]+$ ]] || { echo "invalid model name: $model" >&2; exit 2; }
+      env_set OLH_ASSISTANT_ENABLED 1
+      env_set OLH_ASSISTANT_URL http://ollama:11434/v1
+      env_set OLH_ASSISTANT_MODEL "$model"
+      EXTRA_PROFILES=(--profile assistant)
+      cmd_up
+      cmd_assistant pull
+      ;;
+    pull)
+      local model; model="$(env_get OLH_ASSISTANT_MODEL)"
+      echo "Downloading $model (several GB for 7B models; needs internet access)..."
+      compose exec -T ollama ollama pull "${model:-qwen2.5-coder:7b}"
+      echo "Assistant ready: open the SQL editor and use Ask."
+      ;;
+    disable)
+      env_set OLH_ASSISTANT_ENABLED 0
+      sed -i '/^OLH_ASSISTANT_URL=http:\/\/ollama:11434/d' "$ENV_FILE"
+      compose_all stop ollama >/dev/null 2>&1 || true
+      EXTRA_PROFILES=()
+      cmd_up
+      ;;
+    *) echo "usage: ./olh assistant enable [MODEL] | pull | disable" >&2; exit 2 ;;
+  esac
+}
+
 case "${1:-help}" in
   init) cmd_init ;;
   up) cmd_up ;;
@@ -253,5 +298,6 @@ case "${1:-help}" in
   destroy) cmd_destroy ;;
   compose) shift; compose "$@" ;;
   spark-submit) shift; cmd_spark_submit "$@" ;;
-  *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//' ;;
+  assistant) shift; cmd_assistant "$@" ;;
+  *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac

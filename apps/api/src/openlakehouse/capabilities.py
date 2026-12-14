@@ -218,7 +218,15 @@ CAPABILITIES: list[dict[str, Any]] = [
         "M7",
         "ADR-0025: /api/mcp, API-token auth, reader catalog only, audited",
     ),
-    _c("ai", "AI-assisted SQL and explanations (local LLM)", "planned", "M7"),
+    _c(
+        "ai",
+        "AI-assisted SQL and explanations (local LLM)",
+        "implemented",
+        "M7",
+        "Opt-in (ADR-0030): SQL editor Ask panel; any OpenAI-compatible endpoint, Ollama bundled via "
+        "`./olh assistant enable`. Sends the question and readable table schemas, never rows; suggestions are "
+        "checked by the SQL guard and never executed by the assistant",
+    ),
 ]
 
 
@@ -230,6 +238,7 @@ _RUNTIME_ROWS = {
     "Spark": "spark",
     "Notebooks (Marimo)": "notebooks",
     "Experiment tracking and model registry (MLflow)": "mlflow",
+    "AI-assisted SQL and explanations (local LLM)": "assistant",
 }
 
 
@@ -248,6 +257,12 @@ def capabilities_with_runtime() -> list[dict[str, Any]]:
         if kind == "dagster":
             rt = {"executor": st["executor"], **st["dagster"]}
             active = st["executor"] == "dagster"
+        elif kind == "assistant":
+            from .config import get_settings
+
+            s = get_settings()
+            rt = {"configured": bool(s.assistant_url), "model": s.assistant_model if s.assistant_url else None}
+            active = rt["configured"]
         elif kind == "marquez":
             rt = {"endpoint": st["lineage_export"]["endpoint"], **st["lineage_export"]["marquez"]}
             active = st["lineage_export"]["configured"]

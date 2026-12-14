@@ -5,6 +5,7 @@ import { useSearchParams } from "react-router";
 import { errorMessage, saveBlob } from "../api/client";
 import { api } from "../api/endpoints";
 import type { ExecuteResult, SqlSchema } from "../api/types";
+import { AssistantPanel } from "../components/Assistant";
 import { CodeEditor, type CodeEditorHandle } from "../components/CodeEditor";
 import { Icon } from "../components/Icon";
 import { ResultTable } from "../components/ResultTable";
@@ -535,12 +536,19 @@ export default function SqlEditorPage() {
           tabs={[
             { id: "history", label: "History" },
             { id: "saved", label: "Saved" },
+            { id: "ask", label: "Ask" },
           ]}
           active={side}
           onChange={setSide}
           testIdPrefix="sql-side"
         />
-        <div className="sql-side-body">{side === "history" ? <HistoryPanel onLoad={load} /> : <SavedPanel onLoad={load} />}</div>
+        <div className="sql-side-body">
+          {side === "history" && <HistoryPanel onLoad={load} />}
+          {side === "saved" && <SavedPanel onLoad={load} />}
+          {side === "ask" && (
+            <AssistantPanel engine={engine} canUse={canRun} getSql={() => editor.current?.getText() ?? ""} onUse={load} />
+          )}
+        </div>
       </aside>
       <SaveDialog open={saving} onClose={() => setSaving(false)} getSql={() => editor.current?.getText() ?? ""} />
     </div>

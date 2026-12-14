@@ -1,6 +1,9 @@
 import { download, request } from "./client";
 import type {
   ApiToken,
+  AssistantExplanation,
+  AssistantSql,
+  AssistantStatus,
   ApiTokenCreated,
   AuditEntry,
   Backfill,
@@ -112,6 +115,11 @@ export const api = {
   exportQuery: (sql: string, format: "csv" | "parquet") =>
     download("/sql/export", { sql, format }, `query-result.${format}`),
   sqlSchema: () => request<SqlSchema>("/sql/schema"),
+  assistantStatus: () => request<AssistantStatus>("/assistant/status"),
+  assistantSql: (body: { question: string; engine?: string; tables?: string[] }, signal?: AbortSignal) =>
+    request<AssistantSql>("/assistant/sql", { method: "POST", body, signal }),
+  assistantExplain: (body: { sql: string; engine?: string }, signal?: AbortSignal) =>
+    request<AssistantExplanation>("/assistant/explain", { method: "POST", body, signal }),
 
   dashboards: (project?: string) => request<DashboardSummary[]>("/dashboards", { query: { project } }),
   dashboard: (id: string) => request<Dashboard>(`/dashboards/${enc(id)}`),

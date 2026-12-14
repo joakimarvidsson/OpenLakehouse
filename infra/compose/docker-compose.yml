@@ -485,6 +485,42 @@ services:
       retries: 30
     networks: [lakehouse]
 
+  # Workspace assistant model server (ADR-0030), opt-in: `./olh assistant enable` adds the `assistant` profile.
+  # Ollama (MIT) serves an OpenAI-compatible API to the api service only: no published port, no platform
+  # credentials, no data. It needs internet access only to download models (`./olh assistant pull`).
+  ollama-init:  # gives the model volume to the unprivileged ollama user, then exits
+    image: ollama/ollama:0.40.18
+    profiles: [assistant]
+    entrypoint: ["chown", "65534:65534", "/models"]
+    volumes:
+      - ollama-models:/models
+    network_mode: none
+  ollama:
+    <<: *restart
+    image: ollama/ollama:0.40.18
+    profiles: [assistant]
+    depends_on:
+      ollama-init: { condition: service_completed_successfully }
+    user: "65534:65534"
+    read_only: true
+    environment:
+      HOME: /models
+      OLLAMA_MODELS: /models/blobs
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_KEEP_ALIVE: ${OLH_ASSISTANT_KEEP_ALIVE:-30m}
+      OLLAMA_NUM_PARALLEL: "2"
+    tmpfs:
+      - /tmp:uid=65534,gid=65534
+    volumes:
+      - ollama-models:/models
+    mem_limit: ${OLH_ASSISTANT_MEM_LIMIT:-12g}
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    networks: [lakehouse]
+
   # ------------------------------------------------------------------ engines (full profile, ADR-0018)
 
   # Trino 483, single node. Catalogs `lakehouse` (Polaris reader principal) and `lakehouse_rw` (writer
@@ -562,6 +598,8 @@ volumes:
   # web, read-only (ADR-0024).
   tls-ca:
   tls-data:
+  # Assistant model weights (ADR-0030), only with the assistant profile.
+  ollama-models:
 
 networks:
   lakehouse:

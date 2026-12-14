@@ -101,6 +101,17 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | Metrics (full profile): the bundled Prometheus scrapes the API (`up == 1`) and loads the starter alert rules | 🟡 | `test_16_metrics.py::test_prometheus_scrapes_the_api` (`OLH_ACC_PROFILE=full scripts/acceptance.sh`) |
 | Supply chain: SBOM of the locked environment, licence policy (AGPL, SSPL, BSL, ELv2 and GPL denied; LGPL reported), secret scan against a reviewed baseline; scanners pinned | ✅ | `scripts/supply-chain.sh` (writes `reports/supply-chain/`) |
 
+### M7 — workspace assistant (ADR-0030)
+| Gate | Status | Test |
+|---|---|---|
+| A question becomes checked SQL built from the live catalog's schemas; the user runs it with their own role and it returns the same rows as the hand-written query | ✅ | `tests/e2e/test_17_assistant.py::test_suggestion_from_live_catalog_runs_with_the_users_role`; `apps/api/tests/test_assistant.py::test_suggest_sql_sends_schemas_not_rows_and_never_executes` |
+| The model receives schemas, never table rows | ✅ | `test_17_assistant.py::test_suggestion_from_live_catalog_runs_with_the_users_role`; `test_assistant.py::test_suggest_sql_sends_schemas_not_rows_and_never_executes` |
+| Destructive, multi-statement, unknown-table and table-function suggestions are refused after one repair round; the assistant never executes anything | ✅ | `test_17_assistant.py::test_destructive_suggestion_is_refused_and_nothing_runs`; `test_assistant.py::test_validate`, `::test_invalid_answer_gets_one_repair_round`, `::test_still_invalid_after_repair_is_returned_flagged` |
+| Roles (viewer 403, analyst and up), audit, 503 when not configured, 502 on model failure, 429 when busy | ✅ | `test_assistant.py::test_roles_status_and_errors`; `test_17_assistant.py::test_status_and_roles` |
+| SQL editor Ask panel: suggest, use in editor, run, explain | ✅ | `tests/browser/test_assistant.py`; `apps/web/src/components/Assistant.test.tsx` |
+| A real local model's suggestions execute to the correct answers | 🟡 | `apps/api/tests/test_assistant_model.py` (needs `OLH_ASSISTANT_TEST_URL`; passed 3 of 3 with Ollama 0.40.18 and qwen2.5-coder:1.5b on 2026-12-14, not run in CI) |
+| Bundled Ollama service via `./olh assistant enable` | 🟡 | compose config validated; non-root read-only container smoke-tested by hand; no automated test |
+
 ### M8 — release engineering (ADR-0029)
 | Gate | Status | Test |
 |---|---|---|

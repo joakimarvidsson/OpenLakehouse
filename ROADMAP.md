@@ -76,8 +76,12 @@ container image scanning (the SBOM covers the Python lock only); a recovery runb
 ## M7 — AI-native 🟡
 Done (ADR-0025): MCP server at `/api/mcp` (Streamable HTTP, API-token auth, role-filtered read-only tools on the reader
 catalog, audited; client setup in docs/mcp.md). Tests: `apps/api/tests/test_mcp.py`, `tests/e2e/test_13_mcp.py`.
-Remaining: model-provider abstraction (Ollama default, optional), NL→SQL and explanations in the workspace, MCP
-resources/prompts, OAuth for MCP clients (with OIDC, M6 part 2).
+Done (ADR-0030): workspace assistant in the SQL editor (Ask): NL→SQL and query explanations through any
+OpenAI-compatible endpoint, opt-in Ollama (`./olh assistant enable`); schemas only, never rows; suggestions checked
+and never executed. Tests: `apps/api/tests/test_assistant.py`, `tests/e2e/test_17_assistant.py`,
+`tests/browser/test_assistant.py`, optional real-model `apps/api/tests/test_assistant_model.py`.
+Remaining: multi-turn chat, retrieval over table docs, MCP resources/prompts, OAuth for MCP clients (with OIDC,
+M6 part 2), GPU scheduling for the model server.
 
 ## M8 — Open-source release 🟡
 Done (ADR-0029): contributor guide, code of conduct, security policy, changelog, issue and PR templates, tag-driven

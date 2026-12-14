@@ -17,7 +17,12 @@ M8 release engineering (ADR-0029): CONTRIBUTING, CODE_OF_CONDUCT (Contributor Co
 CHANGELOG, issue/PR templates, tag-driven `release.yml` (GHCR images with SBOM and provenance), `scripts/release_check.py`
 (also run in CI with `scripts/supply-chain.sh`), `OLH_IMAGE_PREFIX` to deploy published images (docs/releasing.md).
 Tests: `apps/api/tests/test_release.py` (6). No release tagged yet.
-Next candidates: M7 NL→SQL with a local model (Ollama), M2 file-arrival sensors, M6 OIDC.
+Release engineering merged (PR #6, 96df176, CI green).
+M7 workspace assistant (ADR-0030): SQL editor Ask panel, `/api/assistant/{status,sql,explain}`, opt-in Ollama via
+`./olh assistant enable`. Unit 15 (`test_assistant.py`), web 5 (`Assistant.test.tsx`); e2e `test_17_assistant.py`
+and browser `test_assistant.py` run in acceptance against the scripted model fixture. Real model: Ollama 0.40.18 +
+qwen2.5-coder:1.5b on CPU answered 3 of 3 questions correctly (`test_assistant_model.py`, 14 s, 2026-12-14).
+Next candidates: M2 file-arrival sensors, M6 OIDC (Keycloak), M4 feature framework.
 
 ## Earlier state (2026-12-04)
 

@@ -1,0 +1,324 @@
+"""Workspace assistant (ADR-0030): natural language to SQL, and SQL explanations, with a pluggable model.
+
+The model sits behind an OpenAI-compatible ``/chat/completions`` endpoint (Ollama's ``/v1`` by default; vLLM,
+llama.cpp server and hosted providers speak the same protocol). The assistant:
+
+* sends only the question and the *schemas* (table and column names and types) of tables the read-only catalog
+  can see, never table rows;
+* treats the model's answer as untrusted: the SQL must be exactly one read-only query that passes the platform's
+  SQL guard and names only tables that were in its context, or it is sent back once for repair and otherwise
+  returned with ``valid: false``;
+* never executes anything. The user reviews the SQL and runs it through the SQL service with their own role.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field
+from typing import Any, Literal
+
+import httpx
+import sqlglot
+from sqlglot import exp
+
+from .config import get_settings
+from .lakehouse.query import CATALOG_ALIAS, SqlRejected, check_allowed
+
+Engine = Literal["duckdb", "trino"]
+MAX_COLUMNS = 60  # per table in the prompt; wide tables are cut, and the prompt says so
+_WORD = re.compile(r"[a-z0-9]+")
+_STOP = {
+    "the",
+    "and",
+    "for",
+    "with",
+    "from",
+    "what",
+    "which",
+    "show",
+    "give",
+    "list",
+    "per",
+    "by",
+    "of",
+    "in",
+    "is",
+    "are",
+    "was",
+    "how",
+    "many",
+    "much",
+    "each",
+    "all",
+    "top",
+    "last",
+    "me",
+    "a",
+    "an",
+    "to",
+    "on",
+}
+_LAYER_BOOST = {"gld": 0.3, "slv": 0.2, "plt": 0.1, "brz": 0.0}
+
+
+class AssistantUnavailable(RuntimeError):
+    """The assistant is not configured, or the model endpoint failed."""
+
+
+@dataclass
+class TableContext:
+    namespace: str
+    name: str
+    columns: list[tuple[str, str]] = field(default_factory=list)
+
+    @property
+    def fqn(self) -> str:
+        return f"{CATALOG_ALIAS}.{self.namespace}.{self.name}"
+
+
+# ---- context ----------------------------------------------------------------------------------------------------
+
+
+def _tokens(text: str) -> set[str]:
+    out = set()
+    for w in _WORD.findall(text.lower()):
+        if w in _STOP or len(w) < 2:
+            continue
+        out.add(w)
+        if len(w) > 3 and w.endswith("s"):
+            out.add(w[:-1])  # "trades" matches "trade"
+    return out
+
+
+def rank_tables(question: str, tables: list[tuple[str, str]], pinned: list[str], k: int) -> list[tuple[str, str]]:
+    """Pick up to ``k`` (namespace, table) pairs for the prompt: pinned ones first, then by name overlap with the
+    question (Gold before Silver before Bronze on ties). Deterministic."""
+    q = _tokens(question)
+    available = set(tables)
+    chosen = [t for t in (tuple(x.split(".", 1)) for x in pinned) if t in available]
+
+    def score(t: tuple[str, str]) -> tuple[float, str, str]:
+        ns, name = t
+        words = _tokens(name.replace("_", " ")) | _tokens(ns.replace("_", " "))
+        s = len(q & words) + _LAYER_BOOST.get(ns[:3], 0.0)
+        return (-s, ns, name)
+
+    rest = sorted((t for t in tables if t not in chosen), key=score)
+    return (chosen + rest)[:k]
+
+
+def list_all_tables() -> list[tuple[str, str]]:
+    """Every (namespace, table) the read-only catalog lists."""
+    from .lakehouse.catalog import get_catalog
+
+    cat = get_catalog("read")
+    out = []
+    for ns in cat.list_namespaces():
+        name = ".".join(ns)
+        out.extend((name, t[-1]) for t in cat.list_tables(name))
+    return out
+
+
+def load_columns(namespace: str, table: str) -> list[tuple[str, str]]:
+    from .lakehouse.catalog import get_catalog
+
+    tbl = get_catalog("read").load_table(f"{namespace}.{table}")
+    return [(f.name, str(f.field_type)) for f in tbl.schema().fields]
+
+
+def gather_context(question: str, pinned: list[str], k: int) -> list[TableContext]:
+    picked = rank_tables(question, list_all_tables(), pinned, k)
+    return [TableContext(ns, name, load_columns(ns, name)) for ns, name in picked]
+
+
+# ---- prompts ----------------------------------------------------------------------------------------------------
+
+
+def _schema_block(tables: list[TableContext]) -> str:
+    lines = []
+    for t in tables:
+        cols = ", ".join(f"{c} {ty}" for c, ty in t.columns[:MAX_COLUMNS])
+        more = f", ... ({len(t.columns) - MAX_COLUMNS} more columns)" if len(t.columns) > MAX_COLUMNS else ""
+        lines.append(f"- {t.fqn}({cols}{more})")
+    return "\n".join(lines) or "(no tables are visible)"
+
+
+def sql_messages(question: str, tables: list[TableContext], engine: Engine) -> list[dict[str, str]]:
+    dialect = "DuckDB" if engine == "duckdb" else "Trino"
+    system = (
+        f"You write one {dialect} SQL query for an Apache Iceberg lakehouse. Rules:\n"
+        "1. Exactly one read-only statement: SELECT or WITH ... SELECT. Never INSERT, UPDATE, DELETE, CREATE, "
+        "DROP, ATTACH, COPY, SET or PRAGMA.\n"
+        f"2. Only use the tables listed below, always fully qualified as {CATALOG_ALIAS}.<namespace>.<table>, "
+        "and only their listed columns.\n"
+        "3. Add a LIMIT of at most 1000 unless the query aggregates to a few rows.\n"
+        '4. Reply with JSON only: {"sql": "<query>", "explanation": "<one or two sentences>"}. If the tables '
+        'cannot answer the question, reply {"sql": "", "explanation": "<what is missing>"}.\n\n'
+        f"Tables:\n{_schema_block(tables)}"
+    )
+    return [{"role": "system", "content": system}, {"role": "user", "content": question}]
+
+
+def explain_messages(sql: str, tables: list[TableContext]) -> list[dict[str, str]]:
+    system = (
+        "Explain what this SQL query returns, for a data analyst, in at most five short sentences of plain "
+        "language. Mention filters, joins and aggregations, and anything surprising. Do not rewrite the query.\n\n"
+        f"Tables it may use:\n{_schema_block(tables)}"
+    )
+    return [{"role": "system", "content": system}, {"role": "user", "content": sql}]
+
+
+# ---- model ------------------------------------------------------------------------------------------------------
+
+
+def configured() -> bool:
+    return bool(get_settings().assistant_url)
+
+
+def chat(messages: list[dict[str, str]]) -> str:
+    """One non-streaming chat completion; returns the assistant message text."""
+    s = get_settings()
+    if not s.assistant_url:
+        raise AssistantUnavailable("The assistant is not configured (set OLH_ASSISTANT_URL)")
+    headers = {"Content-Type": "application/json"}
+    if s.assistant_api_key:
+        headers["Authorization"] = f"Bearer {s.assistant_api_key.get_secret_value()}"
+    body = {"model": s.assistant_model, "messages": messages, "temperature": 0, "stream": False}
+    try:
+        r = httpx.post(
+            s.assistant_url.rstrip("/") + "/chat/completions", json=body, headers=headers, timeout=s.assistant_timeout_s
+        )
+    except httpx.HTTPError as e:
+        raise AssistantUnavailable(f"Model endpoint unreachable: {type(e).__name__}") from None
+    if r.status_code != 200:
+        raise AssistantUnavailable(f"Model endpoint returned HTTP {r.status_code}: {r.text[:200]}")
+    try:
+        return str(r.json()["choices"][0]["message"]["content"] or "")
+    except (ValueError, KeyError, IndexError, TypeError):
+        raise AssistantUnavailable("Model endpoint returned an unexpected response") from None
+
+
+# ---- parsing and validation -------------------------------------------------------------------------------------
+
+
+def parse_reply(text: str) -> tuple[str, str]:
+    """(sql, explanation) from a model reply: the JSON object we asked for, else a fenced SQL block, else the text."""
+    text = text.strip()
+    text = re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()  # reasoning models
+    fenced_json = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.S)
+    candidates = [fenced_json.group(1)] if fenced_json else []
+    start, end = text.find("{"), text.rfind("}")
+    if start != -1 and end > start:
+        candidates.append(text[start : end + 1])
+    for c in candidates:
+        try:
+            obj = json.loads(c)
+        except ValueError:
+            continue
+        if isinstance(obj, dict) and "sql" in obj:
+            return str(obj.get("sql") or "").strip(), str(obj.get("explanation") or "").strip()
+    fenced = re.search(r"```(?:sql)?\s*(.*?)```", text, re.S | re.I)
+    if fenced:
+        rest = (text[: fenced.start()] + text[fenced.end() :]).strip()
+        return fenced.group(1).strip(), rest
+    return text, ""
+
+
+def referenced_tables(sql: str, engine: Engine) -> set[str]:
+    """Fully qualified tables a query reads (CTE names excluded); raises SqlRejected on a parse error."""
+    try:
+        trees = sqlglot.parse(sql, read=engine)
+    except sqlglot.errors.ParseError as e:
+        raise SqlRejected(f"SQL parse error: {str(e)[:300]}") from None
+    out = set()
+    for tree in trees:
+        if tree is None:
+            continue
+        ctes = {c.alias_or_name.lower() for c in tree.find_all(exp.CTE)}
+        for t in tree.find_all(exp.Table):
+            if not t.catalog and not t.db and t.name.lower() in ctes:
+                continue
+            name = ".".join(p for p in (t.catalog, t.db, t.name) if p).lower()
+            out.add(name or t.sql(dialect=engine)[:80])  # a table function such as read_csv(...)
+    return out
+
+
+def validate(sql: str, engine: Engine, allowed: set[str]) -> str | None:
+    """None when ``sql`` is one read-only query over ``allowed`` tables; otherwise the reason it is not."""
+    if not sql:
+        return "The model did not return a query"
+    try:
+        trees = [t for t in sqlglot.parse(sql, read=engine) if t is not None]
+        if len(trees) != 1:
+            return "Submit one statement at a time"
+        if not isinstance(trees[0], exp.Query):
+            return "Only SELECT queries are suggested"
+        if engine == "duckdb":
+            check_allowed(sql, "read")  # the same guard the SQL service applies before running anything
+        tables = referenced_tables(sql, engine)
+    except SqlRejected as e:
+        return str(e)
+    except sqlglot.errors.ParseError as e:
+        return f"SQL parse error: {str(e)[:300]}"
+    unknown = sorted(t for t in tables if t not in allowed)
+    if unknown:
+        return f"Unknown or unqualified tables: {', '.join(unknown)} (use {CATALOG_ALIAS}.<namespace>.<table>)"
+    if not tables:
+        return "The query reads no lakehouse table"
+    return None
+
+
+# ---- entry points -----------------------------------------------------------------------------------------------
+
+
+def generate_sql(question: str, pinned: list[str], engine: Engine = "duckdb") -> dict[str, Any]:
+    """Suggest SQL for ``question``. One repair round when the first answer fails validation."""
+    s = get_settings()
+    if not configured():
+        raise AssistantUnavailable("The assistant is not configured (set OLH_ASSISTANT_URL)")
+    tables = gather_context(question, pinned, s.assistant_max_tables)
+    allowed = {t.fqn.lower() for t in tables}
+    messages = sql_messages(question, tables, engine)
+    attempts = 0
+    while True:
+        attempts += 1
+        reply = chat(messages)
+        sql, explanation = parse_reply(reply)
+        sql = sql.strip().rstrip(";").strip()
+        if sql:
+            error = validate(sql, engine, allowed)
+        else:  # the model says the tables cannot answer the question, which is a valid answer when it says why
+            error = None if explanation else "The model did not return a query"
+        if error is None or attempts >= 2:
+            break
+        messages = [
+            *messages,
+            {"role": "assistant", "content": reply},
+            {"role": "user", "content": f"That query was rejected: {error}. Reply with corrected JSON only."},
+        ]
+    return {
+        "sql": sql,
+        "explanation": explanation,
+        "valid": bool(sql) and error is None,
+        "error": error,
+        "tables": [t.fqn for t in tables],
+        "engine": engine,
+        "model": s.assistant_model,
+        "attempts": attempts,
+    }
+
+
+def explain_sql(sql: str, engine: Engine = "duckdb") -> dict[str, Any]:
+    s = get_settings()
+    if not configured():
+        raise AssistantUnavailable("The assistant is not configured (set OLH_ASSISTANT_URL)")
+    try:
+        names = referenced_tables(sql, engine)
+    except SqlRejected:
+        names = set()
+    known = {f"{CATALOG_ALIAS}.{ns}.{t}".lower(): (ns, t) for ns, t in list_all_tables()}
+    tables = [TableContext(ns, t, load_columns(ns, t)) for key, (ns, t) in sorted(known.items()) if key in names]
+    text = chat(explain_messages(sql, tables[: s.assistant_max_tables]))
+    text = re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
+    return {"explanation": text, "model": s.assistant_model}

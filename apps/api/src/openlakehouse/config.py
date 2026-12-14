@@ -113,6 +113,15 @@ class Settings(BaseSettings):
     # Extra browser origins allowed to call /api/mcp (comma-separated); same-origin requests are always allowed.
     mcp_allowed_origins: str = ""
 
+    # Workspace assistant (ADR-0030): natural language -> SQL with a model behind an OpenAI-compatible
+    # chat-completions endpoint (Ollama by default). Off unless assistant_url is set. Only the question and the
+    # schemas of readable tables are sent to the model, never table rows.
+    assistant_url: str | None = Field(None, description="e.g. http://ollama:11434/v1")
+    assistant_model: str = "qwen2.5-coder:7b"
+    assistant_api_key: SecretStr | None = None
+    assistant_timeout_s: float = 120.0
+    assistant_max_tables: int = Field(8, ge=1, le=40)
+
     # Limits
     max_concurrent_runs: int = 2
     scheduler_enabled: bool = True

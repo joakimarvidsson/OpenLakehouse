@@ -7,8 +7,8 @@ one unified workspace. No SaaS accounts, no telemetry, no proprietary dependenci
 > **Status: pre-1.0, under active development.** Tested end to end: RustFS → Polaris → Iceberg → DuckDB → API →
 > unified UI, Bronze/Silver/Gold pipelines, dbt-style SQL models, cron and table-change triggers, marimo notebooks,
 > Trino/Spark and Dagster (full profile), ML with MLflow, dashboards, API tokens, TLS, encrypted backups, Prometheus
-> metrics and a read-only [MCP server](docs/mcp.md) for AI assistants. SSO and the in-workspace assistant are on the
-> [roadmap](ROADMAP.md) and are shown as *not available yet* in the UI. See the honest
+> metrics, a read-only [MCP server](docs/mcp.md) for AI assistants and an opt-in SQL assistant on a local model.
+> SSO is on the [roadmap](ROADMAP.md); planned features are shown as *not available yet* in the UI. See the honest
 > [capability matrix](docs/parity-matrix.md), [acceptance gates](ACCEPTANCE.md) and [changelog](CHANGELOG.md).
 
 ## Quick start (Linux or macOS with Docker)
