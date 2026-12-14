@@ -91,4 +91,27 @@ describe("CreateScheduleForm", () => {
     expect(body.watch_tables).toEqual(["slv_markets.ohlcv_daily", "gld_x.y"]);
     expect(body).not.toHaveProperty("cron");
   });
+
+  it("creates a file-arrival trigger with the landing path", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response("{}", { status: 201 }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <CreateScheduleForm pipelines={PIPELINES} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const user = userEvent.setup();
+    await user.type(screen.getByTestId("schedule-name"), "on-orders");
+    await user.selectOptions(screen.getByTestId("schedule-trigger-type"), "file");
+    expect(screen.queryByTestId("schedule-cron")).toBeNull();
+    await user.type(screen.getByTestId("schedule-watch-path"), " landing/orders/*.csv ");
+    await user.click(screen.getByTestId("schedule-create"));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const body = JSON.parse(String(fetchMock.mock.calls[0]![1]?.body));
+    expect(body.watch_path).toBe("landing/orders/*.csv");
+    expect(body).not.toHaveProperty("cron");
+    expect(body).not.toHaveProperty("watch_tables");
+  });
 });

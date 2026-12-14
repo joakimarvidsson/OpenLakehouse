@@ -12,6 +12,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 No version has been released yet. The tree carries version 0.1.0; the first tag will publish everything below.
 
 ### Added
+- File-arrival triggers (ADR-0031): a schedule can watch `landing/<folder>/<glob>` and run a pipeline such as
+  `ingest_file` once per new file, oldest first.
 - Workspace assistant (ADR-0030): Ask panel in the SQL editor turns questions into checked SQL and explains
   queries, on a local model (`./olh assistant enable` runs Ollama) or any OpenAI-compatible endpoint. Sends schemas,
   never rows; never executes.

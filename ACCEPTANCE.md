@@ -62,6 +62,7 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | Trino service-user ACL and Spark Connect token enforced | ✅ | `test_07_engines.py::test_trino_access_control_for_service_users`, `test_spark_connect_requires_token` |
 | Retries with back-off, backfills, cancellation | ✅ | `tests/e2e/test_04_orchestration.py` |
 | Table-change triggers: a new snapshot of a watched table fires the schedule once (trigger `table`); the first check is a baseline; a run's own write to a watched table does not re-fire it; changes during an active run fire after it | ✅ | `tests/e2e/test_15_table_triggers.py`; `apps/api/tests/test_table_triggers.py` |
+| File-arrival triggers: each file uploaded to a watched landing folder after the baseline fires exactly one `ingest_file` run with `source` set to it, one at a time, oldest first; non-matching files and files present at the baseline fire nothing; manual run refused | ✅ | `tests/e2e/test_18_file_triggers.py`; `apps/api/tests/test_file_triggers.py` |
 | Declarative data contracts (Pandera) block bad Silver/Gold writes | ✅ | `apps/api/tests/test_quality.py`, `domains/markets/tests/test_rules.py`, `test_lineage_and_quality` |
 | Deterministic synthetic fixtures | ✅ | `domains/markets/tests/test_synthetic.py` |
 | Ingestion connectors: Postgres table/query → Bronze (append, incremental watermark, merge on key) | ✅ | `tests/e2e/test_05_connectors.py::test_ingest_sql_*`, `packages/connectors/tests/test_connectors_sql.py` |

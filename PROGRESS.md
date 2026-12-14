@@ -22,7 +22,10 @@ M7 workspace assistant (ADR-0030): SQL editor Ask panel, `/api/assistant/{status
 `./olh assistant enable`. Unit 15 (`test_assistant.py`), web 5 (`Assistant.test.tsx`); e2e `test_17_assistant.py`
 and browser `test_assistant.py` run in acceptance against the scripted model fixture. Real model: Ollama 0.40.18 +
 qwen2.5-coder:1.5b on CPU answered 3 of 3 questions correctly (`test_assistant_model.py`, 14 s, 2026-12-14).
-Next candidates: M2 file-arrival sensors, M6 OIDC (Keycloak), M4 feature framework.
+Assistant merged (PR #7, f862a90): CI e2e 123 passed incl. `test_17_assistant.py` 4/4, browser 22 incl. `test_assistant.py`.
+M2 file-arrival triggers (ADR-0031): schedules with `watch_path` run once per new landing file. Unit 6
+(`test_file_triggers.py`), web 1 more (`Schedules.test.tsx`), e2e `test_18_file_triggers.py`.
+Next candidates: M6 OIDC (Keycloak), M4 feature framework, dev/test/prod catalogs.
 
 ## Earlier state (2026-12-04)
 

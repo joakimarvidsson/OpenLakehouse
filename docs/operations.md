@@ -198,6 +198,15 @@ engineers and admins can also change things. The AI gateway, secrets and assista
 - Useful queries: `olh_pipeline_last_run_success == 0`, `olh_runs_oldest_queued_age_seconds`,
   `histogram_quantile(0.95, sum by (le, route) (rate(olh_http_request_duration_seconds_bucket[5m])))`.
 
+## File-arrival triggers (ADR-0031)
+- Schedules → Trigger: File arrival, or `POST /api/schedules` with `"watch_path": "landing/orders/*.csv"` and a
+  pipeline that takes `source` (e.g. `ingest_file` with `target_namespace`, `target_table`, `mode`). Upload files
+  with the Files page or `POST /api/files/landing` (`folder=orders`).
+- The folder is listed every `OLH_SENSOR_INTERVAL_S` (default 30 s). Files present when the schedule is created are
+  not ingested; each later file runs once, oldest first, one run at a time. `pending_files` shows the queue.
+- Re-uploading a file under the same name while it is still in the folder does not re-run it; delete it first, or
+  use a new name. Archive processed files periodically: at most 10,000 files are tracked per schedule.
+
 ## Workspace assistant (ADR-0030)
 - Off by default. `./olh assistant enable [MODEL]` adds `OLH_ASSISTANT_ENABLED=1`, `OLH_ASSISTANT_URL=http://ollama:11434/v1`
   and `OLH_ASSISTANT_MODEL` (default `qwen2.5-coder:7b`) to `.env`, starts Ollama (`assistant` profile, no published

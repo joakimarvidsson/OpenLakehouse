@@ -11,6 +11,10 @@ A single background thread ticks every ``OLH_SCHEDULER_TICK_S`` seconds and
    The first check only records a baseline; a commit made by a run of the same schedule never re-fires it (no
    loops when a pipeline writes a table it watches); while the schedule's previous run is still active the
    change is kept pending and fires after that run ends.
+6. checks file-arrival triggers (ADR-0031) on the same interval: a schedule with ``trigger_type="file"`` lists
+   ``landing/<folder>/<glob>`` and queues every file it has not seen; on every tick, while the schedule has no
+   active run, the oldest queued file is submitted as one run with ``source`` set to that file. The first check
+   only records what is already there.
 
 Missed fire times (platform down) are coalesced: an overdue schedule fires once, then its next
 fire time is computed from *now*. A schedule whose previous run is still queued or running is
@@ -22,7 +26,9 @@ Dagster's run status on every tick. Dagster's own schedules and sensors are not 
 
 from __future__ import annotations
 
+import fnmatch
 import logging
+import posixpath
 import threading
 from collections.abc import Callable, Iterable
 from datetime import date, timedelta
@@ -87,6 +93,52 @@ def changed_tables(
     return changed, state
 
 
+# (path "landing/<folder>/<file>", modification time in seconds)
+FileInfo = tuple[str, float]
+FileLister = Callable[[str], list[FileInfo]]
+MAX_TRACKED_FILES = 10_000
+
+
+def list_landing(pattern: str) -> list[FileInfo]:
+    """Files directly in the folder of ``pattern`` (``landing/<folder>/<glob>``) whose name matches the glob."""
+    from pyarrow import fs
+
+    from ..landing import ALLOWED_EXT, folder_key, platform_s3
+
+    folder, glob = pattern.rsplit("/", 1)
+    key = folder_key(folder)
+    infos = platform_s3().get_file_info(fs.FileSelector(key, allow_not_found=True, recursive=False))
+    out: list[FileInfo] = []
+    for i in infos:
+        name = posixpath.basename(i.path)
+        if i.type != fs.FileType.File or not name.lower().endswith(ALLOWED_EXT):
+            continue
+        if fnmatch.fnmatchcase(name, glob):
+            out.append((i.path.split("/", 1)[1], i.mtime.timestamp() if i.mtime else 0.0))
+    return out
+
+
+def new_files(files: list[FileInfo], state: dict | None) -> tuple[list[str], dict]:
+    """Files not seen before (oldest first) and the state to store. The first call only records a baseline.
+
+    ``seen`` is the set of present files already handled (files that disappear are forgotten, so a file uploaded
+    again under the same name later counts as new); ``pending`` keeps queued files across checks.
+    """
+    present = {path for path, _ in files}
+    if not state or "seen" not in state:
+        return [], {"seen": sorted(present)[:MAX_TRACKED_FILES], "pending": []}
+    seen, pending = set(state.get("seen", [])), list(state.get("pending", []))
+    fresh = [p for p, _ in sorted(files, key=lambda f: (f[1], f[0])) if p not in seen and p not in pending]
+    room = max(0, MAX_TRACKED_FILES - len(pending))
+    if len(fresh) > room:
+        log.warning("file trigger: %d new files exceed the %d tracked; the rest wait", len(fresh), MAX_TRACKED_FILES)
+        fresh = fresh[:room]
+    pending.extend(fresh)
+    pending = [p for p in pending if p in present]  # deleted before it ran: nothing to ingest
+    seen = (seen & present) | set(fresh)
+    return fresh, {"seen": sorted(seen)[:MAX_TRACKED_FILES], "pending": pending}
+
+
 def backfill_windows(start: date, end: date, unit: str, size: int = 1) -> list[tuple[date, date]]:
     """Split ``[start, end]`` (inclusive) into consecutive windows of ``size`` days/weeks/months.
 
@@ -116,10 +168,17 @@ def backfill_windows(start: date, end: date, unit: str, size: int = 1) -> list[t
 
 
 class Scheduler:
-    def __init__(self, r: PipelineRunner | None = None, snapshots: SnapshotReader | None = None) -> None:
+    def __init__(
+        self,
+        r: PipelineRunner | None = None,
+        snapshots: SnapshotReader | None = None,
+        lister: FileLister | None = None,
+    ) -> None:
         self.runner = r or runner()
         self.snapshots = snapshots or current_snapshots
+        self.lister = lister or list_landing
         self._last_sensor_check = None
+        self._last_file_check = None
         self._stop = threading.Event()
         self._wake = threading.Event()
         self._thread: threading.Thread | None = None
@@ -169,6 +228,7 @@ class Scheduler:
         self.runner.dispatch_due()
         self._fire_schedules()
         self._check_table_triggers()
+        self._check_file_triggers()
         self._advance_backfills()
         self.runner.dispatch_due()
         self._refresh_dashboards()
@@ -278,6 +338,62 @@ class Scheduler:
                     except (ValueError, TypeError) as e:
                         log.warning("table trigger %s: invalid params: %s", sc.name, e)
                         sc.skipped_count += 1
+                sc.watch_state = state
+            db.commit()
+
+    def _check_file_triggers(self, force: bool = False) -> None:
+        now = utcnow()
+        interval = get_settings().sensor_interval_s
+        scan = force or self._last_file_check is None or (now - self._last_file_check).total_seconds() >= interval
+        with session_scope() as db:
+            sensors = db.scalars(
+                select(Schedule)
+                .where(Schedule.enabled.is_(True), Schedule.trigger_type == "file")
+                .with_for_update(skip_locked=True)
+            ).all()
+            if not sensors:
+                return
+            if scan:
+                self._last_file_check = now
+            for sc in sensors:
+                state = dict(sc.watch_state or {})
+                if scan and sc.watch_path:
+                    try:
+                        files = self.lister(sc.watch_path)
+                    except Exception as e:  # noqa: BLE001 — storage outage: try again next interval, keep state
+                        log.warning("file trigger %s: could not list %s: %s", sc.name, sc.watch_path, e)
+                    else:
+                        fresh, state = new_files(files, state)
+                        sc.last_checked_at = now
+                        if fresh:
+                            log.info("file trigger %s: %d new file(s)", sc.name, len(fresh))
+                pending = list(state.get("pending", []))
+                busy = db.scalar(
+                    select(PipelineRun.id).where(PipelineRun.schedule_id == sc.id, PipelineRun.status.in_(ACTIVE))
+                )
+                if pending and not busy:
+                    path = pending.pop(0)
+                    if sc.pipeline not in self.runner.pipelines:
+                        log.warning("file trigger %s: pipeline %s not installed; skipping", sc.name, sc.pipeline)
+                        sc.skipped_count += 1
+                    else:
+                        try:
+                            sc.last_run_id = self.runner.submit(
+                                sc.pipeline,
+                                {**(sc.params or {}), "source": path},
+                                f"file:{sc.name}"[:64],
+                                trigger="file",
+                                max_retries=sc.max_retries,
+                                retry_delay_s=sc.retry_delay_s,
+                                schedule_id=sc.id,
+                                db=db,
+                            )
+                            sc.last_fired_at = now
+                            log.info("file trigger %s fired for %s", sc.name, path)
+                        except (ValueError, TypeError) as e:
+                            log.warning("file trigger %s: invalid params for %s: %s", sc.name, path, e)
+                            sc.skipped_count += 1
+                    state["pending"] = pending
                 sc.watch_state = state
             db.commit()
 

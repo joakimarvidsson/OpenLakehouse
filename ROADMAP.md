@@ -28,8 +28,8 @@ Done (ADR-0026): SQL models — dbt-style SELECT models per project with `{{ ref
 (`apps/api/tests/test_transform.py`, `tests/e2e/test_14_sql_models.py`, `tests/browser/test_transforms.py`).
 Incremental models (append, or merge on a unique key; `{{ this }}` and `is_incremental()`) included.
 Done (ADR-0027): table-change triggers (schedules with `watch_tables` fire on new snapshots, no self-loops).
-Remaining: file-arrival sensors (landing zone); MySQL e2e; dev/test/prod
-catalogs.
+Done (ADR-0031): file-arrival triggers (schedules with `watch_path` run once per new landing file, in order).
+Remaining: MySQL e2e; dev/test/prod catalogs.
 
 ## M3 — Unified analytics workspace 🟡
 Trino 483 + Spark 4.1 against Polaris; cross-engine read/write compatibility tests; Marimo and
