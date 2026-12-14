@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # ---- build ----
-FROM node:22.23.3-alpine3.24 AS build
+FROM node:22.24.0-alpine3.24 AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 # Optional build secret `build_ca` (extra CA bundle) for builds behind a TLS-intercepting proxy:
@@ -13,7 +13,7 @@ COPY . .
 RUN npm run build
 
 # ---- runtime ----
-FROM nginxinc/nginx-unprivileged:1.31.6-alpine3.24
+FROM nginxinc/nginx-unprivileged:1.31.7-alpine3.24
 # Upstream for /api/ (compose service name by default); override at runtime if needed.
 # OLH_NOTEBOOK_SERVER_TOKEN is set by compose; empty here, so the notebook origin fails closed.
 ENV OLH_API_UPSTREAM=http://api:8000 \
@@ -23,7 +23,10 @@ ENV OLH_API_UPSTREAM=http://api:8000 \
     NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1 \
     OLH_WEB_TLS_PORT=8443
 USER root
-RUN rm -f /etc/nginx/conf.d/default.conf && mkdir -p /etc/nginx/snippets
+# Security updates of the base distribution (ADR-0037): published base images lag the distribution's fixes.
+RUN --mount=type=secret,id=build_ca,required=false \
+    if [ -s /run/secrets/build_ca ]; then export SSL_CERT_FILE=/run/secrets/build_ca; fi; \
+    apk upgrade --no-cache && rm -f /etc/nginx/conf.d/default.conf && mkdir -p /etc/nginx/snippets
 COPY nginx/security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY nginx/notebook-headers.conf /etc/nginx/snippets/notebook-headers.conf
 COPY nginx/mlflow-headers.conf /etc/nginx/snippets/mlflow-headers.conf

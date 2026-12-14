@@ -6,7 +6,7 @@ name: ${OLH_FIXTURES_PROJECT:-openlakehouse-fixtures}
 services:
   synthetic-api:
     # Deterministic synthetic JSON API (stdlib only) for the REST/HTTP connector tests.
-    image: python:3.13.16-slim-bookworm
+    image: python:3.13.18-slim-bookworm
     user: "65534:65534"
     read_only: true
     command: ["python", "/app/synthetic_api.py"]
@@ -23,7 +23,7 @@ services:
 
   fake-model:
     # Scripted OpenAI-compatible model for the assistant tests (ADR-0030); acceptance points OLH_ASSISTANT_URL here.
-    image: python:3.13.16-slim-bookworm
+    image: python:3.13.18-slim-bookworm
     user: "65534:65534"
     read_only: true
     command: ["python", "/app/fake_model.py"]

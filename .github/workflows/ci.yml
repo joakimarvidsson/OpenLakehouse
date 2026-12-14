@@ -27,6 +27,8 @@ jobs:
       - name: Supply-chain checks (SBOM, licence policy, secret scan; also gate releases)
         run: scripts/supply-chain.sh
       - run: python3 scripts/release_check.py
+      - name: Known vulnerabilities in the Python and web locks (pip-audit, npm audit; ADR-0037)
+        run: python3 scripts/vuln_scan.py deps
 
   web:
     runs-on: ubuntu-24.04
@@ -67,6 +69,15 @@ jobs:
         env:
           # The runner is thrown away afterwards; keeping the stack lets the next step collect its logs.
           OLH_ACC_KEEP: "1"
+      - name: Known vulnerabilities in the built images (Grype; ADR-0037)
+        run: |
+          python3 scripts/vuln_scan.py images api=openlakehouse/api:dev web=openlakehouse/web:dev \
+            notebooks=openlakehouse/notebooks:dev mlflow=openlakehouse/mlflow:dev
+      - name: Known vulnerabilities in third-party images used by the run (report only)
+        run: |
+          refs=$(docker images --format '{{.Repository}}:{{.Tag}}' | grep -v -e '^openlakehouse/' -e '<none>' | sort -u)
+          args=$(for r in $refs; do printf '%s=%s ' "$(echo "$r" | tr '/:' '__')" "$r"; done)
+          python3 scripts/vuln_scan.py images --report-only $args
       - name: Collect container logs on failure
         if: failure()
         run: |

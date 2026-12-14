@@ -1,0 +1,37 @@
+{
+  "_doc": "Accepted vulnerabilities (ADR-0037). Each entry: id (CVE/GHSA/PYSEC), scope (python|npm|image), package, optional image (api|web|notebooks|mlflow|spark), reason, review_by (YYYY-MM-DD; a past date fails the scan). Keep this list short.",
+  "exceptions": [
+    {
+      "id": "CVE-2024-37371",
+      "scope": "image",
+      "image": "api",
+      "package": "krb5",
+      "reason": "False positive: /opt/pg17/lib/libkrb5.so.3 is Debian bookworm's libkrb5-3 1.20.1-2+deb12u5 copied with pg_dump (ADR-0024); Grype reads the upstream version 1.20.1 from the binary, Debian fixed this in 1.20.1-2+deb12u2 (DSA-5726-1).",
+      "review_by": "2027-03-31"
+    },
+    {
+      "id": "CVE-2024-37370",
+      "scope": "image",
+      "image": "api",
+      "package": "krb5",
+      "reason": "False positive: Debian bookworm libkrb5-3 1.20.1-2+deb12u5 (pg_dump libraries); fixed in 1.20.1-2+deb12u2 (DSA-5726-1).",
+      "review_by": "2027-03-31"
+    },
+    {
+      "id": "CVE-2025-24528",
+      "scope": "image",
+      "image": "api",
+      "package": "krb5",
+      "reason": "False positive: Debian bookworm libkrb5-3 1.20.1-2+deb12u5 (pg_dump libraries); fixed in 1.20.1-2+deb12u3.",
+      "review_by": "2027-03-31"
+    },
+    {
+      "id": "GHSA-mrhx-c7xc-m3w5",
+      "scope": "image",
+      "image": "notebooks",
+      "package": "zod",
+      "reason": "Bundled in marimo's GitHub Copilot language server (marimo/_lsp/copilot/node_modules), which needs Node.js; the notebooks image has no Node.js runtime, so the code cannot run. Drop when marimo ships zod >= 4.6.6.",
+      "review_by": "2027-03-31"
+    }
+  ]
+}
