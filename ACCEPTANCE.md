@@ -121,6 +121,7 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | Isolated restore of an encrypted archive: persistence fingerprint holds on the restored stack, the running platform is untouched | ✅ | `scripts/acceptance.sh` (backup, `scripts/restore.sh` into `olh-acc-restore`, `test_03_persistence.py`) |
 | Metrics: `/api/metrics` serves platform gauges (runs, queue, scheduler, data quality) and HTTP/SQL series by route template to the metrics token and admins only (other roles 403, bad token 401) | 🟡 | `tests/e2e/test_16_metrics.py::test_metrics_endpoint_access_and_content`; `apps/api/tests/test_metrics.py` |
 | Metrics (full profile): the bundled Prometheus scrapes the API (`up == 1`) and loads the starter alert rules | 🟡 | `test_16_metrics.py::test_prometheus_scrapes_the_api` (`OLH_ACC_PROFILE=full scripts/acceptance.sh`) |
+| Per-user catalog principals: interactive requests use the caller's own Polaris principal (readers only `olh_readers`, engineers also `olh_writers`); a reader-scoped session cannot write even when the principal holds both roles; role downgrade revokes, disable deletes; admins list principals without secrets | ✅ | `tests/e2e/test_23_principals.py`; `apps/api/tests/test_principals.py` |
 | Supply chain: SBOM of the locked environment, licence policy (AGPL, SSPL, BSL, ELv2 and GPL denied; LGPL reported), secret scan against a reviewed baseline; scanners pinned | ✅ | `scripts/supply-chain.sh` (writes `reports/supply-chain/`) |
 
 ### M6 — single sign-on (ADR-0032)

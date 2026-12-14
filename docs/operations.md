@@ -208,6 +208,15 @@ engineers and admins can also change things. The AI gateway, secrets and assista
   The table property `olh.promoted_from` says where the data came from. Promotion reads the table into the API's
   memory, so keep it for curated tables.
 
+## Per-user catalog principals (ADR-0035)
+- Each user or service account that browses or queries the lakehouse gets a Polaris principal `olh_u_<id>` on
+  first use. The table Access tab shows which one a caller uses; admins list them at `GET /api/catalog/principals`.
+- Lowering a role revokes `olh_writers`; disabling an account deletes its principal. If Polaris is down during
+  such a change, the audit log has a `catalog.principal.sync` event with outcome `failed`: repeat the change
+  once Polaris is back (sessions are scoped to the current role meanwhile, so nothing is exposed).
+- Pipelines, schedules, dashboards, Trino and Spark still use the service principals. Set
+  `OLH_CATALOG_USER_PRINCIPALS=false` to use the service principals for everything.
+
 ## Domain applications (ADR-0023)
 - Numerai Classic runs on synthetic Numerai-shaped data only (`numerai_medallion`). No Numerai data or credentials are
   used by any path in this release.

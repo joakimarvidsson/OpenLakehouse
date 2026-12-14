@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from .. import integrations, metrics
 from ..config import get_settings
 from ..db import QueryHistory, SavedQuery, get_db, session_scope, utcnow
-from ..lakehouse.catalog import access_for, get_catalog
+from ..lakehouse.catalog import access_for, principal_catalog
 from ..lakehouse.query import CATALOG_ALIAS, SqlRejected, query_service
 from ..lakehouse.trino_engine import READ_STATEMENT_TYPES, TrinoFailure, trino_service
 from ..schemas import QueryHistoryOut, history_out
@@ -107,7 +107,9 @@ async def execute(body: ExecuteIn, p: Analyst) -> dict[str, Any]:
         if body.engine == "trino":
             res = await run_in_threadpool(trino_service().execute, body.sql, access, body.limit, qid, None, p.username)
         else:
-            res = await run_in_threadpool(query_service().execute, body.sql, access, body.limit, qid, None, None, env)
+            res = await run_in_threadpool(
+                query_service().execute, body.sql, access, body.limit, qid, None, None, env, p
+            )
         status = "succeeded"
     except SqlRejected as e:
         err = str(e)
@@ -256,7 +258,7 @@ async def export(body: ExportIn, p: Analyst) -> Response:
     env = _environment(body.environment)
     try:
         tbl = await run_in_threadpool(
-            query_service().export_arrow, body.sql, access_for(p), get_settings().export_max_rows, env
+            query_service().export_arrow, body.sql, access_for(p), get_settings().export_max_rows, env, p
         )
     except SqlRejected as e:
         raise HTTPException(400, str(e)) from None
@@ -279,7 +281,7 @@ async def export(body: ExportIn, p: Analyst) -> Response:
 
 @router.get("/schema")
 def schema(p: Analyst, environment: str = Query("prod", max_length=16)) -> dict[str, Any]:
-    cat = get_catalog(access_for(p), _environment(environment))
+    cat = principal_catalog(p, _environment(environment))
     tables = []
     for ns_t in cat.list_namespaces():
         ns = ".".join(ns_t)

@@ -55,7 +55,11 @@ def env(control_db, monkeypatch, tmp_path):
         )
     )
     seen = []
-    monkeypatch.setattr(routes, "get_catalog", lambda access, environment="prod": seen.append(access) or cat)
+    from openlakehouse.lakehouse.catalog import access_for
+
+    monkeypatch.setattr(
+        routes, "principal_catalog", lambda p, environment="prod", access=None: seen.append(access_for(p)) or cat
+    )
     sessions = {}
     with session_scope() as db:
         for role in ("viewer", "analyst", "engineer"):

@@ -8,6 +8,10 @@ Security model (enforced by Polaris, not by the UI):
 * ``olh_reader`` principal → principal role ``olh_readers`` → catalog role ``lakehouse_reader``
   (list/read metadata + TABLE_READ_DATA only). Used for ``analyst`` and ``viewer``.
 
+Interactive access (Data Explorer, SQL editor, MCP) uses one Polaris principal per platform user or service
+account instead (``olh_u_<id>``, ADR-0035, ``lakehouse.principals``) in the same principal roles, with a
+session scoped to the one role that matches the caller's effective platform role.
+
 Engines (DuckDB, PyIceberg) authenticate to Polaris with one of these principals; Trino and Spark
 (full profile) have their own principals in the same principal roles (``lakehouse.engines``). So a
 read-only user cannot commit to a table even through raw SQL, whatever the engine. Data files are
@@ -32,6 +36,8 @@ log = logging.getLogger(__name__)
 
 WRITER = "olh_writer"
 READER = "olh_reader"
+WRITERS_ROLE = "olh_writers"
+READERS_ROLE = "olh_readers"
 
 READER_PRIVILEGES = [
     "CATALOG_READ_PROPERTIES",
@@ -156,6 +162,12 @@ class PolarisAdmin:
             json={"principalRole": {"name": principal_role}},
         )
 
+    def revoke_principal_role(self, principal: str, principal_role: str) -> None:
+        self._req("DELETE", f"/principals/{principal}/principal-roles/{principal_role}", ok=(204, 404))
+
+    def delete_principal(self, name: str) -> None:
+        self._req("DELETE", f"/principals/{name}", ok=(204, 404))
+
     def list_grants(self, catalog: str, role: str) -> list[dict]:
         return self._req("GET", f"/catalogs/{catalog}/catalog-roles/{role}/grants").json().get("grants", [])
 
@@ -213,8 +225,8 @@ def bootstrap_lakehouse(settings: Settings | None = None) -> None:
             log.info("created Polaris catalog %s at %s", name, location)
 
     for principal, prole, crole, privileges in (
-        (WRITER, "olh_writers", "lakehouse_writer", WRITER_PRIVILEGES),
-        (READER, "olh_readers", "lakehouse_reader", READER_PRIVILEGES),
+        (WRITER, WRITERS_ROLE, "lakehouse_writer", WRITER_PRIVILEGES),
+        (READER, READERS_ROLE, "lakehouse_reader", READER_PRIVILEGES),
     ):
         admin.ensure_principal_role(prole)
         for catalog in catalogs:

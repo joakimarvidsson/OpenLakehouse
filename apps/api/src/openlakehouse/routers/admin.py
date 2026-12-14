@@ -14,6 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..db import AuditEvent, Project, SqlModel, User, get_db
+from ..lakehouse import principals
 from ..lakehouse.catalog import reset_catalog_cache
 from ..lakehouse.polaris import rotate_service_credentials
 from ..lakehouse.query import query_service
@@ -157,6 +158,9 @@ def update_user(user_id: str, body: UserPatch, p: Admin, db: Annotated[Session, 
     if body.password:
         u.password_hash = hash_password(body.password)
     db.commit()
+    if body.role is not None or body.disabled:
+        # Per-user catalog principal (ADR-0035): revoke what the new role does not allow, delete when disabled.
+        principals.access_changed(u.id, u.username, None if u.disabled else u.role)
     audit(
         "user.update",
         "allowed",

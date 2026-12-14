@@ -153,7 +153,7 @@ def _run_sql(p: Principal, a: dict[str, Any]) -> Any:
     status, err, res = "failed", None, None
     try:
         # Always the read-only catalog and the read-only SQL guard, whatever the caller's role.
-        res = query_service().execute(sql, "read", limit, qid)
+        res = query_service().execute(sql, "read", limit, qid, principal=p)
         status = "succeeded"
     except SqlRejected as e:
         err = str(e)

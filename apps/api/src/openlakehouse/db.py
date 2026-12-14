@@ -63,6 +63,21 @@ class Project(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class CatalogPrincipal(Base):
+    """The Polaris principal of one user or service account (ADR-0035); its secret is Fernet-encrypted."""
+
+    __tablename__ = "catalog_principals"
+    owner_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    owner_name: Mapped[str] = mapped_column(String(128))
+    principal: Mapped[str] = mapped_column(String(64), unique=True)
+    client_id: Mapped[str] = mapped_column(String(128))
+    secret_encrypted: Mapped[str] = mapped_column(Text)
+    # Comma-separated Polaris principal roles currently assigned (olh_readers[,olh_writers]).
+    roles: Mapped[str] = mapped_column(String(128), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class ServiceCredential(Base):
     """Encrypted credentials the control plane uses (e.g. Polaris principals)."""
 

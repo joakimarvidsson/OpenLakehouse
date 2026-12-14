@@ -12,6 +12,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 No version has been released yet. The tree carries version 0.1.0; the first tag will publish everything below.
 
 ### Added
+- Per-user catalog principals (ADR-0035): the Data Explorer, SQL editor and MCP reach Polaris as the caller's own
+  principal, scoped to their role; role changes and disabling reach Polaris at once. Admins can list principals
+  at `GET /api/catalog/principals`. Switch off with `OLH_CATALOG_USER_PRINCIPALS=false`.
 - Dev/test/prod catalog environments (ADR-0034): separate Polaris catalogs for dev and test next to prod; run
   pipelines, schedules and SQL against one, switch the Data Explorer between them, and promote a table's current
   snapshot (admin-only into prod). Configure with `OLH_CATALOG_ENVIRONMENTS` (default `dev,test`).

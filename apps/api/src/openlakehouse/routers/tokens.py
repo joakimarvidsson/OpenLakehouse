@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from .. import tokens as tk
 from ..db import ApiToken, ServiceAccount, User, get_db, new_id
+from ..lakehouse import principals
 from ..security import ROLES, Principal, audit, require_session
 
 router = APIRouter(tags=["tokens"])
@@ -139,6 +140,7 @@ def disable_service_account(account_id: str, p: EngineerSession, db: Annotated[S
             tok.revoked_at, tok.revoked_by = now, p.username
     sa.disabled = True
     db.commit()
+    principals.access_changed(sa.id, f"svc:{sa.name}", None)
     audit("service_account.disable", "allowed", p.username, f"svc:{sa.name}", "all tokens revoked")
     return Response(status_code=204)
 

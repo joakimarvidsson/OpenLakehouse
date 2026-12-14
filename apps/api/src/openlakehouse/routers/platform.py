@@ -18,7 +18,7 @@ from .. import integrations
 from ..capabilities import capabilities_with_runtime
 from ..config import get_settings
 from ..db import PipelineRun, QueryHistory, get_db, get_engine
-from ..lakehouse.catalog import access_for, get_catalog, layer_of, table_detail
+from ..lakehouse.catalog import get_catalog, layer_of, principal_catalog, table_detail
 from ..pipelines.runner import runner
 from ..schemas import history_out, run_out
 from ..security import Viewer
@@ -186,7 +186,7 @@ def overview(p: Viewer, db: Annotated[Session, Depends(get_db)]) -> dict[str, An
     ).all()
     tables, alerts = [], []
     try:
-        cat = get_catalog(access_for(p))
+        cat = principal_catalog(p)
         for ns_t in cat.list_namespaces():
             ns = ".".join(ns_t)
             for t in cat.list_tables(ns):

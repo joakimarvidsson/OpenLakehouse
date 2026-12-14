@@ -309,6 +309,9 @@ export interface LineageGraph {
 
 export interface TableAccess {
   enforced_by: string;
+  /** Polaris principal used for the caller's own requests (ADR-0035). */
+  principal?: string;
+  principal_role?: string;
   grants: { role: string; privileges: string[]; platform_roles?: string[]; scope?: string | null }[];
   note: string | null;
 }
