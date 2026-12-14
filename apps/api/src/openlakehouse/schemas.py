@@ -18,6 +18,8 @@ class UserOut(BaseModel):
     role: str
     disabled: bool
     created_at: datetime
+    auth_source: str = "local"
+    last_login_at: datetime | None = None
 
 
 def user_out(u: User) -> UserOut:
@@ -28,6 +30,8 @@ def user_out(u: User) -> UserOut:
         role=u.role,
         disabled=u.disabled,
         created_at=u.created_at,
+        auth_source=u.auth_source or "local",
+        last_login_at=u.last_login_at,
     )
 
 

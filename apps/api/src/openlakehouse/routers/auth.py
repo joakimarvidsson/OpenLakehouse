@@ -1,13 +1,17 @@
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Any
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..db import User, get_db
+from .. import oidc
+from ..config import get_settings
+from ..db import User, get_db, utcnow
 from ..schemas import UserOut, user_out
 from ..security import CurrentUser, audit, issue_token, verify_password
 
@@ -29,15 +33,18 @@ class LoginOut(BaseModel):
 @router.post("/login", response_model=LoginOut)
 def login(body: LoginIn, request: Request, db: Annotated[Session, Depends(get_db)]) -> LoginOut:
     user = db.scalar(select(User).where(User.username == body.username))
-    if user is None or user.disabled or not verify_password(user.password_hash, body.password):
+    sso = user is not None and (user.auth_source or "local") != "local"
+    if user is None or user.disabled or sso or not verify_password(user.password_hash, body.password):
         audit(
             "auth.login",
             "denied",
             body.username,
             request.client.host if request.client else "",
-            "invalid credentials or disabled user",
+            "single sign-on account" if sso else "invalid credentials or disabled user",
         )
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid username or password")
+    user.last_login_at = utcnow()
+    db.commit()
     token, ttl = issue_token(user)
     audit("auth.login", "allowed", user.username)
     return LoginOut(access_token=token, expires_in=ttl, user=user_out(user))
@@ -50,3 +57,90 @@ def me(p: CurrentUser, db: Annotated[Session, Depends(get_db)]) -> UserOut:
     out = user_out(user)
     # Notebook tokens act with a capped role (ADR-0019): report the role this token actually has.
     return out.model_copy(update={"role": p.role}) if p.scope != "session" else out
+
+
+# ---- single sign-on (ADR-0032) ----------------------------------------------------------------------------------
+
+FLOW_PATH = "/api/auth/oidc"
+
+
+@router.get("/oidc/config")
+def oidc_config() -> dict[str, Any]:
+    """Public: whether the login page offers single sign-on, and its label."""
+    return {"enabled": oidc.enabled(), "name": get_settings().oidc_display_name if oidc.enabled() else None}
+
+
+def _to_login(error: str | None = None, token: str | None = None, next_path: str = "/") -> RedirectResponse:
+    # The token travels in the fragment: never sent to a server, never in a Referer or access log.
+    frag = f"sso_token={quote(token)}&next={quote(next_path)}" if token else f"sso_error={quote(error or 'failed')}"
+    r = RedirectResponse(f"/login#{frag}", status_code=303)
+    r.delete_cookie(oidc.FLOW_COOKIE, path=FLOW_PATH, secure=True, httponly=True, samesite="lax")
+    r.headers["Cache-Control"] = "no-store"
+    return r
+
+
+@router.get("/oidc/login")
+def oidc_login(request: Request, next: str = Query("/", max_length=512)) -> RedirectResponse:  # noqa: A002
+    if not oidc.enabled():
+        raise HTTPException(404, "Single sign-on is not configured")
+    try:
+        url, cookie = oidc.start(next)
+    except oidc.OidcError as e:
+        audit("auth.sso", "error", None, request.client.host if request.client else "", e.detail[:500])
+        return _to_login(e.public)
+    r = RedirectResponse(url, status_code=303)
+    r.set_cookie(
+        oidc.FLOW_COOKIE, cookie, max_age=oidc.FLOW_TTL_S, path=FLOW_PATH, secure=True, httponly=True, samesite="lax"
+    )
+    r.headers["Cache-Control"] = "no-store"
+    return r
+
+
+@router.get("/oidc/callback")
+def oidc_callback(
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    code: str | None = Query(None, max_length=4096),
+    state: str | None = Query(None, max_length=512),
+    error: str | None = Query(None, max_length=256),
+) -> RedirectResponse:
+    if not oidc.enabled():
+        raise HTTPException(404, "Single sign-on is not configured")
+    client = request.client.host if request.client else ""
+    if error or not code or not state:
+        audit("auth.sso", "denied", None, client, f"provider error: {(error or 'missing code')[:200]}")
+        return _to_login("The identity provider did not complete the sign-in")
+    try:
+        ident, next_path = oidc.finish(code, state, request.cookies.get(oidc.FLOW_COOKIE))
+    except oidc.OidcError as e:
+        audit("auth.sso", "denied", None, client, e.detail[:500])
+        return _to_login(e.public)
+    user = db.scalar(select(User).where(User.external_id == ident.subject))
+    if user is None:
+        clash = db.scalar(select(User).where(User.username == ident.username))
+        if clash is not None:
+            # Never attach an SSO identity to an existing account by name (account takeover).
+            audit("auth.sso", "denied", ident.username, client, "username belongs to another account")
+            return _to_login("An account with this username already exists here; ask an administrator")
+        user = User(
+            username=ident.username,
+            display_name=ident.display_name,
+            password_hash="!sso",  # noqa: S106 — not a password: SSO users cannot log in with one
+            role=ident.role,
+            auth_source="oidc",
+            external_id=ident.subject,
+        )
+        db.add(user)
+        audit("auth.sso.provision", "allowed", ident.username, client, f"role={ident.role}")
+    elif user.disabled:
+        audit("auth.sso", "denied", user.username, client, "disabled user")
+        return _to_login("Your account is disabled in this workspace")
+    else:
+        if user.role != ident.role:
+            audit("auth.sso.role", "allowed", user.username, client, f"{user.role} -> {ident.role} (from provider)")
+        user.role, user.display_name = ident.role, ident.display_name
+    user.last_login_at = utcnow()
+    db.commit()
+    token, _ = issue_token(user)
+    audit("auth.login", "allowed", user.username, client, "single sign-on")
+    return _to_login(token=token, next_path=next_path)

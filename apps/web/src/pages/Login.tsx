@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
 import { errorMessage } from "../api/client";
+import { api } from "../api/endpoints";
 import { useAuth } from "../lib/auth";
 import { useTheme } from "../lib/theme";
 import { Icon } from "../components/Icon";
@@ -11,16 +12,43 @@ function safeNext(next: string | null): string {
   return next;
 }
 
+/** What the single sign-on callback left in the URL fragment (never sent to a server). */
+export function readSsoFragment(hash: string): { token: string | null; error: string | null; next: string | null } {
+  const p = new URLSearchParams(hash.replace(/^#/, ""));
+  return { token: p.get("sso_token"), error: p.get("sso_error"), next: p.get("next") };
+}
+
 export function LoginPage() {
-  const { state, login } = useAuth();
+  const { state, login, acceptToken } = useAuth();
   const { theme, toggle } = useTheme();
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const next = safeNext(params.get("next"));
+  const [sso] = useState(() => readSsoFragment(window.location.hash));
+  const [error, setError] = useState<string | null>(sso.error);
+  const [ssoName, setSsoName] = useState<string | null>(null);
+  const next = safeNext(sso.next ?? params.get("next"));
+
+  useEffect(() => {
+    if (sso.token || sso.error) {
+      // Drop the token from the address bar and history before anything else can read it.
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
+    if (sso.token) acceptToken(sso.token);
+  }, [sso, acceptToken]);
+
+  useEffect(() => {
+    let alive = true;
+    api
+      .ssoConfig()
+      .then((c) => alive && setSsoName(c.enabled ? c.name || "single sign-on" : null))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   if (state.status === "authenticated") return <Navigate to={next} replace />;
 
@@ -100,6 +128,20 @@ export function LoginPage() {
         >
           {busy ? "Signing in…" : "Sign in"}
         </button>
+        {ssoName && (
+          <>
+            <div className="login-or muted" aria-hidden="true">
+              or
+            </div>
+            <a
+              className="btn btn-block"
+              href={`/api/auth/oidc/login?next=${encodeURIComponent(next)}`}
+              data-testid="login-sso"
+            >
+              Sign in with {ssoName}
+            </a>
+          </>
+        )}
       </form>
     </div>
   );

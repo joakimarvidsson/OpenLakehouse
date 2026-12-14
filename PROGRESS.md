@@ -25,7 +25,11 @@ qwen2.5-coder:1.5b on CPU answered 3 of 3 questions correctly (`test_assistant_m
 Assistant merged (PR #7, f862a90): CI e2e 123 passed incl. `test_17_assistant.py` 4/4, browser 22 incl. `test_assistant.py`.
 M2 file-arrival triggers (ADR-0031): schedules with `watch_path` run once per new landing file. Unit 6
 (`test_file_triggers.py`), web 1 more (`Schedules.test.tsx`), e2e `test_18_file_triggers.py`.
-Next candidates: M6 OIDC (Keycloak), M4 feature framework, dev/test/prod catalogs.
+File-arrival triggers merged (PR #8, 5fca477): CI e2e 124 passed incl. `test_18_file_triggers.py`.
+M6 single sign-on (ADR-0032): OIDC code flow + PKCE, groups → roles, just-in-time accounts, login page button.
+Unit 18 (`test_oidc.py`, incl. a real Keycloak 26.8.2 run), web 6 (`Login.test.tsx`), e2e `test_19_sso.py` against
+the Keycloak test realm in acceptance.
+Next candidates: M4 feature framework, dev/test/prod catalogs, per-user catalog principals.
 
 ## Earlier state (2026-12-04)
 

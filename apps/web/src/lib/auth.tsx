@@ -20,6 +20,8 @@ interface AuthCtx {
   state: AuthState;
   user: User | null;
   login: (username: string, password: string) => Promise<void>;
+  /** Adopt a token issued by the single sign-on callback; the user is loaded from /auth/me. */
+  acceptToken: (token: string) => void;
   logout: () => void;
 }
 
@@ -65,6 +67,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [qc],
   );
 
+  const acceptToken = useCallback(
+    (token: string) => {
+      setToken(token);
+      qc.clear();
+      setState({ status: "loading", user: null });
+    },
+    [qc],
+  );
+
   const logout = useCallback(() => {
     // Forget the notebook-origin cookie too (HttpOnly, so only the API can clear it).
     api.endNotebookSession().catch(() => undefined);
@@ -75,8 +86,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [qc]);
 
   const value = useMemo<AuthCtx>(
-    () => ({ state, user: state.status === "authenticated" ? state.user : null, login, logout }),
-    [state, login, logout],
+    () => ({ state, user: state.status === "authenticated" ? state.user : null, login, acceptToken, logout }),
+    [state, login, acceptToken, logout],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

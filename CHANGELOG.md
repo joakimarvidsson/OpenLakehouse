@@ -12,6 +12,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 No version has been released yet. The tree carries version 0.1.0; the first tag will publish everything below.
 
 ### Added
+- Single sign-on with OpenID Connect (ADR-0032): "Sign in with …" on the login page, roles from the identity
+  provider's groups at every sign-in, accounts created on first sign-in; tested against Keycloak.
 - File-arrival triggers (ADR-0031): a schedule can watch `landing/<folder>/<glob>` and run a pipeline such as
   `ingest_file` once per new file, oldest first.
 - Workspace assistant (ADR-0030): Ask panel in the SQL editor turns questions into checked SQL and explains

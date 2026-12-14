@@ -38,6 +38,29 @@ services:
       platform:
         aliases: [olh-fake-model]
 
+  keycloak:
+    # Real Keycloak with a test realm (users, groups, confidential client) for the single sign-on suite (ADR-0032).
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_HEALTH_ENABLED: "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME: fixture-admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: fixture-admin-pw-not-for-production  # pragma: allowlist secret
+    volumes:
+      - ./fixtures/keycloak-realm.json:/opt/keycloak/data/import/realm.json:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\r\n\r\n' >&3 &&
+          grep -q '"UP"' <&3
+      interval: 3s
+      timeout: 5s
+      retries: 60
+    networks:
+      platform:
+        aliases: [olh-keycloak]
+
 networks:
   platform:
     name: ${OLH_NETWORK:-openlakehouse}

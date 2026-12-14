@@ -1775,6 +1775,10 @@ table.grid tbody tr:hover td {
   flex-direction: column;
   gap: 14px;
 }
+.login-or {
+  text-align: center;
+  font-size: 12px;
+}
 
 /* ---------- responsive ---------- */
 @media (max-width: 1280px) {

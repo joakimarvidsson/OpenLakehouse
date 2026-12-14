@@ -191,7 +191,13 @@ CAPABILITIES: list[dict[str, Any]] = [
     _c("security", "Role-based access control in the API", "implemented", "M1"),
     _c("security", "Catalog-enforced read/write separation (Polaris principals)", "implemented", "M1"),
     _c("security", "Audit log", "implemented", "M1"),
-    _c("security", "OIDC single sign-on (Keycloak)", "planned", "M6"),
+    _c(
+        "security",
+        "OIDC single sign-on (Keycloak or any OIDC provider)",
+        "implemented",
+        "M6",
+        "Roles from provider groups at every sign-in (ADR-0032)",
+    ),
     _c(
         "security",
         "Row-level security / column masking",

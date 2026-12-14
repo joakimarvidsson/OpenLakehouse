@@ -28,7 +28,7 @@ The full profile sets for the api service: `OLH_EXECUTOR=dagster`, `OLH_DAGSTER_
 overridden in `.env` (e.g. to export OpenLineage to another backend). UIs: Dagster on
 `OLH_DAGSTER_PORT` (3000), Marquez on `OLH_MARQUEZ_WEB_PORT` (3001), Marquez API on `OLH_MARQUEZ_PORT`
 (5000), all bound to `OLH_BIND`. Neither Dagster nor Marquez has authentication: never expose them
-beyond the host without the reverse proxy + SSO planned for M6.
+beyond the host without a reverse proxy that authenticates (workspace SSO, ADR-0032, covers the workspace only).
 
 Engines (full profile, ADR-0018). `./olh up --profile full` appends `OLH_TRINO_RO_PASSWORD`,
 `OLH_TRINO_RW_PASSWORD` and `OLH_SPARK_CONNECT_TOKEN` to `.env` when missing and sets
@@ -218,6 +218,30 @@ engineers and admins can also change things. The AI gateway, secrets and assista
   `OLH_ASSISTANT_MAX_TABLES` (8) readable tables' columns; never rows.
 - Suggestions are checked (one read-only query, only tables from the prompt) and never executed by the assistant.
   Calls are audited as `assistant.sql` and `assistant.explain`. `OLH_ASSISTANT_TIMEOUT_S` (default 120) bounds a call.
+
+## Single sign-on (OIDC, ADR-0032)
+- Off by default. Register the workspace as a **confidential** OpenID Connect client in your identity provider with
+  the redirect URI `https://<workspace host>:<OLH_WEB_PORT>/api/auth/oidc/callback` (PKCE S256), then set in `.env`
+  and run `./olh up`:
+  ```
+  OLH_OIDC_ISSUER=https://idp.example.com/realms/acme      # must equal the ID token's "iss"
+  OLH_OIDC_CLIENT_ID=openlakehouse
+  OLH_OIDC_CLIENT_SECRET=...
+  OLH_OIDC_REDIRECT_URL=https://lakehouse.example.com:8443/api/auth/oidc/callback
+  # OLH_OIDC_DISCOVERY_URL=...   only if the API must reach the provider at another address than the issuer
+  # OLH_OIDC_DISPLAY_NAME=Acme SSO   label on the login button
+  ```
+- Roles come from a token claim, `groups` by default (`OLH_OIDC_ROLE_CLAIM`), at every sign-in, through
+  `OLH_OIDC_ROLE_MAP` (default `olh-admins=admin,olh-engineers=engineer,olh-analysts=analyst,olh-viewers=viewer`).
+  The highest mapped role wins. Users with no mapped group are refused unless `OLH_OIDC_DEFAULT_ROLE` is set.
+  The username is `preferred_username` (`OLH_OIDC_USERNAME_CLAIM`).
+- Keycloak: create the groups, add a "Group Membership" mapper to the client (claim name `groups`, added to the ID
+  token; "Full group path" on or off both work). `infra/compose/fixtures/keycloak-realm.json` is a working example
+  realm (test credentials only: never use it as is).
+- Accounts are created on first sign-in. An SSO user has no workspace password; admins can disable it (that wins
+  over the provider) but not change its role or password. A local account with the same username is never linked:
+  that sign-in is refused. The local admin keeps password login, so a provider outage does not lock you out.
+- Events: `auth.sso`, `auth.sso.provision`, `auth.sso.role`, `auth.login`.
 
 ## Persistence
 Docker volumes `<project>_pg-data` (control plane, Polaris and MLflow metadata), `<project>_rustfs-data`
