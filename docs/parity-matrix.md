@@ -23,6 +23,7 @@ not claim feature parity with commercial Databricks. Last reviewed: 2026-10-11 (
 | Notebooks | Marimo editor per project behind platform auth; headless runs as the caller (ADR-0019). JupyterLab planned | Implemented (Marimo, M3) |
 | Dashboards / AI/BI | Native charts / Superset (planned) | Planned (M3) |
 | MLflow tracking + registry | MLflow 3.18 server and registry behind platform auth (ADR-0022) | Implemented and tested |
+| ML runtime (GPU clusters, PyTorch) | `train_tabular` families incl. PyTorch MLP; GPU detection and opt-in CUDA build with GPU reservation on the host (ADR-0040) | Implemented (CPU tested in CI; GPU path not CI-tested) |
 | Feature store | Feature views over Iceberg tables, point-in-time training sets, as-of lookup API (ADR-0033); no online store | Partially implemented (offline only) |
 | Model serving | `/api/ml/models/{name}/predict` on MLflow pyfunc, as the caller (ADR-0036) | Implemented (CPU, in the API process) |
 | Databricks Assistant / Genie | SQL editor Ask panel: NL→SQL and explanations on a local model (opt-in Ollama, or any OpenAI-compatible endpoint); schemas only, never rows | Implemented and tested (single-turn; no chat or Genie-style spaces) |

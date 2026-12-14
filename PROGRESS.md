@@ -5,6 +5,11 @@ command output proves them.
 
 ## Current state (2026-12-14)
 
+M4 PyTorch + GPU (ADR-0040): `pytorch-mlp` family (`torch_mlp.py`, model-from-code `torch_pyfunc.py`), torch 2.15.0
+CPU wheels, `/api/ml/status` `compute`, Models page line, `./olh gpu enable|disable|status` +
+`docker-compose.gpu.yml` + `OLH_TORCH_INDEX` build arg. Unit: ml (+5), `test_gpu_compose.py` (4); e2e
+`test_10_ml.py::test_pytorch_family_trains_reproducibly_registers_and_serves`. Not run on real GPU hardware.
+
 M6 SCIM + single logout (ADR-0039): `routers/scim.py` (Users/Groups, roles via `OLH_OIDC_ROLE_MAP`), per-user
 session epoch (`sep` claim), `POST /api/auth/logout`, `POST /api/auth/oidc/backchannel-logout`; migration
 `b5d7f9a1c3e6`. Unit `test_scim.py` (7), `test_oidc.py` (+4), web `auth.test.tsx`; e2e `test_25_scim_logout.py`

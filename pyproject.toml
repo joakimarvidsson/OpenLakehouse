@@ -27,7 +27,15 @@ dev = [
   "openlakehouse-ml",
 ]
 
+# PyTorch CPU wheels (ADR-0040): PyPI's Linux torch wheel pulls ~3 GB of CUDA libraries. CUDA images reinstall
+# torch from a CUDA index at build time (apps/api/Dockerfile, OLH_TORCH_INDEX).
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
 [tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform != 'darwin'" }]
 openlakehouse-api = { workspace = true }
 openlakehouse-markets = { workspace = true }
 openlakehouse-numerai = { workspace = true }

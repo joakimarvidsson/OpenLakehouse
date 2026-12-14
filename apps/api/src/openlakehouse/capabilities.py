@@ -178,7 +178,14 @@ CAPABILITIES: list[dict[str, Any]] = [
         "lookup by entity and as-of read as the caller; pyfunc with the training signature, so results equal batch "
         "inference; LRU of 4 models in the API process, audited (ADR-0036). CPU only, no online key-value store",
     ),
-    _c("ml", "PyTorch training adapter, GPU detection and CUDA images", "planned", "M4", "Follow-up of ADR-0022"),
+    _c(
+        "ml",
+        "PyTorch training adapter and GPU training",
+        "implemented",
+        "M4",
+        "pytorch-mlp family in train_tabular (deterministic on CPU, stored without pickle); GPU detection on the "
+        "Models page; ./olh gpu enable builds CUDA PyTorch and reserves GPUs (ADR-0040; not CI-tested on GPUs)",
+    ),
     _c(
         "domains",
         "Numerai Classic (synthetic tournament data): medallion, training, batch scoring",

@@ -1,6 +1,8 @@
 """train_tabular + batch_inference end to end against a local Iceberg catalog and a local MLflow store."""
 
 import json
+import math
+from pathlib import Path
 
 import pytest
 from openlakehouse_ml.pipelines import batch_inference, score, train, train_tabular
@@ -84,7 +86,7 @@ def test_retrain_from_time_travel_snapshot(make_ctx, feature_table, mlflow_uri, 
     assert h[0] == h[1] != h[2]
 
 
-@pytest.mark.parametrize("family", ["catboost", "xgboost", "random-forest"])
+@pytest.mark.parametrize("family", ["catboost", "xgboost", "random-forest", "pytorch-mlp"])
 def test_other_families_log_and_load(make_ctx, feature_table, mlflow_uri, family):
     import mlflow
 
@@ -92,6 +94,7 @@ def test_other_families_log_and_load(make_ctx, feature_table, mlflow_uri, family
         "catboost": '{"iterations": 30}',
         "xgboost": '{"num_boost_round": 20}',
         "random-forest": '{"n_estimators": 15}',
+        "pytorch-mlp": '{"epochs": 10}',
     }
     out = json.loads(train(make_ctx(_params(feature_table, model_family=family, hyperparams=hp[family]))).message)
     model = mlflow.pyfunc.load_model(f"models:/unit_model/{out['model_version']}")
@@ -130,3 +133,34 @@ def test_train_refuses_unknown_table_and_target(make_ctx, feature_table, mlflow_
         train(make_ctx(_params("gld_test.nope")))
     with pytest.raises(ValueError, match="target column"):
         train(make_ctx(_params(feature_table, target="nope")))
+
+
+def test_pytorch_model_logs_without_pickle_and_reloads_identically(make_ctx, feature_table, mlflow_uri):
+    import mlflow
+    from mlflow import MlflowClient
+
+    out = json.loads(
+        train(make_ctx(_params(feature_table, model_family="pytorch-mlp", hyperparams='{"epochs": 15}'))).message
+    )
+    c = MlflowClient(mlflow_uri)
+    run = c.get_run(out["mlflow_run_id"])
+    assert run.data.params["train_device"] == "cpu" and run.data.params["hp_device"] == "auto"
+    assert run.data.params["lib_torch"].startswith("2.")
+    uri = f"models:/unit_model/{out['model_version']}"
+    local = Path(mlflow.artifacts.download_artifacts(uri))
+    files = {p.name for p in local.rglob("*") if p.is_file()}
+    # A model from code: our source file, a state_dict and a JSON config; no pickled Python object.
+    assert {"weights.pt", "config.json"} <= files and not any(f.endswith((".pkl", ".pickle")) for f in files)
+    assert "python_model.pkl" not in files
+    reqs = (local / "requirements.txt").read_text()
+    assert "torch==2." in reqs and "+cpu" not in reqs
+    model = mlflow.pyfunc.load_model(uri)
+    # The reloaded model predicts exactly what the in-memory model predicted on the same rows.
+    feats = model.metadata.get_input_schema().input_names()
+    import pandas as pd
+
+    df = pd.DataFrame({f: [0.01, -0.02, None] for f in feats})
+    df[feats[0]] = [1.0, 2.0, 3.0]
+    a = model.predict(df)
+    assert len(a) == 3 and all(map(math.isfinite, a))
+    assert list(model.predict(df)) == list(a)

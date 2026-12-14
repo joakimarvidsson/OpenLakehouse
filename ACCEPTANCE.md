@@ -119,6 +119,16 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | A promotion is picked up after the alias TTL; loaded models are bounded by an LRU | ✅ | `test_serving.py` |
 | Models page: "Try a model" sends instances or a lookup and shows predictions | ✅ | `apps/web/src/pages/Models.test.tsx` |
 
+
+### M4 — PyTorch and GPU training (ADR-0040)
+| Gate | Status | Test |
+|---|---|---|
+| `pytorch-mlp` trains through `train_tabular` in the stack, records the device, is bit-identical on CPU for a seed, registers and serves online predictions | ✅ | `tests/e2e/test_10_ml.py::test_pytorch_family_trains_reproducibly_registers_and_serves`; `packages/ml/tests/test_ml_models.py::test_training_is_deterministic[pytorch-mlp]` |
+| The logged model is code + state_dict + JSON (no pickle), pins torch without the wheel label, and reloads with identical predictions | ✅ | `packages/ml/tests/test_ml_pipelines.py::test_pytorch_model_logs_without_pickle_and_reloads_identically` |
+| Hyperparameters validated (device, ranges, unknown names); process-wide torch settings restored; missing values imputed | ✅ | `test_ml_models.py::test_hyperparams_are_validated`, `::test_pytorch_training_restores_process_settings_and_handles_missing_values` |
+| GPU detection: `auto` picks CUDA when visible, `cuda` without a GPU is refused; `/api/ml/status` and the Models page report PyTorch, CUDA and GPUs | ✅ | `test_ml_models.py::test_pytorch_device_selection`; `apps/api/tests/test_ml.py`; `apps/web/src/pages/Models.test.tsx` |
+| `./olh gpu enable`: the override reserves GPUs for api and dagster-daemon only; the api build takes the CUDA torch index and refuses a non-CUDA result | ✅ | `apps/api/tests/test_gpu_compose.py` |
+| Training on real GPU hardware | 🟡 | Not run in CI (no GPU runner); CUDA wheel resolution checked with `uv pip install --dry-run` (2026-12-14) |
 ### M6 — tracing (ADR-0038)
 | Gate | Status | Test |
 |---|---|---|

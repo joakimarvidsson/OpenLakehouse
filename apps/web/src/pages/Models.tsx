@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { errorMessage } from "../api/client";
 import { api } from "../api/endpoints";
-import type { MlCompare, MlModel, MlModelVersion, MlPredictIn } from "../api/types";
+import type { MlCompare, MlModel, MlModelVersion, MlPredictIn, MlStatus } from "../api/types";
 import { Icon } from "../components/Icon";
 import { Card, EmptyState, PageHeader, QueryView } from "../components/ui";
 import { hasRole, useUser } from "../lib/auth";
@@ -351,6 +351,14 @@ export function PredictPanel({ models }: { models: MlModel[] }) {
   );
 }
 
+/** One line on what training can use (ADR-0040). */
+export function computeLine(c: NonNullable<MlStatus["compute"]>): string {
+  if (!c.torch) return "Training runs on CPU (PyTorch is not installed in this image).";
+  if (c.cuda_available && c.devices.length)
+    return `Training can use ${c.devices.length} GPU${c.devices.length > 1 ? "s" : ""} (${c.devices.join(", ")}; CUDA ${c.cuda_version}, PyTorch ${c.torch}).`;
+  return `Training runs on CPU (PyTorch ${c.torch}; no CUDA GPU visible). The pytorch-mlp family uses a GPU when one is.`;
+}
+
 export default function ModelsPage() {
   const user = useUser();
   const canEdit = hasRole(user, "engineer");
@@ -389,6 +397,11 @@ export default function ModelsPage() {
             Start the mlflow service (it is part of the default profile) and set OLH_MLFLOW_TRACKING_URI for the API.
           </EmptyState>
         </Card>
+      )}
+      {st?.compute && (
+        <p className="muted" data-testid="training-compute">
+          {computeLine(st.compute)}
+        </p>
       )}
       {st?.configured && st.reachable === false && (
         <div className="err" role="alert" data-testid="mlflow-down">

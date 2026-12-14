@@ -9,14 +9,14 @@ unpickles arbitrary objects.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from importlib.metadata import version
 from typing import Any
 
 import numpy as np
 import pandas as pd
 
-FAMILIES = ("sklearn-linear", "random-forest", "lightgbm", "xgboost", "catboost")
+FAMILIES = ("sklearn-linear", "random-forest", "lightgbm", "xgboost", "catboost", "pytorch-mlp")
 
 _NUM = (int, float)
 _INT = (int,)
@@ -63,6 +63,16 @@ HYPERPARAMS: dict[str, dict[str, tuple[type, ...]]] = {
         "l2_leaf_reg": _NUM,
         "thread_count": _INT,
     },
+    "pytorch-mlp": {
+        "hidden_layers": _INT,
+        "hidden_units": _INT,
+        "epochs": _INT,
+        "batch_size": _INT,
+        "learning_rate": _NUM,
+        "weight_decay": _NUM,
+        "device": (str,),
+        "num_threads": _INT,
+    },
 }
 
 DEFAULTS: dict[str, dict[str, Any]] = {
@@ -88,6 +98,16 @@ DEFAULTS: dict[str, dict[str, Any]] = {
         "nthread": 1,
     },
     "catboost": {"iterations": 300, "learning_rate": 0.05, "depth": 4, "thread_count": 1},
+    "pytorch-mlp": {
+        "hidden_layers": 2,
+        "hidden_units": 32,
+        "epochs": 60,
+        "batch_size": 256,
+        "learning_rate": 0.001,
+        "weight_decay": 0.0,
+        "device": "auto",
+        "num_threads": 1,
+    },
 }
 
 
@@ -116,7 +136,18 @@ def parse_hyperparams(family: str, raw: str | dict[str, Any] | None) -> dict[str
             raise ValueError(f"hyperparameter {k} has invalid type {type(v).__name__}")
         if isinstance(v, (int, float)) and not isinstance(v, bool) and (not np.isfinite(v) or v < 0):
             raise ValueError(f"hyperparameter {k} must be a finite, non-negative number")
-    return {**DEFAULTS[family], **given}
+    merged = {**DEFAULTS[family], **given}
+    if family == "pytorch-mlp":
+        from .torch_mlp import DEVICES
+
+        if merged["device"] not in DEVICES:
+            raise ValueError(f"hyperparameter device must be one of {', '.join(DEVICES)}")
+        for k in ("hidden_layers", "hidden_units", "epochs", "batch_size", "num_threads"):
+            if merged[k] < 1:
+                raise ValueError(f"hyperparameter {k} must be at least 1")
+        if merged["hidden_layers"] > 8 or merged["hidden_units"] > 4096:
+            raise ValueError("at most 8 hidden layers of at most 4096 units")
+    return merged
 
 
 @dataclass
@@ -125,11 +156,15 @@ class FittedModel:
     model: Any
     features: list[str]
     hyperparams: dict[str, Any]
+    # Facts about how it was trained that are not hyperparameters (pytorch-mlp: the device used).
+    info: dict[str, Any] = field(default_factory=dict)
 
     def predict(self, X: pd.DataFrame) -> np.ndarray:
         X = X[self.features].astype("float64")
         if self.family == "lightgbm":
             return np.asarray(self.model.predict(X), dtype="float64")
+        if self.family == "pytorch-mlp":
+            return self.model.predict_frame(X)
         if self.family == "xgboost":
             import xgboost as xgb
 
@@ -191,6 +226,11 @@ def fit(family: str, X: pd.DataFrame, y: np.ndarray, hyperparams: dict[str, Any]
         model = CatBoostRegressor(
             loss_function="RMSE", random_seed=seed, verbose=False, allow_writing_files=False, **hp
         ).fit(X, y)
+    elif family == "pytorch-mlp":
+        from .torch_mlp import fit_mlp
+
+        model, info = fit_mlp(X, y, hp, seed)
+        return FittedModel(family, model, list(X.columns), dict(hyperparams), info)
     else:
         raise ValueError(f"unknown model family {family!r}")
     return FittedModel(family, model, list(X.columns), dict(hyperparams))
@@ -198,7 +238,9 @@ def fit(family: str, X: pd.DataFrame, y: np.ndarray, hyperparams: dict[str, Any]
 
 def library_versions() -> dict[str, str]:
     out = {}
-    for dist in ("mlflow-skinny", "scikit-learn", "lightgbm", "xgboost-cpu", "catboost", "numpy", "pandas", "skops"):
+    for dist in (
+        "mlflow-skinny", "scikit-learn", "lightgbm", "xgboost-cpu", "catboost", "torch", "numpy", "pandas", "skops",
+    ):  # fmt: skip
         try:
             out[dist] = version(dist)
         except Exception:  # noqa: BLE001,S112 — a missing optional library is just not reported
@@ -215,8 +257,10 @@ def pip_requirements(family: str) -> list[str]:
         "lightgbm": ["lightgbm"],
         "xgboost": ["xgboost-cpu"],
         "catboost": ["catboost"],
+        "pytorch-mlp": ["torch"],
     }[family]
-    return reqs + [f"{d}=={v[d]}" for d in extra if d in v]
+    # A local version label (2.15.0+cpu) names the wheel variant; the model runs on any torch 2.15.0 build.
+    return reqs + [f"{d}=={v[d].split('+')[0]}" for d in extra if d in v]
 
 
 def log_model(fm: FittedModel, input_example: pd.DataFrame, signature: Any) -> Any:
@@ -242,4 +286,8 @@ def log_model(fm: FittedModel, input_example: pd.DataFrame, signature: Any) -> A
         return mlflow.xgboost.log_model(fm.model, model_format="ubj", **kw)
     if fm.family == "catboost":
         return mlflow.catboost.log_model(fm.model, **kw)
+    if fm.family == "pytorch-mlp":
+        from .torch_mlp import log_mlp
+
+        return log_mlp(fm.model, **kw)
     raise ValueError(fm.family)

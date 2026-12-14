@@ -53,6 +53,15 @@ def _public_url() -> str | None:
     return s.mlflow_public_url.rstrip("/") if s.mlflow_public_url else None
 
 
+def training_compute() -> dict[str, Any]:
+    """What training can use in this process (ADR-0040): PyTorch version, CUDA and the visible GPUs."""
+    try:
+        from openlakehouse_ml.torch_mlp import devices
+    except ImportError:
+        return {"torch": None, "cuda_available": False, "cuda_version": None, "devices": []}
+    return devices()
+
+
 @router.get("/status")
 def status(p: Viewer) -> dict[str, Any]:
     s = get_settings()
@@ -62,6 +71,7 @@ def status(p: Viewer) -> dict[str, Any]:
         "public_url": _public_url(),
         "public_port": s.mlflow_public_port,
         "can_promote": p.has_role("engineer"),
+        "compute": training_compute(),
     }
 
 

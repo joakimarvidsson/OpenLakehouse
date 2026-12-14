@@ -205,6 +205,7 @@ def train(ctx: StepContext) -> StepOutcome:
         "embargo": int(p["embargo"]),
         "seed": seed,
         **{f"hp_{k}": v for k, v in sorted(hp.items())},
+        **{f"train_{k}": v for k, v in sorted(model.info.items())},
         **{k: v for k, v in split.summary().items() if k != "embargo_periods"},
         **{f"lib_{k.replace('-', '_')}": v for k, v in library_versions().items()},
     }

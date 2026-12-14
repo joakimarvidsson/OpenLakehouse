@@ -1,0 +1,17 @@
+# GPU override (ADR-0040): `./olh gpu enable` adds this file. Needs an NVIDIA driver and the NVIDIA Container
+# Toolkit on the host, and an api image built with CUDA PyTorch (OLH_TORCH_INDEX, set by `./olh gpu enable`).
+# Training runs in the api service (lite) and in Dagster run workers launched by the daemon (full profile).
+x-gpu: &gpu
+  deploy:
+    resources:
+      reservations:
+        devices:
+          - driver: nvidia
+            count: ${OLH_GPU_COUNT:-all}
+            capabilities: [gpu]
+
+services:
+  api:
+    <<: *gpu
+  dagster-daemon:
+    <<: *gpu

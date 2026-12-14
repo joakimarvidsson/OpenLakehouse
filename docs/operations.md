@@ -175,7 +175,19 @@ engineers and admins can also change things. The AI gateway, secrets and assista
 - Training runs inside the API process in lite (a Dagster run worker in full). Each family uses a single thread by
   default (deterministic). Memory grows with the feature table (the snapshot is read into pandas) plus about
   300–400 MiB for the ML libraries.
-- CPU only. No CUDA libraries are installed (`xgboost-cpu`). GPU images are a follow-up.
+- Families: `sklearn-linear`, `random-forest`, `lightgbm`, `xgboost`, `catboost` and `pytorch-mlp` (ADR-0040;
+  hyperparameters `hidden_layers`, `hidden_units`, `epochs`, `batch_size`, `learning_rate`, `weight_decay`,
+  `num_threads`, `device` = `auto`|`cpu`|`cuda`). The images are CPU builds (`xgboost-cpu`, torch `+cpu`).
+
+## GPU training (ADR-0040)
+- Needs an NVIDIA driver and the NVIDIA Container Toolkit on the host (`docker info` lists the `nvidia` runtime).
+- `./olh gpu enable` rebuilds the api image with CUDA PyTorch (`OLH_TORCH_INDEX`, default
+  `https://download.pytorch.org/whl/cu132`; pick the index that matches your driver) and starts the stack with
+  `infra/compose/docker-compose.gpu.yml`, which reserves the GPUs for `api` and `dagster-daemon` (`OLH_GPU_COUNT`,
+  default all). `./olh gpu status` prints what PyTorch sees; the Models page shows it too.
+- `pytorch-mlp` with `device: auto` (default) uses the GPU when one is visible; `device: cpu` forces CPU (bit-identical
+  reruns); `device: cuda` fails the run if no GPU is visible. The run records `train_device`.
+- `./olh gpu disable` goes back to the CPU image and drops the reservation. Other families stay on CPU.
 - Image sizes (2026-10-17): `openlakehouse/mlflow` 1.36 GB. `openlakehouse/api` 2.37 GB, of which about 0.6 GB is
   ML libraries (catboost 268 MB, scipy 139 MB, scikit-learn 48 MB, mlflow-skinny 38 MB, matplotlib 34 MB,
   xgboost 25 MB, lightgbm 10 MB).

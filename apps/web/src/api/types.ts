@@ -750,6 +750,8 @@ export interface MlStatus {
   public_url: string | null;
   public_port: number;
   can_promote: boolean;
+  /** What training can use (ADR-0040); absent from older API versions. */
+  compute?: { torch: string | null; cuda_available: boolean; cuda_version: string | null; devices: string[] };
 }
 
 export interface MlDataset {

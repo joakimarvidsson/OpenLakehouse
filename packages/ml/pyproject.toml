@@ -19,6 +19,8 @@ dependencies = [
   "numpy==2.5.4",
   "pandas==3.0.6",
   "pyarrow==26.0.0",
+  # PyTorch MLP family (ADR-0040); CPU wheels from the PyTorch index on Linux/Windows (root pyproject).
+  "torch==2.15.0",
 ]
 
 [project.entry-points."openlakehouse.pipelines"]
@@ -35,3 +37,4 @@ packages = ["src/openlakehouse_ml"]
 
 [tool.uv.sources]
 openlakehouse-api = { workspace = true }
+torch = [{ index = "pytorch-cpu", marker = "sys_platform != 'darwin'" }]

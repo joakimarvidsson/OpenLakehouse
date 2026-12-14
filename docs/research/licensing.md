@@ -108,6 +108,11 @@ Checked from installed package metadata (and the LICENSE file where the metadata
   - pillow is MIT-CMU (HPND).
   - matplotlib 3.11.2 is under the PSF-based matplotlib licence. catboost pulls it in, together with plotly and
     graphviz.
+- PyTorch (ADR-0040): torch 2.15.0 CPU wheels. Its metadata lists Apache-2.0, Apache-2.0 WITH LLVM-exception,
+  BSD-2/3-Clause, BSL-1.0 (the Boost Software License, permissive; not the Business Source License, whose SPDX id
+  is BUSL-1.1), ISC, MIT and Zlib. New transitive packages sympy 1.14.0, mpmath 1.3.0 and networkx 3.7 are
+  BSD-3-Clause. CUDA builds (`./olh gpu enable`) add NVIDIA's CUDA runtime wheels under the NVIDIA Software License,
+  which permits redistribution in applications; they are built on the operator's host and never published.
 - System package `libgomp1` 12.2.0-14+deb12u1 (GCC runtime library: GPL-3.0 with the GCC Runtime Library
   Exception, which allows linking from non-GPL programs) in the API image, for LightGBM and XGBoost OpenMP.
 - No GPU/CUDA libraries: `xgboost-cpu` instead of `xgboost` avoids bundling NVIDIA NCCL (NVIDIA licence).

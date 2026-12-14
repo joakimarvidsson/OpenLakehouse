@@ -14,7 +14,7 @@ vi.mock("../lib/auth", () => ({
   },
 }));
 
-import ModelsPage, { buildPredictRequest, PredictPanel } from "./Models";
+import ModelsPage, { buildPredictRequest, computeLine, PredictPanel } from "./Models";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -124,6 +124,18 @@ describe("ModelsPage", () => {
   });
 });
 
+
+describe("computeLine", () => {
+  it("says whether training can use a GPU", () => {
+    expect(computeLine({ torch: "2.15.0", cuda_available: true, cuda_version: "12.8", devices: ["NVIDIA L4"] })).toBe(
+      "Training can use 1 GPU (NVIDIA L4; CUDA 12.8, PyTorch 2.15.0).",
+    );
+    expect(computeLine({ torch: "2.15.0+cpu", cuda_available: false, cuda_version: null, devices: [] })).toContain(
+      "Training runs on CPU (PyTorch 2.15.0+cpu; no CUDA GPU visible)",
+    );
+    expect(computeLine({ torch: null, cuda_available: false, cuda_version: null, devices: [] })).toContain("not installed");
+  });
+});
 
 describe("buildPredictRequest", () => {
   const base = { target: "champion", mode: "lookup" as const, entities: "AAA, BBB  CCC", asOf: "", instances: "" };
