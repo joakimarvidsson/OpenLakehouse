@@ -4,6 +4,7 @@ image build takes the CUDA wheel index as a build argument (empty = the locked C
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -34,7 +35,9 @@ def _config(tmp_path: Path, *files: Path, **env: str) -> dict:
         for f in files:
             args += ["-f", str(f)]
         args += ["--profile", "full", "config", "--format", "json"]
-        r = subprocess.run(args, capture_output=True, text=True)  # noqa: S603 — fixed argv, test-owned paths
+        # The caller's OLH_* variables (e.g. OLH_ENV_FILE set by scripts/acceptance.sh) would override the env file.
+        clean = {k: v for k, v in os.environ.items() if not k.startswith("OLH_")}
+        r = subprocess.run(args, capture_output=True, text=True, env=clean)  # noqa: S603 — fixed argv
         if r.returncode == 0:
             return json.loads(r.stdout)
         missing = re.findall(r"required variable (\w+)", r.stderr)
