@@ -1,15 +1,20 @@
 # Changelog
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
-and versions follow [Semantic Versioning](https://semver.org/). Before 1.0, a minor version may change APIs and
-configuration; upgrade notes say how.
+and versions follow [Semantic Versioning](https://semver.org/). From 1.0, breaking changes to the API,
+configuration or data layout need a major version; upgrade notes say how.
 
 A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every version string to `X.Y.Z`
 (`scripts/release_check.py` lists them) and pushing the tag `vX.Y.Z`. See [docs/releasing.md](docs/releasing.md).
 
 ## [Unreleased]
 
-No version has been released yet. The tree carries version 0.1.0; the first tag will publish everything below.
+## [1.0.0] - 2026-12-14
+
+First release. Everything below is new in it: a self-hosted lakehouse on Apache Iceberg and Polaris with DuckDB,
+Trino and Spark, pipelines and SQL models, notebooks, dashboards, MLflow-based machine learning, an AI assistant
+and MCP server, single sign-on with SCIM, and operations tooling. Deploy it with `OLH_VERSION=1.0.0` and
+`OLH_IMAGE_PREFIX=ghcr.io/joakimarvidsson/openlakehouse` (see docs/releasing.md), or build from this tag.
 
 ### Added
 - Recovery runbook (`docs/runbook.md`) and `openlakehouse-api reset-password` to recover a local account from

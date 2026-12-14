@@ -5,8 +5,9 @@ Releases are tag-driven (ADR-0029). A maintainer cuts one; everything else is au
 
 ## Cut a release
 1. Make sure `main` is green in CI (lint, unit, web and lite acceptance). For a release that changes the full
-   profile, also run `OLH_ACC_PROFILE=full scripts/acceptance.sh` and record the result in `PROGRESS.md`.
-2. Pick the version with [Semantic Versioning](https://semver.org/). Before 1.0, breaking changes bump the minor
+   profile, also run the full profile: Actions → ci → Run workflow with `acceptance_profile: full` on the release
+   branch (or `OLH_ACC_PROFILE=full scripts/acceptance.sh` locally) and record the result in `PROGRESS.md`.
+2. Pick the version with [Semantic Versioning](https://semver.org/). From 1.0, breaking changes bump the major
    version and need upgrade notes in the changelog.
 3. In one pull request:
    - move the **Unreleased** entries in `CHANGELOG.md` into `## [X.Y.Z] - YYYY-MM-DD`;
