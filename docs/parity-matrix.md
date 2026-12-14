@@ -2,7 +2,7 @@
 
 Statuses: **Implemented and tested** · **Partially implemented** · **Planned** · **Unsupported**.
 "Implemented and tested" requires an automated test listed in `ACCEPTANCE.md`. OpenLakehouse does
-not claim feature parity with commercial Databricks. Last reviewed: 2026-10-11 (M1 slice).
+not claim feature parity with commercial Databricks. Last reviewed: 2026-12-14 (before v1.0).
 
 | Databricks capability | OpenLakehouse equivalent | Status |
 |---|---|---|
@@ -18,19 +18,19 @@ not claim feature parity with commercial Databricks. Last reviewed: 2026-10-11 (
 | Expectations / data quality | Built-in per-run checks, Pandera contracts, SQL model data tests | Implemented and tested |
 | Lineage | Pipeline-recorded table lineage + OpenLineage events | Partially implemented |
 | Databricks SQL editor | SQL editor: history, saved queries, export, cancel, autocomplete | Implemented and tested (API); UI covered by browser test |
-| SQL warehouses (serverless/distributed) | DuckDB (single node); Trino planned | Partially implemented |
-| Spark clusters | Spark 4.1 (planned) | Planned (M3) |
+| SQL warehouses (serverless/distributed) | DuckDB (single node, both profiles); Trino on the same Polaris tables in the full profile, with the same SQL guard (ADR-0018) | Implemented and tested (single-node Trino; no autoscaling) |
+| Spark clusters | Spark 4.1 Connect and `./olh spark-submit` on Polaris tables, read-only and writer catalogs (full profile, ADR-0018) | Implemented and tested (single node; no cluster manager) |
 | Notebooks | Marimo editor per project behind platform auth; headless runs as the caller (ADR-0019). JupyterLab planned | Implemented (Marimo, M3) |
-| Dashboards / AI/BI | Native charts / Superset (planned) | Planned (M3) |
+| Dashboards / AI/BI | Native dashboards: SELECT widgets checked at save and refresh, run with the refreshing user's role, cached (ADR-0020) | Implemented and tested (no Genie-style AI/BI) |
 | MLflow tracking + registry | MLflow 3.18 server and registry behind platform auth (ADR-0022) | Implemented and tested |
 | ML runtime (GPU clusters, PyTorch) | `train_tabular` families incl. PyTorch MLP; GPU detection and opt-in CUDA build with GPU reservation on the host (ADR-0040) | Implemented (CPU tested in CI; GPU path not CI-tested) |
 | Feature store | Feature views over Iceberg tables, point-in-time training sets, as-of lookup API (ADR-0033); no online store | Partially implemented (offline only) |
 | Model serving | `/api/ml/models/{name}/predict` on MLflow pyfunc, as the caller (ADR-0036) | Implemented (CPU, in the API process) |
 | Databricks Assistant / Genie | SQL editor Ask panel: NL→SQL and explanations on a local model (opt-in Ollama, or any OpenAI-compatible endpoint); schemas only, never rows | Implemented and tested (single-turn; no chat or Genie-style spaces) |
 | MCP / agent access | MCP server, read-only default (`/api/mcp`, ADR-0025, docs/mcp.md) | Implemented and tested (M7) |
-| SSO (SAML/OIDC), SCIM | OIDC single sign-on (Keycloak tested; groups → roles), SCIM 2.0 users and groups, single logout (RP-initiated and back-channel); no SAML | Yes (ADR-0032, ADR-0039) |
+| SSO (SAML/OIDC), SCIM | OIDC single sign-on (Keycloak tested; groups → roles), SCIM 2.0 users and groups, single logout (RP-initiated and back-channel) (ADR-0032, ADR-0039) | Implemented and tested (no SAML) |
 | Audit logs | Control-plane audit log | Implemented and tested |
 | Tracing / query profiles | OpenTelemetry spans for requests, queries, pipeline runs and Polaris; opt-in Jaeger (ADR-0038) | Implemented and tested (no per-operator query profile) |
 | System tables / monitoring | Health/compute endpoints, `/api/metrics` and bundled Prometheus with alert rules (full profile); Grafana not bundled (AGPL) | Implemented; the Prometheus scrape test runs on the full profile only |
-| Repos / Git folders | – | Planned (M3) |
+| Repos / Git folders | – | Planned (after 1.0) |
 | Multi-cloud managed service, serverless compute, Photon | – | Unsupported (out of scope for self-hosted OSS) |

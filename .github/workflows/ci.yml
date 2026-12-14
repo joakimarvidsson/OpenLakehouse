@@ -50,6 +50,8 @@ jobs:
   # Every released image must build for arm64 too (ADR-0041); release.yml publishes linux/amd64 and linux/arm64.
   arm64-images:
     needs: [python]
+    # Emulated builds are slow: once per pull request (every change reaches main through one), not again on main.
+    if: github.event_name != 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
