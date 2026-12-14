@@ -1,5 +1,6 @@
 """ingest_sql extraction through dlt's sql_database source against a local SQLite database."""
 
+import os
 import sqlite3
 
 import pytest
@@ -85,3 +86,64 @@ def test_query_mode_with_merge_and_watermark(make_ctx, catalog, source):
 def test_unknown_incremental_column_fails_cleanly(make_ctx, source):
     with pytest.raises(ConnectorError, match="incremental_column 'nope'"):
         _run(make_ctx, table="orders", incremental_column="nope")
+
+
+MYSQL = os.environ.get("OLH_CONNECTORS_TEST_MYSQL")  # host:port of infra/compose fixture "mysql", seeded
+
+
+@pytest.mark.skipif(not MYSQL, reason="set OLH_CONNECTORS_TEST_MYSQL=host:port to test against a real MySQL")
+def test_real_mysql_append_incremental_and_merge(make_ctx, catalog, monkeypatch):
+    """The same step against MySQL 8.4 (fixtures/mysql-init.sql): types, watermark and merge round trips."""
+    import datetime as dt
+
+    import pymysql
+    from openlakehouse.connections import ResolvedConnection
+
+    host, port = MYSQL.rsplit(":", 1)
+    conn = ResolvedConnection(
+        "my",
+        "mysql",
+        {"host": host, "port": int(port), "database": "olh_demo", "username": "olh_reader"},
+        "olh-e2e-mysql-reader-not-for-production",  # pragma: allowlist secret
+    )
+    monkeypatch.setattr(pipelines, "resolve", lambda name: conn)
+    root = pymysql.connect(
+        host=host,
+        port=int(port),
+        user="root",
+        password="olh-e2e-mysql-root-not-for-production",  # noqa: S106  # pragma: allowlist secret
+        database="olh_demo",
+        autocommit=True,
+    )
+    with root.cursor() as cur:
+        cur.execute("DELETE FROM orders WHERE id > 300")
+    out, ctx = _run(make_ctx, table="olh_demo.orders", incremental_column="id", chunk_size=100)
+    assert out.rows_in == 300
+    tbl = catalog.load_table("brz_db.orders")
+    types = {f.name: str(f.field_type) for f in tbl.schema().fields}
+    assert types["amount"] == "decimal(10, 2)" and types["ordered_on"] == "date" and types["updated_at"] == "timestamp"
+    row = tbl.scan(row_filter="id == 10").to_arrow().to_pylist()[0]
+    assert str(row["amount"]) == "8.00" and row["is_gift"] == 1 and row["ordered_on"] == dt.date(2024, 1, 11)
+    assert ctx.edges[0] == ([f"mysql://{host}:{port}/olh_demo/olh_demo.orders"], ["brz_db.orders"])
+    with root.cursor() as cur:
+        cur.execute("INSERT INTO orders VALUES (301, 'late', 5.00, 'new', 0, '2024-03-01', NOW(6))")
+    out, _ = _run(make_ctx, run_id="r2", table="olh_demo.orders", incremental_column="id")
+    assert out.rows_in == 1
+    q = "SELECT id, amount, status, updated_at FROM olh_demo.orders"
+    merge = {
+        "query": q,
+        "target_table": "merged",
+        "mode": "merge",
+        "merge_keys": "id",
+        "incremental_column": "updated_at",
+    }
+    out, _ = _run(make_ctx, run_id="r3", **merge)
+    assert out.rows_out == 301
+    with root.cursor() as cur:
+        cur.execute("UPDATE orders SET amount = 999.99, updated_at = NOW(6) + INTERVAL 1 DAY WHERE id = 7")
+    out, _ = _run(make_ctx, run_id="r4", **merge)
+    assert out.rows_in == 1 and "0 inserted, 1 updated" in out.message
+    with root.cursor() as cur:
+        cur.execute("DELETE FROM orders WHERE id > 300")
+        cur.execute("UPDATE orders SET amount = 5.90, updated_at = '2024-01-01 00:07:00' WHERE id = 7")  # as seeded
+    root.close()

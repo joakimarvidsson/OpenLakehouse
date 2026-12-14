@@ -101,7 +101,7 @@ CAPABILITIES: list[dict[str, Any]] = [
         "implemented",
         "M2",
         "ingest_sql (PostgreSQL/MySQL), ingest_rest (paginated JSON APIs), ingest_file (CSV/JSON/Parquet from "
-        "landing zone, S3, HTTP) into Bronze; encrypted connection secrets. MySQL covered by unit tests only",
+        "landing zone, S3, HTTP) into Bronze; encrypted connection secrets. MySQL 8.4 tested end to end",
     ),
     _c("pipelines", "Change data capture (Debezium) and streaming ingestion", "planned", "M2"),
     _c(

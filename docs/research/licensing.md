@@ -39,6 +39,12 @@ sqlglot, tomlkit (MIT); gitpython, gitdb, smmap, semver (BSD-3-Clause); giturlpa
 requirements-parser (Apache-2.0); simplejson (MIT OR AFL-2.1); orjson (Apache-2.0 OR MIT, with
 MPL-2.0 file-level parts — weak copyleft, used unmodified, so no obligation beyond notices).
 
+### Test-only fixture images (2026-12-14)
+`mysql:8.4.9` (MySQL Community Server, GPL-2.0 with the FOSS exception) and `quay.io/keycloak/keycloak:26.8.2`
+(Apache-2.0) run only in `infra/compose/docker-compose.test.yml` for the e2e suites. They are pulled unmodified,
+never built into, linked with or shipped in an OpenLakehouse image, so the GPL places no obligation on the
+project. The platform talks to MySQL through PyMySQL (MIT).
+
 ### Full profile: Dagster and Marquez (2026-10-11, ADR-0017)
 Checked from installed package metadata (PyPI) and the image labels/repositories:
 - `dagster`, `dagster-graphql`, `dagster-webserver`, `dagster-pipes`, `dagster-shared` 1.13.26 and

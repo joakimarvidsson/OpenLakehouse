@@ -78,7 +78,7 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | Domain (M5): Numerai submissions refused: engineer-only, a refused attempt is a failed audited run, malformed names 422 before queueing, refused even with the flag on (no upload client) | ✅ | `test_11_domains.py::test_submission_attempts_are_engineer_only`, `test_submission_is_refused_while_the_flag_is_off`, `test_submission_rejects_malformed_model_names_before_queueing`; `domains/numerai/tests/test_pipeline_and_submission.py` (flag default off; flag on still refused) |
 | Domain (M5): Numerai pipelines listed under the `numerai` domain; Pipelines page shows the domain; a viewer cannot start the refused run | ✅ | `test_11_domains.py::test_numerai_pipelines_are_listed_under_their_domain`; `tests/browser/test_domains.py::test_numerai_domain_is_listed_in_the_pipeline_catalog` |
 | Domain (M5): committed Numerai-shaped fixture equals the generator output byte for byte; synthetic generator deterministic and covers every injected bad-row kind | ✅ | `domains/numerai/tests/test_tournament_generator.py` |
-| MySQL source | 🟡 | URL/driver/redaction unit-tested only (`test_failing_sql_connection_test_does_not_leak_password[mysql]`); no MySQL service in the e2e stack |
+| MySQL source (8.4): connection test, append + incremental watermark, merge from a query, DECIMAL/DATE/DATETIME/TINYINT types, SELECT-only platform account, secret never in responses or logs | ✅ | `tests/e2e/test_21_mysql.py`; `packages/connectors/tests/test_connectors_sql.py::test_real_mysql_append_incremental_and_merge` (with `OLH_CONNECTORS_TEST_MYSQL`) |
 
 ### M2 — SQL models (ADR-0026)
 | Gate | Status | Test |
