@@ -28,7 +28,8 @@ def env(control_db, monkeypatch):
 
     seen = {"catalog_roles": [], "sql": []}
 
-    def fake_list_tables(ns, p):
+    def fake_list_tables(ns, p, env):
+        assert env == "prod"  # MCP reads the prod catalog only (ADR-0034)
         seen["catalog_roles"].append(p.role)
         return [{"namespace": ns, "name": "fct_daily_features", "layer": "gold"}]
 

@@ -392,8 +392,8 @@ def promote(body: PromoteIn, p: Engineer, db: Annotated[Session, Depends(get_db)
         "table": ident,
         "from_environment": src_env,
         "to_environment": dst_env,
-        "source_snapshot_id": snap.snapshot_id,
-        "snapshot_id": new_snap.snapshot_id if new_snap else None,
+        "source_snapshot_id": str(snap.snapshot_id),
+        "snapshot_id": str(new_snap.snapshot_id) if new_snap else None,
         "rows": data.num_rows,
         "created": created,
     }

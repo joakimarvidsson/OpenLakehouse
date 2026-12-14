@@ -92,8 +92,8 @@ describe("PromoteDialog", () => {
         table: "slv_t.prices",
         from_environment: "dev",
         to_environment: "test",
-        source_snapshot_id: 1,
-        snapshot_id: 2,
+        source_snapshot_id: "1",
+        snapshot_id: "2",
         rows: 42,
         created: true,
       });

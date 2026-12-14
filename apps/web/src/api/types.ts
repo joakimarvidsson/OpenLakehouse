@@ -257,8 +257,8 @@ export interface PromoteResult {
   table: string;
   from_environment: string;
   to_environment: string;
-  source_snapshot_id: number;
-  snapshot_id: number | null;
+  source_snapshot_id: string;
+  snapshot_id: string | null;
   rows: number;
   created: boolean;
 }
