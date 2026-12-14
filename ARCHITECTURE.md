@@ -19,8 +19,8 @@ flowchart LR
 |---|---|---|---|
 | web | `openlakehouse/web` (nginx-unprivileged) | 8080 | Unified workspace UI; proxies `/api` |
 | api | `openlakehouse/api` (python 3.13 slim) | 8000 | Control plane: auth, RBAC, catalog, SQL, pipelines, audit |
-| polaris | `apache/polaris:1.8.0` | 8181 | Iceberg REST catalog, RBAC, credential vending |
-| polaris-bootstrap | `apache/polaris-admin-tool:1.8.0` | – | One-shot realm/root bootstrap (idempotent) |
+| polaris | `apache/polaris:1.9.1` | 8181 | Iceberg REST catalog, RBAC, credential vending |
+| polaris-bootstrap | `apache/polaris-admin-tool:1.9.1` | – | One-shot realm/root bootstrap (idempotent) |
 | rustfs | `rustfs/rustfs:1.0.7` | 9000 (S3), 9001 (console) | Object storage for the warehouse bucket |
 | postgres | `postgres:17.12-alpine` | – (internal) | Metadata: `openlakehouse` (control plane), `polaris` (catalog), `mlflow` (tracking + registry) |
 | notebooks | `openlakehouse/notebooks` (python 3.13 slim + marimo 0.25.1) | – (via web, host `OLH_NOTEBOOK_PORT` 8082) | marimo editor + notebook agent; internal network only (ADR-0019) |
