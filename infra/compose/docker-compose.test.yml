@@ -61,6 +61,14 @@ services:
       platform:
         aliases: [olh-keycloak]
 
+  jaeger:
+    # Trace store for the tracing suite (tests/e2e/test_24_tracing.py); acceptance points OLH_OTEL_ENDPOINT here.
+    image: jaegertracing/jaeger:2.23.0
+    read_only: true
+    networks:
+      platform:
+        aliases: [olh-jaeger]
+
   mysql:
     # MySQL source for the SQL connector suite (tests/e2e/test_21_mysql.py); seeded by fixtures/mysql-init.sql.
     image: mysql:8.4.13

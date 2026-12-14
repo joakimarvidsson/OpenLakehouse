@@ -12,6 +12,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 No version has been released yet. The tree carries version 0.1.0; the first tag will publish everything below.
 
 ### Added
+- OpenTelemetry tracing (ADR-0038): set `OLH_OTEL_ENDPOINT`, or run `./olh tracing enable` for a local Jaeger, to
+  see each request, query and pipeline run as a trace that continues into Polaris.
 - Vulnerability scanning (ADR-0037): `scripts/vuln_scan.py` checks the Python and web locks and every container
   image for known vulnerabilities in CI and before a release is published.
 - Online model serving (ADR-0036): `POST /api/ml/models/{name}/predict` scores a registered model by alias or

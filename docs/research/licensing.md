@@ -179,6 +179,11 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - **New transitive dependency.** `python-multipart` 0.0.34 (Apache-2.0) in the MLflow server image, required by
   MLflow 3.18.1.
 
+### Tracing (2026-12-14, ADR-0038)
+- OpenTelemetry Python SDK, OTLP/HTTP exporter and the FastAPI/httpx/requests instrumentations (Apache-2.0), with
+  `wrapt` (BSD-2-Clause). Jaeger 2.23.0 (`jaegertracing/jaeger`, Apache-2.0) as an opt-in image. Grafana Tempo was
+  not chosen: AGPL-3.0.
+
 ## Assistant models (ADR-0030)
 The workspace assistant does not bundle model weights. `./olh assistant enable` pulls Ollama (MIT, image
 `ollama/ollama:0.40.18`) and, at the operator's request, a model from the Ollama registry. The default,

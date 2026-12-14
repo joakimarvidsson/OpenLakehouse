@@ -259,6 +259,15 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "ops",
+        "OpenTelemetry tracing",
+        "implemented",
+        "M6",
+        "OTLP spans for API requests, DuckDB statements, pipeline runs and steps (API and Dagster workers) and "
+        "Polaris, one trace per request; ids and counts only, never SQL text; opt-in Jaeger via ./olh tracing "
+        "enable (ADR-0038)",
+    ),
+    _c(
+        "ops",
         "Prometheus metrics and alert rules",
         "implemented",
         "M6",

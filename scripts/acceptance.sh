@@ -60,6 +60,10 @@ OLH_OIDC_ISSUER=http://olh-keycloak:8080/realms/openlakehouse
 OLH_OIDC_CLIENT_ID=openlakehouse-workspace
 OLH_OIDC_CLIENT_SECRET=olh-e2e-client-secret-not-for-production
 OLH_OIDC_REDIRECT_URL=https://web:8443/api/auth/oidc/callback
+# Tracing (ADR-0038) into the Jaeger fixture that scripts/test-e2e.sh starts; spans sent before it is up are dropped.
+OLH_OTEL_ENDPOINT=http://olh-jaeger:4318
+OLH_POLARIS_OTEL_DISABLED=false
+OLH_POLARIS_OTEL_ENDPOINT=http://olh-jaeger:4317
 ENV
 ./olh up
 log "deployed profile: $ACC_PROFILE"

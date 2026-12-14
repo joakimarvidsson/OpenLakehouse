@@ -22,13 +22,14 @@ not claim feature parity with commercial Databricks. Last reviewed: 2026-10-11 (
 | Spark clusters | Spark 4.1 (planned) | Planned (M3) |
 | Notebooks | Marimo editor per project behind platform auth; headless runs as the caller (ADR-0019). JupyterLab planned | Implemented (Marimo, M3) |
 | Dashboards / AI/BI | Native charts / Superset (planned) | Planned (M3) |
-| MLflow tracking + registry | MLflow 3 (planned) | Planned (M4) |
+| MLflow tracking + registry | MLflow 3.18 server and registry behind platform auth (ADR-0022) | Implemented and tested |
 | Feature store | Feature views over Iceberg tables, point-in-time training sets, as-of lookup API (ADR-0033); no online store | Partially implemented (offline only) |
 | Model serving | `/api/ml/models/{name}/predict` on MLflow pyfunc, as the caller (ADR-0036) | Implemented (CPU, in the API process) |
 | Databricks Assistant / Genie | SQL editor Ask panel: NL→SQL and explanations on a local model (opt-in Ollama, or any OpenAI-compatible endpoint); schemas only, never rows | Implemented and tested (single-turn; no chat or Genie-style spaces) |
 | MCP / agent access | MCP server, read-only default (`/api/mcp`, ADR-0025, docs/mcp.md) | Implemented and tested (M7) |
 | SSO (SAML/OIDC), SCIM | OIDC single sign-on (Keycloak tested; groups → roles); SCIM not yet | Partial (ADR-0032) |
 | Audit logs | Control-plane audit log | Implemented and tested |
+| Tracing / query profiles | OpenTelemetry spans for requests, queries, pipeline runs and Polaris; opt-in Jaeger (ADR-0038) | Implemented and tested (no per-operator query profile) |
 | System tables / monitoring | Health/compute endpoints, `/api/metrics` and bundled Prometheus with alert rules (full profile); Grafana not bundled (AGPL) | Implemented; the Prometheus scrape test runs on the full profile only |
 | Repos / Git folders | – | Planned (M3) |
 | Multi-cloud managed service, serverless compute, Photon | – | Unsupported (out of scope for self-hosted OSS) |

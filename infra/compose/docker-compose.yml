@@ -147,7 +147,10 @@ services:
       QUARKUS_DATASOURCE_PASSWORD: ${OLH_PG_PASSWORD}
       POLARIS_REALM_CONTEXT_REALMS: ${OLH_POLARIS_REALM:-OPENLAKEHOUSE}
       POLARIS_REALM_CONTEXT_HEADER_NAME: Polaris-Realm
-      QUARKUS_OTEL_SDK_DISABLED: "true"
+      # Tracing (ADR-0038): off unless `./olh tracing enable`; then Polaris joins the API's traces (OTLP/gRPC).
+      QUARKUS_OTEL_SDK_DISABLED: ${OLH_POLARIS_OTEL_DISABLED:-true}
+      QUARKUS_OTEL_EXPORTER_OTLP_ENDPOINT: ${OLH_POLARIS_OTEL_ENDPOINT:-http://jaeger:4317}
+      QUARKUS_OTEL_SERVICE_NAME: polaris
       JAVA_OPTS_APPEND: "-Xms256m -Xmx${OLH_POLARIS_HEAP:-768m}"
     ports:
       - "${OLH_BIND:-127.0.0.1}:${OLH_POLARIS_PORT:-8181}:8181"
@@ -519,6 +522,19 @@ services:
       interval: 10s
       timeout: 5s
       retries: 30
+    networks: [lakehouse]
+
+  # Opt-in trace store and UI (ADR-0038): `./olh tracing enable`. In-memory (traces are lost on restart), receives
+  # OTLP from the API, Dagster runs and Polaris; the UI is bound to OLH_BIND (localhost by default) with no login,
+  # so keep it local or put it behind your own access control.
+  jaeger:
+    <<: *restart
+    image: jaegertracing/jaeger:2.23.0
+    profiles: [tracing]
+    read_only: true
+    mem_limit: ${OLH_JAEGER_MEM_LIMIT:-1g}
+    ports:
+      - "${OLH_BIND:-127.0.0.1}:${OLH_JAEGER_PORT:-16686}:16686"
     networks: [lakehouse]
 
   # ------------------------------------------------------------------ engines (full profile, ADR-0018)

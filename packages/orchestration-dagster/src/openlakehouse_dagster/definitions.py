@@ -6,8 +6,11 @@ plane discovers them, so the API and the Dagster code server run identical plugi
 
 from __future__ import annotations
 
+from openlakehouse import tracing
 from openlakehouse.pipelines.execution import discover_pipelines
 
 from .jobs import build_definitions
 
+# Run workers load this module too, so pipeline spans are exported from Dagster runs as well (ADR-0038).
+tracing.configure()
 defs = build_definitions(discover_pipelines())

@@ -155,6 +155,10 @@ def create_app(run_startup: bool = True) -> FastAPI:
             path = f"/api{tmpl}" if tmpl else "unmatched"
             metrics.observe_http(path, request.method, status, time.perf_counter() - t0)
 
+    from . import tracing
+
+    tracing.configure(app)
+
     @app.exception_handler(ForbiddenError)
     async def _forbidden(request: Request, exc: ForbiddenError) -> JSONResponse:
         audit("catalog", "denied", None, f"{request.method} {request.url.path}", str(exc)[:500])
