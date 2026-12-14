@@ -12,7 +12,7 @@ not claim feature parity with commercial Databricks. Last reviewed: 2026-10-11 (
 | Unity Catalog: grants | Polaris catalog roles, read vs write principals | Partially implemented (catalog-wide, per access level) |
 | Unity Catalog: row filters / column masks | – | Unsupported |
 | Credential vending / storage isolation | Polaris STS vending on RustFS, path-scoped, read-only for readers | Implemented and tested |
-| Auto Loader / ingestion | `ingest_file` (landing zone, S3, HTTP), REST API and Postgres connectors; file-arrival triggers run one ingest per new landing file | Implemented and tested (polling, no cloud notifications; MySQL unit-tested only) |
+| Auto Loader / ingestion | `ingest_file` (landing zone, S3, HTTP), REST API, Postgres and MySQL connectors; file-arrival triggers run one ingest per new landing file | Implemented and tested (polling, no cloud notifications) |
 | Delta Live Tables / medallion pipelines | Plugin pipelines with steps, quality checks, quarantine, watermarks; declarative SQL models (`{{ ref() }}`, data tests, incremental) | Partially implemented (no streaming tables) |
 | Workflows / Jobs scheduling | Built-in scheduler: cron, table-change and file-arrival triggers, retries, backfills; Dagster executor in the full profile | Implemented and tested |
 | Expectations / data quality | Built-in per-run checks, Pandera contracts, SQL model data tests | Implemented and tested |

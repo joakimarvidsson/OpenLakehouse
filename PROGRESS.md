@@ -33,6 +33,9 @@ SSO merged (PR #9, bc147ea): CI e2e 129 passed incl. `test_19_sso.py` 5/5.
 M4 feature views and training sets (ADR-0033): `/api/features/*`, `build_training_set`, Features page. Unit 27
 (`test_training_sets.py` 16, `test_features.py` 11), web 4 (`Features.test.tsx`), e2e `test_20_features.py`,
 browser `test_features.py`.
+Feature views merged (PR #10, 213b0bf): CI e2e 132 passed, browser 23.
+MySQL e2e: `mysql:8.4.9` fixture seeded by `infra/compose/fixtures/mysql-init.sql`, `tests/e2e/test_21_mysql.py`;
+connector unit test against the real server passed locally (`OLH_CONNECTORS_TEST_MYSQL`).
 Next candidates: dev/test/prod catalogs, per-user catalog principals, model serving.
 
 ## Earlier state (2026-12-04)

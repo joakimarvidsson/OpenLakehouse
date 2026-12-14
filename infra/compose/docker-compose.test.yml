@@ -61,6 +61,24 @@ services:
       platform:
         aliases: [olh-keycloak]
 
+  mysql:
+    # MySQL source for the SQL connector suite (tests/e2e/test_21_mysql.py); seeded by fixtures/mysql-init.sql.
+    image: mysql:8.4.9
+    environment:
+      MYSQL_ROOT_PASSWORD: olh-e2e-mysql-root-not-for-production  # pragma: allowlist secret
+      MYSQL_DATABASE: olh_demo
+    volumes:
+      - ./fixtures/mysql-init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      # TCP ping: during initialisation the temporary server listens on the socket only.
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 3s
+      timeout: 5s
+      retries: 60
+    networks:
+      platform:
+        aliases: [olh-mysql]
+
 networks:
   platform:
     name: ${OLH_NETWORK:-openlakehouse}
