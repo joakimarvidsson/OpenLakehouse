@@ -12,6 +12,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 No version has been released yet. The tree carries version 0.1.0; the first tag will publish everything below.
 
 ### Added
+- arm64 images (ADR-0041): every released image is published for linux/amd64 and linux/arm64 (Apple silicon,
+  Graviton, Ampere); CI builds all images for arm64 on every pull request.
 - PyTorch and GPU training (ADR-0040): a `pytorch-mlp` model family for `train_tabular` (reproducible on CPU,
   stored without pickle); the Models page shows whether training can use a GPU; `./olh gpu enable` builds CUDA
   PyTorch and gives the training services the host's NVIDIA GPUs.

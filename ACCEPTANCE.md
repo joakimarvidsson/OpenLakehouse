@@ -187,6 +187,7 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | Version strings, release tag and CHANGELOG section must agree before anything is built; mismatches are refused | ✅ | `apps/api/tests/test_release.py::test_tree_is_consistent`, `::test_mismatches_are_reported` |
 | The released image list equals the compose file's own images, and every compose reference honours `OLH_IMAGE_PREFIX` and `OLH_VERSION` | ✅ | `test_release.py::test_compose_images_are_prefixable_and_released` |
 | Release workflow: triggered only by version tags, verifies before publishing, pushes images with SBOM and provenance, least-privilege permissions | ✅ | `test_release.py::test_release_workflow_gates_and_permissions` |
+| arm64 (ADR-0041): every released image builds for linux/arm64 in CI; the arm64 api image runs as aarch64, loads its DuckDB extensions and trains LightGBM/XGBoost/CatBoost/PyTorch; releases push and scan both platforms | 🟡 | CI job `arm64-images`; `test_release.py::test_ci_builds_every_image_for_arm64`, `::test_release_workflow_gates_and_permissions` (✅ once the job is green on the PR) |
 | A tag push publishes images and a GitHub release | 🟡 | Not run yet: no release has been tagged |
 
 ## Financial safety gates (apply from M5)

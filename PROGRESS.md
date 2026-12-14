@@ -5,6 +5,10 @@ command output proves them.
 
 ## Current state (2026-12-14)
 
+M8 arm64 (ADR-0041): release.yml builds/scans/pushes linux/amd64+linux/arm64; CI `arm64-images` job builds all
+images for arm64 under QEMU and smoke-tests the arm64 api image. Local emulation was not available in the
+sandbox; the CI job is the evidence. Base images and lock checked for arm64 (Marquez is amd64-only).
+
 M4 PyTorch + GPU (ADR-0040): `pytorch-mlp` family (`torch_mlp.py`, model-from-code `torch_pyfunc.py`), torch 2.15.0
 CPU wheels, `/api/ml/status` `compute`, Models page line, `./olh gpu enable|disable|status` +
 `docker-compose.gpu.yml` + `OLH_TORCH_INDEX` build arg. Unit: ml (+5), `test_gpu_compose.py` (4); e2e

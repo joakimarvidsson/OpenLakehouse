@@ -261,7 +261,8 @@ CAPABILITIES: list[dict[str, Any]] = [
         "Versioned release images",
         "implemented",
         "M8",
-        "Tag-driven release workflow pushes ghcr.io/<owner>/openlakehouse/<name>:<version> with SBOM and provenance; "
+        "Tag-driven release workflow pushes multi-platform (amd64 + arm64, ADR-0041) "
+        "ghcr.io/<owner>/openlakehouse/<name>:<version> with SBOM and provenance; "
         "OLH_IMAGE_PREFIX deploys them (ADR-0029, docs/releasing.md). No release has been tagged yet",
     ),
     _c(

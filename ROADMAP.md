@@ -98,5 +98,7 @@ M6 part 2), GPU scheduling for the model server.
 Done (ADR-0029): contributor guide, code of conduct, security policy, changelog, issue and PR templates, tag-driven
 release workflow publishing versioned images to GHCR with SBOM and provenance, `OLH_IMAGE_PREFIX` to deploy them
 (docs/releasing.md). Tests: `apps/api/tests/test_release.py`.
-Remaining: first published release, an acceptance-test report attached to each release, arm64 images, v1.0 only
+Done (ADR-0041): multi-platform images (linux/amd64 + linux/arm64), each platform scanned; CI builds every image
+for arm64 and smoke-tests the api image (`arm64-images` job).
+Remaining: first published release, an acceptance-test report attached to each release, v1.0 only
 when every gate passes.

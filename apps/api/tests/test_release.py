@@ -122,6 +122,10 @@ def test_release_workflow_gates_and_permissions():
     assert "release_check.py --images" in build
     assert "--sbom=true" in build and "--provenance=mode=max" in build and "--push" in build
     assert ":latest" not in build
+    # Multi-platform (ADR-0041): one image per name for amd64 and arm64, each platform scanned before the push.
+    assert "--platform linux/amd64,linux/arm64" in build and "for platform in linux/amd64 linux/arm64" in build
+    qemu = [st for st in jobs["images"]["steps"] if st.get("uses", "").startswith("docker/setup-qemu-action@")]
+    assert qemu and qemu[0]["with"]["platforms"] == "arm64" and ":latest" not in qemu[0]["with"]["image"]
     assert set(jobs["release"]["needs"]) == {"verify", "images"}
     assert jobs["release"]["permissions"] == {"contents": "write"}
     # Third-party actions are pinned to an exact release.
@@ -129,3 +133,14 @@ def test_release_workflow_gates_and_permissions():
         for step in job["steps"]:
             if "uses" in step:
                 assert step["uses"].count(".") >= 2, step["uses"]
+
+
+def test_ci_builds_every_image_for_arm64():
+    wf = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
+    job = wf["jobs"]["arm64-images"]
+    run = " ".join(s.get("run", "") for s in job["steps"])
+    assert "release_check.py --images" in run and "--platform linux/arm64" in run
+    assert "platform.machine() == 'aarch64'" in run and "pytorch-mlp" in run
+    for step in job["steps"]:
+        if "uses" in step:
+            assert step["uses"].count(".") >= 2, step["uses"]

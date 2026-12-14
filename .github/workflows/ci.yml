@@ -47,6 +47,49 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  # Every released image must build for arm64 too (ADR-0041); release.yml publishes linux/amd64 and linux/arm64.
+  arm64-images:
+    needs: [python]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Free runner disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          docker system prune -af >/dev/null || true
+      - uses: docker/setup-qemu-action@v4.4.0
+        with:
+          image: tonistiigi/binfmt:qemu-v10.2.3
+          platforms: arm64
+      - name: Build every released image for linux/arm64 (emulated)
+        run: |
+          set -euo pipefail
+          docker buildx create --use --name olh-arm64 --driver docker-container
+          python3 scripts/release_check.py --images | while read -r name context dockerfile; do
+            echo "::group::$name"
+            out="type=cacheonly"
+            [ "$name" = api ] && out="type=docker,name=openlakehouse/api:arm64"
+            docker buildx build "$context" -f "$dockerfile" --platform linux/arm64 --output "$out"
+            [ "$name" = api ] || docker buildx prune -af >/dev/null
+            echo "::endgroup::"
+          done
+      - name: Smoke test the arm64 api image (imports, DuckDB extensions, PyTorch, a training step)
+        run: |
+          docker run --rm --platform linux/arm64 --entrypoint /opt/venv/bin/python openlakehouse/api:arm64 -c "
+          import platform, duckdb, torch, numpy as np, pandas as pd
+          import openlakehouse.lakehouse.query, openlakehouse.tracing  # noqa: F401
+          from openlakehouse_ml.models import fit, parse_hyperparams
+          assert platform.machine() == 'aarch64', platform.machine()
+          c = duckdb.connect(config={'extension_directory': '/opt/duckdb/extensions', 'autoinstall_known_extensions': False})
+          [c.execute(f'LOAD {e}') for e in ('httpfs', 'avro', 'iceberg')]
+          X = pd.DataFrame(np.random.default_rng(0).normal(size=(200, 3)), columns=list('abc'))
+          for fam in ('lightgbm', 'xgboost', 'catboost', 'pytorch-mlp'):
+              hp = parse_hyperparams(fam, {'epochs': 3} if fam == 'pytorch-mlp' else None)
+              assert np.isfinite(fit(fam, X, X.a.to_numpy(), hp, seed=1).predict(X)).all(), fam
+          print('arm64 ok', torch.__version__, duckdb.__version__)
+          "
+
   acceptance:
     needs: [python, web]
     runs-on: ubuntu-24.04

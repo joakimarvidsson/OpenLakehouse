@@ -22,7 +22,8 @@ A tag with a suffix such as `v0.3.0-rc.1` is published as a pre-release.
 1. **verify:** `release_check.py --tag` (tag, version strings and changelog agree), ruff, unit tests and
    `scripts/supply-chain.sh` (Python SBOM, licence policy, secret scan). Any failure stops the release before
    anything is published.
-2. **images:** builds every image listed by `release_check.py --images` for `linux/amd64` and pushes
+2. **images:** builds every image listed by `release_check.py --images` for `linux/amd64` and `linux/arm64`
+   (ADR-0041; arm64 under QEMU), scans each platform (ADR-0037) and pushes one multi-platform image
    `ghcr.io/<owner>/openlakehouse/<name>:X.Y.Z`, each with a BuildKit SBOM and a provenance attestation and OCI
    labels for source, version, revision and licence. Tags are never moved: there is no `latest`.
 3. **release:** creates the GitHub release with the changelog section, the list of images and the Python SBOM
@@ -39,7 +40,8 @@ OLH_IMAGE_PREFIX=ghcr.io/<owner>/openlakehouse
 OLH_VERSION=X.Y.Z
 ```
 
-`./olh up` then pulls the published images instead of building them. Inspect an image's attestations with
+`./olh up` then pulls the published images instead of building them; on an arm64 host (Apple silicon, Graviton,
+Ampere) Docker pulls the arm64 variant. In the full profile, Marquez is amd64-only upstream and needs emulation there. Inspect an image's attestations with
 `docker buildx imagetools inspect ghcr.io/<owner>/openlakehouse/api:X.Y.Z --format '{{ json .SBOM }}'`.
 
 ## Upgrading
