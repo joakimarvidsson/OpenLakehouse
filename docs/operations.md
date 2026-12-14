@@ -231,6 +231,16 @@ engineers and admins can also change things. The AI gateway, secrets and assista
   the refusal message of `numerai_submit`: this release contains no upload client, so every attempt fails and is
   audited as a pipeline run. Do not set the flag in a deployment that has no reviewed upload path.
 
+## Tracing (ADR-0038)
+- `./olh tracing enable` starts Jaeger (in-memory, UI at `http://127.0.0.1:16686`) and points the API, Dagster runs
+  and Polaris at it; `./olh tracing disable` turns it off. To use your own backend instead, set
+  `OLH_OTEL_ENDPOINT=http://collector:4318` (OTLP/HTTP) in `.env`, and for Polaris `OLH_POLARIS_OTEL_DISABLED=false`
+  and `OLH_POLARIS_OTEL_ENDPOINT=http://collector:4317` (OTLP/gRPC), then `./olh up`.
+- Spans: `GET /api/...` per request (route template, `enduser.id`, `olh.role`), `duckdb select|insert|...` per
+  statement (`olh.rows`, `olh.query_id`), `pipeline <name>` per run with `step <name>` children, and Polaris' spans.
+  Find a run's trace by the tag `olh.run_id`. SQL text, parameters and user names are never recorded.
+- `OLH_OTEL_SAMPLE_RATIO` (0–1, default 1) samples whole traces. Jaeger's UI has no login: keep `OLH_BIND` local.
+
 ## Metrics and alerts (ADR-0028)
 - `GET /api/metrics` serves Prometheus metrics to `Authorization: Bearer $OLH_METRICS_TOKEN` (in `.env`, added by
   `./olh up`) or to an admin. Example: `curl -s -H "Authorization: Bearer $OLH_METRICS_TOKEN"

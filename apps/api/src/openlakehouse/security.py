@@ -15,6 +15,7 @@ from argon2.exceptions import VerificationError
 from cryptography.fernet import Fernet
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from opentelemetry import trace
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -170,7 +171,7 @@ def current_principal(
         if p is None:
             audit("auth.token", "denied", resource=request.url.path, detail="invalid, revoked or expired API token")
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or expired token")
-        return p
+        return _traced(p)
     try:
         claims = jwt.decode(
             creds.credentials,
@@ -189,7 +190,16 @@ def current_principal(
     if user is None or user.disabled:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "User disabled or removed")
     scope = "notebook" if claims.get("typ") == NOTEBOOK_TOKEN_TYPE else "session"
-    return Principal(id=user.id, username=user.username, role=_effective_role(user.role, scope), scope=scope)
+    return _traced(Principal(id=user.id, username=user.username, role=_effective_role(user.role, scope), scope=scope))
+
+
+def _traced(p: Principal) -> Principal:
+    """Tag the request span with the caller's id and effective role (ADR-0038); a no-op without tracing."""
+    sp = trace.get_current_span()
+    if sp.is_recording():
+        sp.set_attribute("enduser.id", str(p.id))
+        sp.set_attribute("olh.role", p.role)
+    return p
 
 
 def require(minimum: str):

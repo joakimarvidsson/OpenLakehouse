@@ -5,6 +5,11 @@ command output proves them.
 
 ## Current state (2026-12-14)
 
+M6 OpenTelemetry tracing (ADR-0038): `openlakehouse.tracing`, spans for requests, DuckDB, pipeline runs/steps,
+Polaris via propagated context; `./olh tracing enable` (Jaeger 2.23.0). Unit `test_tracing.py` (6); e2e
+`test_24_tracing.py` against the Jaeger fixture (acceptance sets `OLH_OTEL_ENDPOINT`).
+Polaris 1.9.1 (PR #18), Postgres 17.12/RustFS 1.0.7 (PR #17), vulnerability scanning (PR #16) merged.
+
 M6 vulnerability scanning (ADR-0037): `scripts/vuln_scan.py` (pip-audit, npm audit, Grype) in CI and the release
 workflow; the first scan's fixable findings were all fixed (lock upgrades, MLflow 3.18.1, React Router
 8.5.4, newer bases plus OS updates at build); 4 reviewed exceptions. Locally: deps clean; api, web, notebooks and

@@ -158,6 +158,12 @@ class Settings(BaseSettings):
     assistant_timeout_s: float = 120.0
     assistant_max_tables: int = Field(8, ge=1, le=40)
 
+    # Tracing (ADR-0038): OpenTelemetry spans over OTLP/HTTP, off unless otel_endpoint is set (e.g. the opt-in Jaeger
+    # of `./olh tracing enable`: http://jaeger:4318). Spans carry ids, routes and counts, never SQL text or rows.
+    otel_endpoint: str | None = Field(None, description="OTLP/HTTP base URL, e.g. http://jaeger:4318")
+    otel_service_name: str = "openlakehouse-api"
+    otel_sample_ratio: float = Field(1.0, ge=0.0, le=1.0)
+
     # Limits
     max_concurrent_runs: int = 2
     scheduler_enabled: bool = True

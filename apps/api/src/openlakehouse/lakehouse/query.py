@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Any
 
 import duckdb
 
+from .. import tracing
 from ..config import get_settings
 from .catalog import Access, catalog_properties, user_principals_enabled
 
@@ -268,6 +269,26 @@ class QueryService:
         stype = check_allowed(sql, access)
         qid = query_id or uuid.uuid4().hex
         limit = max(1, min(limit, get_settings().max_result_rows))
+        with tracing.span(
+            f"duckdb {stype}", query_id=qid, statement_type=stype, access=access, environment=environment
+        ) as sp:
+            sp.set_attribute("db.system.name", "duckdb")
+            result = self._execute(sql, qid, stype, access, limit, timeout_s, params, environment, principal)
+            tracing.set_attrs(sp, rows=result.row_count, truncated=result.truncated)
+            return result
+
+    def _execute(
+        self,
+        sql: str,
+        qid: str,
+        stype: str,
+        access: Access,
+        limit: int,
+        timeout_s: int | None,
+        params: dict[str, Any] | None,
+        environment: str,
+        principal: Principal | None,
+    ) -> QueryResult:
         cur = self._for(access, environment, principal).cursor()
         timer = threading.Timer(timeout_s or get_settings().query_timeout_s, cur.interrupt)
         with self._lock:

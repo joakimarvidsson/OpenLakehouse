@@ -10,6 +10,7 @@
 #   ./olh spark-submit APP [ARGS]  run a Spark batch job in a one-off container (full profile)
 #   ./olh assistant enable [MODEL]  run the workspace assistant on a local Ollama model (ADR-0030) and pull it
 #   ./olh assistant pull|disable    download the configured model again / turn the assistant off
+#   ./olh tracing enable|disable    OpenTelemetry traces to a local Jaeger (ADR-0038)
 #   ./olh backup    write a backup archive to ./backups
 #   ./olh restore F restore a backup archive (stops the platform first)
 #   ./olh destroy   stop and DELETE all data volumes (asks for confirmation)
@@ -59,7 +60,9 @@ fi
 
 # The opt-in assistant model server (ADR-0030) runs with either profile once enabled.
 EXTRA_PROFILES=()
-[[ "$(env_get OLH_ASSISTANT_ENABLED)" == "1" ]] && EXTRA_PROFILES=(--profile assistant)
+[[ "$(env_get OLH_ASSISTANT_ENABLED)" == "1" ]] && EXTRA_PROFILES+=(--profile assistant)
+# The opt-in trace store (ADR-0038).
+[[ "$(env_get OLH_TRACING_ENABLED)" == "1" ]] && EXTRA_PROFILES+=(--profile tracing)
 compose() {
   docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" --profile "$PROFILE" ${EXTRA_PROFILES[@]+"${EXTRA_PROFILES[@]}"} "$@"
 }
@@ -75,7 +78,7 @@ export_ca() {
 }
 # down/status/logs act on every profile, so nothing started with --profile full is left behind.
 compose_all() {
-  docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" --profile lite --profile full --profile assistant "$@"
+  docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" --profile lite --profile full --profile assistant --profile tracing "$@"
 }
 
 rand() { python3 -c "import secrets;print(secrets.token_urlsafe($1))"; }
@@ -285,6 +288,32 @@ cmd_assistant() {
   esac
 }
 
+# Tracing (ADR-0038): Jaeger in the `tracing` profile; the API, Dagster runs and Polaris export spans to it.
+cmd_tracing() {
+  [[ -f "$ENV_FILE" ]] || cmd_init
+  case "${1:-}" in
+    enable)
+      env_set OLH_TRACING_ENABLED 1
+      env_set OLH_OTEL_ENDPOINT http://jaeger:4318
+      env_set OLH_POLARIS_OTEL_DISABLED false
+      [[ " ${EXTRA_PROFILES[*]-} " == *" tracing "* ]] || EXTRA_PROFILES+=(--profile tracing)
+      cmd_up
+      echo "Tracing on: open http://$(env_get OLH_BIND | sed 's/^$/127.0.0.1/'):$(env_get OLH_JAEGER_PORT | sed 's/^$/16686/')"
+      ;;
+    disable)
+      env_set OLH_TRACING_ENABLED 0
+      env_set OLH_POLARIS_OTEL_DISABLED true
+      sed -i '/^OLH_OTEL_ENDPOINT=http:\/\/jaeger:4318/d' "$ENV_FILE"
+      compose_all stop jaeger >/dev/null 2>&1 || true
+      local kept=() p
+      for p in ${EXTRA_PROFILES[@]+"${EXTRA_PROFILES[@]}"}; do [[ "$p" == tracing ]] && unset 'kept[-1]' || kept+=("$p"); done
+      EXTRA_PROFILES=(${kept[@]+"${kept[@]}"})
+      cmd_up
+      ;;
+    *) echo "usage: ./olh tracing enable | disable" >&2; exit 2 ;;
+  esac
+}
+
 case "${1:-help}" in
   init) cmd_init ;;
   up) cmd_up ;;
@@ -299,5 +328,6 @@ case "${1:-help}" in
   compose) shift; compose "$@" ;;
   spark-submit) shift; cmd_spark_submit "$@" ;;
   assistant) shift; cmd_assistant "$@" ;;
-  *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' ;;
+  tracing) shift; cmd_tracing "$@" ;;
+  *) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac

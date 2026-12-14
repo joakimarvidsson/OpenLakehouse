@@ -23,6 +23,7 @@ from typing import Any
 import pyarrow as pa
 from sqlalchemy import select, update
 
+from .. import tracing
 from ..config import get_settings, scoped_ident
 from ..db import (
     LineageEdge,
@@ -260,11 +261,14 @@ class RunExecution:
         ctx.current_step = st.name
         self._set_step(ctx.run_id, st.name, status="running", started_at=utcnow())
         ctx.log(f"Step started: {st.name}")
-        try:
-            out = st.fn(ctx) or StepOutcome()
-        except Exception as e:
-            self._set_step(ctx.run_id, st.name, status="failed", finished_at=utcnow(), message=str(e)[:2000])
-            raise StepFailed(st.name, e) from e
+        with tracing.span(f"step {st.name}", run_id=ctx.run_id, step=st.name) as sp:
+            try:
+                out = st.fn(ctx) or StepOutcome()
+            except Exception as e:
+                self._set_step(ctx.run_id, st.name, status="failed", finished_at=utcnow(), message=str(e)[:2000])
+                tracing.fail(sp, type(e).__name__)
+                raise StepFailed(st.name, e) from e
+            tracing.set_attrs(sp, rows_in=out.rows_in, rows_out=out.rows_out)
         self._set_step(
             ctx.run_id,
             st.name,
@@ -356,18 +360,31 @@ class RunExecution:
         run = self.claim(run_id, executor=executor, external_run_id=external_run_id)
         if run is None:
             return None
-        ctx = self.begin(run)
-        if ctx is None:
-            return "failed"
-        failed_step: str | None = None
-        try:
-            for st in self.pipelines[run.pipeline].steps:
-                failed_step = st.name
-                self.run_step(ctx, st)
-            failed_step = None
-            self.succeed(ctx)
-            return "succeeded"
-        except Exception as e:  # noqa: BLE001 — record any failure on the run
-            err = e.error if isinstance(e, StepFailed) else e
-            self.fail(ctx, failed_step, err)
-            return "failed"
+        with tracing.span(
+            f"pipeline {run.pipeline}",
+            run_id=run.run_id,
+            pipeline=run.pipeline,
+            environment=run.environment,
+            executor=executor,
+            attempt=run.attempt,
+        ) as sp:
+            ctx = self.begin(run)
+            if ctx is None:
+                tracing.set_attrs(sp, status="failed")
+                tracing.fail(sp, "run could not start")
+                return "failed"
+            failed_step: str | None = None
+            try:
+                for st in self.pipelines[run.pipeline].steps:
+                    failed_step = st.name
+                    self.run_step(ctx, st)
+                failed_step = None
+                self.succeed(ctx)
+                tracing.set_attrs(sp, status="succeeded")
+                return "succeeded"
+            except Exception as e:  # noqa: BLE001 — record any failure on the run
+                err = e.error if isinstance(e, StepFailed) else e
+                self.fail(ctx, failed_step, err)
+                tracing.set_attrs(sp, status="failed", failed_step=failed_step)
+                tracing.fail(sp, f"step {failed_step} failed: {type(err).__name__}")
+                return "failed"

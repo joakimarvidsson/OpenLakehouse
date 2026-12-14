@@ -119,6 +119,14 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | A promotion is picked up after the alias TTL; loaded models are bounded by an LRU | ✅ | `test_serving.py` |
 | Models page: "Try a model" sends instances or a lookup and shows predictions | ✅ | `apps/web/src/pages/Models.test.tsx` |
 
+### M6 — tracing (ADR-0038)
+| Gate | Status | Test |
+|---|---|---|
+| A SQL request is one trace: the request span (route, user id, role) and a child DuckDB span (type, rows); the query's literal is in no span | ✅ | `tests/e2e/test_24_tracing.py::test_sql_request_is_one_trace_without_sql_text`; `apps/api/tests/test_tracing.py` |
+| Catalog requests continue into Polaris' own spans (propagated trace context) | ✅ | `test_24_tracing.py::test_catalog_calls_continue_into_polaris` |
+| Pipeline runs are a span with one child per step (status, rows, failed step marked as error) | ✅ | `test_24_tracing.py::test_pipeline_runs_are_traced_with_their_steps`; `test_tracing.py::test_pipeline_run_is_a_span_with_one_child_per_step` |
+| Off without `OLH_OTEL_ENDPOINT`; health and metrics probes never traced | ✅ | `test_tracing.py::test_tracing_is_off_without_an_endpoint`, `::test_health_is_not_traced`; `test_24_tracing.py::test_health_probes_are_not_traced` |
+
 ### M6 — governance and operations (ADR-0024)
 | Gate | Status | Test |
 |---|---|---|
