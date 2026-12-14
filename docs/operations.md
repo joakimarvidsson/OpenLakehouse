@@ -179,7 +179,21 @@ engineers and admins can also change things. The AI gateway, secrets and assista
 - Image sizes (2026-10-17): `openlakehouse/mlflow` 1.36 GB. `openlakehouse/api` 2.37 GB, of which about 0.6 GB is
   ML libraries (catboost 268 MB, scipy 139 MB, scikit-learn 48 MB, mlflow-skinny 38 MB, matplotlib 34 MB,
   xgboost 25 MB, lightgbm 10 MB).
-- Memory: MLFLOW_MEMORY_PLACEHOLDER
+
+## Feature views and training sets (ADR-0033)
+- **Features** page (or `/api/features/views`): an engineer registers a feature view over any readable table: entity
+  column, event-time column (date or timestamp), numeric feature columns, *available after* (publication delay,
+  e.g. `1d`) and *valid for* (optional TTL). Label-like columns (`target_*`, `label_*`, `y_*`) are refused.
+- Build a training set from the page or with the `build_training_set` pipeline (`name`, `spine_table`,
+  `entity_column`, `time_column`, `labels`, `feature_views`). It writes `gld_ml.training_<name>` with columns
+  `<view>__<feature>` and `<view>__as_of`; label columns must be named `target_*`, `label_*` or `y_*`. Train on it
+  with `train_tabular` (`feature_table=gld_ml.training_<name>`). Schedule it, or trigger it on table changes, to keep
+  it fresh. Coverage per view is in the run's quality checks.
+- Each build overwrites the table; earlier builds stay readable by snapshot until `table_maintenance` expires
+  them. The table property `olh.training.definition` and the snapshot summary `olh.training.sources` record what
+  was joined and at which snapshots.
+- `GET /api/features/views/<name>/values?entity=…&as_of=…` (analyst+) returns the values a training set would have
+  used at that time; useful for debugging. There is no online store.
 
 ## Domain applications (ADR-0023)
 - Numerai Classic runs on synthetic Numerai-shaped data only (`numerai_medallion`). No Numerai data or credentials are

@@ -90,6 +90,17 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | Roles: viewer reads, analyst previews, engineer edits and builds | ✅ | `test_14_sql_models.py::test_roles`; `test_transform.py::test_api_roles` |
 | Transforms page: create, preview and build a model | ✅ | `tests/browser/test_transforms.py` |
 
+### M4 — feature views and training sets (ADR-0033)
+| Gate | Status | Test |
+|---|---|---|
+| A training set built from two views on the live stack equals an independent SQL as-of join row by row; no value comes from the label day or later with a one-day lag; same-day views and labels pass through unchanged | ✅ | `tests/e2e/test_20_features.py::test_training_set_is_point_in_time_correct`; `packages/ml/tests/test_training_sets.py::test_values_are_the_latest_available_at_each_label_time` |
+| A view whose value is the label itself never leaks it (availability lag respected) | ✅ | `test_training_sets.py::test_a_feature_built_from_the_future_never_leaks` |
+| `train_tabular` trains on a training set; the label and `__as_of` columns are never inputs | ✅ | `test_20_features.py::test_training_set_is_point_in_time_correct`; `test_training_sets.py::test_train_tabular_takes_a_training_set` |
+| Views: engineer-only writes, viewer reads, audited; definitions checked against the table (label-like, non-numeric, missing columns, unknown table refused) | ✅ | `test_20_features.py::test_roles_and_checks`; `apps/api/tests/test_features.py` |
+| As-of lookup returns what a training set would use (lag, TTL), analyst+ with own access | ✅ | `test_20_features.py::test_lookup_matches_the_table`; `test_features.py::test_point_in_time_lookup` |
+| Rebuilds follow the view definition, keep earlier builds by snapshot, record definition and source snapshots | ✅ | `test_training_sets.py::test_rebuild_follows_the_view_and_keeps_history`, `::test_values_are_the_latest_available_at_each_label_time` |
+| Features page: create a view, build a training set, see it listed | ✅ | `tests/browser/test_features.py`; `apps/web/src/pages/Features.test.tsx` |
+
 ### M6 — governance and operations (ADR-0024)
 | Gate | Status | Test |
 |---|---|---|

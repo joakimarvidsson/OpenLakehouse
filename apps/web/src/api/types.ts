@@ -884,3 +884,40 @@ export interface AssistantExplanation {
   explanation: string;
   model: string;
 }
+
+/** A feature view (ADR-0033): named features of one table, keyed by entity and event time. */
+export interface FeatureView {
+  id: string;
+  name: string;
+  description: string;
+  source_table: string;
+  entity_column: string;
+  time_column: string;
+  features: string[];
+  availability_lag_s: number;
+  ttl_s: number | null;
+  created_by: string;
+  created_at: string;
+  updated_by: string | null;
+  updated_at: string | null;
+}
+
+export interface FeatureViewIn {
+  name: string;
+  description?: string;
+  source_table: string;
+  entity_column: string;
+  time_column: string;
+  features: string[];
+  availability_lag_s: number;
+  ttl_s?: number | null;
+}
+
+export interface TrainingSet {
+  name: string;
+  table: string;
+  definition: { spine_table: string; labels: string[]; views: { name: string }[] };
+  snapshot_id: number | null;
+  built_at: string | null;
+  rows: number | null;
+}

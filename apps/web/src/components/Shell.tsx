@@ -28,6 +28,7 @@ const NAV: NavItem[] = [
   { to: "/pipelines", label: "Pipelines", icon: "flow", id: "pipelines" },
   { to: "/schedules", label: "Schedules", icon: "clock", id: "schedules" },
   { to: "/connections", label: "Connections", icon: "plug", id: "connections" },
+  { to: "/features", label: "Features", icon: "table", id: "features" },
   { to: "/models", label: "Models", icon: "brain", id: "models", gated: ["ml", "machine_learning", "mlflow"] },
   { to: "/dashboards", label: "Dashboards", icon: "chart", id: "dashboards", gated: ["dashboards", "dashboard"] },
   { to: "/compute", label: "Compute", icon: "cpu", id: "compute" },

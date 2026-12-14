@@ -24,6 +24,7 @@ dependencies = [
 [project.entry-points."openlakehouse.pipelines"]
 train_tabular = "openlakehouse_ml.pipelines:train_tabular"
 batch_inference = "openlakehouse_ml.pipelines:batch_inference"
+build_training_set = "openlakehouse_ml.training_sets:build_training_set"
 
 [build-system]
 requires = ["hatchling==1.32.4"]

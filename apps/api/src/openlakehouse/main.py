@@ -27,6 +27,7 @@ from .routers import (
     catalog,
     connections,
     dashboards,
+    features,
     files,
     lineage,
     mcp,
@@ -132,6 +133,7 @@ def create_app(run_startup: bool = True) -> FastAPI:
         models.router,
         metrics_router.router,
         assistant.router,
+        features.router,
     ):
         app.include_router(r, prefix="/api")
 
