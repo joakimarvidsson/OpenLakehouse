@@ -347,8 +347,19 @@ scripts/supply-chain.sh      # SBOM, licence policy, secret scan; writes reports
 - **Secret scan**: `detect-secrets==1.5.0` against `.secrets.baseline`. The baseline holds reviewed findings only
   (synthetic test values, keyword names and the local development database URL). A new finding fails the script.
   Update the baseline only after reviewing the finding.
-- Container images are not yet SBOM-scanned: the script covers the Python lock and the secret scan only. Image and
-  container scanning is a follow-up (ROADMAP M6).
+
+## Vulnerability scanning (ADR-0037)
+```bash
+python3 scripts/vuln_scan.py deps                                  # Python lock (pip-audit) + web lock (npm audit)
+python3 scripts/vuln_scan.py images api=openlakehouse/api:dev ...  # built images (Grype; needs docker)
+```
+- Fails on a vulnerability that has a fixed version (Python: any severity; npm and images: high or critical).
+  Vulnerabilities with no fix are printed as notes. Reports: `reports/supply-chain/vulns-*.json`.
+- To fix: upgrade (`uv lock --upgrade-package <name>`, `npm install <name>@<version>`, a newer base tag), or, for a
+  false positive or a risk that does not apply, add an entry to `scripts/vuln-exceptions.json` with a reason and a
+  `review_by` date. Expired entries fail the scan.
+- Images apply `apt-get upgrade` / `apk upgrade` at build time, so rebuilding picks up the distribution's fixes.
+  Grype downloads its vulnerability database on each run (network needed).
 
 ## Upgrades
 Pin a new version in `.env` (`OLH_VERSION`) or pull new code, then `./olh backup && ./olh up`.

@@ -131,6 +131,7 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | Metrics (full profile): the bundled Prometheus scrapes the API (`up == 1`) and loads the starter alert rules | 🟡 | `test_16_metrics.py::test_prometheus_scrapes_the_api` (`OLH_ACC_PROFILE=full scripts/acceptance.sh`) |
 | Per-user catalog principals: interactive requests use the caller's own Polaris principal (readers only `olh_readers`, engineers also `olh_writers`); a reader-scoped session cannot write even when the principal holds both roles; role downgrade revokes, disable deletes; admins list principals without secrets | ✅ | `tests/e2e/test_23_principals.py`; `apps/api/tests/test_principals.py` |
 | Supply chain: SBOM of the locked environment, licence policy (AGPL, SSPL, BSL, ELv2 and GPL denied; LGPL reported), secret scan against a reviewed baseline; scanners pinned | ✅ | `scripts/supply-chain.sh` (writes `reports/supply-chain/`) |
+| Vulnerabilities (ADR-0037): the Python and web locks have no known vulnerability with a fix; our four images have no fixable high/critical one; exceptions need a reason and an unexpired review date; CI and the release workflow run the scans | ✅ | CI `python` job `scripts/vuln_scan.py deps`, `acceptance` job `scripts/vuln_scan.py images`; `apps/api/tests/test_vuln_scan.py` |
 
 ### M6 — single sign-on (ADR-0032)
 | Gate | Status | Test |

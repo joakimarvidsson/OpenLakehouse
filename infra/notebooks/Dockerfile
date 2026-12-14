@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # OpenLakehouse notebook server (ADR-0019): marimo + the platform SDK + data libraries, and the notebook
 # agent. Build context: repository root. No platform packages (openlakehouse-api) and no credentials.
-FROM python:3.13.16-slim-bookworm AS build
+FROM python:3.13.18-slim-bookworm AS build
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy PIP_DISABLE_PIP_VERSION_CHECK=1
 # Optional: a CA bundle for builds behind a TLS-intercepting proxy (OLH_BUILD_CA_BUNDLE). Not kept in the image.
 RUN --mount=type=secret,id=build_ca,required=false \
@@ -26,10 +26,12 @@ RUN uv sync --frozen --no-dev --package openlakehouse-notebooks --no-editable \
  && /opt/venv/bin/python -c "import marimo, altair, duckdb, pandas, pyarrow, openlakehouse_sdk, openlakehouse_notebooks" \
  && ! /opt/venv/bin/python -c "import openlakehouse" 2>/dev/null
 
-FROM python:3.13.16-slim-bookworm
+FROM python:3.13.18-slim-bookworm
 LABEL org.opencontainers.image.title="openlakehouse-notebooks" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.source="https://github.com/openlakehouse/openlakehouse"
+# Security updates of the base distribution (ADR-0037): published base images lag the distribution's fixes.
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
 # /notebooks is the notebooks volume (created here so a new named volume inherits the ownership).
 RUN groupadd --system --gid 10002 olhnb && useradd --system --uid 10002 --gid olhnb --home /home/olhnb olhnb \
  && mkdir -p /notebooks /home/olhnb && chown olhnb:olhnb /notebooks /home/olhnb && chmod 0770 /notebooks

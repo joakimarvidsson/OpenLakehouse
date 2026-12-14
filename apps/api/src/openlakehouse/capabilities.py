@@ -251,6 +251,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "ops",
+        "Vulnerability scanning of dependencies and images",
+        "implemented",
+        "M6",
+        "scripts/vuln_scan.py: pip-audit on the Python lock, npm audit on the web lock, Grype on every image; fixable "
+        "findings fail CI and block releases unless excepted with a reason and review date (ADR-0037)",
+    ),
+    _c(
+        "ops",
         "Prometheus metrics and alert rules",
         "implemented",
         "M6",

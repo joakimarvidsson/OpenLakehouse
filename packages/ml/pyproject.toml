@@ -8,7 +8,7 @@ requires-python = ">=3.12"
 # The MLflow client is mlflow-skinny (no server dependencies); the tracking server has its own image.
 dependencies = [
   "openlakehouse-api",
-  "mlflow-skinny==3.17.1",
+  "mlflow-skinny==3.18.1",
   "scikit-learn==1.9.1",
   # MLflow 3.17 serialises scikit-learn models with skops (no pickle) by default.
   "skops==0.16.0",

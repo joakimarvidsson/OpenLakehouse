@@ -3,7 +3,7 @@ name: release
 # Publishes a release (ADR-0029) when a maintainer pushes a tag vMAJOR.MINOR.PATCH:
 #   1. checks that the tag, every version string and the CHANGELOG section agree;
 #   2. runs the unit tests and the supply-chain checks (SBOM, licence policy, secret scan);
-#   3. builds every OpenLakehouse image and pushes it to GHCR as
+#   3. builds every OpenLakehouse image, scans it for known vulnerabilities (ADR-0037) and pushes it to GHCR as
 #      ghcr.io/<owner>/openlakehouse/<name>:<version> with an SBOM and provenance attestation;
 #   4. creates a GitHub release with the CHANGELOG section and the Python SBOM attached.
 # Deploy a release with OLH_IMAGE_PREFIX=ghcr.io/<owner>/openlakehouse and OLH_VERSION=<version> in .env.
@@ -65,6 +65,13 @@ jobs:
           docker buildx create --use --name olh-release --driver docker-container
           python3 scripts/release_check.py --images | while read -r name context dockerfile; do
             echo "::group::$name"
+            # Scan before publishing (ADR-0037): a fixable high or critical vulnerability stops the release.
+            docker buildx build "$context" -f "$dockerfile" --platform linux/amd64 \
+              --build-arg "OLH_GIT_SHA=$GITHUB_SHA" --output "type=oci,dest=/tmp/$name.tar"
+            # spark is Apache Spark's distribution plus Iceberg jars: its bundled jars are reported, not gated.
+            mode=""; [ "$name" = spark ] && mode="--report-only"
+            python3 scripts/vuln_scan.py images $mode "$name=oci-archive:/tmp/$name.tar" </dev/null
+            rm -f "/tmp/$name.tar"
             docker buildx build "$context" -f "$dockerfile" \
               --platform linux/amd64 \
               --build-arg "OLH_GIT_SHA=$GITHUB_SHA" \

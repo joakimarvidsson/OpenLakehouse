@@ -26,7 +26,7 @@ Facts about MLflow 3.17.1 that shaped the design (checked in its source and in t
 - The sklearn flavour serialises with skops by default and refuses to load types that are not listed as trusted.
 
 ## Decision
-1. **MLflow server in both profiles**: our own image (`infra/mlflow`, python 3.13.16-slim-bookworm,
+1. **MLflow server in both profiles**: our own image (`infra/mlflow`, python 3.13.18-slim-bookworm,
    `mlflow==3.17.1`, `psycopg[binary]==3.3.6`, `boto3==1.43.114`, installed `--require-hashes`). It runs as uid
    10003 with a read-only root filesystem, all capabilities dropped, a 1 GiB memory limit, a healthcheck and no
    published port. The backend store is the Postgres `mlflow` database, created idempotently by `db-init` and

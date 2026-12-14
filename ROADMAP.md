@@ -52,7 +52,7 @@ Superset 6.1 integration.
 MLflow 3.x tracking/registry (Postgres + RustFS artefacts); training adapters (sklearn, LightGBM,
 XGBoost, CatBoost, PyTorch); GPU detection + CUDA images; feature pipeline framework with
 point-in-time retrieval; batch inference; deterministic reproducibility test.
-Done (ADR-0022): MLflow 3.17.1 in both profiles (Postgres backend, artefacts proxied to the RustFS `mlflow/` prefix
+Done (ADR-0022): MLflow 3.18.1 in both profiles (Postgres backend, artefacts proxied to the RustFS `mlflow/` prefix
 with a prefix-scoped identity, UI on a separate ML origin behind platform auth: viewer reads, engineer writes);
 `packages/ml` with `train_tabular` (sklearn linear, random forest, LightGBM, XGBoost, CatBoost; embargoed time split;
 IC/RMSE/hit rate; Iceberg snapshot lineage; deterministic) and `batch_inference` (`@champion` →
@@ -76,8 +76,9 @@ baseline). Tests: `tests/e2e/test_12_governance.py`, `apps/api/tests/test_tokens
 Done (ADR-0028): Prometheus metrics endpoint and a bundled Prometheus with starter alerts (full profile).
 Done (ADR-0032): OIDC single sign-on (Keycloak tested), roles from provider groups, just-in-time accounts.
 Done (ADR-0035): per-user Polaris principals for interactive catalog access (`tests/e2e/test_23_principals.py`).
-Remaining (part 2): single logout and SCIM; OTel traces; Grafana dashboards (opt-in, AGPL caveat);
-container image scanning (the SBOM covers the Python lock only); a recovery runbook beyond `docs/operations.md`.
+Done (ADR-0037): vulnerability scanning of the Python and web locks and of every image (CI and before release).
+Remaining (part 2): single logout and SCIM; OTel traces; Grafana dashboards (opt-in, AGPL caveat); a recovery runbook
+beyond `docs/operations.md`.
 
 ## M7 — AI-native 🟡
 Done (ADR-0025): MCP server at `/api/mcp` (Streamable HTTP, API-token auth, role-filtered read-only tools on the reader

@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # MLflow tracking server + model registry (ADR-0022). Build context: infra/mlflow.
 # Every Python dependency is pinned with hashes in requirements.txt (compiled from requirements.in).
-FROM python:3.13.16-slim-bookworm AS build
+FROM python:3.13.18-slim-bookworm AS build
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1
 COPY requirements.txt /tmp/requirements.txt
 # Optional: a CA bundle for builds behind a TLS-intercepting proxy (OLH_BUILD_CA_BUNDLE). Not kept in the image.
@@ -11,10 +11,12 @@ RUN --mount=type=secret,id=build_ca,required=false \
  && /opt/venv/bin/pip install --no-cache-dir --require-hashes --only-binary=:all: -r /tmp/requirements.txt \
  && /opt/venv/bin/python -c "import mlflow, psycopg, boto3; print(mlflow.__version__)"
 
-FROM python:3.13.16-slim-bookworm
+FROM python:3.13.18-slim-bookworm
 LABEL org.opencontainers.image.title="openlakehouse-mlflow" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.source="https://github.com/openlakehouse/openlakehouse"
+# Security updates of the base distribution (ADR-0037): published base images lag the distribution's fixes.
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
 RUN groupadd --system --gid 10003 mlflow && useradd --system --uid 10003 --gid mlflow --home /home/mlflow mlflow \
  && mkdir -p /home/mlflow && chown mlflow:mlflow /home/mlflow
 COPY --from=build /opt/venv /opt/venv

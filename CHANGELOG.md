@@ -12,6 +12,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 No version has been released yet. The tree carries version 0.1.0; the first tag will publish everything below.
 
 ### Added
+- Vulnerability scanning (ADR-0037): `scripts/vuln_scan.py` checks the Python and web locks and every container
+  image for known vulnerabilities in CI and before a release is published.
 - Online model serving (ADR-0036): `POST /api/ml/models/{name}/predict` scores a registered model by alias or
   version from given feature values or by looking entities up in its feature table, with the same results as batch
   inference; "Try a model" on the Models page.
@@ -47,3 +49,8 @@ No version has been released yet. The tree carries version 0.1.0; the first tag 
 - Pipelines as plugins, built-in scheduler, connectors, Pandera contracts; Dagster and Marquez in the full
   profile (M2).
 - Iceberg lakehouse on RustFS with an Apache Polaris catalog, DuckDB SQL, and a unified React workspace (M0–M1).
+
+### Security
+- Upgraded dependencies and images with known vulnerabilities: Python base images 3.13.18 with OS security
+  updates applied at build, nginx 1.31.7, MLflow 3.18.1, React Router 8.5.4, and certifi, filelock,
+  gitpython, OpenTelemetry, pyasn1, semver and setuptools.

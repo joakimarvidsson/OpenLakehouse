@@ -173,6 +173,12 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - **Not added:** no backup or encryption SaaS, no external CA, no new container image other than the pinned PostgreSQL
   build stage.
 
+### Vulnerability scanning (2026-12-14, ADR-0037)
+- **Scanners (not shipped in any image).** `pip-audit` 2.10.1 (Apache-2.0, run with uvx) and Grype 0.121.1
+  (Apache-2.0, release binary checked against a pinned SHA-256).
+- **New transitive dependency.** `python-multipart` 0.0.34 (Apache-2.0) in the MLflow server image, required by
+  MLflow 3.18.1.
+
 ## Assistant models (ADR-0030)
 The workspace assistant does not bundle model weights. `./olh assistant enable` pulls Ollama (MIT, image
 `ollama/ollama:0.40.18`) and, at the operator's request, a model from the Ollama registry. The default,

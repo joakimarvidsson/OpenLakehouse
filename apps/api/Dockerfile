@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # OpenLakehouse API image. Build context: repository root.
-FROM python:3.13.16-slim-bookworm AS build
+FROM python:3.13.18-slim-bookworm AS build
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy PIP_DISABLE_PIP_VERSION_CHECK=1
 # Optional: a CA bundle for builds behind a TLS-intercepting proxy (OLH_BUILD_CA_BUNDLE). Not kept in the image.
 RUN --mount=type=secret,id=build_ca,required=false \
@@ -45,7 +45,7 @@ RUN set -eux; mkdir -p /out/bin /out/lib; cp /usr/lib/postgresql/17/bin/pg_dump 
       case "$(basename "$lib")" in libc.so.*|libm.so.*|libresolv.so.*|libdl.so.*|libpthread.so.*|librt.so.*|libutil.so.*) ;; \
         *) cp -L "$lib" /out/lib/ ;; esac; done
 
-FROM python:3.13.16-slim-bookworm
+FROM python:3.13.18-slim-bookworm
 LABEL org.opencontainers.image.title="openlakehouse-api" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.source="https://github.com/openlakehouse/openlakehouse"
@@ -55,7 +55,9 @@ LABEL org.opencontainers.image.title="openlakehouse-api" \
 # /var/lib/openlakehouse/backups: platform backup archives (ADR-0024), a dedicated volume written by the api service
 # (platform_backup runs in the control plane in every profile).
 # libgomp1: OpenMP runtime of LightGBM/XGBoost/CatBoost (ADR-0022, CPU builds).
-RUN apt-get update && apt-get install -y --no-install-recommends libgomp1=12.2.0-14+deb12u1 \
+# Also applies the distribution's security updates (ADR-0037): published base images lag them.
+RUN apt-get update && apt-get upgrade -y --no-install-recommends \
+ && apt-get install -y --no-install-recommends libgomp1=12.2.0-14+deb12u1 \
  && rm -rf /var/lib/apt/lists/*
 RUN groupadd --system --gid 10001 olh && useradd --system --uid 10001 --gid olh --home /var/lib/openlakehouse olh \
  && mkdir -p /var/lib/openlakehouse/dagster /var/lib/openlakehouse/backups /run/olh-engines/trino /run/olh-engines/spark \
