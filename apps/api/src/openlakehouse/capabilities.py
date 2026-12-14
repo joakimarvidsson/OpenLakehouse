@@ -152,6 +152,15 @@ CAPABILITIES: list[dict[str, Any]] = [
         "hit rate, Iceberg snapshot lineage, deterministic) and batch_inference (@champion to "
         "gld_ml.predictions_<model>); point-in-time feature join helper. CPU only",
     ),
+    _c(
+        "ml",
+        "Feature views and point-in-time training sets",
+        "implemented",
+        "M4",
+        "Feature views over Iceberg tables (entity, event time, availability lag, TTL); build_training_set joins "
+        "them onto labels with no future leakage into gld_ml.training_<name>; Features page (ADR-0033). "
+        "No online store",
+    ),
     _c("ml", "PyTorch training adapter, GPU detection and CUDA images", "planned", "M4", "Follow-up of ADR-0022"),
     _c(
         "domains",

@@ -1,0 +1,243 @@
+"""Feature views API (ADR-0033).
+
+Roles: viewer+ list and read views and training sets; analyst+ look up a view's values for one entity as of a time,
+with their own read access; engineer+ create, change and delete views. A definition is checked against the source
+table's current schema, read with the caller's own catalog access, so nobody can register a view over a table
+they cannot read. Every change is audited. Training sets are built by the ``build_training_set`` pipeline.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+from typing import Annotated, Any
+
+import pandas as pd
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi.concurrency import run_in_threadpool
+from pydantic import BaseModel, Field
+from pyiceberg.exceptions import NoSuchNamespaceError, NoSuchTableError
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from .. import features as fv
+from ..db import FeatureView, get_db, utcnow
+from ..lakehouse.catalog import access_for, get_catalog
+from ..security import Analyst, Engineer, Principal, Viewer, audit
+
+router = APIRouter(prefix="/features", tags=["features"])
+DB = Annotated[Session, Depends(get_db)]
+TRAINING_NAMESPACE = "gld_ml"
+TRAINING_PREFIX = "training_"
+
+
+class ViewIn(BaseModel):
+    name: str = Field(min_length=1, max_length=48)
+    description: str = Field("", max_length=4000)
+    source_table: str = Field(min_length=3, max_length=256)
+    entity_column: str = Field(min_length=1, max_length=128)
+    time_column: str = Field(min_length=1, max_length=128)
+    features: list[str] = Field(min_length=1, max_length=fv.MAX_FEATURES)
+    availability_lag_s: int = Field(0, ge=0, le=fv.MAX_LAG_S)
+    ttl_s: int | None = Field(None, gt=0)
+
+
+class ViewPatch(BaseModel):
+    description: str | None = Field(None, max_length=4000)
+    source_table: str | None = Field(None, min_length=3, max_length=256)
+    entity_column: str | None = Field(None, min_length=1, max_length=128)
+    time_column: str | None = Field(None, min_length=1, max_length=128)
+    features: list[str] | None = Field(None, min_length=1, max_length=fv.MAX_FEATURES)
+    availability_lag_s: int | None = Field(None, ge=0, le=fv.MAX_LAG_S)
+    ttl_s: int | None = Field(None, gt=0)
+    clear_ttl: bool = False
+
+
+def _out(v: FeatureView) -> dict[str, Any]:
+    return {
+        **fv.spec(v),
+        "id": v.id,
+        "description": v.description or "",
+        "created_by": v.created_by,
+        "created_at": v.created_at,
+        "updated_by": v.updated_by,
+        "updated_at": v.updated_at,
+    }
+
+
+def _get(db: Session, name: str) -> FeatureView:
+    v = db.scalar(select(FeatureView).where(FeatureView.name == name))
+    if v is None:
+        raise HTTPException(404, f"Feature view {name} not found")
+    return v
+
+
+def _load_table(p: Principal, table: str) -> Any:
+    try:
+        return get_catalog(access_for(p)).load_table(table)
+    except (NoSuchTableError, NoSuchNamespaceError):
+        raise HTTPException(422, f"Table {table} not found") from None
+
+
+def _columns(p: Principal, table: str) -> dict[str, str]:
+    if not fv.TABLE_RE.fullmatch(table):
+        raise HTTPException(422, "source_table must be <namespace>.<table>")
+    tbl = _load_table(p, table)
+    return {f.name: str(f.type) for f in tbl.schema().as_arrow()}
+
+
+def _check(p: Principal, d: dict[str, Any]) -> None:
+    try:
+        fv.check_definition(**d, columns=None)  # cheap checks before touching the catalog
+        fv.check_definition(**d, columns=_columns(p, d["source_table"]))
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None
+
+
+@router.get("/views")
+def list_views(p: Viewer, db: DB) -> list[dict[str, Any]]:
+    return [_out(v) for v in db.scalars(select(FeatureView).order_by(FeatureView.name))]
+
+
+@router.get("/views/{name}")
+def get_view(name: str, p: Viewer, db: DB) -> dict[str, Any]:
+    return _out(_get(db, name))
+
+
+@router.post("/views", status_code=201)
+def create_view(body: ViewIn, p: Engineer, db: DB) -> dict[str, Any]:
+    d = body.model_dump(exclude={"description"})
+    _check(p, d)
+    v = FeatureView(**d, description=body.description, created_by=p.username)
+    db.add(v)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, f"Feature view {body.name} already exists") from None
+    audit("features.view.create", "allowed", p.username, body.name, json.dumps(fv.spec(v)))
+    return _out(v)
+
+
+@router.patch("/views/{name}")
+def update_view(name: str, body: ViewPatch, p: Engineer, db: DB) -> dict[str, Any]:
+    v = _get(db, name)
+    d = fv.spec(v)
+    d.update(body.model_dump(exclude_none=True, exclude={"description", "clear_ttl"}))
+    if body.clear_ttl:
+        d["ttl_s"] = None
+    _check(p, d)
+    for k, val in d.items():
+        if k != "name":
+            setattr(v, k, val)
+    if body.description is not None:
+        v.description = body.description
+    v.updated_by, v.updated_at = p.username, utcnow()
+    db.commit()
+    audit("features.view.update", "allowed", p.username, name, json.dumps(fv.spec(v)))
+    return _out(v)
+
+
+@router.delete("/views/{name}", status_code=204)
+def delete_view(name: str, p: Engineer, db: DB) -> Response:
+    v = _get(db, name)
+    db.delete(v)
+    db.commit()
+    audit("features.view.delete", "allowed", p.username, name)
+    return Response(status_code=204)
+
+
+def _as_utc(s: pd.Series) -> pd.Series:
+    return pd.to_datetime(s, utc=True)
+
+
+def _plain(x: Any) -> Any:
+    if pd.isna(x):
+        return None
+    return x.item() if hasattr(x, "item") else x
+
+
+def lookup(arrow: Any, spec: dict[str, Any], entity: str, as_of: dt.datetime) -> dict[str, Any]:
+    """The newest row of ``entity`` whose values were available at ``as_of`` (same rule as training sets)."""
+    df = arrow.to_pandas()
+    ent, tcol = spec["entity_column"], spec["time_column"]
+    df = df[df[ent].astype(str) == entity]
+    if df.empty:
+        return {"found": False, "as_of": as_of, "values": None, "event_time": None}
+    available = _as_utc(df[tcol]) + pd.Timedelta(seconds=spec["availability_lag_s"])
+    cutoff = pd.Timestamp(as_of if as_of.tzinfo else as_of.replace(tzinfo=dt.UTC))
+    ok = available <= cutoff
+    if spec["ttl_s"] is not None:
+        ok &= available >= cutoff - pd.Timedelta(seconds=spec["ttl_s"])
+    df = df[ok.to_numpy()]
+    if df.empty:
+        return {"found": False, "as_of": as_of, "values": None, "event_time": None}
+    row = df.sort_values(tcol, kind="mergesort").iloc[-1]
+    values = {f: _plain(row[f]) for f in spec["features"]}
+    return {"found": True, "as_of": as_of, "event_time": row[tcol], "values": values}
+
+
+@router.get("/views/{name}/values")
+async def view_values(
+    name: str,
+    p: Analyst,
+    db: DB,
+    entity: str = Query(min_length=1, max_length=256),
+    as_of: dt.datetime | None = None,
+) -> dict[str, Any]:
+    """Point-in-time lookup for one entity, read with the caller's own catalog access."""
+    spec = fv.spec(_get(db, name))
+    when = as_of or dt.datetime.now(dt.UTC)
+
+    def _read() -> dict[str, Any]:
+        tbl = _load_table(p, spec["source_table"])
+        cols = [spec["entity_column"], spec["time_column"], *spec["features"]]
+        arrow = tbl.scan(selected_fields=tuple(cols)).to_arrow()
+        snap = tbl.current_snapshot()
+        out = lookup(arrow, spec, entity, when)
+        return {"view": name, "entity": entity, "snapshot_id": snap.snapshot_id if snap else None, **out}
+
+    out = await run_in_threadpool(_read)
+    audit("features.view.lookup", "allowed", p.username, name, f"entity={entity}")
+    return out
+
+
+def _total_records(snap: Any) -> int | None:
+    if snap is None or snap.summary is None:
+        return None
+    return int(snap.summary.additional_properties.get("total-records", 0))
+
+
+@router.get("/training-sets")
+def training_sets(p: Viewer) -> list[dict[str, Any]]:
+    """Training sets built by ``build_training_set`` that the caller can read (``gld_ml.training_*``)."""
+    cat = get_catalog(access_for(p))
+    try:
+        idents = cat.list_tables(TRAINING_NAMESPACE)
+    except NoSuchNamespaceError:
+        return []
+    out = []
+    for ident in sorted(idents):
+        if not ident[-1].startswith(TRAINING_PREFIX):
+            continue
+        table = f"{TRAINING_NAMESPACE}.{ident[-1]}"
+        try:
+            tbl = cat.load_table(table)
+        except NoSuchTableError:
+            continue
+        raw = tbl.properties.get("olh.training.definition")
+        if not raw:
+            continue
+        snap = tbl.current_snapshot()
+        out.append(
+            {
+                "name": ident[-1].removeprefix(TRAINING_PREFIX),
+                "table": table,
+                "definition": json.loads(raw),
+                "snapshot_id": snap.snapshot_id if snap else None,
+                "built_at": dt.datetime.fromtimestamp(snap.timestamp_ms / 1000, dt.UTC) if snap else None,
+                "rows": _total_records(snap),
+            }
+        )
+    return out

@@ -23,6 +23,8 @@ import type {
   ConnectionTestResult,
   Engine,
   ExecuteResult,
+  FeatureView,
+  FeatureViewIn,
   Health,
   LandingFile,
   LandingUpload,
@@ -67,6 +69,7 @@ import type {
   TableDetail,
   TableProfile,
   TableRef,
+  TrainingSet,
   User,
 } from "./types";
 
@@ -177,6 +180,11 @@ export const api = {
     request<SqlModelPreview>(`/projects/${enc(project)}/models/${enc(name)}/preview`, { method: "POST", body: { limit } }),
   buildSqlModels: (project: string, body: { select?: string; dry_run?: boolean; full_refresh?: boolean } = {}) =>
     request<Run>(`/projects/${enc(project)}/models/build`, { method: "POST", body }),
+
+  featureViews: () => request<FeatureView[]>("/features/views"),
+  createFeatureView: (body: FeatureViewIn) => request<FeatureView>("/features/views", { method: "POST", body }),
+  deleteFeatureView: (name: string) => request<void>(`/features/views/${enc(name)}`, { method: "DELETE" }),
+  trainingSets: () => request<TrainingSet[]>("/features/training-sets"),
 
   pipelines: () => request<Pipeline[]>("/pipelines"),
   startRun: (name: string, params: Record<string, unknown>, opts: StartRunOptions = {}) =>

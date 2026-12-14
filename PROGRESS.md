@@ -29,7 +29,11 @@ File-arrival triggers merged (PR #8, 5fca477): CI e2e 124 passed incl. `test_18_
 M6 single sign-on (ADR-0032): OIDC code flow + PKCE, groups → roles, just-in-time accounts, login page button.
 Unit 18 (`test_oidc.py`, incl. a real Keycloak 26.8.2 run), web 6 (`Login.test.tsx`), e2e `test_19_sso.py` against
 the Keycloak test realm in acceptance.
-Next candidates: M4 feature framework, dev/test/prod catalogs, per-user catalog principals.
+SSO merged (PR #9, bc147ea): CI e2e 129 passed incl. `test_19_sso.py` 5/5.
+M4 feature views and training sets (ADR-0033): `/api/features/*`, `build_training_set`, Features page. Unit 27
+(`test_training_sets.py` 16, `test_features.py` 11), web 4 (`Features.test.tsx`), e2e `test_20_features.py`,
+browser `test_features.py`.
+Next candidates: dev/test/prod catalogs, per-user catalog principals, model serving.
 
 ## Earlier state (2026-12-04)
 

@@ -398,6 +398,25 @@ class MaintenanceRecord(Base):
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
 
+class FeatureView(Base):
+    """Named, reusable features of one Iceberg table: entity key, event time and feature columns (ADR-0033)."""
+
+    __tablename__ = "feature_views"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(48), unique=True, index=True)
+    description: Mapped[str] = mapped_column(Text, default="")
+    source_table: Mapped[str] = mapped_column(String(256))
+    entity_column: Mapped[str] = mapped_column(String(128))
+    time_column: Mapped[str] = mapped_column(String(128))
+    features: Mapped[list[str]] = mapped_column(JSON, default=list)
+    availability_lag_s: Mapped[int] = mapped_column(Integer, default=0)
+    ttl_s: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_by: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class SqlModel(Base):
     """A SQL model of a workspace project, materialized as an Iceberg table by ``sql_models`` (ADR-0026)."""
 
