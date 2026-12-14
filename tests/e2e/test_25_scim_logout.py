@@ -67,7 +67,7 @@ def test_provision_bind_on_sso_and_deprovision(admin):
     assert _status(token) == 401
     assert scim("DELETE", f"/Users/{uid}").status_code == 204
     assert scim("GET", f"/Users/{uid}").status_code == 404
-    actions = {e["action"] for e in admin.ok("GET", "/audit", params={"limit": 2000}) if e["resource"] == uid}
+    actions = {e["action"] for e in admin.ok("GET", "/audit", params={"limit": 1000}) if e["resource"] == uid}
     assert {"scim.user.create", "scim.user.access", "scim.user.delete"} <= actions
 
 
