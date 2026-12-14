@@ -5,7 +5,7 @@ S3-compatible storage with an Apache Polaris catalog, SQL analytics, pipelines a
 one unified workspace. No SaaS accounts, no telemetry, no proprietary dependencies.
 
 > **Status: pre-1.0, under active development.** Tested end to end: RustFS → Polaris → Iceberg → DuckDB → API →
-> unified UI, Bronze/Silver/Gold pipelines, dbt-style SQL models, cron and table-change triggers, marimo notebooks,
+> unified UI, Bronze/Silver/Gold pipelines, dbt-style SQL models, cron, table-change and file-arrival triggers, marimo notebooks,
 > Trino/Spark and Dagster (full profile), ML with MLflow, dashboards, API tokens, TLS, encrypted backups, Prometheus
 > metrics, a read-only [MCP server](docs/mcp.md) for AI assistants and an opt-in SQL assistant on a local model.
 > SSO is on the [roadmap](ROADMAP.md); planned features are shown as *not available yet* in the UI. See the honest

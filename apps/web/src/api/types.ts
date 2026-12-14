@@ -371,10 +371,13 @@ export interface Schedule {
   id: string;
   name: string;
   pipeline: string;
-  /** "cron" fires on the cron expression; "table" fires when a watched table gets a new snapshot (ADR-0027). */
-  trigger_type?: "cron" | "table";
+  /** "cron" fires on the cron expression; "table" fires when a watched table gets a new snapshot (ADR-0027);
+   * "file" runs once per new file matching watch_path in the landing zone (ADR-0031). */
+  trigger_type?: "cron" | "table" | "file";
   cron: string;
   watch_tables?: string[];
+  watch_path?: string | null;
+  pending_files?: number;
   last_checked_at?: string | null;
   timezone: string;
   params: Record<string, unknown>;
@@ -395,6 +398,7 @@ export interface ScheduleIn {
   pipeline: string;
   cron?: string;
   watch_tables?: string[];
+  watch_path?: string;
   timezone?: string;
   params?: Record<string, unknown>;
   enabled?: boolean;

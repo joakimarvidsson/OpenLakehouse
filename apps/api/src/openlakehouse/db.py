@@ -270,7 +270,10 @@ class Schedule(Base):
     # snapshot. ``watch_state`` holds the last snapshot id seen per table ("" = table missing).
     trigger_type: Mapped[str] = mapped_column(String(16), default="cron", server_default="cron")
     watch_tables: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
-    watch_state: Mapped[dict[str, str] | None] = mapped_column(JSON, nullable=True)
+    watch_state: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    # File-arrival triggers (ADR-0031): trigger_type "file" fires once per new file matching ``watch_path``
+    # (landing/<folder>/<glob>); ``watch_state`` then holds {"seen": [...], "pending": [...]}.
+    watch_path: Mapped[str | None] = mapped_column(String(256), nullable=True)
     last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 

@@ -12,10 +12,10 @@ not claim feature parity with commercial Databricks. Last reviewed: 2026-10-11 (
 | Unity Catalog: grants | Polaris catalog roles, read vs write principals | Partially implemented (catalog-wide, per access level) |
 | Unity Catalog: row filters / column masks | – | Unsupported |
 | Credential vending / storage isolation | Polaris STS vending on RustFS, path-scoped, read-only for readers | Implemented and tested |
-| Auto Loader / ingestion | Pipeline plugins (synthetic markets source) | Partially implemented (connectors M2) |
-| Delta Live Tables / medallion pipelines | Plugin pipelines with steps, quality checks, quarantine, watermarks | Partially implemented (no declarative DSL, no schedules) |
-| Workflows / Jobs scheduling | Dagster (planned) | Planned (M2) |
-| Expectations / data quality | Built-in per-run checks; Pandera planned | Partially implemented |
+| Auto Loader / ingestion | `ingest_file` (landing zone, S3, HTTP), REST API and Postgres connectors; file-arrival triggers run one ingest per new landing file | Implemented and tested (polling, no cloud notifications; MySQL unit-tested only) |
+| Delta Live Tables / medallion pipelines | Plugin pipelines with steps, quality checks, quarantine, watermarks; declarative SQL models (`{{ ref() }}`, data tests, incremental) | Partially implemented (no streaming tables) |
+| Workflows / Jobs scheduling | Built-in scheduler: cron, table-change and file-arrival triggers, retries, backfills; Dagster executor in the full profile | Implemented and tested |
+| Expectations / data quality | Built-in per-run checks, Pandera contracts, SQL model data tests | Implemented and tested |
 | Lineage | Pipeline-recorded table lineage + OpenLineage events | Partially implemented |
 | Databricks SQL editor | SQL editor: history, saved queries, export, cancel, autocomplete | Implemented and tested (API); UI covered by browser test |
 | SQL warehouses (serverless/distributed) | DuckDB (single node); Trino planned | Partially implemented |

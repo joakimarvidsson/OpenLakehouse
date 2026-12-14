@@ -81,7 +81,7 @@ export function CreateScheduleForm({ pipelines }: { pipelines: Pipeline[] }) {
   const [name, setName] = useState("");
   const [pipeline, setPipeline] = useState("");
   const [cron, setCron] = useState("");
-  const [triggerType, setTriggerType] = useState<"cron" | "table">("cron");
+  const [triggerType, setTriggerType] = useState<"cron" | "table" | "file">("cron");
   const [watch, setWatch] = useState("");
   const [timezone, setTimezone] = useState("UTC");
   const [retries, setRetries] = useState("0");
@@ -96,7 +96,11 @@ export function CreateScheduleForm({ pipelines }: { pipelines: Pipeline[] }) {
       api.createSchedule({
         name: name.trim(),
         pipeline: selected,
-        ...(triggerType === "table" ? { watch_tables: splitTables(watch) } : { cron: cron.trim() }),
+        ...(triggerType === "table"
+          ? { watch_tables: splitTables(watch) }
+          : triggerType === "file"
+            ? { watch_path: watch.trim() }
+            : { cron: cron.trim() }),
         timezone: timezone.trim() || "UTC",
         params: p,
         enabled,
@@ -148,9 +152,10 @@ export function CreateScheduleForm({ pipelines }: { pipelines: Pipeline[] }) {
       <div className="row-wrap">
         <label className="field">
           <span>Trigger</span>
-          <select value={triggerType} onChange={(e) => setTriggerType(e.target.value as "cron" | "table")} data-testid="schedule-trigger-type">
+          <select value={triggerType} onChange={(e) => setTriggerType(e.target.value as "cron" | "table" | "file")} data-testid="schedule-trigger-type">
             <option value="cron">Cron</option>
             <option value="table">Table change</option>
+            <option value="file">File arrival</option>
           </select>
         </label>
         {triggerType === "cron" ? (
@@ -163,6 +168,18 @@ export function CreateScheduleForm({ pipelines }: { pipelines: Pipeline[] }) {
               className="mono"
               placeholder="0 6 * * *"
               data-testid="schedule-cron"
+            />
+          </label>
+        ) : triggerType === "file" ? (
+          <label className="field field-grow">
+            <span>Landing files (one run per new file, passed as source)</span>
+            <input
+              value={watch}
+              onChange={(e) => setWatch(e.target.value)}
+              required
+              className="mono"
+              placeholder="landing/orders/*.csv"
+              data-testid="schedule-watch-path"
             />
           </label>
         ) : (
@@ -287,7 +304,12 @@ function ScheduleRow({
       </td>
       <td>{s.pipeline}</td>
       <td className="nowrap">
-        {s.trigger_type === "table" ? (
+        {s.trigger_type === "file" ? (
+          <span className="small" data-testid="schedule-watch-value" title={s.last_checked_at ? `last checked ${fmtDate(s.last_checked_at)}` : undefined}>
+            new files: <span className="mono">{s.watch_path}</span>
+            {(s.pending_files ?? 0) > 0 && <span className="chip chip-warn">{s.pending_files} queued</span>}
+          </span>
+        ) : s.trigger_type === "table" ? (
           <span className="small" data-testid="schedule-watch-value" title={s.last_checked_at ? `last checked ${fmtDate(s.last_checked_at)}` : undefined}>
             on change: <span className="mono">{(s.watch_tables ?? []).join(", ")}</span>
           </span>
@@ -309,6 +331,8 @@ function ScheduleRow({
             </>
           ) : s.trigger_type === "table" ? (
             <span className="muted small">on the next table change</span>
+          ) : s.trigger_type === "file" ? (
+            <span className="muted small">when a new file lands</span>
           ) : (
             "—"
           )
@@ -352,7 +376,14 @@ function ScheduleRow({
       <td className="actions">
         {canMutate && (
           <span className="row-wrap">
-            <button type="button" className="btn btn-sm" disabled={busy} onClick={() => trigger.mutate()} data-testid="schedule-trigger" title="Start a run now">
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={busy || s.trigger_type === "file"}
+              onClick={() => trigger.mutate()}
+              data-testid="schedule-trigger"
+              title={s.trigger_type === "file" ? "Runs once per arriving file" : "Start a run now"}
+            >
               <Icon name="play" /> {trigger.isPending ? "Starting…" : "Run now"}
             </button>
             <button
