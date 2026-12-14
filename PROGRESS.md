@@ -6,7 +6,7 @@ command output proves them.
 ## Current state (2026-12-14)
 
 M6 vulnerability scanning (ADR-0037): `scripts/vuln_scan.py` (pip-audit, npm audit, Grype) in CI and the release
-workflow; the first scan's fixable findings were all fixed (lock upgrades, MLflow 3.18.1, marimo 0.26.1, React Router
+workflow; the first scan's fixable findings were all fixed (lock upgrades, MLflow 3.18.1, React Router
 8.5.4, newer bases plus OS updates at build); 4 reviewed exceptions. Locally: deps clean; api, web, notebooks and
 mlflow images pass. Tests: `apps/api/tests/test_vuln_scan.py` (10).
 Online model serving (ADR-0036) merged (PR #15, 3d9822f; CI e2e 147 passed).

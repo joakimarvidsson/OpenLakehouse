@@ -8,7 +8,7 @@ requires-python = ">=3.12"
 # clients: kernels reach data only through the API with the user's token (ADR-0019).
 dependencies = [
   "openlakehouse-sdk[arrow]",
-  "marimo==0.26.1",
+  "marimo==0.25.1",
   "altair==6.3.0",
   "pandas==3.0.6",
   "pyarrow==26.0.0",
