@@ -27,7 +27,7 @@ not claim feature parity with commercial Databricks. Last reviewed: 2026-10-11 (
 | Model serving | FastAPI/MLflow runtime (planned) | Planned (M4) |
 | Databricks Assistant / Genie | SQL editor Ask panel: NL→SQL and explanations on a local model (opt-in Ollama, or any OpenAI-compatible endpoint); schemas only, never rows | Implemented and tested (single-turn; no chat or Genie-style spaces) |
 | MCP / agent access | MCP server, read-only default (`/api/mcp`, ADR-0025, docs/mcp.md) | Implemented and tested (M7) |
-| SSO (SAML/OIDC), SCIM | Keycloak OIDC | Planned (M6) |
+| SSO (SAML/OIDC), SCIM | OIDC single sign-on (Keycloak tested; groups → roles); SCIM not yet | Partial (ADR-0032) |
 | Audit logs | Control-plane audit log | Implemented and tested |
 | System tables / monitoring | Health/compute endpoints, `/api/metrics` and bundled Prometheus with alert rules (full profile); Grafana not bundled (AGPL) | Implemented; the Prometheus scrape test runs on the full profile only |
 | Repos / Git folders | – | Planned (M3) |

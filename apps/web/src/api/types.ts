@@ -10,6 +10,9 @@ export interface User {
   role: Role;
   disabled: boolean;
   created_at: string;
+  /** "local" (password) or "oidc" (single sign-on); older APIs omit it. */
+  auth_source?: "local" | "oidc";
+  last_login_at?: string | null;
 }
 
 export interface LoginResponse {

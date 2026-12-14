@@ -1,0 +1,116 @@
+{
+  "realm": "openlakehouse",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "groups": [
+    {
+      "name": "olh-admins"
+    },
+    {
+      "name": "olh-engineers"
+    },
+    {
+      "name": "olh-analysts"
+    },
+    {
+      "name": "olh-viewers"
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "openlakehouse-workspace",
+      "name": "OpenLakehouse workspace",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "olh-e2e-client-secret-not-for-production",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "https://web:8443/api/auth/oidc/callback"
+      ],
+      "webOrigins": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "+"
+      },
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "consentRequired": false,
+          "config": {
+            "full.path": "false",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "claim.name": "groups"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "sso-analyst",
+      "enabled": true,
+      "email": "sso-analyst@example.test",
+      "emailVerified": true,
+      "firstName": "Sso",
+      "lastName": "Analyst",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "sso-analyst-pw",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/olh-analysts"
+      ],
+      "requiredActions": []
+    },
+    {
+      "username": "sso-engineer",
+      "enabled": true,
+      "email": "sso-engineer@example.test",
+      "emailVerified": true,
+      "firstName": "Sso",
+      "lastName": "Engineer",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "sso-engineer-pw",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/olh-engineers",
+        "/olh-viewers"
+      ],
+      "requiredActions": []
+    },
+    {
+      "username": "sso-outsider",
+      "enabled": true,
+      "email": "sso-outsider@example.test",
+      "emailVerified": true,
+      "firstName": "Sso",
+      "lastName": "Outsider",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "sso-outsider-pw",
+          "temporary": false
+        }
+      ],
+      "groups": [],
+      "requiredActions": []
+    }
+  ]
+}

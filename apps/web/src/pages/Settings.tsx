@@ -111,18 +111,28 @@ function UsersTab({ me }: { me: User }) {
                   <tbody>
                     {list.map((u) => {
                       const self = String(u.id) === String(me.id);
+                      const sso = u.auth_source === "oidc";
                       return (
                         <tr key={u.id}>
                           <td>
                             <strong>{u.display_name || u.username}</strong>
-                            <div className="muted small">@{u.username}</div>
+                            <div className="muted small">
+                              @{u.username}
+                              {sso && " · single sign-on"}
+                            </div>
                           </td>
                           <td>
                             <select
                               value={u.role}
                               aria-label={`Role for ${u.username}`}
-                              disabled={self || update.isPending}
-                              title={self ? "You cannot change your own role" : undefined}
+                              disabled={self || sso || update.isPending}
+                              title={
+                                self
+                                  ? "You cannot change your own role"
+                                  : sso
+                                    ? "Set by the identity provider's groups at each sign-in"
+                                    : undefined
+                              }
                               onChange={(e) => update.mutate({ id: u.id, body: { role: e.target.value as Role } })}
                             >
                               {ROLES.map((r) => (

@@ -139,6 +139,11 @@ def update_user(user_id: str, body: UserPatch, p: Admin, db: Annotated[Session, 
     u = db.get(User, user_id)
     if u is None:
         raise HTTPException(404, "User not found")
+    if (u.auth_source or "local") != "local" and (body.password or (body.role is not None and body.role != u.role)):
+        # SSO users (ADR-0032): the identity provider owns the password and the role; only disabling is local.
+        raise HTTPException(
+            422, "This is a single sign-on account: change its role or password in the identity provider"
+        )
     if body.role is not None:
         if body.role not in ROLES:
             raise HTTPException(422, f"role must be one of {ROLES}")

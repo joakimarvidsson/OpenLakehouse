@@ -113,6 +113,23 @@ class Settings(BaseSettings):
     # Extra browser origins allowed to call /api/mcp (comma-separated); same-origin requests are always allowed.
     mcp_allowed_origins: str = ""
 
+    # Single sign-on (ADR-0032): OpenID Connect authorization-code flow with PKCE, confidential client. Off unless
+    # oidc_issuer is set. oidc_discovery_url lets the API reach the provider on an internal address (for example
+    # http://keycloak:8080/realms/x) while browsers and the token's `iss` use the public issuer URL.
+    oidc_issuer: str | None = None
+    oidc_discovery_url: str | None = None
+    oidc_client_id: str | None = None
+    oidc_client_secret: SecretStr | None = None
+    oidc_redirect_url: str | None = Field(None, description="https://<workspace>/api/auth/oidc/callback")
+    oidc_scopes: str = "openid profile email"
+    oidc_username_claim: str = "preferred_username"
+    oidc_role_claim: str = "groups"
+    # "<claim value>=<role>" pairs, comma separated; the highest matching role wins.
+    oidc_role_map: str = "olh-admins=admin,olh-engineers=engineer,olh-analysts=analyst,olh-viewers=viewer"
+    # Role for users who match no mapping; empty refuses them.
+    oidc_default_role: str = ""
+    oidc_display_name: str = "single sign-on"
+
     # Workspace assistant (ADR-0030): natural language -> SQL with a model behind an OpenAI-compatible
     # chat-completions endpoint (Ollama by default). Off unless assistant_url is set. Only the question and the
     # schemas of readable tables are sent to the model, never table rows.

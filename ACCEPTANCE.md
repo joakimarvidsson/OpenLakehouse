@@ -102,6 +102,15 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | Metrics (full profile): the bundled Prometheus scrapes the API (`up == 1`) and loads the starter alert rules | 🟡 | `test_16_metrics.py::test_prometheus_scrapes_the_api` (`OLH_ACC_PROFILE=full scripts/acceptance.sh`) |
 | Supply chain: SBOM of the locked environment, licence policy (AGPL, SSPL, BSL, ELv2 and GPL denied; LGPL reported), secret scan against a reviewed baseline; scanners pinned | ✅ | `scripts/supply-chain.sh` (writes `reports/supply-chain/`) |
 
+### M6 — single sign-on (ADR-0032)
+| Gate | Status | Test |
+|---|---|---|
+| Sign-in through a real Keycloak: provider groups map to workspace roles (highest wins); the token works on the API | ✅ | `tests/e2e/test_19_sso.py::test_groups_map_to_roles_and_the_token_works`; `apps/api/tests/test_oidc.py::test_real_keycloak` |
+| A user without a mapped group is refused; a disabled workspace account is refused until re-enabled | ✅ | `test_19_sso.py::test_user_without_a_mapped_group_is_refused`, `::test_sso_accounts_have_no_password_and_roles_follow_the_idp` |
+| SSO accounts have no password login, and admins cannot change their role or password (422) | ✅ | `test_19_sso.py::test_sso_accounts_have_no_password_and_roles_follow_the_idp`; `test_oidc.py` |
+| Forged or replayed callbacks, wrong issuer/audience/nonce, expired, unsigned or HS-signed ID tokens, foreign keys and off-site `next` are refused; a local username cannot be taken over | ✅ | `test_19_sso.py::test_a_forged_callback_is_refused`; `apps/api/tests/test_oidc.py` |
+| Login page offers "Sign in with …" only when configured, adopts the token from the fragment and scrubs it | ✅ | `apps/web/src/pages/Login.test.tsx` |
+
 ### M7 — workspace assistant (ADR-0030)
 | Gate | Status | Test |
 |---|---|---|

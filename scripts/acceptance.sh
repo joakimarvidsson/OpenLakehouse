@@ -55,6 +55,11 @@ OLH_MAINTENANCE_ORPHAN_MIN_AGE_S=10
 # Workspace assistant (ADR-0030) against the scripted model fixture that scripts/test-e2e.sh starts.
 OLH_ASSISTANT_URL=http://olh-fake-model:8000/v1
 OLH_ASSISTANT_MODEL=fake-model
+# Single sign-on (ADR-0032) against the Keycloak test realm that scripts/test-e2e.sh starts (fixture credentials).
+OLH_OIDC_ISSUER=http://olh-keycloak:8080/realms/openlakehouse
+OLH_OIDC_CLIENT_ID=openlakehouse-workspace
+OLH_OIDC_CLIENT_SECRET=olh-e2e-client-secret-not-for-production
+OLH_OIDC_REDIRECT_URL=https://web:8443/api/auth/oidc/callback
 ENV
 ./olh up
 log "deployed profile: $ACC_PROFILE"

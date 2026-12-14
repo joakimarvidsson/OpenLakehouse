@@ -28,7 +28,8 @@ These controls are tested by bypassing the UI (`tests/e2e/test_02_security.py`, 
 ## Known limitations
 - The local CA is self-signed: clients must trust it explicitly. Put a reverse proxy with a public certificate in
   front for wider access. Every port binds to 127.0.0.1 by default (`OLH_BIND`).
-- No OIDC/SSO yet (Keycloak planned, M6 part 2).
+- Single sign-on (OIDC) sessions are not ended by logging out of the identity provider; they expire with the
+  workspace token. No SCIM provisioning; JupyterLab and MLflow origins still use workspace tokens only.
 - Catalog grants are catalog-wide (not per namespace/table) and shared per access level; there are no per-user
   catalog principals yet.
 - Row-level security and column masking are not supported.
