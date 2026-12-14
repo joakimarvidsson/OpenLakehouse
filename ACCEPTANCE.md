@@ -111,6 +111,14 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | Rebuilds follow the view definition, keep earlier builds by snapshot, record definition and source snapshots | ✅ | `test_training_sets.py::test_rebuild_follows_the_view_and_keeps_history`, `::test_values_are_the_latest_available_at_each_label_time` |
 | Features page: create a view, build a training set, see it listed | ✅ | `tests/browser/test_features.py`; `apps/web/src/pages/Features.test.tsx` |
 
+### M4 — online model serving (ADR-0036)
+| Gate | Status | Test |
+|---|---|---|
+| Online predictions for the champion equal batch inference for the same rows, by instances and by entity lookup from the feature table | ✅ | `tests/e2e/test_10_ml.py::test_online_predictions_match_batch_inference`; `packages/ml/tests/test_serving.py` |
+| Viewer refused (403), unknown alias 404, missing or non-numeric features 422; every call audited as `ml.predict` | ✅ | `test_10_ml.py::test_online_predictions_match_batch_inference`; `apps/api/tests/test_ml.py` |
+| A promotion is picked up after the alias TTL; loaded models are bounded by an LRU | ✅ | `test_serving.py` |
+| Models page: "Try a model" sends instances or a lookup and shows predictions | ✅ | `apps/web/src/pages/Models.test.tsx` |
+
 ### M6 — governance and operations (ADR-0024)
 | Gate | Status | Test |
 |---|---|---|

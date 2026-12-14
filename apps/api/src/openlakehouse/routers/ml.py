@@ -7,18 +7,22 @@ Training and batch inference are pipelines (``train_tabular``, ``batch_inference
 
 from __future__ import annotations
 
+import datetime as dt
 import re
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..db import get_db
+from ..lakehouse.query import SqlRejected, query_service
 from ..ml import COOKIE, COOKIE_PATH, MlflowRest, mlflow_access, mlflow_health, model_summary, run_summary
 from ..security import (
     ML_TOKEN_TYPE,
+    Analyst,
     Principal,
     Viewer,
     audit,
@@ -152,6 +156,70 @@ def promote(name: str, body: PromoteIn, p: SessionEngineer, request: Request) ->
     )
     audit("ml.promote", "allowed", p.username, f"model {name}", detail)
     return {"name": name, "alias": body.alias, "version": body.version, "previous_version": previous}
+
+
+# --- Online serving (ADR-0036) --------------------------------------------------------------------------------
+
+
+class LookupIn(BaseModel):
+    entities: list[str] = Field(min_length=1, max_length=500)
+    as_of: dt.date | None = None
+
+
+class PredictIn(BaseModel):
+    version: int | None = Field(None, ge=1)
+    alias: str | None = Field(None, min_length=1, max_length=64)
+    instances: list[dict[str, Any]] | None = Field(None, min_length=1, max_length=1000)
+    lookup: LookupIn | None = None
+
+
+@router.post("/models/{name}/predict")
+async def predict(name: str, body: PredictIn, p: Analyst) -> dict[str, Any]:
+    """Predictions from a registered model (``alias``, default ``champion``, or an exact ``version``) for feature
+    ``instances``, or for ``lookup`` entities whose newest features at or before ``as_of`` are read from the
+    model's feature table with the caller's own catalog access. Same artefact and inputs as batch_inference."""
+    _name(name)
+    if body.alias is not None and not ALIAS_RE.fullmatch(body.alias):
+        raise HTTPException(422, "Invalid alias")
+    if body.version is not None and body.alias is not None:
+        raise HTTPException(422, "Give either version or alias")
+    if not get_settings().mlflow_tracking_uri:
+        raise HTTPException(503, "MLflow is not configured in this deployment")
+    try:
+        from openlakehouse_ml.serving import ServingError, model_server
+    except ImportError:  # pragma: no cover — the API image always ships the ML package
+        raise HTTPException(503, "Model serving is not installed") from None
+
+    def reader(sql: str, params: dict[str, Any]) -> list[dict[str, Any]]:
+        res = query_service().execute(sql, "read", 1000, params=params, principal=p)
+        names = [c["name"] for c in res.columns]
+        return [dict(zip(names, r, strict=True)) for r in res.rows]
+
+    try:
+        out = await run_in_threadpool(
+            lambda: model_server().predict(
+                name,
+                version=body.version,
+                alias=body.alias,
+                instances=body.instances,
+                entities=body.lookup.entities if body.lookup else None,
+                as_of=body.lookup.as_of.isoformat() if body.lookup and body.lookup.as_of else None,
+                reader=reader,
+            )
+        )
+    except ServingError as e:
+        audit("ml.predict", "denied" if e.status < 500 else "failed", p.username, f"model {name}", str(e)[:400])
+        raise HTTPException(e.status, str(e)) from None
+    except SqlRejected as e:
+        raise HTTPException(422, f"Feature lookup failed: {e}") from None
+    audit(
+        "ml.predict",
+        "allowed",
+        p.username,
+        f"model {name}",
+        f"v{out['version']} {len(out['predictions'])} prediction(s) from {'lookup' if body.lookup else 'instances'}",
+    )
+    return out
 
 
 # --- MLflow UI on the ML origin --------------------------------------------------------------------------------

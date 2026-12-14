@@ -332,3 +332,86 @@ def test_prefix_policy_is_limited_to_the_prefix():
     assert obj["Resource"] == ["arn:aws:s3:::lakehouse/mlflow/*"]
     assert "s3:ListBucket" in lst["Action"] and lst["Condition"]["StringLike"]["s3:prefix"] == ["mlflow", "mlflow/*"]
     assert all("*" not in a for st in p["Statement"] for a in st["Action"])
+
+
+# --- online serving (ADR-0036) ---------------------------------------------------------------------------------
+
+
+class FakeServer:
+    def __init__(self):
+        self.calls = []
+
+    def predict(self, name, **kw):
+        from openlakehouse_ml.serving import ServingError
+
+        self.calls.append((name, kw))
+        if name == "missing":
+            raise ServingError("Model missing has no version with alias @champion", 404)
+        if kw["entities"] is not None:
+            rows = kw["reader"]("SELECT 1", {"entities": kw["entities"], "as_of": kw["as_of"]})
+            return {"version": 3, "predictions": [{"symbol": r["s"], "prediction": 0.5} for r in rows]}
+        return {"version": 3, "predictions": [{"prediction": 0.25} for _ in kw["instances"]]}
+
+
+@pytest.fixture
+def serving(env, monkeypatch):
+    import openlakehouse_ml.serving as srv
+    from openlakehouse.lakehouse.query import QueryResult
+    from openlakehouse.routers import ml as ml_router
+
+    fake = FakeServer()
+    monkeypatch.setattr(srv, "model_server", lambda: fake)
+    executed = []
+
+    class Q:
+        def execute(self, sql, access, limit, params=None, principal=None):
+            executed.append((access, params, principal.username))
+            return QueryResult("q", [{"name": "s", "type": "VARCHAR"}], [["AAA"]], 1, False, 1, "select")
+
+    monkeypatch.setattr(ml_router, "query_service", lambda: Q())
+    return {**env, "server": fake, "executed": executed}
+
+
+def test_predict_roles_inputs_and_audit(serving):
+    c, t = serving["client"], serving["tokens"]
+    body = {"instances": [{"ret_1d": 0.1}, {"ret_1d": None}]}
+    assert c.post("/api/ml/models/m1/predict", json=body, headers=_h(t["viewer"])).status_code == 403
+    r = c.post("/api/ml/models/m1/predict", json=body, headers=_h(t["analyst"]))
+    assert r.status_code == 200 and r.json()["predictions"] == [{"prediction": 0.25}] * 2
+    name, kw = serving["server"].calls[-1]
+    assert name == "m1" and kw["alias"] is None and kw["version"] is None and kw["entities"] is None
+    assert any(a[0] == "analyst" and a[1] == "allowed" and "2 prediction" in a[2] for a in _audit("ml.predict"))
+
+    bad = [
+        {"instances": []},
+        {"version": 1, "alias": "champion", "instances": [{}]},
+        {"alias": "Bad Alias", "instances": [{}]},
+        {"lookup": {"entities": []}},
+    ]
+    for b in bad:
+        assert c.post("/api/ml/models/m1/predict", json=b, headers=_h(t["analyst"])).status_code == 422, b
+    assert c.post("/api/ml/models/bad name!/predict", json=body, headers=_h(t["analyst"])).status_code in (404, 422)
+    r = c.post("/api/ml/models/missing/predict", json=body, headers=_h(t["analyst"]))
+    assert r.status_code == 404 and "alias" in r.json()["detail"]
+
+
+def test_predict_lookup_reads_as_the_caller(serving):
+    c, t = serving["client"], serving["tokens"]
+    body = {"alias": "challenger", "lookup": {"entities": ["AAA"], "as_of": "2024-03-01"}}
+    r = c.post("/api/ml/models/m1/predict", json=body, headers=_h(t["engineer"]))
+    assert r.status_code == 200 and r.json()["predictions"] == [{"symbol": "AAA", "prediction": 0.5}]
+    _, kw = serving["server"].calls[-1]
+    assert kw["alias"] == "challenger" and kw["entities"] == ["AAA"] and kw["as_of"] == "2024-03-01"
+    # the feature lookup is read-only and runs as the calling user (their own catalog principal, ADR-0035)
+    assert serving["executed"] == [("read", {"entities": ["AAA"], "as_of": "2024-03-01"}, "engineer")]
+
+
+def test_predict_needs_mlflow(serving, monkeypatch):
+    from openlakehouse.config import get_settings
+
+    monkeypatch.delenv("OLH_MLFLOW_TRACKING_URI")
+    get_settings.cache_clear()
+    r = serving["client"].post(
+        "/api/ml/models/m1/predict", json={"instances": [{"a": 1}]}, headers=_h(serving["tokens"]["analyst"])
+    )
+    assert r.status_code == 503

@@ -12,6 +12,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 No version has been released yet. The tree carries version 0.1.0; the first tag will publish everything below.
 
 ### Added
+- Online model serving (ADR-0036): `POST /api/ml/models/{name}/predict` scores a registered model by alias or
+  version from given feature values or by looking entities up in its feature table, with the same results as batch
+  inference; "Try a model" on the Models page.
 - Per-user catalog principals (ADR-0035): the Data Explorer, SQL editor and MCP reach Polaris as the caller's own
   principal, scoped to their role; role changes and disabling reach Polaris at once. Admins can list principals
   at `GET /api/catalog/principals`. Switch off with `OLH_CATALOG_USER_PRINCIPALS=false`.

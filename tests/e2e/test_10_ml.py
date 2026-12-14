@@ -208,6 +208,51 @@ def test_batch_inference_appends_predictions_with_model_version(users, trained, 
         assert users[role].post("/pipelines/batch_inference/runs", json={"params": {}}).status_code == 403
 
 
+# --- online serving (ADR-0036) ---------------------------------------------------------------------------------
+def test_online_predictions_match_batch_inference(users, trained, model):
+    a = users["analyst"]
+    snap = int(trained["lightgbm"]["feature_snapshot_id"])
+    batch = sql(
+        a,
+        f"SELECT symbol, CAST(trade_date AS VARCHAR), prediction FROM lakehouse.gld_ml.predictions_{model} "
+        "WHERE model_version = 1 ORDER BY trade_date DESC, symbol LIMIT 3",
+    )
+    assert len(batch) == 3
+    # lookup: newest features per entity at the batch row's date, read by the platform as the caller
+    day = batch[0][1]
+    syms = [r[0] for r in batch if r[1] == day]
+    out = a.ok("POST", f"/ml/models/{model}/predict", json={"lookup": {"entities": syms, "as_of": day}})
+    assert out["version"] == 1 and out["alias"] == "champion" and out["feature_table"] == FEATURES
+    assert [p["symbol"] for p in out["predictions"]] == sorted(syms)
+    current = a.ok("GET", f"/catalog/tables/{FEATURES.replace('.', '/')}")["current_snapshot_id"]
+    want = {r[0]: r[2] for r in batch if r[1] == day}
+    if int(current) == snap:  # same data as the batch run: identical predictions
+        for p in out["predictions"]:
+            assert p["trade_date"] == day and p["prediction"] == pytest.approx(want[p["symbol"]], rel=1e-9)
+
+    # instances: the exact feature values of the batch rows (at the batch snapshot) give the batch predictions
+    feats = out["features"]
+    cols = ", ".join(feats)
+    keys = " OR ".join(f"(symbol = '{r[0]}' AND trade_date = DATE '{r[1]}')" for r in batch)
+    rows = sql(
+        a,
+        f"SELECT symbol, CAST(trade_date AS VARCHAR), {cols} FROM lakehouse.{FEATURES} AT (VERSION => {snap}) "
+        f"WHERE {keys} ORDER BY trade_date DESC, symbol",
+    )
+    instances = [dict(zip(feats, r[2:], strict=True)) for r in rows]
+    got = a.ok("POST", f"/ml/models/{model}/predict", json={"version": 1, "instances": instances})
+    assert got["alias"] is None
+    assert [p["prediction"] for p in got["predictions"]] == pytest.approx([r[2] for r in batch], rel=1e-9)
+
+    # roles, unknown alias, bad input; every call is audited
+    assert users["viewer"].post(f"/ml/models/{model}/predict", json={"instances": instances}).status_code == 403
+    assert a.post(f"/ml/models/{model}/predict", json={"alias": "nosuch", "instances": instances}).status_code == 404
+    bad = a.post(f"/ml/models/{model}/predict", json={"version": 1, "instances": [{"x": 1}]})
+    assert bad.status_code == 422 and "lacks features" in bad.text
+    audit = [e for e in users["admin"].ok("GET", "/audit", params={"limit": 200}) if e["action"] == "ml.predict"]
+    assert any(e["outcome"] == "allowed" and e["resource"] == f"model {model}" for e in audit)
+
+
 # --- reproducibility --------------------------------------------------------------------------------------------
 def test_retraining_on_the_same_snapshot_reproduces_metrics_and_predictions(users, trained, model, suffix):
     eng, first = users["engineer"], trained["lightgbm"]

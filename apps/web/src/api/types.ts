@@ -796,6 +796,23 @@ export interface MlModel {
   versions: MlModelVersion[];
 }
 
+export interface MlPredictIn {
+  version?: number;
+  alias?: string;
+  instances?: Record<string, number | null>[];
+  lookup?: { entities: string[]; as_of?: string };
+}
+
+export interface MlPrediction {
+  version: number;
+  alias: string | null;
+  run_id: string;
+  features: string[];
+  feature_table: string | null;
+  predictions: (Record<string, string | number | null> & { prediction: number })[];
+  inference_ms: number;
+}
+
 export interface MlCompare {
   runs: MlRun[];
   metrics: string[];

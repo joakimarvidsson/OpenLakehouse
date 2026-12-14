@@ -14,7 +14,7 @@ vi.mock("../lib/auth", () => ({
   },
 }));
 
-import ModelsPage from "./Models";
+import ModelsPage, { buildPredictRequest, PredictPanel } from "./Models";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -121,5 +121,65 @@ describe("ModelsPage", () => {
     setup();
     await screen.findAllByTestId("model-row");
     expect(screen.queryByTestId("model-promote")).toBeNull();
+  });
+});
+
+
+describe("buildPredictRequest", () => {
+  const base = { target: "champion", mode: "lookup" as const, entities: "AAA, BBB  CCC", asOf: "", instances: "" };
+  it("builds alias, version and lookup requests", () => {
+    expect(buildPredictRequest(base)).toEqual({ alias: "champion", lookup: { entities: ["AAA", "BBB", "CCC"] } });
+    expect(buildPredictRequest({ ...base, target: "v3", asOf: "2024-03-01" })).toEqual({
+      version: 3,
+      lookup: { entities: ["AAA", "BBB", "CCC"], as_of: "2024-03-01" },
+    });
+    expect(buildPredictRequest({ ...base, target: "@challenger" })).toMatchObject({ alias: "challenger" });
+  });
+  it("builds instance requests and reports bad input", () => {
+    const inst = { ...base, mode: "instances" as const };
+    expect(buildPredictRequest({ ...inst, instances: '{"a": 1, "b": null}' })).toMatchObject({ instances: [{ a: 1, b: null }] });
+    expect(buildPredictRequest({ ...inst, instances: "[1]" })).toMatch(/objects/);
+    expect(buildPredictRequest({ ...inst, instances: "{" })).toMatch(/JSON/);
+    expect(buildPredictRequest({ ...base, entities: " , " })).toMatch(/entity/);
+    expect(buildPredictRequest({ ...base, target: "Not Valid" })).toMatch(/alias/);
+  });
+});
+
+describe("PredictPanel", () => {
+  it("posts a lookup and shows the predictions", async () => {
+    const fetchMock = vi.fn(
+      async (_url: string, _init?: RequestInit) =>
+        new Response(
+          JSON.stringify({
+            version: 2,
+            alias: "champion",
+            run_id: RUN_B,
+            features: ["ret_1d"],
+            feature_table: "gld_markets.fct_daily_features",
+            predictions: [{ symbol: "AAA", trade_date: "2024-03-01", prediction: 0.0123456789 }],
+            inference_ms: 1.5,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <PredictPanel models={MODELS} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const user = userEvent.setup();
+    await user.type(screen.getByTestId("predict-entities"), "AAA");
+    await user.click(screen.getByTestId("predict-run"));
+    const rows = await screen.findAllByTestId("prediction-row");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveTextContent("AAA");
+    expect(rows[0]).toHaveTextContent("0.0123457");
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toContain("/ml/models/markets_ret5d/predict");
+    expect(JSON.parse(String(init?.body))).toEqual({ alias: "champion", lookup: { entities: ["AAA"] } });
   });
 });

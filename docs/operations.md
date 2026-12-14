@@ -195,6 +195,13 @@ engineers and admins can also change things. The AI gateway, secrets and assista
 - `GET /api/features/views/<name>/values?entity=…&as_of=…` (analyst+) returns the values a training set would have
   used at that time; useful for debugging. There is no online store.
 
+## Model serving (ADR-0036)
+- `POST /api/ml/models/<name>/predict` (analyst+) with `{"alias": "champion"}` (default) or `{"version": 3}` and either
+  `"instances": [{feature: value, …}]` (up to 1000) or `"lookup": {"entities": [...], "as_of": "2026-01-31"}`. A
+  lookup reads the newest row per entity at or before `as_of` from the model's training feature table, as the caller.
+- Models are loaded into the API process (4 at most, least recently used evicted); an alias change is seen within
+  30 s. Calls are audited as `ml.predict`. For heavy or GPU models, keep batch inference.
+
 ## Catalog environments (ADR-0034)
 - Besides prod (`OLH_CATALOG`), bootstrap creates one Polaris catalog per entry of `OLH_CATALOG_ENVIRONMENTS`
   (default `dev,test`), named `<catalog>_<env>`, with the same grants. Set it to an empty value for prod only;
