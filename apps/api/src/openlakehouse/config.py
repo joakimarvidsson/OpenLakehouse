@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -10,6 +11,20 @@ from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ORPHAN_MIN_AGE_FLOOR_S = 3600
+PROD = "prod"
+ENV_RE = re.compile(r"^[a-z][a-z0-9]{0,15}$")
+_TABLE_IDENT = re.compile(r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$")
+
+
+def scoped_ident(environment: str, name: str) -> str:
+    """The lineage/quality/maintenance name of a table in an environment (ADR-0034).
+
+    Prod tables keep their plain ``ns.table`` name; tables in other environments are recorded as
+    ``<env>:ns.table`` so dev/test runs never mix with prod lineage. Non-table names (``models:/…``,
+    source URIs) are left unchanged."""
+    if environment == PROD or not _TABLE_IDENT.match(name):
+        return name
+    return f"{environment}:{name}"
 
 
 class Settings(BaseSettings):
@@ -34,6 +49,8 @@ class Settings(BaseSettings):
     polaris_root_id: str
     polaris_root_secret: SecretStr
     catalog: str = "lakehouse"
+    # Extra catalog environments next to prod (ADR-0034): each is its own Polaris catalog ``<catalog>_<env>``.
+    catalog_environments: str = "dev,test"
     warehouse_bucket: str = "lakehouse"
     s3_endpoint: str = "http://rustfs:9000"
     s3_region: str = "us-east-1"
@@ -156,6 +173,24 @@ class Settings(BaseSettings):
     @property
     def warehouse_location(self) -> str:
         return f"s3://{self.warehouse_bucket}/warehouse/{self.catalog}"
+
+    @property
+    def environments(self) -> list[str]:
+        """Catalog environments, ``prod`` first (ADR-0034). ``prod`` is the main catalog."""
+        extra = [e.strip() for e in self.catalog_environments.split(",") if e.strip()]
+        for e in extra:
+            if not ENV_RE.fullmatch(e) or e == PROD:
+                raise ValueError(f"invalid catalog environment {e!r} (lowercase letters/digits, not 'prod')")
+        return [PROD, *dict.fromkeys(extra)]
+
+    def catalog_for(self, environment: str = "prod") -> str:
+        """The Polaris catalog (warehouse) name of an environment."""
+        if environment not in self.environments:
+            raise ValueError(f"unknown environment {environment!r}; configured: {', '.join(self.environments)}")
+        return self.catalog if environment == PROD else f"{self.catalog}_{environment}"
+
+    def warehouse_location_for(self, environment: str = "prod") -> str:
+        return f"s3://{self.warehouse_bucket}/warehouse/{self.catalog_for(environment)}"
 
     @property
     def orphan_min_age_s(self) -> int:

@@ -3,7 +3,7 @@
 Resume point for humans and agents. Newest first. Only list things as verified when a test or
 command output proves them.
 
-## Current state (2026-12-13)
+## Current state (2026-12-14)
 
 **Latest:** `main` holds all platform work (PR #1 merged). SQL models (ADR-0026, PR #3 merged): dbt-style SELECT
 models per project with `{{ ref() }}`, DAG builds through the `sql_models` pipeline, data tests before write, full
@@ -36,7 +36,10 @@ browser `test_features.py`.
 Feature views merged (PR #10, 213b0bf): CI e2e 132 passed, browser 23.
 MySQL e2e: `mysql:8.4.9` fixture seeded by `infra/compose/fixtures/mysql-init.sql`, `tests/e2e/test_21_mysql.py`;
 connector unit test against the real server passed locally (`OLH_CONNECTORS_TEST_MYSQL`).
-Next candidates: dev/test/prod catalogs, per-user catalog principals, model serving.
+M2 catalog environments (ADR-0034): dev and test Polaris catalogs next to prod; runs, schedules, backfills, SQL
+(DuckDB) and the Data Explorer per environment; `<env>:ns.table` lineage/quality names; `POST /api/catalog/promote`.
+Unit 12 (`test_environments.py`), web 6 (`Environments.test.tsx`), e2e `test_22_environments.py`.
+Next candidates: per-user catalog principals, model serving.
 
 ## Earlier state (2026-12-04)
 

@@ -17,6 +17,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     _c("lakehouse", "Iceberg tables in a Polaris REST catalog on S3 (RustFS)", "implemented", "M1"),
     _c("lakehouse", "Snapshots and time travel", "implemented", "M1"),
     _c("lakehouse", "Bronze/Silver/Gold namespaces", "implemented", "M1"),
+    _c(
+        "lakehouse",
+        "Dev/test/prod catalog environments and table promotion",
+        "implemented",
+        "M2",
+        "One Polaris catalog per environment with the same grants; runs, schedules, SQL (DuckDB) and the Data "
+        "Explorer per environment; snapshot promotion, admin-only into prod (ADR-0034)",
+    ),
     _c("lakehouse", "Schema evolution (additive)", "partial", "M1", "Additive columns via pipelines"),
     _c(
         "lakehouse",

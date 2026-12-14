@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
@@ -12,6 +13,9 @@ from ..schemas import LineageEdgeOut, LineageGraph, LineageNode
 from ..security import Viewer
 
 router = APIRouter(prefix="/lineage", tags=["lineage"])
+
+# ``<env>:ns.table`` names of tables outside prod (ADR-0034)
+_ENV_TABLE = re.compile(r"^[a-z][a-z0-9]{0,15}:(?=[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$)")
 
 
 def build_graph(edges: list[LineageEdge]) -> LineageGraph:
@@ -28,7 +32,7 @@ def build_graph(edges: list[LineageEdge]) -> LineageGraph:
                     id=n,
                     label=n,
                     kind="table" if is_table else "source",
-                    layer=layer_of(n.split(".")[0]) if is_table else None,
+                    layer=layer_of(_ENV_TABLE.sub("", n).split(".")[0]) if is_table else None,
                 )
     return LineageGraph(
         nodes=list(nodes.values()),

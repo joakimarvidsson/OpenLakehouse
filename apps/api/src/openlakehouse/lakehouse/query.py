@@ -136,12 +136,13 @@ def _escape(v: str) -> str:
 @dataclass
 class _Engine:
     access: Access
+    environment: str = "prod"
     created: float = field(default_factory=time.time)
     con: duckdb.DuckDBPyConnection | None = None
 
     def open(self) -> None:
         s = get_settings()
-        props = catalog_properties(self.access)
+        props = catalog_properties(self.access, self.environment)
         client_id, client_secret = props["credential"].split(":", 1)
         config: dict[str, Any] = {
             "autoinstall_known_extensions": False,
@@ -166,7 +167,9 @@ class _Engine:
             )"""
         )
         con.execute(
-            f"ATTACH '{_escape(s.catalog)}' AS {CATALOG_ALIAS} "
+            # The environment's catalog is always attached as "lakehouse" (ADR-0034), so the same SQL and the
+            # same pipelines run unchanged in every environment.
+            f"ATTACH '{_escape(s.catalog_for(self.environment))}' AS {CATALOG_ALIAS} "
             f"(TYPE iceberg, ENDPOINT '{_escape(s.polaris_url)}/api/catalog', SECRET olh_polaris)"
         )
         con.execute("SET disabled_filesystems='LocalFileSystem,HTTPFileSystem'")
@@ -187,25 +190,26 @@ class QueryService:
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self._engines: dict[Access, _Engine] = {}
+        self._engines: dict[tuple[Access, str], _Engine] = {}
         self._running: dict[str, duckdb.DuckDBPyConnection] = {}
 
-    def _engine(self, access: Access) -> _Engine:
+    def _engine(self, access: Access, environment: str = "prod") -> _Engine:
+        key = (access, environment)
         with self._lock:
-            eng = self._engines.get(access)
+            eng = self._engines.get(key)
             if eng is None or time.time() - eng.created > self.RECYCLE_S:
-                eng = _Engine(access)
+                eng = _Engine(access, environment)
                 eng.open()
-                self._engines[access] = eng
+                self._engines[key] = eng
             return eng
 
     def reset(self) -> None:
         with self._lock:
             self._engines.clear()
 
-    def cursor(self, access: Access) -> duckdb.DuckDBPyConnection:
+    def cursor(self, access: Access, environment: str = "prod") -> duckdb.DuckDBPyConnection:
         """A raw cursor for trusted internal callers (pipelines). Not exposed to users."""
-        return self._engine(access).cursor()
+        return self._engine(access, environment).cursor()
 
     def execute(
         self,
@@ -215,13 +219,14 @@ class QueryService:
         query_id: str | None = None,
         timeout_s: int | None = None,
         params: dict[str, Any] | None = None,
+        environment: str = "prod",
     ) -> QueryResult:
         """Run one guarded statement. ``params`` are bound by DuckDB to ``$name`` placeholders (prepared
         statement values, never spliced into the SQL text)."""
         stype = check_allowed(sql, access)
         qid = query_id or uuid.uuid4().hex
         limit = max(1, min(limit, get_settings().max_result_rows))
-        cur = self._engine(access).cursor()
+        cur = self._engine(access, environment).cursor()
         timer = threading.Timer(timeout_s or get_settings().query_timeout_s, cur.interrupt)
         with self._lock:
             self._running[qid] = cur
@@ -258,11 +263,11 @@ class QueryService:
             statement_type=stype,
         )
 
-    def export_arrow(self, sql: str, access: Access, max_rows: int):
+    def export_arrow(self, sql: str, access: Access, max_rows: int, environment: str = "prod"):
         stype = check_allowed(sql, access)
         if stype != "select":
             raise SqlRejected("Only SELECT statements can be exported")
-        cur = self._engine(access).cursor()
+        cur = self._engine(access, environment).cursor()
         try:
             return cur.execute(f"SELECT * FROM ({sql}) LIMIT {int(max_rows)}").to_arrow_table()
         finally:

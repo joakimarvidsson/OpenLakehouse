@@ -120,7 +120,7 @@ def lake(monkeypatch):
     )
     con.executemany("INSERT INTO lakehouse.gld_markets.fct_daily_features VALUES (?, ?, ?, ?, ?)", FEATURES)
     svc = QueryService()
-    monkeypatch.setattr(svc, "_engine", lambda access: _LocalEngine(con))
+    monkeypatch.setattr(svc, "_engine", lambda access, environment="prod": _LocalEngine(con))
     monkeypatch.setattr(dash, "query_service", lambda: svc)
     yield con
     con.close()

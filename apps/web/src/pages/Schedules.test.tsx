@@ -6,6 +6,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Pipeline } from "../api/types";
 import { CreateScheduleForm } from "./Schedules";
 
+// The environment picker fetches /catalog/environments; it has its own tests (Environments.test.tsx).
+vi.mock("../components/EnvironmentField", () => ({ EnvironmentField: () => null }));
+
 const PIPELINES: Pipeline[] = [
   { name: "markets_medallion", title: "Markets medallion", description: null, domain: null, steps: [], params: [], last_run: null },
 ];

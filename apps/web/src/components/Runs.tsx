@@ -39,6 +39,11 @@ export function RunsTable({ runs, showPipeline = true, compact }: { runs: Run[];
               <td>
                 <span className="row-wrap">
                   <StatusChip status={r.status} testId="run-status" />
+                  {r.environment && r.environment !== "prod" && (
+                    <span className="env-chip" data-testid="run-env">
+                      {r.environment}
+                    </span>
+                  )}
                   {isPendingRetry(r) && (
                     <span className="chip chip-warn" title={`Retry not before ${r.not_before}`}>
                       retry pending

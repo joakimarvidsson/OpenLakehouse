@@ -67,6 +67,7 @@ class RunOut(BaseModel):
     executor: str | None = None
     external_run_id: str | None = None
     external_url: str | None = None
+    environment: str = "prod"
     steps: list[StepOut]
 
 
@@ -92,6 +93,7 @@ def run_out(r: PipelineRun) -> RunOut:
         executor=r.executor,
         external_run_id=r.external_run_id,
         external_url=external_url(r.external_run_id),
+        environment=r.environment or "prod",
         steps=[
             StepOut(
                 name=s.name,

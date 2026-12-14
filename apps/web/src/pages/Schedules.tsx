@@ -10,6 +10,8 @@ import { Card, EmptyState, PageHeader, QueryView, StatusChip, Tabs } from "../co
 import { hasRole, useUser } from "../lib/auth";
 import { fmtDate, fmtNumber, fmtRelative } from "../lib/format";
 import { backfillRange, clampRetries, fmtUntil, parseParamsJson } from "../lib/orchestration";
+import { EnvironmentField } from "../components/EnvironmentField";
+import { PROD, useCatalogEnv } from "../lib/environment";
 
 const ENGINEER_NOTE = "Managing schedules and backfills requires the engineer role.";
 
@@ -88,6 +90,8 @@ export function CreateScheduleForm({ pipelines }: { pipelines: Pipeline[] }) {
   const [retryDelay, setRetryDelay] = useState("60");
   const [params, setParams] = useState("");
   const [enabled, setEnabled] = useState(true);
+  const { env: currentEnv } = useCatalogEnv();
+  const [environment, setEnvironment] = useState(currentEnv);
   const [formError, setFormError] = useState<string | null>(null);
   const selected = pipeline || pipelines[0]?.name || "";
 
@@ -106,6 +110,7 @@ export function CreateScheduleForm({ pipelines }: { pipelines: Pipeline[] }) {
         enabled,
         max_retries: clampRetries(retries),
         retry_delay_s: Math.max(0, Math.min(3600, parseInt(retryDelay, 10) || 0)),
+        ...(environment === PROD ? {} : { environment }),
       }),
     onSuccess: () => {
       setName("");
@@ -214,6 +219,7 @@ export function CreateScheduleForm({ pipelines }: { pipelines: Pipeline[] }) {
         Five fields: minute hour day-of-month month day-of-week, e.g. <span className="mono">0 6 * * *</span> (daily 06:00) or{" "}
         <span className="mono">*/15 * * * 1-5</span>.
       </small>
+      <EnvironmentField value={environment} onChange={setEnvironment} testId="schedule-environment" />
       <div className="row-wrap">
         <label className="field">
           <span>Retries</span>
@@ -296,6 +302,11 @@ function ScheduleRow({
         <button type="button" className="btn btn-ghost btn-xs" onClick={onSelect} aria-pressed={selected} title="Show this schedule's runs">
           <strong>{s.name}</strong>
         </button>
+        {s.environment && s.environment !== "prod" && (
+          <span className="env-chip" data-testid="schedule-env">
+            {s.environment}
+          </span>
+        )}
         {err && (
           <div className="err small" role="alert" data-testid="schedule-row-error">
             {errorMessage(err)}

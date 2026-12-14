@@ -10,7 +10,7 @@ from typing import Any, Literal
 from pyiceberg.catalog import Catalog, load_catalog
 from pyiceberg.table import Table
 
-from ..config import get_settings
+from ..config import get_settings, scoped_ident  # noqa: F401 — re-exported
 from ..security import Principal
 from .polaris import READER, WRITER, load_credential
 
@@ -31,17 +31,17 @@ def access_for(p: Principal) -> Access:
 
 
 _lock = threading.Lock()
-_cache: dict[Access, tuple[float, Catalog]] = {}
+_cache: dict[tuple[Access, str], tuple[float, Catalog]] = {}
 _TTL = 20 * 60
 
 
-def catalog_properties(access: Access) -> dict[str, str]:
+def catalog_properties(access: Access, environment: str = "prod") -> dict[str, str]:
     s = get_settings()
     cred = load_credential(WRITER if access == "write" else READER)
     return {
         "type": "rest",
         "uri": f"{s.polaris_url}/api/catalog",
-        "warehouse": s.catalog,
+        "warehouse": s.catalog_for(environment),
         "credential": cred.credential,
         "scope": "PRINCIPAL_ROLE:ALL",
         "oauth2-server-uri": f"{s.polaris_url}/api/catalog/v1/oauth/tokens",
@@ -50,13 +50,15 @@ def catalog_properties(access: Access) -> dict[str, str]:
     }
 
 
-def get_catalog(access: Access) -> Catalog:
+def get_catalog(access: Access, environment: str = "prod") -> Catalog:
+    """The platform catalog client for an access level in an environment (ADR-0034; default prod)."""
+    key = (access, environment)
     with _lock:
-        hit = _cache.get(access)
+        hit = _cache.get(key)
         if hit and time.time() - hit[0] < _TTL:
             return hit[1]
-        cat = load_catalog(f"olh-{access}", **catalog_properties(access))
-        _cache[access] = (time.time(), cat)
+        cat = load_catalog(f"olh-{access}-{environment}", **catalog_properties(access, environment))
+        _cache[key] = (time.time(), cat)
         return cat
 
 

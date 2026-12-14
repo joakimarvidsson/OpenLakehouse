@@ -30,7 +30,8 @@ Incremental models (append, or merge on a unique key; `{{ this }}` and `is_incre
 Done (ADR-0027): table-change triggers (schedules with `watch_tables` fire on new snapshots, no self-loops).
 Done (ADR-0031): file-arrival triggers (schedules with `watch_path` run once per new landing file, in order).
 Done: MySQL sources tested end to end against MySQL 8.4 (`tests/e2e/test_21_mysql.py`).
-Remaining: dev/test/prod catalogs.
+Done (ADR-0034): dev/test/prod catalog environments (one Polaris catalog each), runs/schedules/SQL/Data Explorer
+per environment, audited table promotion (admin-only into prod) (`tests/e2e/test_22_environments.py`).
 
 ## M3 — Unified analytics workspace 🟡
 Trino 483 + Spark 4.1 against Polaris; cross-engine read/write compatibility tests; Marimo and

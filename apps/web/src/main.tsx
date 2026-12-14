@@ -5,6 +5,7 @@ import { BrowserRouter } from "react-router";
 import { ApiError } from "./api/client";
 import { App } from "./App";
 import { AuthProvider } from "./lib/auth";
+import { EnvironmentProvider } from "./lib/environment";
 import { ProjectProvider } from "./lib/project";
 import { applyTheme, initialTheme, ThemeProvider } from "./lib/theme";
 import "./styles/global.css";
@@ -33,7 +34,9 @@ createRoot(document.getElementById("root")!).render(
         <BrowserRouter>
           <AuthProvider>
             <ProjectProvider>
-              <App />
+              <EnvironmentProvider>
+                <App />
+              </EnvironmentProvider>
             </ProjectProvider>
           </AuthProvider>
         </BrowserRouter>

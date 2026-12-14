@@ -305,7 +305,7 @@ def client(control_db, monkeypatch):
         "CREATE TABLE lakehouse.slv_markets.bars AS SELECT * FROM (VALUES ('AAA', 1.0), ('BBB', 2.0)) t(symbol, close)"
     )
     svc = QueryService()
-    monkeypatch.setattr(svc, "_engine", lambda access: _LocalEngine(con))
+    monkeypatch.setattr(svc, "_engine", lambda access, environment="prod": _LocalEngine(con))
     monkeypatch.setattr(models_router, "query_service", lambda: svc)
     submitted: list[tuple[str, dict[str, Any], str]] = []
 

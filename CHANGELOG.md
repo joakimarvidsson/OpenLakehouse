@@ -12,6 +12,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 No version has been released yet. The tree carries version 0.1.0; the first tag will publish everything below.
 
 ### Added
+- Dev/test/prod catalog environments (ADR-0034): separate Polaris catalogs for dev and test next to prod; run
+  pipelines, schedules and SQL against one, switch the Data Explorer between them, and promote a table's current
+  snapshot (admin-only into prod). Configure with `OLH_CATALOG_ENVIRONMENTS` (default `dev,test`).
 - MySQL 8.4 sources are covered end to end: a seeded MySQL service in the e2e fixtures and `test_21_mysql.py`.
 - Feature views and point-in-time training sets (ADR-0033): name the features of any table by entity and event
   time, then build `gld_ml.training_<name>` from several views with no value from a label's future; Features page.

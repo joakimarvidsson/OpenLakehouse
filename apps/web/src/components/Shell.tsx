@@ -4,6 +4,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { api } from "../api/endpoints";
 import type { SearchHit } from "../api/types";
 import { useAuth, useUser } from "../lib/auth";
+import { PROD, useCatalogEnv } from "../lib/environment";
 import { useProject } from "../lib/project";
 import { useTheme } from "../lib/theme";
 import { useCapability } from "./Capability";
@@ -63,6 +64,7 @@ function hitPath(h: SearchHit): string | null {
 }
 
 function GlobalSearch() {
+  const { env } = useCatalogEnv();
   const [q, setQ] = useState("");
   const [debounced, setDebounced] = useState("");
   const [open, setOpen] = useState(false);
@@ -89,8 +91,8 @@ function GlobalSearch() {
   }, []);
 
   const results = useQuery({
-    queryKey: ["search", debounced],
-    queryFn: ({ signal }) => api.search(debounced, signal),
+    queryKey: ["search", debounced, env],
+    queryFn: ({ signal }) => api.search(debounced, signal, env),
     enabled: debounced.length >= 2,
     staleTime: 30_000,
   });
@@ -170,6 +172,34 @@ function GlobalSearch() {
         </div>
       )}
     </div>
+  );
+}
+
+/** Catalog environment switcher (ADR-0034); hidden when only prod is configured. */
+export function EnvironmentSelector() {
+  const { env, setEnv } = useCatalogEnv();
+  const q = useQuery({ queryKey: ["environments"], queryFn: api.environments, staleTime: 5 * 60_000 });
+  const names = q.data?.map((e) => e.name) ?? [];
+  useEffect(() => {
+    if (q.isSuccess && !names.includes(env)) setEnv(PROD);
+  }, [q.isSuccess, names, env, setEnv]);
+  if (!q.isSuccess || names.length < 2) return null;
+  return (
+    <label className={`env-select${env !== PROD ? " env-nonprod" : ""}`}>
+      <span className="sr-only">Catalog environment</span>
+      <select
+        value={env}
+        onChange={(e) => setEnv(e.target.value)}
+        data-testid="env-selector"
+        title="Catalog environment for the Data Explorer, SQL editor and search"
+      >
+        {q.data.map((e) => (
+          <option key={e.name} value={e.name}>
+            {e.name}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
@@ -290,6 +320,7 @@ export function Shell({ children }: { children?: ReactNode }) {
             <Icon name="menu" />
           </button>
           <ProjectSelector />
+          <EnvironmentSelector />
           <GlobalSearch />
           <div className="topbar-right">
             <button

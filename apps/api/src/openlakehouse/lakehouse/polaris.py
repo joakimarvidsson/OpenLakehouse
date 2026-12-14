@@ -204,19 +204,24 @@ def bootstrap_lakehouse(settings: Settings | None = None) -> None:
     s = settings or get_settings()
     ensure_bucket(s)
     admin = PolarisAdmin(s)
-    if admin.get_catalog(s.catalog) is None:
-        admin.create_catalog(s.catalog, s.warehouse_location)
-        log.info("created Polaris catalog %s at %s", s.catalog, s.warehouse_location)
+    # One Polaris catalog per environment (ADR-0034): prod is s.catalog, the others <catalog>_<env>.
+    catalogs = [s.catalog_for(env) for env in s.environments]
+    for env in s.environments:
+        name, location = s.catalog_for(env), s.warehouse_location_for(env)
+        if admin.get_catalog(name) is None:
+            admin.create_catalog(name, location)
+            log.info("created Polaris catalog %s at %s", name, location)
 
     for principal, prole, crole, privileges in (
         (WRITER, "olh_writers", "lakehouse_writer", WRITER_PRIVILEGES),
         (READER, "olh_readers", "lakehouse_reader", READER_PRIVILEGES),
     ):
-        admin.ensure_catalog_role(s.catalog, crole)
-        for priv in privileges:
-            admin.grant_catalog_privilege(s.catalog, crole, priv)
         admin.ensure_principal_role(prole)
-        admin.assign_catalog_role(prole, s.catalog, crole)
+        for catalog in catalogs:
+            admin.ensure_catalog_role(catalog, crole)
+            for priv in privileges:
+                admin.grant_catalog_privilege(catalog, crole, priv)
+            admin.assign_catalog_role(prole, catalog, crole)
         cred = admin.ensure_principal(principal)
         if cred is not None:
             _store_credential(principal, cred)

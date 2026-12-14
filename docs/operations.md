@@ -195,6 +195,19 @@ engineers and admins can also change things. The AI gateway, secrets and assista
 - `GET /api/features/views/<name>/values?entity=…&as_of=…` (analyst+) returns the values a training set would have
   used at that time; useful for debugging. There is no online store.
 
+## Catalog environments (ADR-0034)
+- Besides prod (`OLH_CATALOG`), bootstrap creates one Polaris catalog per entry of `OLH_CATALOG_ENVIRONMENTS`
+  (default `dev,test`), named `<catalog>_<env>`, with the same grants. Set it to an empty value for prod only;
+  removing an environment from the list hides it but does not delete its catalog or data.
+- Pick the environment in the top bar (Data Explorer, SQL editor, search) or in the run and schedule forms
+  (`"environment": "dev"` in the API). Pipelines need no change: they write to the environment of their run.
+  Only DuckDB queries non-prod catalogs; Trino, Spark, notebooks, dashboards and MCP read prod.
+- Promote a table from its page in the Data Explorer (Promote) or with `POST /api/catalog/promote`
+  `{namespace, table, from_environment, to_environment}`. The current snapshot is copied in one commit; an
+  existing target keeps its history and gains new columns. Engineers can promote into dev/test, admins into prod.
+  The table property `olh.promoted_from` says where the data came from. Promotion reads the table into the API's
+  memory, so keep it for curated tables.
+
 ## Domain applications (ADR-0023)
 - Numerai Classic runs on synthetic Numerai-shaped data only (`numerai_medallion`). No Numerai data or credentials are
   used by any path in this release.

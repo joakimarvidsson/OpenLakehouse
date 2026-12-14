@@ -11,6 +11,7 @@ from sqlalchemy import desc, func, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from .. import integrations
+from ..config import get_settings
 from ..db import Backfill, PipelineRun, Schedule, get_db, utcnow
 from ..pipelines.cron import Cron, CronError, validate_timezone
 from ..pipelines.runner import runner
@@ -40,6 +41,7 @@ class ScheduleIn(BaseModel):
     enabled: bool = True
     max_retries: int = Field(0, ge=0, le=10)
     retry_delay_s: int = Field(60, ge=0, le=3600)
+    environment: str = Field("prod", min_length=1, max_length=16)
 
 
 class SchedulePatch(BaseModel):
@@ -75,6 +77,7 @@ class ScheduleOut(BaseModel):
     skipped_count: int
     created_by: str
     created_at: datetime
+    environment: str = "prod"
 
 
 def _schedule_out(sc: Schedule, db: Session) -> ScheduleOut:
@@ -101,7 +104,16 @@ def _schedule_out(sc: Schedule, db: Session) -> ScheduleOut:
         skipped_count=sc.skipped_count,
         created_by=sc.created_by,
         created_at=sc.created_at,
+        environment=sc.environment or "prod",
     )
+
+
+def _check_environment(env: str) -> str:
+    try:
+        get_settings().catalog_for(env)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None
+    return env
 
 
 def _check_cron(expr: str, tz: str) -> datetime:
@@ -179,9 +191,11 @@ def create_schedule(body: ScheduleIn, p: Engineer, db: Annotated[Session, Depend
     watch_path = _check_watch_path(body.pipeline, body.watch_path, body.params) if kind == "file" else None
     if kind != "file":
         _resolve(body.pipeline, body.params)
+    _check_environment(body.environment)
     if db.scalar(select(Schedule.id).where(Schedule.name == body.name)):
         raise HTTPException(409, f"Schedule {body.name!r} already exists")
     sc = Schedule(
+        environment=body.environment,
         name=body.name,
         pipeline=body.pipeline,
         trigger_type=kind,
@@ -302,6 +316,7 @@ def trigger_schedule(schedule_id: str, p: Engineer, db: Annotated[Session, Depen
             max_retries=sc.max_retries,
             retry_delay_s=sc.retry_delay_s,
             schedule_id=sc.id,
+            environment=sc.environment or "prod",
         )
     except KeyError:
         raise HTTPException(404, f"Unknown pipeline {sc.pipeline}") from None
@@ -340,6 +355,7 @@ class BackfillIn(BaseModel):
     params: dict[str, Any] = Field(default_factory=dict)
     max_retries: int = Field(0, ge=0, le=10)
     retry_delay_s: int = Field(60, ge=0, le=3600)
+    environment: str = Field("prod", min_length=1, max_length=16)
 
 
 class BackfillOut(BaseModel):
@@ -357,6 +373,7 @@ class BackfillOut(BaseModel):
     created_by: str
     created_at: datetime
     finished_at: datetime | None
+    environment: str = "prod"
     runs: list[RunOut] = Field(default_factory=list)
 
 
@@ -383,6 +400,7 @@ def _backfill_out(bf: Backfill, db: Session, with_runs: bool = False) -> Backfil
         params=bf.params,
         max_retries=bf.max_retries,
         completed=bf.completed,
+        environment=bf.environment or "prod",
         total=len(bf.windows),
         error=bf.error,
         created_by=bf.created_by,
@@ -417,7 +435,9 @@ def create_backfill(body: BackfillIn, p: Engineer, db: Annotated[Session, Depend
     if len(windows) > MAX_WINDOWS:
         raise HTTPException(422, f"Backfill would create {len(windows)} runs (max {MAX_WINDOWS}); use a larger window")
     _resolve(body.pipeline, {**body.params, body.start_param: str(body.start), body.end_param: str(body.end)})
+    _check_environment(body.environment)
     bf = Backfill(
+        environment=body.environment,
         pipeline=body.pipeline,
         start_param=body.start_param,
         end_param=body.end_param,
@@ -484,7 +504,9 @@ def retry_run(run_id: str, p: Engineer, db: Annotated[Session, Depends(get_db)])
     if old.status in ACTIVE:
         raise HTTPException(409, f"Run is {old.status}")
     try:
-        new_id = runner().submit(old.pipeline, old.params, p.username, trigger="manual")
+        new_id = runner().submit(
+            old.pipeline, old.params, p.username, trigger="manual", environment=old.environment or "prod"
+        )
     except KeyError:
         raise HTTPException(404, f"Unknown pipeline {old.pipeline}") from None
     except (ValueError, TypeError) as e:

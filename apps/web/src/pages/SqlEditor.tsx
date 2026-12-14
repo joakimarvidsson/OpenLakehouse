@@ -11,6 +11,7 @@ import { Icon } from "../components/Icon";
 import { ResultTable } from "../components/ResultTable";
 import { Dialog, EmptyState, ErrorState, QueryView, Spinner, StatusChip, Tabs } from "../components/ui";
 import { hasRole, useUser } from "../lib/auth";
+import { PROD, useCatalogEnv } from "../lib/environment";
 import { canExport, engineLabel, engineNote } from "../lib/engines";
 import { fmtDuration, fmtNumber, fmtRelative, uuid } from "../lib/format";
 import { readLocal, writeLocal } from "../lib/storage";
@@ -99,7 +100,8 @@ function SchemaBrowser({ q, onInsert }: { q: ReturnType<typeof useSchemaQuery>; 
 }
 
 function useSchemaQuery() {
-  return useQuery({ queryKey: ["sql-schema"], queryFn: api.sqlSchema, staleTime: 60_000 });
+  const { env } = useCatalogEnv();
+  return useQuery({ queryKey: ["sql-schema", env], queryFn: () => api.sqlSchema(env), staleTime: 60_000 });
 }
 
 function SaveDialog({ open, onClose, getSql }: { open: boolean; onClose: () => void; getSql: () => string }) {
@@ -255,6 +257,7 @@ export default function SqlEditorPage() {
   const [params, setParams] = useSearchParams();
   const editor = useRef<CodeEditorHandle>(null);
   const schemaQ = useSchemaQuery();
+  const { env } = useCatalogEnv();
   const engines = useQuery({ queryKey: ["sql-engines"], queryFn: api.engines, staleTime: 60_000 });
   const [engine, setEngine] = useState(() => readLocal(ENGINE_KEY) ?? "duckdb");
   const [limit, setLimit] = useState(1000);
@@ -344,7 +347,7 @@ export default function SqlEditorPage() {
     setCancelNote(null);
     setResult(null);
     try {
-      const res = await api.execute({ sql: sqlText, engine, limit, query_id: r.id }, r.controller.signal);
+      const res = await api.execute({ sql: sqlText, engine, limit, query_id: r.id, environment: env }, r.controller.signal);
       setResult(res);
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") setCancelNote("Query cancelled.");
@@ -356,7 +359,7 @@ export default function SqlEditorPage() {
       void qc.invalidateQueries({ queryKey: ["overview"] });
       if (/^\s*(create|drop|alter)\b/i.test(sqlText)) void qc.invalidateQueries({ queryKey: ["sql-schema"] });
     }
-  }, [canRun, engine, limit, qc]);
+  }, [canRun, engine, env, limit, qc]);
 
   const cancel = async () => {
     const r = runningRef.current;
@@ -377,7 +380,7 @@ export default function SqlEditorPage() {
     setExporting(format);
     setExportError(null);
     try {
-      const { blob, filename } = await api.exportQuery(sqlText, format);
+      const { blob, filename } = await api.exportQuery(sqlText, format, env);
       saveBlob(blob, filename);
     } catch (err) {
       setExportError(errorMessage(err));
@@ -444,6 +447,15 @@ export default function SqlEditorPage() {
               )}
             </select>
           </label>
+          {env !== PROD && (
+            <span
+              className="env-chip"
+              data-testid="sql-env"
+              title={engine === "duckdb" ? `Queries run against the ${env} catalog` : `Only DuckDB serves the ${env} catalog`}
+            >
+              {env}
+            </span>
+          )}
           <label className="inline-field">
             <span>Limit</span>
             <select value={limit} onChange={(e) => setLimit(Number(e.target.value))} data-testid="sql-limit" disabled={!!running}>
