@@ -258,6 +258,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     _c("ops", "Backup and restore", "implemented", "M1", "Isolated restore verified by scripts/acceptance.sh"),
     _c(
         "ops",
+        "Recovery runbook",
+        "implemented",
+        "M6",
+        "docs/runbook.md: symptom-first recovery (disk, API start, sign-in, leaked credentials, catalog, storage, "
+        "full restore); openlakehouse-api reset-password; every command it names is checked by a test",
+    ),
+    _c(
+        "ops",
         "Versioned release images",
         "implemented",
         "M8",

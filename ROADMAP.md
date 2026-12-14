@@ -81,8 +81,8 @@ Done (ADR-0037): vulnerability scanning of the Python and web locks and of every
 Done (ADR-0038): OpenTelemetry traces (API, DuckDB, pipelines, Polaris) with opt-in Jaeger (`tests/e2e/test_24_tracing.py`).
 Done (ADR-0039): SCIM 2.0 provisioning and single logout (sign out everywhere, RP-initiated and back-channel logout;
 `tests/e2e/test_25_scim_logout.py`).
-Remaining (part 2): Grafana dashboards (opt-in, AGPL caveat); a recovery runbook
-beyond `docs/operations.md`.
+Done: recovery runbook `docs/runbook.md` (symptom-first procedures; `openlakehouse-api reset-password`; checked by
+`apps/api/tests/test_runbook.py`). Remaining (part 2): Grafana dashboards (opt-in, AGPL caveat).
 
 ## M7 — AI-native 🟡
 Done (ADR-0025): MCP server at `/api/mcp` (Streamable HTTP, API-token auth, role-filtered read-only tools on the reader

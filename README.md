@@ -55,7 +55,7 @@ scripts/restore.sh backups/olh-<ts>.tar.gz --name olh-restore   # restore into a
 ./olh destroy             # delete everything (asks for confirmation)
 ```
 
-More in [docs/operations.md](docs/operations.md).
+More in [docs/operations.md](docs/operations.md); when something breaks, [docs/runbook.md](docs/runbook.md).
 
 ## Development and tests
 

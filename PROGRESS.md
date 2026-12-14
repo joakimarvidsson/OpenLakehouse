@@ -5,6 +5,9 @@ command output proves them.
 
 ## Current state (2026-12-14)
 
+M6 recovery runbook: `docs/runbook.md`; `openlakehouse-api reset-password` (`test_cli.py`); `test_runbook.py` checks
+every olh/CLI command, script, compose service, setting, endpoint, pipeline and link the runbook names.
+
 M8 arm64 (ADR-0041): release.yml builds/scans/pushes linux/amd64+linux/arm64; CI `arm64-images` job builds all
 images for arm64 under QEMU and smoke-tests the arm64 api image. Local emulation was not available in the
 sandbox; the CI job is the evidence. Base images and lock checked for arm64 (Marquez is amd64-only).

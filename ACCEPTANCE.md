@@ -140,6 +140,7 @@ screenshot is never evidence. Test locations are relative to the repo root.
 ### M6 — governance and operations (ADR-0024)
 | Gate | Status | Test |
 |---|---|---|
+| Recovery runbook names only real commands, scripts, services, settings, endpoints, pipelines and links; `reset-password` re-enables a local account, ends its sessions, is audited and refuses SSO accounts | ✅ | `apps/api/tests/test_runbook.py`; `apps/api/tests/test_cli.py` |
 | API tokens: shown once and never listed again; viewer token reads but cannot write (403); revoked token 401; a token cannot escalate or manage tokens; lifecycle and refused use audited | ✅ | `test_12_governance.py::test_token_is_shown_once_and_never_listed_again`, `::test_viewer_token_reads_but_cannot_write`, `::test_revoked_token_is_401`, `::test_token_cannot_be_escalated_and_cannot_manage_tokens`, `::test_token_lifecycle_is_audited`; `apps/api/tests/test_tokens.py` |
 | TLS: plain HTTP redirects and serves no application; HTTPS validates only against the local CA (the public trust store refuses it); TLS 1.2 or newer; leaf signed by the CA | ✅ | `test_12_governance.py::test_plain_http_redirects_and_does_not_serve_the_app`, `::test_https_validates_against_the_local_ca`, `::test_tls_handshake_uses_tls12_or_newer_and_leaf_is_signed_by_the_ca` |
 | HSTS on every HTTPS response: application, API, notebook and MLflow origins | ✅ | `test_12_governance.py::test_hsts_is_sent_on_every_https_origin` (found and fixed a gap: `/api/` carried no security headers) |
