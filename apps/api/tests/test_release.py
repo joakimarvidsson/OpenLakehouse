@@ -65,7 +65,7 @@ def test_mismatches_are_reported(tree):
     probs = rc.check(tag="v99.0.0", root=tree)
     assert any("does not match" in p for p in probs)
     ch = tree / "CHANGELOG.md"
-    ch.write_text(ch.read_text() + f"\n## [{v}] - 2026-12-13\n\n### Added\n- x\n")
+    ch.write_text(f"# Changelog\n\n## [Unreleased]\n\n## [{v}] - 2026-12-13\n\n### Added\n- x\n")
     assert rc.check(tag=f"v{v}", root=tree) == []
     assert rc.changelog_section(v, root=tree).endswith("- x")
     ch.write_text(f"# Changelog\n\n## [{v}] - 2026-12-13\n\n## [0.0.1]\n- y\n")
@@ -102,8 +102,10 @@ def test_cli(capsys):
     assert [ln.split()[0] for ln in lines] == list(rc.IMAGES)
     assert rc.main([]) == 0
     assert rc.main(["--tag", "v0.0.0-not-this"]) == 1
-    assert rc.main(["--notes", "Unreleased"]) == 0
-    assert "release workflow" in capsys.readouterr().out.lower()
+    capsys.readouterr()
+    version = sorted(set(rc.versions().values()))[0]
+    assert rc.main(["--notes", version]) == 0
+    assert capsys.readouterr().out.strip() == rc.changelog_section(version).strip()
 
 
 def test_release_workflow_gates_and_permissions():
