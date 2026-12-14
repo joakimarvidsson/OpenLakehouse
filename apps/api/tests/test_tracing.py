@@ -9,7 +9,7 @@ from openlakehouse import tracing
 from openlakehouse.pipelines.base import Pipeline, Step, StepOutcome
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-SECRET_LITERAL = "s3cr3t-literal-4242"  # noqa: S105 - a marker that must not appear in spans
+MARKER = "olh-marker-literal-4242"  # must never appear in a span
 
 
 @pytest.fixture(scope="module")
@@ -77,14 +77,14 @@ def test_query_span_has_type_and_rows_but_never_sql_text(spans, monkeypatch):
     monkeypatch.setattr(svc, "_for", lambda access, environment="prod", principal=None: conn)
     spans.clear()
     with tracing.span("parent"):
-        res = svc.execute(f"SELECT '{SECRET_LITERAL}' AS x UNION ALL SELECT 'b'", "read", 10)
+        res = svc.execute(f"SELECT '{MARKER}' AS x UNION ALL SELECT 'b'", "read", 10)
     assert res.row_count == 2
     got = {s.name: s for s in spans.get_finished_spans()}
     q = got["duckdb select"]
     assert q.parent.span_id == got["parent"].context.span_id
     assert q.attributes["olh.statement_type"] == "select" and q.attributes["olh.rows"] == 2
     assert q.attributes["db.system.name"] == "duckdb" and q.attributes["olh.access"] == "read"
-    assert SECRET_LITERAL not in repr([dict(s.attributes) for s in got.values()])
+    assert MARKER not in repr([dict(s.attributes) for s in got.values()])
 
 
 def _ok(ctx):
