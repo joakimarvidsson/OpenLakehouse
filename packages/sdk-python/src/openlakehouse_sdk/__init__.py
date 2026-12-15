@@ -9,4 +9,4 @@ run = olh.run_pipeline("markets_medallion", wait=True)
 from .client import ApiError, Client, QueryResult
 
 __all__ = ["ApiError", "Client", "QueryResult"]
-__version__ = "0.1.0"
+__version__ = "1.0.0"

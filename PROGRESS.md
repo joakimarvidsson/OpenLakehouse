@@ -3,7 +3,13 @@
 Resume point for humans and agents. Newest first. Only list things as verified when a test or
 command output proves them.
 
-## Current state (2026-12-14)
+## Current state (2026-12-15)
+
+Release 1.0.0 verified on both profiles in CI (PR #21): lite acceptance (156 e2e passed, 33 full-only skipped; browser
+23) and a full-profile dispatch run (`acceptance_profile=full`: 188 e2e passed, Dagster/Marquez and Trino/Spark
+suites 24 passed, restart, backup and isolated restore). Fixed on the way: Dagster runs now export one
+`pipeline <name>` span with the step spans as children (`test_jobs.py` +2, e2e `test_24_tracing.py` on the full
+profile), and acceptance stops the source stack before the isolated restore check (runner memory).
 
 M6 recovery runbook: `docs/runbook.md`; `openlakehouse-api reset-password` (`test_cli.py`); `test_runbook.py` checks
 every olh/CLI command, script, compose service, setting, endpoint, pipeline and link the runbook names.

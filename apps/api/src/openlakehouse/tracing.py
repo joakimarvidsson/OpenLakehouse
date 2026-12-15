@@ -31,8 +31,8 @@ _configured = False
 
 
 def configure(app: Any = None, *, exporter: Any = None) -> bool:
-    """Install the tracer provider once and instrument ``app``. ``exporter`` replaces OTLP (tests). Returns True
-    when tracing is on."""
+    """Install the tracer provider once and instrument ``app``. ``exporter`` replaces OTLP in tests (a later call
+    adds its exporter). Returns True when tracing is on."""
     global _configured
     s = get_settings()
     if exporter is None and not s.otel_endpoint:
@@ -66,6 +66,11 @@ def configure(app: Any = None, *, exporter: Any = None) -> bool:
         RequestsInstrumentor().instrument()
         _configured = True
         log.info("tracing: exporting spans as %s", s.otel_service_name)
+    elif exporter is not None:
+        # Another test module installed the provider first: capture into this exporter as well.
+        from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+
+        trace.get_tracer_provider().add_span_processor(SimpleSpanProcessor(exporter))
     if app is not None:
         from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 
@@ -84,6 +89,13 @@ def span(name: str, **attributes: Any) -> Iterator[Span]:
     attrs = {f"olh.{k}": v for k, v in attributes.items() if v is not None}
     with tracer().start_as_current_span(name, attributes=attrs, record_exception=True) as sp:
         yield sp
+
+
+def flush(timeout_ms: int = 5000) -> None:
+    """Export buffered spans now (short-lived processes such as Dagster run workers); a no-op without tracing."""
+    provider = trace.get_tracer_provider()
+    if hasattr(provider, "force_flush"):
+        provider.force_flush(timeout_ms)
 
 
 def set_attrs(sp: Span, **attributes: Any) -> None:

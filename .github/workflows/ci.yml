@@ -5,6 +5,12 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      acceptance_profile:
+        description: "Acceptance profile: lite, or full (Dagster, Marquez, Trino, Spark, Prometheus; run before a release)"
+        type: choice
+        options: [lite, full]
+        default: lite
 
 permissions:
   contents: read
@@ -112,6 +118,7 @@ jobs:
       - name: Full acceptance run (fresh deploy, e2e, security, browser, restart, backup, isolated restore)
         run: scripts/acceptance.sh
         env:
+          OLH_ACC_PROFILE: ${{ inputs.acceptance_profile || 'lite' }}
           # The runner is thrown away afterwards; keeping the stack lets the next step collect its logs.
           OLH_ACC_KEEP: "1"
       - name: Known vulnerabilities in the built images (Grype; ADR-0037)
