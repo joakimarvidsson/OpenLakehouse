@@ -101,6 +101,9 @@ OLH_E2E_FINGERPRINT="$FP" OLH_E2E_REPORT=acc-restart scripts/test-e2e.sh tests/e
 log "backup"
 ARCHIVE="$(scripts/backup.sh | tail -1)"
 echo "archive: $ARCHIVE"
+# The source stack is not needed any more: stopping it frees the runner's memory for the restored stack and its
+# fixtures (the full profile plus a second stack and Keycloak exceeded it) and proves the restore stands alone.
+./olh down
 
 log "restore into isolated project ($RESTORE)"
 scripts/restore.sh "$ARCHIVE" --name "$RESTORE" --port-offset $((OFFSET + 100))
