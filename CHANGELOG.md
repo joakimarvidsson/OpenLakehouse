@@ -13,6 +13,10 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - MCP resources (`olh://` URIs for namespaces, pipelines, tables, table schemas and lineage) and prompts
   (`explore_table`, `answer_with_sql`), with the same role checks and audit entries as the tools.
 
+### Security
+- Vite 8.3.4 → 8.3.7 (build tool of the web app; GHSA-p4f5-76q4-ffq7, critical, dev server only: the shipped
+  nginx image does not run Vite).
+
 ### Changed
 - CI runs acceptance and the arm64 image builds only for ready pull requests whose changes need them, and not again
   after merging (ADR-0042).
