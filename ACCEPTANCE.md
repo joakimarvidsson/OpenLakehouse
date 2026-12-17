@@ -25,7 +25,7 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | 16 | Execute batch inference | ✅ | `test_10_ml.py::test_batch_inference_appends_predictions_with_model_version` (`@champion` scores the training snapshot; row count via `/api/sql/execute` = feature rows; model version, alias, run id, snapshot id recorded; lineage features + model → predictions), `test_retraining_on_the_same_snapshot_reproduces_metrics_and_predictions` |
 | 17 | Display results in a dashboard | ✅ | Lite + full: `tests/browser/test_dashboards.py::test_template_dashboard_renders_charts_and_refreshes` (Markets overview template created on demand; 4 KPIs, line and bar charts drawn on canvas with data, volatility table; Refresh updates the stamp; a symbol parameter narrows every widget), `test_build_a_widget_in_the_ui_and_viewer_reads_it`; `tests/e2e/test_09_dashboards_maintenance.py::test_template_refresh_matches_direct_sql` (widget results = direct SQL on Gold) |
 | 18 | Inspect table and pipeline lineage | ✅ | `test_lineage_and_quality`; full profile also in Marquez: `test_06_full_profile.py::test_marquez_has_jobs_datasets_and_lineage` |
-| 19 | Query platform metadata through MCP | ⬜ | M7 |
+| 19 | Query platform metadata through MCP | ✅ | `tests/e2e/test_13_mcp.py` (handshake, role-filtered tools, namespaces/tables/describe/lineage/preview, read-only SQL, writes refused, bad tokens 401); `apps/api/tests/test_mcp.py` |
 | 20 | Restart the platform and verify persistence | ✅ | `scripts/acceptance.sh` → restart → `tests/e2e/test_03_persistence.py` |
 | 21 | Restore from a backup in an isolated environment | ✅ | `scripts/acceptance.sh` → `scripts/backup.sh` + `scripts/restore.sh` → `test_03_persistence.py` against the restored stack |
 | 22 | Reject an unauthorised operation | ✅ | `tests/e2e/test_02_security.py` (API, SQL, catalog, object storage) |
@@ -180,7 +180,7 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | Roles (viewer 403, analyst and up), audit, 503 when not configured, 502 on model failure, 429 when busy | ✅ | `test_assistant.py::test_roles_status_and_errors`; `test_17_assistant.py::test_status_and_roles` |
 | SQL editor Ask panel: suggest, use in editor, run, explain | ✅ | `tests/browser/test_assistant.py`; `apps/web/src/components/Assistant.test.tsx` |
 | A real local model's suggestions execute to the correct answers | 🟡 | `apps/api/tests/test_assistant_model.py` (needs `OLH_ASSISTANT_TEST_URL`; passed 3 of 3 with Ollama 0.40.18 and qwen2.5-coder:1.5b on 2026-12-14, not run in CI) |
-| Bundled Ollama service via `./olh assistant enable` | 🟡 | compose config validated; non-root read-only container smoke-tested by hand; no automated test |
+| Bundled Ollama service via `./olh assistant enable` | 🟡 | `apps/api/tests/test_assistant_cli.py`: enable/pull/disable against a stub docker (settings, profile, model pull, name validation) and the compose model (opt-in, non-root, read-only, unpublished); starting the real container and pulling a model is smoke-tested by hand only (multi-GB download) |
 
 ### M8 — release engineering (ADR-0029)
 | Gate | Status | Test |
