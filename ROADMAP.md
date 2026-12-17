@@ -2,21 +2,21 @@
 
 Status legend: ✅ done (tested) · 🟡 in progress / partial · ⬜ not started
 
-## M0 — Research and foundation 🟡
+## M0 — Research and foundation ✅
 - ✅ OSS comparison, licensing analysis, existing-project survey (`docs/research/`)
 - ✅ ADRs 0001–0014
 - ✅ Monorepo, uv workspace, Docker Compose foundation, backend + frontend skeleton, test framework
-- 🟡 CI (GitHub Actions workflow written; runs once a remote repository exists)
-- ⬜ Architecture diagrams beyond ARCHITECTURE.md mermaid
+- ✅ CI on GitHub Actions: lint, unit, web, lite acceptance on pull requests; full profile and arm64 on demand (ADR-0042)
+- ✅ Architecture diagrams: ARCHITECTURE.md (mermaid); further diagrams not planned
 
-## M1 — Working lakehouse 🟡
+## M1 — Working lakehouse ✅
 - ✅ RustFS object storage, Polaris catalog (JDBC/Postgres persistence), Iceberg tables
 - ✅ DuckDB SQL over Polaris (vended credentials), time travel
 - ✅ Bronze/Silver/Gold markets pipeline with validation, quarantine, upsert, incremental watermark
 - ✅ Catalog + storage security tests that bypass the UI
 - ✅ Unified UI: Home, Workspace (projects), Data Explorer, SQL editor, Pipelines, Compute, Settings
-- 🟡 Restart persistence + isolated backup/restore verified by script; to be wired into CI
-- ⬜ Browser E2E in CI
+- ✅ Restart persistence + isolated backup/restore, run by `scripts/acceptance.sh` in CI
+- ✅ Browser E2E (Playwright, `tests/browser`) in CI acceptance
 
 ## M2 — Data engineering workflow 🟡
 Done: lite scheduler (cron, retries, backfills), Pandera contracts, dlt-based connectors, full
@@ -100,5 +100,5 @@ release workflow publishing versioned images to GHCR with SBOM and provenance, `
 (docs/releasing.md). Tests: `apps/api/tests/test_release.py`.
 Done (ADR-0041): multi-platform images (linux/amd64 + linux/arm64), each platform scanned; CI builds every image
 for arm64 and smoke-tests the api image (`arm64-images` job).
-Remaining: first published release, an acceptance-test report attached to each release, v1.0 only
-when every gate passes.
+1.0.0 prepared and verified on both profiles (2026-12-15); remaining: push the v1.0.0 tag (publishes the release),
+an acceptance-test report attached to each release.
