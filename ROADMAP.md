@@ -91,7 +91,9 @@ Done (ADR-0030): workspace assistant in the SQL editor (Ask): NL→SQL and query
 OpenAI-compatible endpoint, opt-in Ollama (`./olh assistant enable`); schemas only, never rows; suggestions checked
 and never executed. Tests: `apps/api/tests/test_assistant.py`, `tests/e2e/test_17_assistant.py`,
 `tests/browser/test_assistant.py`, optional real-model `apps/api/tests/test_assistant_model.py`.
-Remaining: multi-turn chat, retrieval over table docs, MCP resources/prompts, OAuth for MCP clients (with OIDC,
+Done: MCP resources (`olh://` catalog metadata) and prompts (`explore_table`, `answer_with_sql`); tests in
+`apps/api/tests/test_mcp.py` and `tests/e2e/test_13_mcp.py`.
+Remaining: multi-turn chat, retrieval over table docs, OAuth for MCP clients (with OIDC,
 M6 part 2), GPU scheduling for the model server.
 
 ## M8 — Open-source release 🟡

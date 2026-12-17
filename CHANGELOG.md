@@ -9,6 +9,14 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Added
+- MCP resources (`olh://` URIs for namespaces, pipelines, tables, table schemas and lineage) and prompts
+  (`explore_table`, `answer_with_sql`), with the same role checks and audit entries as the tools.
+
+### Changed
+- CI runs acceptance and the arm64 image builds only for ready pull requests whose changes need them, and not again
+  after merging (ADR-0042).
+
 ## [1.0.0] - 2026-12-14
 
 First release. Everything below is new in it: a self-hosted lakehouse on Apache Iceberg and Polaris with DuckDB,

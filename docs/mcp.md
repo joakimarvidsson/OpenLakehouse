@@ -81,6 +81,24 @@ async with httpx.AsyncClient(headers={"Authorization": "Bearer olh_…"}, verify
 
 `tools/list` shows only the tools the token's role may call.
 
+## Resources and prompts
+
+Catalog metadata is also published as read-only **resources**, so a client can attach a table's schema or lineage
+as context without a tool call. Each read is the matching tool call underneath, with the same role check and
+audit entry.
+
+| URI | Content |
+|---|---|
+| `olh://namespaces` | Namespaces with their medallion layer (`list_namespaces`) |
+| `olh://pipelines` | Pipelines, steps and last runs (`list_pipelines`) |
+| `olh://namespaces/{namespace}/tables` | Tables in a namespace (`list_tables`) |
+| `olh://tables/{namespace}/{table}` | Schema, partitioning, snapshots (`describe_table`) |
+| `olh://tables/{namespace}/{table}/lineage` | Upstream and downstream lineage (`table_lineage`) |
+
+**Prompts** start common tasks: `explore_table` (viewer; arguments `namespace`, `table`) explains what a table
+holds, how fresh it is, its quality checks and lineage; `answer_with_sql` (analyst; argument `question`) finds Gold
+tables and answers a question with one read-only query. Resource subscriptions are not offered.
+
 ## Security notes
 
 - Every request needs a bearer token; API tokens are the intended credential. Session tokens also work.

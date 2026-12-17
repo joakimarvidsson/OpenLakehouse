@@ -78,7 +78,11 @@ def test_initialize_negotiates_version_and_advertises_tools(env):
     assert r.status_code == 200
     res = r.json()["result"]
     assert res["protocolVersion"] == "2025-06-18"
-    assert res["capabilities"] == {"tools": {"listChanged": False}}
+    assert res["capabilities"] == {
+        "tools": {"listChanged": False},
+        "resources": {"listChanged": False, "subscribe": False},
+        "prompts": {"listChanged": False},
+    }
     assert res["serverInfo"]["name"] == "openlakehouse"
     # unknown version: the server proposes its latest
     r = rpc(env, "viewer", "initialize", {"protocolVersion": "1999-01-01"})
@@ -161,7 +165,7 @@ def test_bad_arguments_and_unknown_tools_are_protocol_errors(env):
     assert "unknown argument" in r.json()["error"]["message"]
     r = rpc(env, "viewer", "tools/call", {"name": "drop_table", "arguments": {}})
     assert r.json()["error"]["code"] == -32602
-    r = rpc(env, "viewer", "resources/list")
+    r = rpc(env, "viewer", "resources/subscribe", {"uri": "olh://namespaces"})
     assert r.json()["error"]["code"] == -32601
 
 
@@ -207,3 +211,52 @@ def test_get_is_405_and_disabled_server_is_404(env, monkeypatch):
     monkeypatch.setenv("OLH_MCP_ENABLED", "false")
     get_settings.cache_clear()
     assert rpc(env, "viewer", "ping").status_code == 404
+
+
+def test_resources_are_listed_and_read_through_the_tools(env):
+    uris = {r["uri"] for r in rpc(env, "viewer", "resources/list").json()["result"]["resources"]}
+    assert {"olh://namespaces", "olh://pipelines"} <= uris
+    templates = rpc(env, "viewer", "resources/templates/list").json()["result"]["resourceTemplates"]
+    assert "olh://tables/{namespace}/{table}" in {t["uriTemplate"] for t in templates}
+    r = rpc(env, "viewer", "resources/read", {"uri": "olh://namespaces/gld_markets/tables"}).json()["result"]
+    (content,) = r["contents"]
+    assert content["uri"] == "olh://namespaces/gld_markets/tables" and content["mimeType"] == "application/json"
+    assert '"fct_daily_features"' in content["text"]
+    # Same role check, reader catalog and audit as the tool.
+    assert env["seen"]["catalog_roles"] == ["viewer"]
+    assert ("viewer", "list_tables", "allowed") in _audit("mcp.tool")
+
+
+@pytest.mark.parametrize(
+    "uri", ["olh://tables/gld_markets", "olh://tables/../etc/passwd", "olh://tables/GLD/x", "file:///etc/passwd"]
+)
+def test_unknown_or_malformed_resources_are_not_found(env, uri):
+    r = rpc(env, "viewer", "resources/read", {"uri": uri}).json()
+    assert r["error"]["code"] == -32002
+    assert rpc(env, "viewer", "resources/read", {}).json()["error"]["code"] == -32602
+
+
+def test_prompts_are_filtered_by_role_and_fill_their_arguments(env):
+    viewer = {pr["name"] for pr in rpc(env, "viewer", "prompts/list").json()["result"]["prompts"]}
+    analyst = {pr["name"] for pr in rpc(env, "analyst", "prompts/list").json()["result"]["prompts"]}
+    assert viewer == {"explore_table"} and analyst == {"explore_table", "answer_with_sql"}
+    got = rpc(
+        env, "viewer", "prompts/get", {"name": "explore_table", "arguments": {"namespace": "gld_x", "table": "t"}}
+    ).json()["result"]
+    (msg,) = got["messages"]
+    assert msg["role"] == "user" and "lakehouse.gld_x.t" in msg["content"]["text"]
+    q = rpc(env, "analyst", "prompts/get", {"name": "answer_with_sql", "arguments": {"question": "Top {x} days?"}})
+    assert "Top {x} days?" in q.json()["result"]["messages"][0]["content"]["text"]
+
+
+@pytest.mark.parametrize(
+    ("role", "params"),
+    [
+        ("viewer", {"name": "answer_with_sql", "arguments": {"question": "q"}}),  # needs analyst
+        ("viewer", {"name": "explore_table", "arguments": {"namespace": "gld_x"}}),  # missing table
+        ("viewer", {"name": "explore_table", "arguments": {"namespace": "x; DROP", "table": "t"}}),
+        ("viewer", {"name": "nope"}),
+    ],
+)
+def test_bad_prompt_requests_are_protocol_errors(env, role, params):
+    assert rpc(env, role, "prompts/get", params).json()["error"]["code"] == -32602

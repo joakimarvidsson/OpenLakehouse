@@ -301,10 +301,11 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "ai",
-        "MCP server (read-only tools for AI assistants)",
+        "MCP server (read-only tools, resources and prompts for AI assistants)",
         "implemented",
         "M7",
-        "ADR-0025: /api/mcp, API-token auth, reader catalog only, audited",
+        "ADR-0025: /api/mcp, API-token auth, reader catalog only, audited; olh:// metadata resources and "
+        "explore_table / answer_with_sql prompts",
     ),
     _c(
         "ai",
