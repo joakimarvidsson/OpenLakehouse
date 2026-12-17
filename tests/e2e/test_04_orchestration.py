@@ -104,7 +104,7 @@ def test_cron_schedule_fires_and_does_not_overlap(users, suffix):
         run = wait_for(fired, 90, "the schedule to fire")
         assert run["trigger"] == "schedule" and run["triggered_by"] == f"schedule:every-minute-{suffix}"
         assert run["params"]["end_date"] == "2024-01-31"
-        assert eng.wait_run(run["id"])["status"] == "succeeded"
+        eng.assert_succeeded(run["id"])
         after = eng.ok("GET", f"/schedules/{sc['id']}")
         assert after["last_run_id"] == run["id"] and after["next_run_at"] > run["created_at"]
 
@@ -113,7 +113,7 @@ def test_cron_schedule_fires_and_does_not_overlap(users, suffix):
         assert paused["enabled"] is False and paused["next_run_at"] is None
         manual = eng.ok("POST", f"/schedules/{sc['id']}/trigger")
         assert eng.c.post(f"/schedules/{sc['id']}/trigger").status_code == 409  # no overlapping runs
-        assert eng.wait_run(manual["id"])["status"] == "succeeded"
+        eng.assert_succeeded(manual["id"])
     finally:
         # Always remove it: a live schedule would keep changing data seen by later suites.
         eng.ok("DELETE", f"/schedules/{sc['id']}")
