@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+    # ready_for_review: draft pull requests run only the fast jobs; marking one ready runs the heavy ones (ADR-0042).
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
     inputs:
       acceptance_profile:
@@ -11,6 +13,10 @@ on:
         type: choice
         options: [lite, full]
         default: lite
+      arm64:
+        description: "Also build every image for arm64 (emulated, slow)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -19,9 +25,46 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Actions minutes are a budget (ADR-0042). python and web run on every change. The heavy jobs (acceptance, arm64
+# builds) run once per change that needs them: on non-draft pull requests whose files can affect them, and by hand
+# (workflow_dispatch). The squash-merge push to main repeats the tree the pull request tested, so it runs only the
+# fast jobs.
 jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      acceptance: ${{ steps.decide.outputs.acceptance }}
+      arm64: ${{ steps.decide.outputs.arm64 }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 2  # the pull request's merge commit and its first parent, the base branch tip
+      - id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          ARM64_INPUT: ${{ inputs.arm64 }}
+        run: |
+          set -euo pipefail
+          case "$EVENT" in
+            workflow_dispatch)
+              echo "acceptance=true" >> "$GITHUB_OUTPUT"
+              echo "arm64=${ARM64_INPUT:-false}" >> "$GITHUB_OUTPUT" ;;
+            pull_request)
+              if [ "$DRAFT" = "true" ]; then
+                echo "acceptance=false" >> "$GITHUB_OUTPUT"; echo "arm64=false" >> "$GITHUB_OUTPUT"; exit 0
+              fi
+              git diff --name-only HEAD^1 HEAD > /tmp/changed
+              python3 scripts/ci_scope.py < /tmp/changed >> "$GITHUB_OUTPUT" ;;
+            *)
+              echo "acceptance=false" >> "$GITHUB_OUTPUT"; echo "arm64=false" >> "$GITHUB_OUTPUT" ;;
+          esac
+          cat "$GITHUB_OUTPUT"
+
   python:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: astral-sh/setup-uv@v10.3.0
@@ -38,6 +81,7 @@ jobs:
 
   web:
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: apps/web
@@ -55,9 +99,9 @@ jobs:
 
   # Every released image must build for arm64 too (ADR-0041); release.yml publishes linux/amd64 and linux/arm64.
   arm64-images:
-    needs: [python]
-    # Emulated builds are slow: once per pull request (every change reaches main through one), not again on main.
-    if: github.event_name != 'push'
+    needs: [changes, python]
+    # Emulated builds are slow: only when an image's inputs changed (scripts/ci_scope.py), never again on main.
+    if: needs.changes.outputs.arm64 == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -99,7 +143,8 @@ jobs:
           "
 
   acceptance:
-    needs: [python, web]
+    needs: [changes, python, web]
+    if: needs.changes.outputs.acceptance == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
