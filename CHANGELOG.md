@@ -29,6 +29,8 @@ First published release (1.0.0 was prepared but never tagged). Deploy it with `O
   no longer run Node under emulation, which crashed under QEMU.
 - The release workflow completes a GitHub release that already exists for the tag (one drafted in GitHub's web
   interface creates the tag) instead of failing: it sets the notes and attaches the SBOM.
+- The release workflow can also be run by hand on `main` with a version: it verifies, builds and publishes, then
+  creates the tag on that commit. No tag push is needed.
 
 ## [1.0.0] - 2026-12-14
 

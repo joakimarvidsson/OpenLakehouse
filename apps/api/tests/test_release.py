@@ -111,8 +111,10 @@ def test_cli(capsys):
 def test_release_workflow_gates_and_permissions():
     wf = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text())
     on = wf.get("on", wf.get(True))  # YAML 1.1 reads the key `on` as True
-    assert set(on) == {"push"} and set(on["push"]) == {"tags"}
+    assert set(on) == {"push", "workflow_dispatch"} and set(on["push"]) == {"tags"}
     assert all(t.startswith("v") for t in on["push"]["tags"])
+    # Run by hand: only from main, never over an existing tag, and the tag is created last, on the built commit.
+    assert on["workflow_dispatch"]["inputs"]["version"]["required"] is True
     assert wf["permissions"] == {"contents": "read"}
     jobs = wf["jobs"]
     verify = " ".join(s.get("run", "") for s in jobs["verify"]["steps"])
@@ -135,6 +137,16 @@ def test_release_workflow_gates_and_permissions():
         for step in job["steps"]:
             if "uses" in step:
                 assert step["uses"].count(".") >= 2, step["uses"]
+
+
+def test_release_by_hand_tags_the_verified_commit_last():
+    wf = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text())
+    jobs = wf["jobs"]
+    verify = next(s["run"] for s in jobs["verify"]["steps"] if s.get("id") == "version")
+    assert "refs/heads/main" in verify and "already exists" in verify and "release_check.py --tag" in verify
+    publish = " ".join(s.get("run", "") for s in jobs["release"]["steps"])
+    assert '--target "$GITHUB_SHA"' in publish and "--verify-tag" in publish
+    assert "GITHUB_REF_NAME" not in publish  # the tag comes from verify, for both triggers
 
 
 def test_ci_builds_every_image_for_arm64():
