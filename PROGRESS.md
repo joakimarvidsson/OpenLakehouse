@@ -26,7 +26,10 @@ e2e `test_write_tools_only_request_and_the_user_approves` (acceptance sets `OLH_
 `AppRequests.test.tsx`.
 Step 9 (ADR-0053): MCP protocol revision 2026-07-28 beside the older revisions (stateless `_meta` requests,
 `server/discover`, routing headers checked, cache hints). `test_mcp.py` (+14), e2e `test_stateless_protocol_2026_07_28`.
-Next (ROADMAP M9): more agent request kinds (schedules, data tests).
+Step 10 (ADR-0054): agents can also request cron schedules (`request_schedule`) and SQL model data tests
+(`request_model_tests`), plus read tool `list_models`. `test_actions.py` (+13), e2e schedule request in
+`test_write_tools_only_request_and_the_user_approves`, `AppRequests.test.tsx`.
+Next (ROADMAP M9): agent evaluations on open models; "always allow" rules for low-risk requests.
 
 Release 1.1.0 published 2026-12-18 (tag `v1.1.0`, release run 50332761489). 1.0.0 and 1.0.1 were never published; 1.0.1's arm64 web image failed the scan on Alpine
 busybox CVEs whose arm64 fix lagged): web image moved to Debian trixie (ADR-0050; local amd64 build, smoke test and

@@ -47,8 +47,8 @@ class Mcp:
         assert r.status_code == 202
         return res
 
-    def call(self, name: str, **args) -> dict:
-        return self.rpc("tools/call", {"name": name, "arguments": args})["result"]
+    def call(self, tool: str, /, **args) -> dict:
+        return self.rpc("tools/call", {"name": tool, "arguments": args})["result"]
 
 
 def _token(api: Api, suffix: str, role: str) -> tuple[str, str]:
@@ -319,3 +319,22 @@ def test_write_tools_only_request_and_the_user_approves(users):
         assert m.call("get_request", request_id=req["id"])["structuredContent"]["status"] == "approved"
     finally:
         eng.ok("PUT", f"/catalog/tables/{GOLD_NS}/{GOLD_TABLE}/docs", json={"comment": before})
+    # ADR-0054: a schedule request, approved, creates the schedule as the engineer (a yearly cron, deleted after).
+    pipelines = [p["name"] for p in m.call("list_pipelines")["structuredContent"]["pipelines"]]
+    name = f"e2e agent schedule {uuid.uuid4().hex[:6]}"
+    sreq = None
+    for pl in pipelines:  # the first pipeline whose parameters all have defaults
+        out = m.call("request_schedule", name=name, pipeline=pl, cron="0 3 1 1 *", reason="e2e")
+        if not out.get("isError"):
+            sreq = out["structuredContent"]
+            break
+    assert sreq is not None, pipelines
+    assert not any(s["name"] == name for s in eng.ok("GET", "/schedules"))
+    done = eng.ok("POST", f"/actions/{sreq['id']}/approve")
+    try:
+        assert done["status"] == "approved", done
+        (sc,) = [s for s in eng.ok("GET", "/schedules") if s["name"] == name]
+        assert sc["cron"] == "0 3 1 1 *" and sc["pipeline"] == sreq["payload"]["pipeline"]
+    finally:
+        if done.get("result", {}).get("schedule_id"):
+            eng.ok("DELETE", f"/schedules/{done['result']['schedule_id']}")

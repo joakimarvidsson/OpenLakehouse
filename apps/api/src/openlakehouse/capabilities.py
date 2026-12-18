@@ -321,7 +321,7 @@ CAPABILITIES: list[dict[str, Any]] = [
         "implemented",
         "M9",
         "ADR-0052: opt-in request_pipeline_run / request_table_docs for OAuth-connected people with mcp:write; "
-        "approved on the Assistant page and run as you",
+        "approved on the Assistant page and run as you; ADR-0054 adds request_schedule and request_model_tests",
     ),
     _c(
         "ai",

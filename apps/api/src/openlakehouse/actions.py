@@ -21,7 +21,7 @@ from .config import PROD, get_settings
 from .db import ActionRequest
 from .security import Principal
 
-KINDS = ("pipeline_run", "table_docs")
+KINDS = ("pipeline_run", "table_docs", "schedule", "model_tests")
 WRITE_SCOPE = "mcp:write"
 MAX_PENDING = 20  # per person, so a runaway agent cannot flood the approval list
 
@@ -151,6 +151,90 @@ def check_table_docs(
     return out
 
 
+def _http_to_value(e: HTTPException) -> ValueError:
+    return ValueError(str(e.detail))
+
+
+def check_schedule(
+    name: str, pipeline: str, cron: str, timezone: str, params: dict[str, Any], db: Session
+) -> dict[str, Any]:
+    """A new cron schedule (ADR-0054): the same checks ``POST /schedules`` makes, without creating it."""
+    from pydantic import ValidationError
+
+    from .db import Schedule
+    from .routers import orchestration
+
+    try:
+        body = orchestration.ScheduleIn(name=name, pipeline=pipeline, cron=cron, timezone=timezone, params=params)
+    except ValidationError as e:
+        raise ValueError(f"invalid schedule: {e.errors()[0]['loc'][-1]}: {e.errors()[0]['msg']}") from None
+    try:
+        nxt = orchestration._check_cron(body.cron or "", body.timezone)
+        orchestration._resolve(body.pipeline, body.params)
+    except HTTPException as e:
+        raise _http_to_value(e) from None
+    if db.scalar(select(Schedule.id).where(Schedule.name == body.name)):
+        raise ValueError(f"a schedule named {body.name!r} already exists")
+    return {
+        "name": body.name,
+        "pipeline": body.pipeline,
+        "cron": " ".join((body.cron or "").split()),
+        "timezone": body.timezone,
+        "params": body.params,
+        "next_run_at": nxt.isoformat(),
+    }
+
+
+def _test_key(t: dict[str, Any]) -> str:
+    """Compare tests by their normalised form, so ``warn_only: false`` and a missing ``warn_only`` are the same."""
+    import json
+
+    from . import transform as tf
+
+    try:
+        t = tf.DataTest.parse(t).as_dict()
+    except tf.ModelError:
+        pass
+    return json.dumps(t, sort_keys=True)
+
+
+def check_model_tests(project: str, model: str, tests: list[dict[str, Any]], db: Session) -> dict[str, Any]:
+    """Data tests to add to a SQL model (ADR-0054): each parses, names an output column, and is new."""
+    from . import suggest_tests
+    from . import transform as tf
+    from .db import SqlModel
+    from .notebooks import resolve_project
+
+    try:
+        proj = resolve_project(db, project)
+    except HTTPException:
+        raise ValueError(f"project {project!r} not found; call list_models") from None
+    row = db.scalar(select(SqlModel).where(SqlModel.project_id == proj.id, SqlModel.name == model))
+    if row is None:
+        raise ValueError(f"model {model!r} not found in project {proj.name}; call list_models")
+    if not tests:
+        raise ValueError("give at least one test")
+    columns = suggest_tests.output_columns(row.sql)
+    seen = {_test_key(t) for t in row.tests or []}
+    new: list[dict[str, Any]] = []
+    for raw in tests:
+        try:
+            t = tf.DataTest.parse(raw)
+        except tf.ModelError as e:
+            raise ValueError(f"invalid test {raw!r}: {e}") from None
+        if columns is not None and t.column is not None and t.column not in columns:
+            raise ValueError(f"{t.column!r} is not an output column of {model} ({', '.join(columns[:20])})")
+        key = _test_key(t.as_dict())
+        if key not in seen:
+            seen.add(key)
+            new.append(t.as_dict())
+    if not new:
+        raise ValueError("the model already has all of these tests")
+    if len(row.tests or []) + len(new) > 50:
+        raise ValueError("a model can have at most 50 tests")
+    return {"project": proj.name, "model": row.name, "table": f"{row.namespace}.{row.name}", "tests": new}
+
+
 # --- approval ---------------------------------------------------------------------------------------------------
 
 
@@ -168,6 +252,24 @@ def approve(row: ActionRequest, p: Principal, db: Session) -> dict[str, Any]:
                 row.payload["pipeline"], pipeline_routes.RunIn(params=row.payload.get("params") or {}), p, db
             )
             result: dict[str, Any] = {"run_id": run.id}
+        elif row.kind == "schedule":
+            from .routers import orchestration
+
+            pl = row.payload
+            body = orchestration.ScheduleIn(
+                name=pl["name"], pipeline=pl["pipeline"], cron=pl["cron"], timezone=pl["timezone"], params=pl["params"]
+            )
+            sc = orchestration.create_schedule(body, p, db)
+            result = {"schedule_id": sc.id, "name": sc.name, "next_run_at": str(sc.next_run_at)}
+        elif row.kind == "model_tests":
+            from .routers import models as model_routes
+
+            proj, name = row.payload["project"], row.payload["model"]
+            current = model_routes.get_model(proj, name, p, db)["tests"]
+            have = {_test_key(t) for t in current}
+            added = [t for t in row.payload["tests"] if _test_key(t) not in have]
+            model_routes.update_model(proj, name, model_routes.ModelPatch(tests=[*current, *added]), p, db)
+            result = {"model": f"{proj}/{name}", "added": len(added)}
         else:
             from .routers import catalog as catalog_routes
 

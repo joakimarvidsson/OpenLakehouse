@@ -131,4 +131,6 @@ Done (ADR-0052): opt-in MCP write tools that only file requests the user approve
 `test_actions.py`, e2e `test_13_mcp.py`, `AppRequests.test.tsx`.
 Done (ADR-0053): MCP protocol revision 2026-07-28 (stateless requests, `server/discover`, routing headers) beside the
 older revisions. Tests: `test_mcp.py`, e2e `test_13_mcp.py`.
-1. More request kinds (schedules, data tests).
+Done (ADR-0054): agents request cron schedules and SQL model data tests; `list_models`. Tests: `test_actions.py`,
+e2e `test_13_mcp.py`, `AppRequests.test.tsx`.
+1. Agent evaluations on open models; "always allow" rules for low-risk requests.

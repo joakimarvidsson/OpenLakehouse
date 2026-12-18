@@ -12,7 +12,7 @@ vi.mock("../lib/auth", () => ({
     ["viewer", "analyst", "engineer", "admin"].indexOf(u.role) >= ["viewer", "analyst", "engineer", "admin"].indexOf(min),
 }));
 
-import { AppRequests, describeRequest } from "./AppRequests";
+import { AppRequests, describeRequest, describeTest } from "./AppRequests";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -43,6 +43,26 @@ const DOCS: ActionRequest = {
   payload: { namespace: "gld_markets", table: "daily_close", comment: "Daily closes", columns: { close_usd: "USD" } },
 };
 
+const SCHEDULE: ActionRequest = {
+  ...RUN,
+  id: "r3",
+  kind: "schedule",
+  payload: { name: "prices daily", pipeline: "daily_prices", cron: "0 6 * * 1-5", timezone: "UTC", params: {}, next_run_at: "2026-12-21T06:00:00+00:00" },
+};
+const TESTS: ActionRequest = {
+  ...RUN,
+  id: "r4",
+  kind: "model_tests",
+  payload: {
+    project: "markets",
+    model: "daily_close",
+    tests: [
+      { type: "unique", column: "symbol" },
+      { type: "expression", expression: "close_usd >= 0", warn_only: true },
+    ],
+  },
+};
+
 function renderIt() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -58,6 +78,10 @@ describe("Requests from connected apps", () => {
   it("describes requests", () => {
     expect(describeRequest(RUN)).toBe('Start pipeline daily_prices with {"days":3}');
     expect(describeRequest(DOCS)).toBe("Update the table description and 1 column description of gld_markets.daily_close");
+    expect(describeRequest(SCHEDULE)).toBe("Schedule pipeline daily_prices as “prices daily” (0 6 * * 1-5, UTC)");
+    expect(describeRequest(TESTS)).toBe("Add 2 data tests to model markets/daily_close");
+    expect(describeTest({ type: "min_rows", min_rows: 5 })).toBe("at least 5 rows");
+    expect(describeTest({ type: "accepted_values", column: "side", values: ["buy", "sell"] })).toBe('side in ["buy","sell"]');
   });
 
   it("renders nothing without pending requests", async () => {
@@ -93,6 +117,15 @@ describe("Requests from connected apps", () => {
     await userEvent.click(screen.getByTestId("app-request-reject-r2"));
     await waitFor(() => expect(screen.getByTestId("app-request-result")).toHaveTextContent("Rejected"));
     expect(posts.map((u) => u.replace(/^.*\/api/, ""))).toEqual(["/actions/r1/approve", "/actions/r2/reject"]);
+  });
+
+  it("shows what a schedule and data tests would add", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json([SCHEDULE, TESTS])));
+    renderIt();
+    expect(await screen.findByTestId("app-request-r3")).toHaveTextContent("First run: 2026-12-21T06:00:00+00:00");
+    const tests = screen.getByTestId("app-request-r4");
+    expect(tests).toHaveTextContent("unique(symbol)");
+    expect(tests).toHaveTextContent("expression: close_usd >= 0 (warn only)");
   });
 
   it("only engineers can approve", async () => {

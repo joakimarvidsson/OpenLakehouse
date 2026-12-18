@@ -14,12 +14,49 @@ export function describeRequest(r: ActionRequest): string {
     const shown = params && Object.keys(params).length ? ` with ${JSON.stringify(params)}` : "";
     return `Start pipeline ${String(r.payload.pipeline)}${shown}`;
   }
+  if (r.kind === "schedule") {
+    return `Schedule pipeline ${String(r.payload.pipeline)} as “${String(r.payload.name)}” (${String(r.payload.cron)}, ${String(r.payload.timezone)})`;
+  }
+  if (r.kind === "model_tests") {
+    const n = ((r.payload.tests as unknown[] | undefined) ?? []).length;
+    return `Add ${n} data test${n === 1 ? "" : "s"} to model ${String(r.payload.project)}/${String(r.payload.model)}`;
+  }
   const cols = Object.keys((r.payload.columns as Record<string, string> | undefined) ?? {});
   const parts = [r.payload.comment !== undefined ? "the table description" : "", cols.length ? `${cols.length} column description${cols.length > 1 ? "s" : ""}` : ""];
   return `Update ${parts.filter(Boolean).join(" and ")} of ${String(r.payload.namespace)}.${String(r.payload.table)}`;
 }
 
+/** One data test in words, e.g. "unique(symbol)" or "expression: close_usd >= 0". */
+export function describeTest(t: Record<string, unknown>): string {
+  const warn = t.warn_only ? " (warn only)" : "";
+  if (t.type === "expression") return `expression: ${String(t.expression)}${warn}`;
+  if (t.type === "min_rows") return `at least ${String(t.min_rows)} rows${warn}`;
+  if (t.type === "accepted_values") return `${String(t.column)} in ${JSON.stringify(t.values)}${warn}`;
+  return `${String(t.type)}(${String(t.column)})${warn}`;
+}
+
 function Details({ r }: { r: ActionRequest }) {
+  if (r.kind === "schedule") {
+    const params = r.payload.params as Record<string, unknown> | undefined;
+    return (
+      <ul className="muted small">
+        {r.payload.next_run_at !== undefined && <li>First run: {String(r.payload.next_run_at)}</li>}
+        {params && Object.keys(params).length > 0 && <li>Parameters: {JSON.stringify(params)}</li>}
+      </ul>
+    );
+  }
+  if (r.kind === "model_tests") {
+    const tests = (r.payload.tests as Record<string, unknown>[] | undefined) ?? [];
+    return (
+      <ul className="muted small">
+        {tests.map((t, i) => (
+          <li key={i}>
+            <code>{describeTest(t)}</code>
+          </li>
+        ))}
+      </ul>
+    );
+  }
   if (r.kind !== "table_docs") return null;
   const cols = (r.payload.columns as Record<string, string> | undefined) ?? {};
   return (

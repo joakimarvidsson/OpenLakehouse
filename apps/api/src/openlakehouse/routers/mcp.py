@@ -275,6 +275,51 @@ def _request_table_docs(p: Principal, a: dict[str, Any]) -> Any:
         return _request_view(row)
 
 
+def _request_schedule(p: Principal, a: dict[str, Any]) -> Any:
+    from .. import actions
+
+    with session_scope() as db:
+        payload = actions.check_schedule(
+            a["name"], a["pipeline"], a["cron"], a.get("timezone") or "UTC", dict(a.get("params") or {}), db
+        )
+        row = actions.create(p, "schedule", payload, str(a["reason"]), db)
+        return _request_view(row)
+
+
+def _request_model_tests(p: Principal, a: dict[str, Any]) -> Any:
+    from .. import actions
+
+    with session_scope() as db:
+        payload = actions.check_model_tests(a["project"], a["model"], list(a["tests"]), db)
+        row = actions.create(p, "model_tests", payload, str(a["reason"]), db)
+        return _request_view(row)
+
+
+def _list_models(p: Principal, a: dict[str, Any]) -> Any:
+    from .. import suggest_tests
+    from ..db import Project, SqlModel
+
+    with session_scope() as db:
+        q = select(SqlModel, Project.name).join(Project, Project.id == SqlModel.project_id)
+        if a.get("project"):
+            q = q.where(Project.name == a["project"])
+        rows = db.execute(q.order_by(Project.name, SqlModel.name).limit(200)).all()
+        return {
+            "models": [
+                {
+                    "project": proj,
+                    "model": m.name,
+                    "table": f"{m.namespace}.{m.name}",
+                    "description": m.description,
+                    "output_columns": suggest_tests.output_columns(m.sql),
+                    "tests": m.tests or [],
+                    "sql": m.sql[:4000],
+                }
+                for m, proj in rows
+            ]
+        }
+
+
 def _get_request(p: Principal, a: dict[str, Any]) -> Any:
     from .. import actions
 
@@ -322,6 +367,50 @@ WRITE_TOOLS: tuple[Tool, ...] = (
             ["namespace", "table", "reason"],
         ),
         _request_table_docs,
+        write=True,
+    ),
+    Tool(
+        "request_schedule",
+        "Request a pipeline schedule",
+        "Ask the user to schedule a pipeline on a cron expression (5 fields, e.g. '0 6 * * *'). Nothing is "
+        "scheduled now: the request waits until the user approves it in the workspace.",
+        "engineer",
+        _obj(
+            {
+                "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9 _.\\-]*$",
+                },
+                "pipeline": {"type": "string", "minLength": 1, "maxLength": 128},
+                "cron": {"type": "string", "minLength": 1, "maxLength": 128},
+                "timezone": {"type": "string", "maxLength": 64, "description": "IANA name, default UTC"},
+                "params": {"type": "object"},
+                "reason": _REASON,
+            },
+            ["name", "pipeline", "cron", "reason"],
+        ),
+        _request_schedule,
+        write=True,
+    ),
+    Tool(
+        "request_model_tests",
+        "Request data tests for a SQL model",
+        "Ask the user to add data tests to a SQL model (see list_models). Each test is an object: "
+        "{type: not_null|unique|accepted_values|min_rows|expression, column?, values?, min_rows?, expression?, "
+        "warn_only?}. Tests are checked now and added only when the user approves.",
+        "engineer",
+        _obj(
+            {
+                "project": {"type": "string", "minLength": 1, "maxLength": 128},
+                "model": _IDENT,
+                "tests": {"type": "array", "minItems": 1, "maxItems": 20, "items": {"type": "object"}},
+                "reason": _REASON,
+            },
+            ["project", "model", "tests", "reason"],
+        ),
+        _request_model_tests,
         write=True,
     ),
     Tool(
@@ -399,6 +488,14 @@ TOOLS: dict[str, Tool] = {
             "viewer",
             _obj(),
             _list_pipelines,
+        ),
+        Tool(
+            "list_models",
+            "List SQL models",
+            "SQL models (transformations) by project, with their table, output columns, data tests and SQL.",
+            "viewer",
+            _obj({"project": {"type": "string", "minLength": 1, "maxLength": 128}}),
+            _list_models,
         ),
         Tool(
             "list_runs",
@@ -657,6 +754,13 @@ def validate_args(schema: dict[str, Any], args: Any) -> dict[str, Any]:
                 raise ValueError(f"{name} must be an integer")
             if value < spec.get("minimum", -(10**18)) or value > spec.get("maximum", 10**18):
                 raise ValueError(f"{name} is out of range")
+        elif spec["type"] == "array":
+            if not isinstance(value, list):
+                raise ValueError(f"{name} must be an array")
+            if len(value) < spec.get("minItems", 0) or len(value) > spec.get("maxItems", 500):
+                raise ValueError(f"{name} must have {spec.get('minItems', 0)} to {spec.get('maxItems', 500)} items")
+            if spec.get("items", {}).get("type") == "object" and not all(isinstance(v, dict) for v in value):
+                raise ValueError(f"every item of {name} must be an object")
         elif spec["type"] == "object":
             if not isinstance(value, dict) or len(value) > 500:
                 raise ValueError(f"{name} must be an object with at most 500 entries")

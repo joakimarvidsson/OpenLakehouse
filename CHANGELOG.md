@@ -19,6 +19,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   page; approving runs it as you. Tools need the `mcp:write` permission, which the consent page shows.
 - AI tools on the newest MCP version connect directly (ADR-0053): the server speaks MCP 2026-07-28 (no handshake,
   `server/discover`, checked routing headers) as well as the older versions, on the same URL.
+- Agents can also ask for a pipeline schedule or new data tests on a SQL model (ADR-0054). These are approved on
+  the Assistant page like other requests. AI tools can list SQL models with `list_models`.
 
 ## [1.1.0] - 2026-12-18
 
