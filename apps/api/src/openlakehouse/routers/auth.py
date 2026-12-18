@@ -101,7 +101,7 @@ def _to_login(error: str | None = None, token: str | None = None, next_path: str
 
 
 @router.get("/oidc/login")
-def oidc_login(request: Request, next: str = Query("/", max_length=512)) -> RedirectResponse:  # noqa: A002
+def oidc_login(request: Request, next: str = Query("/", max_length=2048)) -> RedirectResponse:  # noqa: A002
     if not oidc.enabled():
         raise HTTPException(404, "Single sign-on is not configured")
     try:

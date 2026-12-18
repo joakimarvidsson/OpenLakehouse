@@ -1791,6 +1791,17 @@ table.grid tbody tr:hover td {
   flex-direction: column;
   gap: 14px;
 }
+.oauth-card {
+  width: 100%;
+  max-width: 480px;
+}
+.oauth-card ul {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
 .login-or {
   text-align: center;
   font-size: 12px;

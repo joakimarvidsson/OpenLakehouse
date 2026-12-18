@@ -152,3 +152,84 @@ def test_run_details_and_profile_for_explaining_runs(users, suffix):
     analyst.init()
     prof = analyst.call("profile_table", namespace="gld_markets", table="fct_daily_features")["structuredContent"]
     assert prof["row_count"] > 0 and "symbol" in {c["name"] for c in prof["columns"]}
+
+
+def test_oauth_sign_in_for_mcp_clients(users):
+    """ADR-0051: discovery from the 401 through the TLS front door, registration, consent by a signed-in user, PKCE
+    code exchange, MCP calls with the user's role, refresh rotation, and disconnecting the app."""
+    import base64
+    import hashlib
+    import secrets
+    from urllib.parse import parse_qs, urlsplit
+
+    origin = API.removesuffix("/api")
+    r = httpx.post(MCP, json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, timeout=30)
+    assert r.status_code == 401
+    prm_url = r.headers["www-authenticate"].split('resource_metadata="')[1].split('"')[0]
+    assert prm_url == f"{origin}/.well-known/oauth-protected-resource/api/mcp"
+    prm = httpx.get(prm_url, timeout=30).json()
+    assert prm["resource"] == MCP
+    issuer = prm["authorization_servers"][0]
+    asm = httpx.get(f"{issuer}/.well-known/oauth-authorization-server", timeout=30).json()
+    assert asm["issuer"] == issuer and "S256" in asm["code_challenge_methods_supported"]
+
+    redirect = "http://127.0.0.1:47011/callback"
+    reg = httpx.post(asm["registration_endpoint"], json={"client_name": "e2e agent", "redirect_uris": [redirect]})
+    assert reg.status_code == 201, reg.text
+    client_id = reg.json()["client_id"]
+    verifier = secrets.token_urlsafe(48)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+    params = {
+        "response_type": "code",
+        "client_id": client_id,
+        "redirect_uri": redirect,
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+        "state": "e2e-state",
+        "scope": "mcp",
+        "resource": MCP,
+    }
+    analyst = users["analyst"]
+    view = analyst.ok("GET", "/oauth/authorize", params=params)["request"]
+    assert view["client_name"] == "e2e agent" and view["kind"] == "registered"
+    back = analyst.ok("POST", "/oauth/authorize", json={"params": params, "approve": True})["redirect"]
+    q = parse_qs(urlsplit(back).query)
+    assert back.startswith(redirect) and q["state"] == ["e2e-state"] and q["iss"] == [issuer]
+    form = {
+        "grant_type": "authorization_code",
+        "code": q["code"][0],
+        "client_id": client_id,
+        "redirect_uri": redirect,
+        "code_verifier": verifier,
+        "resource": MCP,
+    }
+    tok = httpx.post(asm["token_endpoint"], data=form, timeout=30)
+    assert tok.status_code == 200, tok.text
+    tok = tok.json()
+    assert httpx.post(asm["token_endpoint"], data=form, timeout=30).json()["error"] == "invalid_grant"
+
+    m = Mcp(tok["access_token"])
+    m.init()
+    names = {t["name"] for t in m.rpc("tools/list")["result"]["tools"]}
+    assert "run_sql" in names  # analyst
+    res = m.call("run_sql", sql=f"SELECT count(*) AS n FROM lakehouse.{GOLD_NS}.{GOLD_TABLE}")
+    assert not res.get("isError"), res
+    # The token works only for MCP.
+    assert httpx.get(f"{API}/auth/me", headers={"Authorization": f"Bearer {tok['access_token']}"}).status_code == 401
+
+    new = httpx.post(
+        asm["token_endpoint"],
+        data={"grant_type": "refresh_token", "refresh_token": tok["refresh_token"], "client_id": client_id},
+        timeout=30,
+    ).json()
+    assert new["refresh_token"] != tok["refresh_token"]
+    grants = analyst.ok("GET", "/oauth/grants")
+    gid = next(g["id"] for g in grants if g["client_id"] == client_id)
+    assert analyst.c.delete(f"/oauth/grants/{gid}").status_code == 204
+    r = httpx.post(
+        MCP,
+        json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+        headers={"Authorization": f"Bearer {new['access_token']}"},
+        timeout=30,
+    )
+    assert r.status_code == 401

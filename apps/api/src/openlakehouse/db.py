@@ -243,6 +243,55 @@ class AgentConversation(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
 
+class OAuthClient(Base):
+    """An MCP client registered through OAuth Dynamic Client Registration (ADR-0051; public clients only).
+    Clients that use a Client ID Metadata Document are not stored: their HTTPS URL is the client id."""
+
+    __tablename__ = "oauth_clients"
+    client_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    client_name: Mapped[str] = mapped_column(String(100))
+    redirect_uris: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class OAuthCode(Base):
+    """A single-use authorization code (ADR-0051). Only the SHA-256 of the code is stored."""
+
+    __tablename__ = "oauth_codes"
+    code_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    client_id: Mapped[str] = mapped_column(String(512))
+    client_name: Mapped[str] = mapped_column(String(100))
+    user_id: Mapped[str] = mapped_column(String(32), index=True)
+    redirect_uri: Mapped[str] = mapped_column(String(2048))
+    code_challenge: Mapped[str] = mapped_column(String(128))
+    scope: Mapped[str] = mapped_column(String(200))
+    resource: Mapped[str] = mapped_column(String(512))
+    epoch: Mapped[int] = mapped_column(Integer, default=0)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    grant_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+
+
+class OAuthGrant(Base):
+    """A user's consent for one MCP client (ADR-0051): holds the rotating refresh token (hashes only) and is what
+    "Connected apps" lists and revokes. Access tokens name their grant, so revoking it ends them at once."""
+
+    __tablename__ = "oauth_grants"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(32), index=True)
+    client_id: Mapped[str] = mapped_column(String(512))
+    client_name: Mapped[str] = mapped_column(String(100))
+    scope: Mapped[str] = mapped_column(String(200))
+    resource: Mapped[str] = mapped_column(String(512))
+    epoch: Mapped[int] = mapped_column(Integer, default=0)
+    refresh_hash: Mapped[str] = mapped_column(String(64))
+    previous_refresh_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class AuditEvent(Base):
     __tablename__ = "audit_events"
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)

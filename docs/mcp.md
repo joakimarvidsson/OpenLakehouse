@@ -7,7 +7,15 @@ Claude Code, Claude Desktop (through `mcp-remote`), Cursor, VS Code, or your own
 All tools are **read-only**. The server opens the catalog with the reader principal even for engineers and
 admins, so an assistant can explore and query but cannot change data, whatever SQL it writes.
 
-## 1. Create a token for the assistant
+## 1. Choose how the assistant signs in
+
+**Sign in with your account (recommended, ADR-0051).** MCP clients that support OAuth (Claude Code, Cursor, VS Code
+and others) need only the server URL. On first use the client opens the workspace in your browser; you sign in
+(password or single sign-on), see which app is asking and where you will be sent back, and click **Allow**. The
+app then works as you, with your role, and the audit log shows your name. **Settings → Connected apps** lists the
+apps you connected and disconnects them; signing out everywhere disconnects all of them.
+
+**Or use an API token (automation, CI, clients without OAuth).**
 
 1. Sign in to the workspace as an engineer or admin.
 2. **Settings → API tokens → New service account**, e.g. `claude-assistant`.
@@ -32,8 +40,9 @@ Node-based clients: `export NODE_EXTRA_CA_CERTS=$(./olh tls-ca)`. Python clients
 **Claude Code**
 
 ```bash
+claude mcp add --transport http openlakehouse https://127.0.0.1:8444/api/mcp     # sign in through the browser
 claude mcp add --transport http openlakehouse https://127.0.0.1:8444/api/mcp \
-  --header "Authorization: Bearer olh_…"
+  --header "Authorization: Bearer olh_…"                                         # or with an API token
 ```
 
 **Claude Desktop / other stdio-only clients** (bridge with `mcp-remote`), in the client's MCP config:
@@ -104,7 +113,15 @@ tables and answers a question with one read-only query. Resource subscriptions a
 
 ## Security notes
 
-- Every request needs a bearer token; API tokens are the intended credential. Session tokens also work.
+- Every request needs a bearer token: an OAuth access token from the sign-in above, an API token, or a session token.
+- OAuth (ADR-0051): the workspace is the authorization server. Discovery starts from the 401's
+  `WWW-Authenticate` (`resource_metadata`), then `/.well-known/oauth-protected-resource/api/mcp` and
+  `/.well-known/oauth-authorization-server`. Clients identify themselves with a Client ID Metadata Document (an
+  HTTPS URL) or Dynamic Client Registration; PKCE S256 is required. Access tokens last an hour, are bound to this
+  server's `/api/mcp` URL and are refused by the rest of the API; refresh tokens rotate and a replayed one
+  disconnects the app. Settings: `OLH_PUBLIC_URL` (the workspace URL clients see; default: from each request),
+  `OLH_MCP_OAUTH_ENABLED`, `OLH_MCP_OAUTH_CLIENT_HOSTS` (accept metadata documents only from these hosts),
+  `OLH_MCP_OAUTH_REGISTRATION_ENABLED`, `OLH_MCP_OAUTH_ACCESS_TTL_S`, `OLH_MCP_OAUTH_REFRESH_TTL_DAYS`.
 - Writes, DDL, `COPY`, `ATTACH`, `INSTALL`/`LOAD` and file or network table functions are rejected by the SQL guard;
   the reader catalog would refuse a commit anyway.
 - Every tool call is in the audit log (`mcp.tool`; rejected SQL also as `mcp.sql`), and SQL appears in the query

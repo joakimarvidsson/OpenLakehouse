@@ -149,7 +149,7 @@ def safe_next(path: str | None) -> str:
     p = (path or "/").strip()
     if not p.startswith("/") or p.startswith("//") or "\\" in p or "\n" in p or "\r" in p or p.startswith("/api/"):
         return "/"
-    return p[:512]
+    return p[:2048]  # long enough for an OAuth consent URL (ADR-0051)
 
 
 def _flow(cookie: str | None) -> dict[str, Any]:

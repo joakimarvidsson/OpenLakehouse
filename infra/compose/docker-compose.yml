@@ -29,6 +29,10 @@ x-platform-env: &platform-env
   OLH_OPENLINEAGE_URL: ${OLH_OPENLINEAGE_URL:-}
   OLH_MARQUEZ_URL: ${OLH_MARQUEZ_URL:-}
   OLH_MARQUEZ_PUBLIC_URL: ${OLH_MARQUEZ_PUBLIC_URL:-}
+  # OAuth for MCP clients (ADR-0051): the workspace URL clients see (default: from each request) and an optional
+  # allow-list of hosts whose client metadata documents are accepted.
+  OLH_PUBLIC_URL: ${OLH_PUBLIC_URL:-}
+  OLH_MCP_OAUTH_CLIENT_HOSTS: ${OLH_MCP_OAUTH_CLIENT_HOSTS:-}
   # Spark Connect (full profile): table maintenance compacts with Spark's rewrite_data_files (ADR-0021), also
   # in Dagster run workers. The bearer token (OLH_SPARK_CONNECT_TOKEN) comes from the env file.
   OLH_SPARK_CONNECT_URL: ${OLH_SPARK_CONNECT_URL:-}

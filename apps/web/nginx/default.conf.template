@@ -70,6 +70,8 @@ server {
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+        # Host with the port as the browser sent it: the MCP OAuth issuer and resource URL (ADR-0051).
+        proxy_set_header X-Forwarded-Host $http_host;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection $connection_upgrade;
         proxy_connect_timeout 10s;
@@ -77,6 +79,20 @@ server {
         proxy_send_timeout 600s;
         proxy_buffering off;
         client_max_body_size 200m;
+    }
+
+    # OAuth discovery for MCP clients (ADR-0051): Protected Resource and Authorization Server Metadata, served by
+    # the API at the origin's root. Only these documents; every other /.well-known path falls through to the SPA.
+    location ~ ^/\.well-known/oauth-(protected-resource|authorization-server)(/api/mcp)?$ {
+        include /etc/nginx/snippets/api-headers.conf;
+        set $olh_api ${OLH_API_UPSTREAM};
+        proxy_pass $olh_api;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $http_host;
+        proxy_connect_timeout 10s;
+        proxy_read_timeout 30s;
     }
 
     # Fingerprinted build assets: cache forever.

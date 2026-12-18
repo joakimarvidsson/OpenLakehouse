@@ -5,6 +5,7 @@ import { errorMessage } from "../api/client";
 import { api } from "../api/endpoints";
 import type { Role, User } from "../api/types";
 import { ApiTokensTab } from "../components/ApiTokens";
+import { ConnectedAppsTab } from "../components/ConnectedApps";
 import { useCapabilities } from "../components/Capability";
 import { ServiceList } from "../components/Health";
 import { Card, EmptyState, KeyValues, LayerBadge, PageHeader, QueryView, StatusChip, Tabs } from "../components/ui";
@@ -361,6 +362,7 @@ export default function SettingsPage() {
         ]
       : []),
     ...(isEngineer ? [{ id: "tokens", label: "API tokens" }] : []),
+    { id: "apps", label: "Connected apps" },
     { id: "health", label: "System health" },
     { id: "capabilities", label: "Capabilities" },
     { id: "catalogs", label: "Catalogs" },
@@ -375,6 +377,7 @@ export default function SettingsPage() {
         {tab === "users" && isAdmin && <UsersTab me={me} />}
         {tab === "audit" && isAdmin && <AuditTab />}
         {tab === "tokens" && isEngineer && <ApiTokensTab />}
+        {tab === "apps" && <ConnectedAppsTab />}
         {tab === "health" && <HealthTab />}
         {tab === "capabilities" && <CapabilitiesTab />}
         {tab === "catalogs" && <CatalogsTab />}

@@ -34,6 +34,7 @@ from .routers import (
     ml,
     models,
     notebooks,
+    oauth,
     orchestration,
     pipelines,
     platform,
@@ -136,8 +137,10 @@ def create_app(run_startup: bool = True) -> FastAPI:
         assistant.router,
         features.router,
         scim.router,
+        oauth.router,
     ):
         app.include_router(r, prefix="/api")
+    app.include_router(oauth.wellknown)  # /.well-known/oauth-* (ADR-0051) live at the origin's root
 
     @app.middleware("http")
     async def _metrics(request: Request, call_next):
@@ -154,7 +157,7 @@ def create_app(run_startup: bool = True) -> FastAPI:
             # Route templates only (bounded cardinality); unmatched paths share one label. Every router is
             # included under /api, and the matched route's template is relative to that prefix.
             tmpl = getattr(route, "path", None)
-            path = f"/api{tmpl}" if tmpl else "unmatched"
+            path = "unmatched" if not tmpl else tmpl if tmpl.startswith("/.well-known/") else f"/api{tmpl}"
             metrics.observe_http(path, request.method, status, time.perf_counter() - t0)
 
     from . import tracing

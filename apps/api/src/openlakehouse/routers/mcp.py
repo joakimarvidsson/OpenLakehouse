@@ -30,7 +30,7 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy import select
 
-from .. import __version__
+from .. import __version__, oauth
 from ..config import PROD, get_settings
 from ..db import QueryHistory, RunLog, session_scope
 from ..lakehouse.query import SqlRejected, query_service
@@ -658,9 +658,10 @@ def _origin_ok(request: Request) -> bool:
     return origin.rstrip("/") in allowed
 
 
-def _unauthorized(detail: str) -> JSONResponse:
+def _unauthorized(request: Request, detail: str, error: str | None = None) -> JSONResponse:
+    # The challenge names the Protected Resource Metadata, so OAuth-capable clients can sign the user in (ADR-0051).
     return JSONResponse(
-        {"detail": detail}, status_code=401, headers={"WWW-Authenticate": 'Bearer realm="openlakehouse"'}
+        {"detail": detail}, status_code=401, headers={"WWW-Authenticate": oauth.challenge(request, error)}
     )
 
 
@@ -674,12 +675,19 @@ async def mcp_post(request: Request) -> Response:
     auth = request.headers.get("authorization", "")
     scheme, _, token = auth.partition(" ")
     if scheme.lower() != "bearer" or not token:
-        return _unauthorized("Not authenticated")
+        return _unauthorized(request, "Not authenticated")
     with session_scope() as db:
-        try:
-            p = current_principal(request, HTTPAuthorizationCredentials(scheme="Bearer", credentials=token), db)
-        except HTTPException as e:
-            return _unauthorized(str(e.detail))
+        if oauth.is_mcp_token(token):
+            mp = oauth.principal_from_access_token(token, request, db) if oauth.enabled() else None
+            if mp is None:
+                audit("auth.token", "denied", None, "/api/mcp", "invalid, expired, revoked or foreign MCP token")
+                return _unauthorized(request, "Invalid or expired token", "invalid_token")
+            p = mp
+        else:
+            try:
+                p = current_principal(request, HTTPAuthorizationCredentials(scheme="Bearer", credentials=token), db)
+            except HTTPException as e:
+                return _unauthorized(request, str(e.detail), "invalid_token")
     pv = request.headers.get("mcp-protocol-version")
     if pv is not None and pv not in SUPPORTED_VERSIONS:
         return JSONResponse(_error(None, INVALID_REQUEST, f"Unsupported MCP-Protocol-Version {pv}"), status_code=400)
