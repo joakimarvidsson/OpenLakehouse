@@ -206,7 +206,6 @@ def test_oauth_sign_in_for_mcp_clients(users):
     tok = httpx.post(asm["token_endpoint"], data=form, timeout=30)
     assert tok.status_code == 200, tok.text
     tok = tok.json()
-    assert httpx.post(asm["token_endpoint"], data=form, timeout=30).json()["error"] == "invalid_grant"
 
     m = Mcp(tok["access_token"])
     m.init()
@@ -233,3 +232,5 @@ def test_oauth_sign_in_for_mcp_clients(users):
         timeout=30,
     )
     assert r.status_code == 401
+    # A redeemed code cannot be used again (reuse would also revoke the grant it produced).
+    assert httpx.post(asm["token_endpoint"], data=form, timeout=30).json()["error"] == "invalid_grant"
