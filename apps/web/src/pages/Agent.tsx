@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { api } from "../api/endpoints";
 import type { AgentMessage, AgentProposal, AgentStep, AgentTurn, Conversation } from "../api/types";
 import { EmptyState, ErrorState, PageHeader, QueryView, Spinner } from "../components/ui";
@@ -159,7 +159,8 @@ export default function AgentPage() {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [live, setLive] = useState<AgentStep[]>([]);
-  const [text, setText] = useState("");
+  const [params] = useSearchParams();
+  const [text, setText] = useState(() => params.get("q")?.slice(0, 2000) ?? ""); // prefilled from links elsewhere
   const ask = useMutation({
     mutationFn: (history: AgentMessage[]) =>
       new Promise<AgentTurn>((resolve, reject) => {

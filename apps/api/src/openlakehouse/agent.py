@@ -26,7 +26,7 @@ from .routers import mcp
 from .security import Principal
 
 RESULT_CHARS = 6000  # per tool result in the model's context
-ROW_TOOLS = {"run_sql", "preview_table"}
+ROW_TOOLS = {"run_sql", "preview_table", "profile_table"}  # results hold table values: local model only
 
 SYSTEM = """You are the OpenLakehouse workspace agent. You help {name} (role: {role}) explore and understand the
 lakehouse: Iceberg tables in namespaces by medallion layer (brz_ bronze, slv_ silver, gld_ gold, plt_ platform,
@@ -37,6 +37,8 @@ Rules:
   lakehouse.<namespace>.<table>. SQL is DuckDB and read-only.
 - You cannot change anything. To suggest a query for the user to keep or edit, call propose_query. To suggest
   starting a pipeline, call propose_pipeline_run; the user decides whether to run it.
+- To explain a pipeline run, especially a failed one, call get_run and read its step errors and last log lines;
+  say what failed, the likely cause, and what to check or change.
 - Be brief and concrete: answer in a few sentences or a small table, and say which tables you used.
 """
 

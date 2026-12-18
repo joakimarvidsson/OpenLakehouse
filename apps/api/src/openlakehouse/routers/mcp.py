@@ -28,10 +28,11 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials
+from sqlalchemy import select
 
 from .. import __version__
 from ..config import PROD, get_settings
-from ..db import QueryHistory, session_scope
+from ..db import QueryHistory, RunLog, session_scope
 from ..lakehouse.query import SqlRejected, query_service
 from ..security import Principal, audit, current_principal
 from . import catalog as catalog_routes
@@ -191,6 +192,29 @@ def _preview_table(p: Principal, a: dict[str, Any]) -> Any:
     return _run_sql(p, {"sql": f"SELECT * FROM lakehouse.{ns}.{table} LIMIT {int(a.get('limit', 20))}", "limit": 100})
 
 
+def _profile_table(p: Principal, a: dict[str, Any]) -> Any:
+    """Column statistics (nulls, distinct count, min, max, mean) computed with DuckDB SUMMARIZE as the reader."""
+    return json.loads(json.dumps(catalog_routes.profile(a["namespace"], a["table"], reader(p), PROD), default=str))
+
+
+LOG_LINE_CHARS = 500
+
+
+def _get_run(p: Principal, a: dict[str, Any]) -> Any:
+    """A run with its steps and error, plus its last log lines (newest last), for explaining what happened."""
+    tail = int(a.get("log_lines", 40))
+    with session_scope() as db:
+        run = _dump(pipeline_routes.get_run(str(a["run_id"]), reader(p), db))
+        rows = db.scalars(
+            select(RunLog).where(RunLog.run_id == run["id"]).order_by(RunLog.seq.desc()).limit(tail)
+        ).all()
+    logs = [
+        {"seq": r.seq, "level": r.level, "step": r.step, "message": (r.message or "")[:LOG_LINE_CHARS]}
+        for r in reversed(rows)
+    ]
+    return {"run": run, "logs": logs}
+
+
 TOOLS: dict[str, Tool] = {
     t.name: t
     for t in (
@@ -267,6 +291,30 @@ TOOLS: dict[str, Tool] = {
                 }
             ),
             _list_runs,
+        ),
+        Tool(
+            "get_run",
+            "Pipeline run details",
+            "One pipeline run: status, parameters, timings, each step's status and error, and its last log lines. "
+            "Use it to explain why a run failed.",
+            "viewer",
+            _obj(
+                {
+                    "run_id": {"type": "string", "minLength": 1, "maxLength": 32},
+                    "log_lines": {"type": "integer", "minimum": 0, "maximum": 200},
+                },
+                ["run_id"],
+            ),
+            _get_run,
+        ),
+        Tool(
+            "profile_table",
+            "Profile a table",
+            "Column statistics of a table: row count, and per column the type, null count, approximate distinct "
+            "count, min, max and mean.",
+            "analyst",
+            _obj({"namespace": _IDENT, "table": _IDENT}, ["namespace", "table"]),
+            _profile_table,
         ),
         Tool(
             "preview_table",

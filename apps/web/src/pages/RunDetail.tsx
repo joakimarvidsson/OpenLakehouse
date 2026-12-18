@@ -213,7 +213,13 @@ export default function RunDetailPage() {
       )}
       {r.error && (
         <div className="banner banner-err mono-wrap" role="alert" data-testid="run-error">
-          {r.error}
+          {r.error}{" "}
+          <Link
+            to={`/assistant?q=${encodeURIComponent(`Why did run ${r.id} of ${r.pipeline} fail, and what should I check?`)}`}
+            data-testid="run-explain"
+          >
+            Ask the assistant why
+          </Link>
         </div>
       )}
       <div className="grid-2">
