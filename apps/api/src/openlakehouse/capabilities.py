@@ -325,6 +325,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "ai",
+        "MCP protocol 2026-07-28 (stateless) beside the older revisions",
+        "implemented",
+        "M9",
+        "ADR-0053: no handshake, server/discover, routing headers checked against the body, cache hints; "
+        "initialize still serves 2025-11-25, 2025-06-18 and 2025-03-26 clients",
+    ),
+    _c(
+        "ai",
         "AI-assisted SQL and explanations (local LLM)",
         "implemented",
         "M7",

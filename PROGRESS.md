@@ -24,7 +24,9 @@ Step 8b (ADR-0052): opt-in MCP write tools that only file requests (`request_pip
 `get_request`; scope `mcp:write`), approved on the Assistant page (migration `e3a5c7e9b1d4`). `test_actions.py` (10),
 e2e `test_write_tools_only_request_and_the_user_approves` (acceptance sets `OLH_MCP_WRITE_TOOLS=true`),
 `AppRequests.test.tsx`.
-Next (ROADMAP M9): support MCP protocol revision 2026-07-28; more agent request kinds (schedules, data tests).
+Step 9 (ADR-0053): MCP protocol revision 2026-07-28 beside the older revisions (stateless `_meta` requests,
+`server/discover`, routing headers checked, cache hints). `test_mcp.py` (+14), e2e `test_stateless_protocol_2026_07_28`.
+Next (ROADMAP M9): more agent request kinds (schedules, data tests).
 
 Release 1.1.0 published 2026-12-18 (tag `v1.1.0`, release run 50332761489). 1.0.0 and 1.0.1 were never published; 1.0.1's arm64 web image failed the scan on Alpine
 busybox CVEs whose arm64 fix lagged): web image moved to Debian trixie (ADR-0050; local amd64 build, smoke test and

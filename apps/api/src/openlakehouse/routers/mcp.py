@@ -16,6 +16,8 @@ Security model:
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import logging
 import re
@@ -42,8 +44,13 @@ log = logging.getLogger(__name__)
 
 router = APIRouter(tags=["mcp"])
 
-SUPPORTED_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
-LATEST_VERSION = SUPPORTED_VERSIONS[0]
+# Revision 2026-07-28 is stateless: every request names its version in ``params._meta`` and there is no
+# ``initialize`` handshake. Older clients still negotiate one of the legacy versions with ``initialize``, on the same
+# endpoint (a dual-era server, ADR-0053).
+MODERN_VERSIONS = ("2026-07-28",)
+LEGACY_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
+SUPPORTED_VERSIONS = MODERN_VERSIONS + LEGACY_VERSIONS
+LATEST_VERSION = LEGACY_VERSIONS[0]  # what ``initialize`` proposes: modern clients never send it
 SERVER_INFO = {"name": "openlakehouse", "title": "OpenLakehouse", "version": __version__}
 INSTRUCTIONS = (
     "OpenLakehouse is an open-source lakehouse of Apache Iceberg tables organised in medallion layers: "
@@ -55,6 +62,24 @@ INSTRUCTIONS = (
 
 # JSON-RPC error codes
 PARSE_ERROR, INVALID_REQUEST, METHOD_NOT_FOUND, INVALID_PARAMS = -32700, -32600, -32601, -32602
+HEADER_MISMATCH, UNSUPPORTED_PROTOCOL_VERSION = -32020, -32022
+
+# Request and result ``_meta`` keys of revision 2026-07-28
+META_VERSION = "io.modelcontextprotocol/protocolVersion"
+META_CLIENT_CAPABILITIES = "io.modelcontextprotocol/clientCapabilities"
+META_CLIENT_INFO = "io.modelcontextprotocol/clientInfo"
+META_SERVER_INFO = "io.modelcontextprotocol/serverInfo"
+# How long a client may cache a result. Everything is computed for the signed-in user (tools by role, catalog by
+# grants), so no result may be shared between users.
+CACHE_SCOPE = "private"
+TTL_MS = {
+    "server/discover": 300_000,
+    "tools/list": 60_000,
+    "prompts/list": 60_000,
+    "resources/list": 60_000,
+    "resources/templates/list": 300_000,
+    "resources/read": 0,  # live catalog data
+}
 
 _IDENT = {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$"}
 _READ_ONLY = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
@@ -646,8 +671,11 @@ def validate_args(schema: dict[str, Any], args: Any) -> dict[str, Any]:
 # ---- JSON-RPC dispatch -----------------------------------------------------------------------------------------------
 
 
-def _error(id_: Any, code: int, message: str) -> dict[str, Any]:
-    return {"jsonrpc": "2.0", "id": id_, "error": {"code": code, "message": message}}
+def _error(id_: Any, code: int, message: str, data: Any = None) -> dict[str, Any]:
+    err: dict[str, Any] = {"code": code, "message": message}
+    if data is not None:
+        err["data"] = data
+    return {"jsonrpc": "2.0", "id": id_, "error": err}
 
 
 def _result(id_: Any, result: dict[str, Any]) -> dict[str, Any]:
@@ -712,6 +740,63 @@ def call_tool(p: Principal, params: dict[str, Any]) -> dict[str, Any]:
     return {"content": [{"type": "text", "text": text}], "structuredContent": json.loads(text), "isError": False}
 
 
+CAPABILITIES = {
+    "tools": {"listChanged": False},
+    "resources": {"listChanged": False, "subscribe": False},
+    "prompts": {"listChanged": False},
+}
+# Methods whose results carry ``ttlMs`` and ``cacheScope`` in revision 2026-07-28
+_MODERN_ONLY = {"server/discover"}
+_LEGACY_ONLY = {"initialize", "ping"}
+
+
+def is_modern(msg: Any) -> bool:
+    """A 2026-07-28 request: it names its protocol version in ``params._meta`` instead of negotiating one."""
+    params = msg.get("params") if isinstance(msg, dict) else None
+    meta = params.get("_meta") if isinstance(params, dict) else None
+    return isinstance(meta, dict) and META_VERSION in meta
+
+
+def _modern_meta_error(id_: Any, params: dict[str, Any]) -> dict[str, Any] | None:
+    meta = params.get("_meta")
+    version = meta.get(META_VERSION) if isinstance(meta, dict) else None
+    if not isinstance(version, str) or not version:
+        return _error(id_, INVALID_PARAMS, f"params._meta must name {META_VERSION}")
+    if version not in MODERN_VERSIONS:
+        return _error(
+            id_,
+            UNSUPPORTED_PROTOCOL_VERSION,
+            f"Unsupported protocol version {version}",
+            {"supported": list(SUPPORTED_VERSIONS), "requested": version},
+        )
+    if not isinstance(meta.get(META_CLIENT_CAPABILITIES), dict):
+        return _error(id_, INVALID_PARAMS, f"params._meta must carry {META_CLIENT_CAPABILITIES} (an object)")
+    info = meta.get(META_CLIENT_INFO)
+    if info is not None and not isinstance(info, dict):
+        return _error(id_, INVALID_PARAMS, f"{META_CLIENT_INFO} must be an object")
+    return None
+
+
+def _decorate(method: str, reply: dict[str, Any]) -> dict[str, Any]:
+    """Add the fields every 2026-07-28 result carries."""
+    result = reply.get("result")
+    if isinstance(result, dict):
+        result["resultType"] = "complete"
+        result.setdefault("_meta", {})[META_SERVER_INFO] = SERVER_INFO
+        if method in TTL_MS:
+            result["ttlMs"] = TTL_MS[method]
+            result["cacheScope"] = CACHE_SCOPE
+    return reply
+
+
+def discover() -> dict[str, Any]:
+    return {
+        "supportedVersions": list(SUPPORTED_VERSIONS),
+        "capabilities": CAPABILITIES,
+        "instructions": INSTRUCTIONS,
+    }
+
+
 def handle(p: Principal, msg: Any) -> dict[str, Any] | None:
     """Handle one JSON-RPC message; ``None`` for notifications and responses (nothing to send back)."""
     if not isinstance(msg, dict) or msg.get("jsonrpc") != "2.0":
@@ -724,22 +809,33 @@ def handle(p: Principal, msg: Any) -> dict[str, Any] | None:
     params = msg.get("params") or {}
     if not isinstance(params, dict):
         return _error(id_, INVALID_PARAMS, "params must be an object")
+    modern = is_modern(msg)
+    if modern:
+        if (err := _modern_meta_error(id_, params)) is not None:
+            return err
+        if method in _LEGACY_ONLY:
+            return _error(id_, METHOD_NOT_FOUND, f"Method not found: {method}")
+    elif method in _MODERN_ONLY:
+        return _error(id_, METHOD_NOT_FOUND, f"Method not found: {method}")
+    reply = _dispatch(p, method, id_, params, modern)
+    return _decorate(method, reply) if modern else reply
+
+
+def _dispatch(p: Principal, method: Any, id_: Any, params: dict[str, Any], modern: bool) -> dict[str, Any]:
     if method == "initialize":
         requested = params.get("protocolVersion")
-        version = requested if requested in SUPPORTED_VERSIONS else LATEST_VERSION
+        version = requested if requested in LEGACY_VERSIONS else LATEST_VERSION
         return _result(
             id_,
             {
                 "protocolVersion": version,
-                "capabilities": {
-                    "tools": {"listChanged": False},
-                    "resources": {"listChanged": False, "subscribe": False},
-                    "prompts": {"listChanged": False},
-                },
+                "capabilities": CAPABILITIES,
                 "serverInfo": SERVER_INFO,
                 "instructions": INSTRUCTIONS,
             },
         )
+    if method == "server/discover":
+        return _result(id_, discover())
     if method == "ping":
         return _result(id_, {})
     if method == "tools/list":
@@ -757,7 +853,8 @@ def handle(p: Principal, msg: Any) -> dict[str, Any] | None:
         try:
             return _result(id_, read_resource(p, params))
         except FileNotFoundError as e:
-            return _error(id_, RESOURCE_NOT_FOUND, str(e))
+            # 2026-07-28 reports an unknown resource as invalid params; older revisions used -32002.
+            return _error(id_, INVALID_PARAMS if modern else RESOURCE_NOT_FOUND, str(e))
         except LookupError as e:
             return _error(id_, INVALID_PARAMS, str(e))
     if method == "prompts/list":
@@ -768,6 +865,48 @@ def handle(p: Principal, msg: Any) -> dict[str, Any] | None:
         except LookupError as e:
             return _error(id_, INVALID_PARAMS, str(e))
     return _error(id_, METHOD_NOT_FOUND, f"Method not found: {method}")
+
+
+# ---- 2026-07-28 HTTP headers ---------------------------------------------------------------------------------------
+
+_SENTINEL = re.compile(r"=\?base64\?([A-Za-z0-9+/]*={0,2})\?=")
+# The request field each method's ``Mcp-Name`` header must repeat
+_NAME_FIELD = {"tools/call": "name", "prompts/get": "name", "resources/read": "uri"}
+
+
+def decode_header(value: str) -> str | None:
+    """Header values that are not plain ASCII travel as ``=?base64?<data>?=``; ``None`` when that is malformed."""
+    m = _SENTINEL.fullmatch(value.strip())
+    if not m:
+        return value.strip()
+    try:
+        return base64.b64decode(m.group(1), validate=True).decode("utf-8")
+    except (binascii.Error, UnicodeDecodeError):
+        return None
+
+
+def header_error(msg: dict[str, Any], headers: Any) -> dict[str, Any] | None:
+    """The routing headers of a 2026-07-28 request must repeat its body, so proxies and gateways that route on
+    them see what the server will do."""
+    id_, method = msg.get("id"), msg.get("method")
+    version = msg["params"]["_meta"][META_VERSION]
+    sent = headers.get("mcp-protocol-version")
+    if sent is None or sent.strip() != version:
+        return _error(id_, HEADER_MISMATCH, f"MCP-Protocol-Version header must be {version}")
+    sent = headers.get("mcp-method")
+    if sent is None or decode_header(sent) != method:
+        return _error(id_, HEADER_MISMATCH, "Mcp-Method header must match the request method")
+    field = _NAME_FIELD.get(method) if isinstance(method, str) else None
+    if field is not None:
+        sent = headers.get("mcp-name")
+        if sent is None or decode_header(sent) != msg["params"].get(field):
+            return _error(id_, HEADER_MISMATCH, f"Mcp-Name header must match params.{field}")
+    return None
+
+
+def http_status(reply: dict[str, Any]) -> int:
+    """HTTP status of a 2026-07-28 reply: an unknown method is a 404, every other reply a 200."""
+    return 404 if (reply.get("error") or {}).get("code") == METHOD_NOT_FOUND else 200
 
 
 def _origin_ok(request: Request) -> bool:
@@ -810,18 +949,30 @@ async def mcp_post(request: Request) -> Response:
                 p = current_principal(request, HTTPAuthorizationCredentials(scheme="Bearer", credentials=token), db)
             except HTTPException as e:
                 return _unauthorized(request, str(e.detail), "invalid_token")
-    pv = request.headers.get("mcp-protocol-version")
-    if pv is not None and pv not in SUPPORTED_VERSIONS:
-        return JSONResponse(_error(None, INVALID_REQUEST, f"Unsupported MCP-Protocol-Version {pv}"), status_code=400)
     try:
         body = json.loads(await request.body())
     except (json.JSONDecodeError, UnicodeDecodeError):
         return JSONResponse(_error(None, PARSE_ERROR, "Parse error"), status_code=400)
+    pv = request.headers.get("mcp-protocol-version")
+    if pv is not None and pv not in SUPPORTED_VERSIONS:
+        data = {"supported": list(SUPPORTED_VERSIONS), "requested": pv}
+        err = _error(None, UNSUPPORTED_PROTOCOL_VERSION, f"Unsupported protocol version {pv}", data)
+        return JSONResponse(err, status_code=400)
     if isinstance(body, list):  # JSON-RPC batch (2025-03-26)
         if not body:
             return JSONResponse(_error(None, INVALID_REQUEST, "Empty batch"), status_code=400)
+        if any(is_modern(m) for m in body):
+            return JSONResponse(
+                _error(None, INVALID_REQUEST, "Batches are not part of protocol 2026-07-28"), status_code=400
+            )
         replies = [r for m in body if (r := await run_in_threadpool(handle, p, m)) is not None]
         return JSONResponse(replies) if replies else Response(status_code=202)
+    modern = is_modern(body) or (pv in MODERN_VERSIONS and isinstance(body, dict) and "id" in body)
+    if modern:
+        params = body.get("params") if isinstance(body.get("params"), dict) else {}
+        err = _modern_meta_error(body.get("id"), params) or header_error(body, request.headers)
+        if err is not None:
+            return JSONResponse(err, status_code=400)
     if needs_write_scope(p, body):
         www = oauth.challenge(request, "insufficient_scope").replace('scope="mcp"', 'scope="mcp mcp:write"')
         return JSONResponse(
@@ -830,7 +981,7 @@ async def mcp_post(request: Request) -> Response:
     reply = await run_in_threadpool(handle, p, body)
     if reply is None:
         return Response(status_code=202)
-    return JSONResponse(reply)
+    return JSONResponse(reply, status_code=http_status(reply) if modern else 200)
 
 
 @router.get("/mcp")

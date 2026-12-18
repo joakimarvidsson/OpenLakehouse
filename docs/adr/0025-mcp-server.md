@@ -12,7 +12,7 @@ agents) and need a stable credential that is not a person's password.
 ## Decision
 1. **Transport.** MCP Streamable HTTP at `POST /api/mcp` inside the API process, behind the existing TLS front door.
    Responses are `application/json`; the server never opens an SSE stream (`GET` → 405), and it is stateless (no
-   `Mcp-Session-Id`). Protocol versions 2025-11-25, 2025-06-18 and 2025-03-26 are accepted; JSON-RPC batches are
+   `Mcp-Session-Id`). Protocol versions 2025-11-25, 2025-06-18 and 2025-03-26 are accepted (2026-07-28 added by ADR-0053); JSON-RPC batches are
    answered for 2025-03-26 clients. Implemented directly (about 400 lines) instead of adding the MCP SDK and its
    dependency tree to the API image; compatibility is checked against the official Python SDK client.
 2. **Authentication.** A bearer token on every request, validated by the same code as the REST API. API tokens from
