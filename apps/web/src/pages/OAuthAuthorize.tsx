@@ -43,8 +43,14 @@ export default function OAuthAuthorizePage() {
             <ul className="muted" data-testid="oauth-details">
               <li>
                 It can use the read-only tools your role allows: browse the catalog, read pipeline runs
-                {me.role === "viewer" ? "" : ", and run read-only SQL"}. It cannot change anything.
+                {me.role === "viewer" ? "" : ", and run read-only SQL"}. It cannot change anything by itself.
               </li>
+              {req.scope.split(" ").includes("mcp:write") && (
+                <li data-testid="oauth-write">
+                  It can also <strong>ask</strong> for changes (start a pipeline, update table descriptions). Nothing
+                  changes until you approve each request on the Assistant page.
+                </li>
+              )}
               <li>
                 {req.kind === "metadata" ? (
                   <>

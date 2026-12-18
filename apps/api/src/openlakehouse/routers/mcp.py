@@ -58,6 +58,9 @@ PARSE_ERROR, INVALID_REQUEST, METHOD_NOT_FOUND, INVALID_PARAMS = -32700, -32600,
 
 _IDENT = {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$"}
 _READ_ONLY = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
+# Write tools only file a request that the user approves in the workspace (ADR-0052): they change nothing by
+# themselves, but approval does, so they are not marked read-only.
+_REQUEST = {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False}
 
 
 @dataclass(frozen=True)
@@ -68,6 +71,7 @@ class Tool:
     min_role: str
     input_schema: dict[str, Any]
     fn: Callable[[Principal, dict[str, Any]], Any]
+    write: bool = False  # an approval-request tool (ADR-0052); offered only when enabled, to OAuth-connected people
 
     def spec(self) -> dict[str, Any]:
         return {
@@ -75,7 +79,7 @@ class Tool:
             "title": self.title,
             "description": self.description,
             "inputSchema": self.input_schema,
-            "annotations": {"title": self.title, **_READ_ONLY},
+            "annotations": {"title": self.title, **(_REQUEST if self.write else _READ_ONLY)},
         }
 
 
@@ -219,6 +223,93 @@ def _get_run(p: Principal, a: dict[str, Any]) -> Any:
     ]
     return {"run": run, "logs": logs}
 
+
+def _request_view(row: Any) -> dict[str, Any]:
+    from .. import actions
+
+    out = json.loads(json.dumps(actions.view(row), default=str))
+    out["approve_in"] = "the OpenLakehouse workspace, Assistant page (Requests from connected apps)"
+    return out
+
+
+def _request_pipeline_run(p: Principal, a: dict[str, Any]) -> Any:
+    from .. import actions
+
+    payload = actions.check_pipeline_run(str(a["pipeline"]), dict(a.get("params") or {}))
+    with session_scope() as db:
+        row = actions.create(p, "pipeline_run", payload, str(a["reason"]), db)
+        return _request_view(row)
+
+
+def _request_table_docs(p: Principal, a: dict[str, Any]) -> Any:
+    from .. import actions
+
+    payload = actions.check_table_docs(p, a["namespace"], a["table"], a.get("comment"), dict(a.get("columns") or {}))
+    with session_scope() as db:
+        row = actions.create(p, "table_docs", payload, str(a["reason"]), db)
+        return _request_view(row)
+
+
+def _get_request(p: Principal, a: dict[str, Any]) -> Any:
+    from .. import actions
+
+    with session_scope() as db:
+        try:
+            return _request_view(actions.get_own(str(a["request_id"]), p.id, db))
+        except LookupError:
+            raise ValueError("no such request") from None
+
+
+_REASON = {"type": "string", "minLength": 1, "maxLength": 1000, "description": "Why, shown to the user"}
+
+WRITE_TOOLS: tuple[Tool, ...] = (
+    Tool(
+        "request_pipeline_run",
+        "Request a pipeline run",
+        "Ask the user to start a pipeline run. Nothing runs now: the request waits until the user approves it in "
+        "the workspace. Returns the request; check it later with get_request.",
+        "engineer",
+        _obj(
+            {
+                "pipeline": {"type": "string", "minLength": 1, "maxLength": 128},
+                "params": {"type": "object"},
+                "reason": _REASON,
+            },
+            ["pipeline", "reason"],
+        ),
+        _request_pipeline_run,
+        write=True,
+    ),
+    Tool(
+        "request_table_docs",
+        "Request table documentation changes",
+        "Ask the user to set a table's description and/or column descriptions. Nothing changes now: the request "
+        "waits until the user approves it in the workspace.",
+        "engineer",
+        _obj(
+            {
+                "namespace": _IDENT,
+                "table": _IDENT,
+                "comment": {"type": "string", "maxLength": 1000},
+                "columns": {"type": "object", "additionalProperties": {"type": "string", "maxLength": 500}},
+                "reason": _REASON,
+            },
+            ["namespace", "table", "reason"],
+        ),
+        _request_table_docs,
+        write=True,
+    ),
+    Tool(
+        "get_request",
+        "Get a request's status",
+        "Status of a request made with a request_* tool: pending, approved (with the result, e.g. a run id), "
+        "rejected, failed or expired.",
+        "viewer",
+        _obj({"request_id": {"type": "string", "minLength": 1, "maxLength": 64}}, ["request_id"]),
+        _get_request,
+        write=True,
+    ),
+)
 
 TOOLS: dict[str, Tool] = {
     t.name: t
@@ -365,6 +456,9 @@ TOOLS: dict[str, Tool] = {
         ),
     )
 }
+
+
+TOOLS.update({t.name: t for t in WRITE_TOOLS})
 
 
 # ---- resources and prompts -------------------------------------------------------------------------------------------
@@ -538,6 +632,14 @@ def validate_args(schema: dict[str, Any], args: Any) -> dict[str, Any]:
                 raise ValueError(f"{name} must be an integer")
             if value < spec.get("minimum", -(10**18)) or value > spec.get("maximum", 10**18):
                 raise ValueError(f"{name} is out of range")
+        elif spec["type"] == "object":
+            if not isinstance(value, dict) or len(value) > 500:
+                raise ValueError(f"{name} must be an object with at most 500 entries")
+            inner = spec.get("additionalProperties")
+            if isinstance(inner, dict) and inner.get("type") == "string":
+                bad = [k for k, v in value.items() if not isinstance(v, str) or len(v) > inner.get("maxLength", 10**9)]
+                if bad:
+                    raise ValueError(f"{name}.{bad[0]} must be a string of at most {inner.get('maxLength')} chars")
     return args
 
 
@@ -557,14 +659,34 @@ def _tool_error(text: str) -> dict[str, Any]:
 
 
 def visible_tools(p: Principal) -> list[Tool]:
-    return [t for t in TOOLS.values() if p.has_role(t.min_role)]
+    from .. import actions
+
+    writes = actions.offered_to(p)
+    return [t for t in TOOLS.values() if p.has_role(t.min_role) and (writes or not t.write)]
+
+
+def needs_write_scope(p: Principal, msg: Any) -> bool:
+    """A single ``tools/call`` of a write tool with an OAuth token that lacks ``mcp:write`` (step-up, ADR-0052)."""
+    from .. import actions
+
+    if not isinstance(msg, dict) or msg.get("method") != "tools/call" or not actions.offered_to(p):
+        return False
+    params = msg.get("params")
+    tool = TOOLS.get(params.get("name")) if isinstance(params, dict) and isinstance(params.get("name"), str) else None
+    return bool(tool and tool.write and not actions.has_write_scope(p))
 
 
 def call_tool(p: Principal, params: dict[str, Any]) -> dict[str, Any]:
     name = params.get("name")
     tool = TOOLS.get(name) if isinstance(name, str) else None
-    if tool is None:
+    if tool is None or (tool.write and tool not in visible_tools(p)):
         raise LookupError(f"Unknown tool: {name!r}")
+    if tool.write:
+        from .. import actions
+
+        if not actions.has_write_scope(p):
+            audit("mcp.tool", "denied", p.username, name, "token lacks scope mcp:write")
+            return _tool_error("This tool needs the mcp:write scope: reconnect and allow change requests")
     if not p.has_role(tool.min_role):
         audit("mcp.tool", "denied", p.username, name, f"requires role {tool.min_role}, has {p.role}")
         return _tool_error(f"Tool '{name}' requires role '{tool.min_role}' or higher")
@@ -700,6 +822,11 @@ async def mcp_post(request: Request) -> Response:
             return JSONResponse(_error(None, INVALID_REQUEST, "Empty batch"), status_code=400)
         replies = [r for m in body if (r := await run_in_threadpool(handle, p, m)) is not None]
         return JSONResponse(replies) if replies else Response(status_code=202)
+    if needs_write_scope(p, body):
+        www = oauth.challenge(request, "insufficient_scope").replace('scope="mcp"', 'scope="mcp mcp:write"')
+        return JSONResponse(
+            {"detail": "This tool needs the mcp:write scope"}, status_code=403, headers={"WWW-Authenticate": www}
+        )
     reply = await run_in_threadpool(handle, p, body)
     if reply is None:
         return Response(status_code=202)

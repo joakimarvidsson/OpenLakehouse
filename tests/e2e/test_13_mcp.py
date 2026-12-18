@@ -234,3 +234,62 @@ def test_oauth_sign_in_for_mcp_clients(users):
     assert r.status_code == 401
     # A redeemed code cannot be used again (reuse would also revoke the grant it produced).
     assert httpx.post(asm["token_endpoint"], data=form, timeout=30).json()["error"] == "invalid_grant"
+
+
+def test_write_tools_only_request_and_the_user_approves(users):
+    """ADR-0052: an OAuth-connected agent with mcp:write requests a table description change; nothing changes until
+    the engineer who connected it approves in the workspace, and then it is applied as them."""
+    import base64
+    import hashlib
+    import secrets
+    from urllib.parse import parse_qs, urlsplit
+
+    eng = users["engineer"]
+    origin = API.removesuffix("/api")
+    asm = httpx.get(f"{origin}/.well-known/oauth-authorization-server", timeout=30).json()
+    assert "mcp:write" in asm["scopes_supported"]
+    redirect = "http://127.0.0.1:47012/callback"
+    client_id = httpx.post(
+        asm["registration_endpoint"], json={"client_name": "e2e writer", "redirect_uris": [redirect]}, timeout=30
+    ).json()["client_id"]
+    verifier = secrets.token_urlsafe(48)
+    params = {
+        "response_type": "code",
+        "client_id": client_id,
+        "redirect_uri": redirect,
+        "code_challenge": base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode(),
+        "code_challenge_method": "S256",
+        "scope": "mcp mcp:write",
+        "resource": MCP,
+    }
+    back = eng.ok("POST", "/oauth/authorize", json={"params": params, "approve": True})["redirect"]
+    form = {
+        "grant_type": "authorization_code",
+        "code": parse_qs(urlsplit(back).query)["code"][0],
+        "client_id": client_id,
+        "redirect_uri": redirect,
+        "code_verifier": verifier,
+        "resource": MCP,
+    }
+    tok = httpx.post(asm["token_endpoint"], data=form, timeout=30).json()
+    assert tok["scope"] == "mcp mcp:write"
+    m = Mcp(tok["access_token"])
+    m.init()
+    assert "request_table_docs" in {t["name"] for t in m.rpc("tools/list")["result"]["tools"]}
+    before = eng.ok("GET", f"/catalog/tables/{GOLD_NS}/{GOLD_TABLE}")["properties"].get("comment", "")
+    note = f"Daily features (e2e {uuid.uuid4().hex[:6]})"
+    req = m.call(
+        "request_table_docs", namespace=GOLD_NS, table=GOLD_TABLE, comment=note, reason="documented by the e2e agent"
+    )
+    assert not req.get("isError"), req
+    req = req["structuredContent"]
+    assert req["status"] == "pending"
+    assert eng.ok("GET", f"/catalog/tables/{GOLD_NS}/{GOLD_TABLE}")["properties"].get("comment") != note
+    assert any(r["id"] == req["id"] for r in eng.ok("GET", "/actions", params={"status": "pending"}))
+    try:
+        done = eng.ok("POST", f"/actions/{req['id']}/approve")
+        assert done["status"] == "approved", done
+        assert eng.ok("GET", f"/catalog/tables/{GOLD_NS}/{GOLD_TABLE}")["properties"]["comment"] == note
+        assert m.call("get_request", request_id=req["id"])["structuredContent"]["status"] == "approved"
+    finally:
+        eng.ok("PUT", f"/catalog/tables/{GOLD_NS}/{GOLD_TABLE}/docs", json={"comment": before})

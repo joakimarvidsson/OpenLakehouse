@@ -2,6 +2,7 @@ import { envQuery } from "../lib/environment";
 import { download, request, streamRequest, type ServerEvent } from "./client";
 import type {
   ApiToken,
+  ActionRequest,
   OAuthAuthorizeCheck,
   OAuthGrant,
   AgentMessage,
@@ -318,6 +319,9 @@ export const api = {
   oauthCheck: (params: Record<string, string>) => request<OAuthAuthorizeCheck>("/oauth/authorize", { query: params }),
   oauthDecide: (params: Record<string, string>, approve: boolean) =>
     request<{ redirect: string }>("/oauth/authorize", { method: "POST", body: { params, approve } }),
+  actions: (status?: ActionRequest["status"]) => request<ActionRequest[]>("/actions", { query: { status } }),
+  approveAction: (id: string) => request<ActionRequest>(`/actions/${enc(id)}/approve`, { method: "POST" }),
+  rejectAction: (id: string) => request<ActionRequest>(`/actions/${enc(id)}/reject`, { method: "POST" }),
   oauthGrants: () => request<OAuthGrant[]>("/oauth/grants"),
   revokeOAuthGrant: (id: string) => request<void>(`/oauth/grants/${enc(id)}`, { method: "DELETE" }),
 };

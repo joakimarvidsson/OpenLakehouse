@@ -43,6 +43,7 @@ from .security import Principal
 
 TOKEN_TYPE = "mcp"  # noqa: S105 — token type marker, not a secret
 SCOPE = "mcp"
+WRITE_SCOPE = "mcp:write"  # request changes through MCP write tools, each approved by the user (ADR-0052)
 IGNORED_SCOPES = {"offline_access"}  # refresh tokens are always issued; asking for them is harmless
 MCP_PATH = "/api/mcp"
 CODE_TTL = timedelta(minutes=2)
@@ -139,7 +140,7 @@ def authorization_server_metadata(request: Request) -> dict[str, Any]:
         "token_endpoint_auth_methods_supported": ["none"],
         "revocation_endpoint_auth_methods_supported": ["none"],
         "code_challenge_methods_supported": ["S256"],
-        "scopes_supported": [SCOPE],
+        "scopes_supported": supported_scopes(),
         "client_id_metadata_document_supported": True,
         "authorization_response_iss_parameter_supported": True,
         "service_documentation": "https://github.com/joakimarvidsson/OpenLakehouse/blob/main/docs/mcp.md",
@@ -147,6 +148,10 @@ def authorization_server_metadata(request: Request) -> dict[str, Any]:
     if get_settings().mcp_oauth_registration_enabled:
         meta["registration_endpoint"] = base + "/api/oauth/register"
     return meta
+
+
+def supported_scopes() -> list[str]:
+    return [SCOPE, WRITE_SCOPE] if get_settings().mcp_write_tools else [SCOPE]
 
 
 def challenge(request: Request, error: str | None = None) -> str:
@@ -393,12 +398,13 @@ def validate_authorization(params: dict[str, Any], request: Request, db: Session
     if params.get("code_challenge_method") != "S256" or not _PKCE.match(challenge_):
         raise OAuthError("invalid_request", "PKCE with code_challenge_method S256 is required")
     requested = set(str(params.get("scope") or SCOPE).split()) - IGNORED_SCOPES
-    if not requested <= {SCOPE}:
-        raise OAuthError("invalid_scope", f"unknown scope; supported: {SCOPE}")
+    if not requested <= set(supported_scopes()):
+        raise OAuthError("invalid_scope", f"unknown scope; supported: {' '.join(supported_scopes())}")
+    scope = " ".join(s for s in (SCOPE, WRITE_SCOPE) if s == SCOPE or s in requested)
     res = str(params.get("resource") or resource(request))
     if canonical(res) != canonical(resource(request)):
         raise OAuthError("invalid_target", "resource must be this workspace's MCP server")
-    return AuthRequest(client, redirect_uri, state, challenge_, SCOPE, resource(request))
+    return AuthRequest(client, redirect_uri, state, challenge_, scope, resource(request))
 
 
 def issue_code(req: AuthRequest, user: User, iss: str, db: Session) -> str:
@@ -616,8 +622,17 @@ def principal_from_access_token(token: str, request: Request, db: Session) -> Pr
     user = _active_user(db, str(claims.get("sub")))
     if user is None or int(user.session_epoch or 0) != int(claims.get("sep") or 0):
         return None
+    scopes = tuple(str(claims.get("scope") or "").split())
+    if WRITE_SCOPE in scopes and not get_settings().mcp_write_tools:
+        scopes = tuple(s for s in scopes if s != WRITE_SCOPE)
     return Principal(
-        id=user.id, username=user.username, role=user.role, scope="mcp", epoch=int(user.session_epoch or 0)
+        id=user.id,
+        username=user.username,
+        role=user.role,
+        scope="mcp",
+        epoch=int(user.session_epoch or 0),
+        oauth_scopes=scopes,
+        client=grant.client_name,
     )
 
 

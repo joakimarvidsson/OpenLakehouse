@@ -1,0 +1,105 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ActionRequest } from "../api/types";
+
+const role = { current: "engineer" };
+vi.mock("../lib/auth", () => ({
+  useUser: () => ({ username: "ana", role: role.current }),
+  hasRole: (u: { role: string }, min: string) =>
+    ["viewer", "analyst", "engineer", "admin"].indexOf(u.role) >= ["viewer", "analyst", "engineer", "admin"].indexOf(min),
+}));
+
+import { AppRequests, describeRequest } from "./AppRequests";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  role.current = "engineer";
+});
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+}
+
+const RUN: ActionRequest = {
+  id: "r1",
+  kind: "pipeline_run",
+  client: "Example Agent",
+  requester: "ana",
+  payload: { pipeline: "daily_prices", params: { days: 3 } },
+  reason: "prices are stale",
+  status: "pending",
+  created_at: "2026-12-18T10:00:00Z",
+  expires_at: "2026-12-19T10:00:00Z",
+  decided_at: null,
+  result: null,
+};
+const DOCS: ActionRequest = {
+  ...RUN,
+  id: "r2",
+  kind: "table_docs",
+  payload: { namespace: "gld_markets", table: "daily_close", comment: "Daily closes", columns: { close_usd: "USD" } },
+};
+
+function renderIt() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter>
+        <AppRequests />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+describe("Requests from connected apps", () => {
+  it("describes requests", () => {
+    expect(describeRequest(RUN)).toBe('Start pipeline daily_prices with {"days":3}');
+    expect(describeRequest(DOCS)).toBe("Update the table description and 1 column description of gld_markets.daily_close");
+  });
+
+  it("renders nothing without pending requests", async () => {
+    const f = vi.fn(async () => json([]));
+    vi.stubGlobal("fetch", f);
+    renderIt();
+    await waitFor(() => expect(f).toHaveBeenCalled());
+    expect(screen.queryByTestId("app-requests")).not.toBeInTheDocument();
+  });
+
+  it("approves a run and links to it, and rejects another", async () => {
+    let pending = [RUN, DOCS];
+    const posts: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === "POST") {
+          posts.push(url);
+          const id = url.includes("/r1/") ? "r1" : "r2";
+          pending = pending.filter((r) => r.id !== id);
+          if (url.endsWith("/approve")) return json({ ...RUN, status: "approved", result: { run_id: "run-9" } });
+          return json({ ...DOCS, status: "rejected" });
+        }
+        expect(url).toContain("status=pending");
+        return json(pending);
+      }),
+    );
+    renderIt();
+    expect(await screen.findByTestId("app-request-r1")).toHaveTextContent("prices are stale");
+    expect(screen.getByTestId("app-request-r2")).toHaveTextContent("close_usd");
+    await userEvent.click(screen.getByTestId("app-request-approve-r1"));
+    expect(await screen.findByRole("link", { name: "Open the run" })).toHaveAttribute("href", "/pipelines/runs/run-9");
+    await userEvent.click(screen.getByTestId("app-request-reject-r2"));
+    await waitFor(() => expect(screen.getByTestId("app-request-result")).toHaveTextContent("Rejected"));
+    expect(posts.map((u) => u.replace(/^.*\/api/, ""))).toEqual(["/actions/r1/approve", "/actions/r2/reject"]);
+  });
+
+  it("only engineers can approve", async () => {
+    role.current = "analyst";
+    vi.stubGlobal("fetch", vi.fn(async () => json([RUN])));
+    renderIt();
+    expect(await screen.findByTestId("app-request-approve-r1")).toBeDisabled();
+    expect(screen.getByTestId("app-request-reject-r1")).toBeEnabled();
+  });
+});

@@ -127,4 +127,6 @@ Done (ADR-0049): semantic catalog search with a local embedding model (global se
 Done (ADR-0051): OAuth 2.1 sign-in for MCP clients (discovery, Client ID Metadata Documents and registration, PKCE,
 consent page, resource-bound tokens, Connected apps). Tests: `test_oauth.py`, e2e `test_13_mcp.py`,
 `OAuthAuthorize.test.tsx`, `ConnectedApps.test.tsx`.
-1. External agents: opt-in write tools behind the same approval step.
+Done (ADR-0052): opt-in MCP write tools that only file requests the user approves on the Assistant page. Tests:
+`test_actions.py`, e2e `test_13_mcp.py`, `AppRequests.test.tsx`.
+1. MCP protocol revision 2026-07-28 (request `_meta` fields); more request kinds (schedules, data tests).

@@ -1,0 +1,253 @@
+"""MCP write tools as approval requests (ADR-0052): opt-in, OAuth-connected people only, mcp:write step-up,
+checked when made, nothing happens until the requester approves in the workspace, approval runs as them."""
+
+from __future__ import annotations
+
+import pyarrow as pa
+import pytest
+from fastapi.testclient import TestClient
+from test_oauth import CLIENT_ID, approve, auth, code_of, exchange, params
+
+
+class FakePipeline:
+    name = "daily_prices"
+
+    def resolve_params(self, p):
+        unknown = set(p or {}) - {"days"}
+        if unknown:
+            raise ValueError(f"unknown params {sorted(unknown)}")
+        return {"days": 1, **(p or {})}
+
+
+class FakeRunner:
+    def __init__(self):
+        self.pipelines = {"daily_prices": FakePipeline()}
+        self.submitted = []
+
+    def submit(self, name, params, user, **kw):
+        from openlakehouse.db import PipelineRun, session_scope
+
+        if name not in self.pipelines:
+            raise KeyError(name)
+        self.submitted.append((name, params, user))
+        with session_scope() as db:
+            run = PipelineRun(pipeline=name, params=params, triggered_by=user)
+            db.add(run)
+            db.commit()
+            return run.id
+
+
+@pytest.fixture
+def env(control_db, monkeypatch, tmp_path):
+    from openlakehouse import oauth
+    from openlakehouse.config import get_settings
+    from openlakehouse.db import User, session_scope
+    from openlakehouse.main import create_app
+    from openlakehouse.pipelines import runner as runner_mod
+    from openlakehouse.routers import catalog as catalog_routes
+    from openlakehouse.routers import pipelines as pipeline_routes
+    from openlakehouse.security import hash_password, issue_token
+    from pyiceberg.catalog.sql import SqlCatalog
+
+    monkeypatch.setenv("OLH_MCP_WRITE_TOOLS", "true")
+    get_settings.cache_clear()
+    oauth.clear_cache()
+    docs = {
+        CLIENT_ID: {
+            "client_id": CLIENT_ID,
+            "client_name": "Example Agent",
+            "redirect_uris": ["http://127.0.0.1/callback"],
+        }
+    }
+    monkeypatch.setattr(oauth, "fetch_metadata_document", lambda url: (docs[url], 300.0))
+    fake = FakeRunner()
+    monkeypatch.setattr(runner_mod, "runner", lambda: fake)
+    monkeypatch.setattr(pipeline_routes, "runner", lambda: fake)
+    cat = SqlCatalog("t", uri=f"sqlite:///{tmp_path}/cat.db", warehouse=f"file://{tmp_path}/wh")
+    cat.create_namespace("gld_markets")
+    data = pa.table({"symbol": ["AAA"], "close_usd": [10.5]})
+    cat.create_table("gld_markets.daily_close", schema=data.schema).append(data)
+    monkeypatch.setattr(catalog_routes, "principal_catalog", lambda p, env="prod", access=None: cat)
+    sessions = {}
+    with session_scope() as db:
+        for name, role in (("ana", "engineer"), ("vic", "viewer"), ("eve", "engineer")):
+            u = User(username=name, display_name=name, role=role, password_hash=hash_password("x" * 12))
+            db.add(u)
+            db.flush()
+            sessions[name] = issue_token(u)[0]
+        db.commit()
+    client = TestClient(create_app(run_startup=False))
+    yield {"client": client, "sessions": sessions, "runner": fake, "cat": cat}
+    oauth.clear_cache()
+    get_settings.cache_clear()
+
+
+def connect(env, user="ana", scope="mcp mcp:write"):
+    r = exchange(env, code_of(approve(env, user, scope=scope)))
+    assert r.status_code == 200, r.text
+    return r.json()["access_token"]
+
+
+def mcp(env, token, method, params_=None):
+    body = {"jsonrpc": "2.0", "id": 1, "method": method}
+    if params_ is not None:
+        body["params"] = params_
+    return env["client"].post(
+        "/api/mcp", json=body, headers={"Authorization": f"Bearer {token}", "Accept": "application/json"}
+    )
+
+
+def tool(env, token, name, **args):
+    r = mcp(env, token, "tools/call", {"name": name, "arguments": args})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def names(env, token):
+    return {t["name"] for t in mcp(env, token, "tools/list").json()["result"]["tools"]}
+
+
+def test_write_tools_are_offered_only_to_oauth_people(env):
+    tok = connect(env)
+    assert {"request_pipeline_run", "request_table_docs", "get_request"} <= names(env, tok)
+    spec = next(t for t in mcp(env, tok, "tools/list").json()["result"]["tools"] if t["name"] == "request_pipeline_run")
+    assert spec["annotations"]["readOnlyHint"] is False
+    # A session token on /api/mcp (and so the workspace agent) never sees them.
+    assert "request_pipeline_run" not in names(env, env["sessions"]["ana"])
+    # Viewers see get_request but not the engineer-only request tools.
+    vic = connect(env, "vic")
+    assert "get_request" in names(env, vic) and "request_pipeline_run" not in names(env, vic)
+
+
+def test_off_by_default(env, monkeypatch):
+    from openlakehouse.config import get_settings
+
+    tok = connect(env)
+    monkeypatch.setenv("OLH_MCP_WRITE_TOOLS", "false")
+    get_settings.cache_clear()
+    assert "request_pipeline_run" not in names(env, tok)
+    assert "mcp:write" not in env["client"].get("/.well-known/oauth-authorization-server").json()["scopes_supported"]
+    r = tool(env, tok, "request_pipeline_run", pipeline="daily_prices", reason="x")
+    assert r["error"]["message"].startswith("Unknown tool")
+    redirect = approve(env, scope="mcp mcp:write")
+    assert "error=invalid_scope" in redirect
+
+
+def test_without_write_scope_the_client_is_asked_to_step_up(env):
+    tok = connect(env, scope="mcp")
+    assert "request_pipeline_run" in names(env, tok)  # listed, so the client knows to ask for more
+    r = mcp(
+        env,
+        tok,
+        "tools/call",
+        {"name": "request_pipeline_run", "arguments": {"pipeline": "daily_prices", "reason": "x"}},
+    )
+    assert r.status_code == 403
+    www = r.headers["www-authenticate"]
+    assert 'error="insufficient_scope"' in www and 'scope="mcp mcp:write"' in www and "resource_metadata=" in www
+
+
+def test_consent_shows_the_write_scope(env):
+    check = env["client"].get("/api/oauth/authorize", params=params(scope="mcp mcp:write"), headers=auth(env))
+    assert check.json()["request"]["scope"] == "mcp mcp:write"
+
+
+def test_pipeline_run_waits_for_the_requesters_approval(env):
+    tok = connect(env)
+    out = tool(env, tok, "request_pipeline_run", pipeline="daily_prices", params={"days": 3}, reason="prices are stale")
+    req = out["result"]["structuredContent"]
+    assert req["status"] == "pending" and req["client"] == "Example Agent" and req["requester"] == "ana"
+    assert env["runner"].submitted == []  # nothing ran
+    c = env["client"]
+    listed = c.get("/api/actions", params={"status": "pending"}, headers=auth(env)).json()
+    assert [r["id"] for r in listed] == [req["id"]] and listed[0]["reason"] == "prices are stale"
+    # Nobody else sees or approves it, and the agent's own token cannot approve.
+    assert c.get("/api/actions", headers=auth(env, "eve")).json() == []
+    assert c.post(f"/api/actions/{req['id']}/approve", headers=auth(env, "eve")).status_code == 404
+    bearer = {"Authorization": f"Bearer {tok}"}
+    assert c.post(f"/api/actions/{req['id']}/approve", headers=bearer).status_code == 401
+    r = c.post(f"/api/actions/{req['id']}/approve", headers=auth(env))
+    assert r.status_code == 200, r.text
+    done = r.json()
+    assert done["status"] == "approved" and done["result"]["run_id"]
+    assert env["runner"].submitted == [("daily_prices", {"days": 3}, "ana")]
+    assert c.post(f"/api/actions/{req['id']}/approve", headers=auth(env)).status_code == 409
+    status = tool(env, tok, "get_request", request_id=req["id"])["result"]["structuredContent"]
+    assert status["status"] == "approved" and status["result"]["run_id"] == done["result"]["run_id"]
+
+
+def test_requests_are_checked_when_made(env):
+    tok = connect(env)
+    bad = tool(env, tok, "request_pipeline_run", pipeline="nope", reason="x")["result"]
+    assert bad["isError"] and "unknown pipeline" in bad["content"][0]["text"]
+    bad = tool(env, tok, "request_pipeline_run", pipeline="daily_prices", params={"rm": 1}, reason="x")["result"]
+    assert bad["isError"] and "invalid params" in bad["content"][0]["text"]
+    bad = tool(env, tok, "request_table_docs", namespace="gld_markets", table="daily_close", reason="x")["result"]
+    assert bad["isError"]
+    bad = tool(
+        env, tok, "request_table_docs", namespace="gld_markets", table="daily_close", columns={"nope": "x"}, reason="x"
+    )["result"]
+    assert bad["isError"] and "unknown columns" in bad["content"][0]["text"]
+    assert env["client"].get("/api/actions", headers=auth(env)).json() == []
+
+
+def test_table_docs_change_only_after_approval(env):
+    tok = connect(env)
+    req = tool(
+        env,
+        tok,
+        "request_table_docs",
+        namespace="gld_markets",
+        table="daily_close",
+        comment="Daily closing prices",
+        columns={"close_usd": "Close in USD"},
+        reason="documented from lineage",
+    )["result"]["structuredContent"]
+    tbl = env["cat"].load_table("gld_markets.daily_close")
+    assert "comment" not in tbl.properties
+    r = env["client"].post(f"/api/actions/{req['id']}/approve", headers=auth(env))
+    assert r.status_code == 200 and r.json()["status"] == "approved"
+    tbl = env["cat"].load_table("gld_markets.daily_close")
+    assert tbl.properties["comment"] == "Daily closing prices"
+    assert tbl.schema().find_field("close_usd").doc == "Close in USD"
+
+
+def test_reject_and_expiry(env, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    from openlakehouse.db import ActionRequest, session_scope
+
+    tok = connect(env)
+    a = tool(env, tok, "request_pipeline_run", pipeline="daily_prices", reason="one")["result"]["structuredContent"]
+    b = tool(env, tok, "request_pipeline_run", pipeline="daily_prices", reason="two")["result"]["structuredContent"]
+    r = env["client"].post(f"/api/actions/{a['id']}/reject", headers=auth(env))
+    assert r.json()["status"] == "rejected"
+    with session_scope() as db:
+        db.get(ActionRequest, b["id"]).expires_at = datetime.now(UTC) - timedelta(minutes=1)
+        db.commit()
+    assert env["client"].post(f"/api/actions/{b['id']}/approve", headers=auth(env)).status_code == 409
+    assert tool(env, tok, "get_request", request_id=b["id"])["result"]["structuredContent"]["status"] == "expired"
+    assert env["runner"].submitted == []
+
+
+def test_approval_needs_the_engineer_role_now(env):
+    from openlakehouse.db import User, session_scope
+
+    tok = connect(env)
+    req = tool(env, tok, "request_pipeline_run", pipeline="daily_prices", reason="x")["result"]["structuredContent"]
+    with session_scope() as db:
+        db.query(User).filter_by(username="ana").one().role = "analyst"
+        db.commit()
+    assert env["client"].post(f"/api/actions/{req['id']}/approve", headers=auth(env)).status_code == 403
+    assert env["runner"].submitted == []
+
+
+def test_pending_requests_are_capped(env, monkeypatch):
+    from openlakehouse import actions
+
+    monkeypatch.setattr(actions, "MAX_PENDING", 2)
+    tok = connect(env)
+    for _ in range(2):
+        assert not tool(env, tok, "request_pipeline_run", pipeline="daily_prices", reason="x")["result"]["isError"]
+    r = tool(env, tok, "request_pipeline_run", pipeline="daily_prices", reason="x")["result"]
+    assert r["isError"] and "waiting for approval" in r["content"][0]["text"]

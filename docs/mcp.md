@@ -111,6 +111,21 @@ audit entry.
 holds, how fresh it is, its quality checks and lineage; `answer_with_sql` (analyst; argument `question`) finds Gold
 tables and answers a question with one read-only query. Resource subscriptions are not offered.
 
+## Requesting changes (opt-in)
+
+With `OLH_MCP_WRITE_TOOLS=true` (ADR-0052), people connected through OAuth can also allow an app to **request**
+changes (scope `mcp:write`, shown on the consent page):
+
+| Tool | Role | What it does |
+|---|---|---|
+| `request_pipeline_run` | engineer | Files a request to start a pipeline with parameters, with a reason |
+| `request_table_docs` | engineer | Files a request to set a table description and/or column descriptions |
+| `get_request` | viewer | Status of a request: pending, approved (with the result, e.g. a run id), rejected, failed, expired |
+
+Nothing changes when the tool is called. The request appears on the **Assistant** page under **Requests from
+connected apps**; approving it runs the change as you, with your current role, through the same route the UI uses.
+Requests expire after 24 hours (`OLH_MCP_REQUEST_TTL_HOURS`). API tokens never get these tools.
+
 ## Security notes
 
 - Every request needs a bearer token: an OAuth access token from the sign-in above, an API token, or a session token.

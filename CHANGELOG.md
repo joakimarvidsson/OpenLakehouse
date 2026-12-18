@@ -14,6 +14,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   through the browser (OAuth 2.1) instead of a pasted API token. Add `https://<host>/api/mcp`, approve the app on
   the consent page, and it works with your role. Settings, Connected apps lists the apps and disconnects them.
   API tokens keep working; `OLH_MCP_OAUTH_ENABLED=false` turns sign-in off.
+- Agents can ask for changes (ADR-0052), opt-in with `OLH_MCP_WRITE_TOOLS=true`: a connected AI tool can request a
+  pipeline run or table and column descriptions. Nothing changes until you approve the request on the Assistant
+  page; approving runs it as you. Tools need the `mcp:write` permission, which the consent page shows.
 
 ## [1.1.0] - 2026-12-18
 

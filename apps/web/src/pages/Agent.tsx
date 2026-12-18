@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api } from "../api/endpoints";
 import type { AgentMessage, AgentProposal, AgentStep, AgentTurn, Conversation } from "../api/types";
+import { AppRequests } from "../components/AppRequests";
 import { EmptyState, ErrorState, PageHeader, QueryView, Spinner } from "../components/ui";
 import { hasRole, useUser } from "../lib/auth";
 
@@ -215,6 +216,7 @@ export default function AgentPage() {
         title="Assistant"
         subtitle="Ask about your tables, pipelines and runs. It looks things up as you and never changes anything."
       />
+      <AppRequests />
       <QueryView q={status} lines={3}>
         {(st) =>
           !st.configured ? (
