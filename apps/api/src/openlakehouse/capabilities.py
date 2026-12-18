@@ -309,6 +309,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "ai",
+        "OAuth 2.1 sign-in for MCP clients (connect an AI tool with your own account)",
+        "implemented",
+        "M9",
+        "ADR-0051: discovery from the 401, Client ID Metadata Documents and registration, PKCE, consent page, "
+        "resource-bound tokens, rotating refresh tokens, Settings > Connected apps",
+    ),
+    _c(
+        "ai",
         "AI-assisted SQL and explanations (local LLM)",
         "implemented",
         "M7",

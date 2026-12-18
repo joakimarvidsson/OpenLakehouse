@@ -9,6 +9,12 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Added
+- Connect AI tools with your own account (ADR-0051): MCP clients such as Claude Code, Cursor or VS Code now sign in
+  through the browser (OAuth 2.1) instead of a pasted API token. Add `https://<host>/api/mcp`, approve the app on
+  the consent page, and it works with your role. Settings, Connected apps lists the apps and disconnects them.
+  API tokens keep working; `OLH_MCP_OAUTH_ENABLED=false` turns sign-in off.
+
 ## [1.1.0] - 2026-12-18
 
 AI-native workspace (milestone M9) and the first published release: 1.0.0 and 1.0.1 were prepared but never

@@ -93,8 +93,7 @@ and never executed. Tests: `apps/api/tests/test_assistant.py`, `tests/e2e/test_1
 `tests/browser/test_assistant.py`, optional real-model `apps/api/tests/test_assistant_model.py`.
 Done: MCP resources (`olh://` catalog metadata) and prompts (`explore_table`, `answer_with_sql`); tests in
 `apps/api/tests/test_mcp.py` and `tests/e2e/test_13_mcp.py`.
-Remaining: multi-turn chat, retrieval over table docs, OAuth for MCP clients (with OIDC,
-M6 part 2), GPU scheduling for the model server.
+Remaining: GPU scheduling for the model server (multi-turn chat, retrieval and OAuth for MCP clients are done in M9).
 
 ## M8 — Open-source release 🟡
 Done (ADR-0029): contributor guide, code of conduct, security policy, changelog, issue and PR templates, tag-driven
@@ -125,4 +124,7 @@ Done (ADR-0048): AI-drafted data tests for SQL models ("Suggest tests" in the mo
 `test_suggest_tests.py`, e2e `test_model_tests_are_drafted_from_metadata_and_validated`, `Transforms.test.tsx`.
 Done (ADR-0049): semantic catalog search with a local embedding model (global search, MCP `find_tables`). Tests:
 `test_semantic.py`, real-model `test_semantic_model.py`, e2e `test_semantic_search_finds_tables_by_meaning`.
-1. External agents: OAuth for MCP clients, opt-in write tools behind the same approval step.
+Done (ADR-0051): OAuth 2.1 sign-in for MCP clients (discovery, Client ID Metadata Documents and registration, PKCE,
+consent page, resource-bound tokens, Connected apps). Tests: `test_oauth.py`, e2e `test_13_mcp.py`,
+`OAuthAuthorize.test.tsx`, `ConnectedApps.test.tsx`.
+1. External agents: opt-in write tools behind the same approval step.

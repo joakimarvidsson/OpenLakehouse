@@ -22,6 +22,7 @@ const SettingsPage = lazy(() => import("./pages/Settings"));
 const ModelsPage = lazy(() => import("./pages/Models"));
 const FeaturesPage = lazy(() => import("./pages/Features"));
 const DashboardsPage = lazy(() => import("./pages/Dashboards"));
+const OAuthAuthorizePage = lazy(() => import("./pages/OAuthAuthorize"));
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { state } = useAuth();
@@ -52,6 +53,16 @@ export function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route
+        path="/oauth/authorize"
+        element={
+          <RequireAuth>
+            <Page>
+              <OAuthAuthorizePage />
+            </Page>
+          </RequireAuth>
+        }
+      />
       <Route
         element={
           <RequireAuth>

@@ -2,6 +2,8 @@ import { envQuery } from "../lib/environment";
 import { download, request, streamRequest, type ServerEvent } from "./client";
 import type {
   ApiToken,
+  OAuthAuthorizeCheck,
+  OAuthGrant,
   AgentMessage,
   AgentTurn,
   Conversation,
@@ -312,4 +314,10 @@ export const api = {
   createApiToken: (accountId: string, body: { name: string; role: Role; expires_in_days?: number }) =>
     request<ApiTokenCreated>(`/service-accounts/${enc(accountId)}/tokens`, { method: "POST", body }),
   revokeApiToken: (id: string) => request<void>(`/tokens/${enc(id)}`, { method: "DELETE" }),
+
+  oauthCheck: (params: Record<string, string>) => request<OAuthAuthorizeCheck>("/oauth/authorize", { query: params }),
+  oauthDecide: (params: Record<string, string>, approve: boolean) =>
+    request<{ redirect: string }>("/oauth/authorize", { method: "POST", body: { params, approve } }),
+  oauthGrants: () => request<OAuthGrant[]>("/oauth/grants"),
+  revokeOAuthGrant: (id: string) => request<void>(`/oauth/grants/${enc(id)}`, { method: "DELETE" }),
 };

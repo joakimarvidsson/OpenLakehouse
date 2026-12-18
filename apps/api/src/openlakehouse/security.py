@@ -65,6 +65,8 @@ NOTEBOOK_TOKEN_TYPE = "nb"  # noqa: S105 — token type marker, not a secret
 # by the nginx auth_request check of ``/mlflow/``; the API refuses them as bearer tokens.
 ML_TOKEN_TYPE = "ml"  # noqa: S105 — token type marker, not a secret
 _SCOPES = {NOTEBOOK_TOKEN_TYPE: "notebook", ML_TOKEN_TYPE: "mlflow"}
+# MCP access tokens (ADR-0051) are bound to the MCP server (``aud``) and accepted only by /api/mcp.
+MCP_TOKEN_TYPE = "mcp"  # noqa: S105 — token type marker, not a secret
 
 
 @dataclass(frozen=True)
@@ -145,6 +147,8 @@ def principal_from_token(token: str, db: Session) -> Principal | None:
         )
     except jwt.PyJWTError:
         return None
+    if claims.get("typ") == MCP_TOKEN_TYPE:
+        return None
     user = db.scalar(select(User).where(User.id == claims.get("sub")))
     if user is None or user.disabled or session_revoked(user, claims):
         return None
@@ -206,6 +210,9 @@ def current_principal(
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or expired token") from None
     if claims.get("typ") == ML_TOKEN_TYPE:
         audit("auth.token", "denied", claims.get("usr"), request.url.path, "MLflow UI token used as API token")
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or expired token")
+    if claims.get("typ") == MCP_TOKEN_TYPE:
+        audit("auth.token", "denied", claims.get("usr"), request.url.path, "MCP access token used outside /api/mcp")
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or expired token")
     # Re-check the user on every request so disabling a user or changing a role is immediate.
     user = db.scalar(select(User).where(User.id == claims["sub"]))

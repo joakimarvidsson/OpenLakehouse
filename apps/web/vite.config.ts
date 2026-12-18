@@ -10,11 +10,13 @@ export default defineConfig({
     port: 5173,
     proxy: {
       "/api": { target: apiTarget, changeOrigin: false },
+      "/.well-known/oauth-": { target: apiTarget, changeOrigin: false },
     },
   },
   preview: {
     proxy: {
       "/api": { target: apiTarget, changeOrigin: false },
+      "/.well-known/oauth-": { target: apiTarget, changeOrigin: false },
     },
   },
   build: {

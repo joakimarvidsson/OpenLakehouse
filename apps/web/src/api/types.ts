@@ -1042,3 +1042,31 @@ export interface TrainingSet {
   built_at: string | null;
   rows: number | null;
 }
+
+/** OAuth for MCP clients (ADR-0051): an authorization request as the consent page shows it. */
+export interface OAuthClientView {
+  client_id: string;
+  client_name: string;
+  /** "metadata": the client id is a verified HTTPS URL; "registered": self-registered, name unverified. */
+  kind: "metadata" | "registered";
+  client_host: string;
+  redirect_uri: string;
+  redirect_host: string;
+  scope: string;
+  resource: string;
+}
+
+export interface OAuthAuthorizeCheck {
+  request: OAuthClientView | null;
+  error_redirect: string | null;
+}
+
+/** An app the user connected to the MCP server (Settings > Connected apps). */
+export interface OAuthGrant {
+  id: string;
+  client_id: string;
+  client_name: string;
+  scope: string;
+  created_at: string;
+  last_used_at: string | null;
+}

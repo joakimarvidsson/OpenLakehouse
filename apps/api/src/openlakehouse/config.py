@@ -131,6 +131,21 @@ class Settings(BaseSettings):
     mcp_enabled: bool = True
     # Extra browser origins allowed to call /api/mcp (comma-separated); same-origin requests are always allowed.
     mcp_allowed_origins: str = ""
+    # OAuth 2.1 for MCP clients (ADR-0051): the workspace is the authorization server for /api/mcp, so desktop and
+    # IDE agents connect with the user's own sign-in instead of a pasted token.
+    mcp_oauth_enabled: bool = True
+    # The workspace URL as browsers and MCP clients see it (e.g. https://lakehouse.example.com). It is the OAuth
+    # issuer and the base of the MCP resource URL. Unset: taken from each request (scheme + Host).
+    public_url: str | None = None
+    mcp_oauth_access_ttl_s: int = 3600
+    mcp_oauth_refresh_ttl_days: int = 30
+    # Hosts whose Client ID Metadata Documents are accepted (comma-separated; "example.com" also covers
+    # sub-domains). Empty: any public HTTPS host. Registered (DCR) clients are not affected.
+    mcp_oauth_client_hosts: str = ""
+    # Fetch client metadata documents from private, loopback and link-local addresses (tests, air-gapped sites).
+    mcp_oauth_allow_private_clients: bool = False
+    # Dynamic Client Registration (RFC 7591), kept for clients without metadata documents (deprecated in MCP).
+    mcp_oauth_registration_enabled: bool = True
 
     # Single sign-on (ADR-0032): OpenID Connect authorization-code flow with PKCE, confidential client. Off unless
     # oidc_issuer is set. oidc_discovery_url lets the API reach the provider on an internal address (for example

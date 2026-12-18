@@ -17,11 +17,14 @@ AI-native, step 4 (ADR-0047): agent tool steps stream as server-sent events; tur
 conversations (migration `c8e2a4f6b0d1`). Step 5: MCP/agent tools `get_run` and `profile_table`; failed runs link
 to the Assistant. Step 6 (ADR-0048): AI-drafted, validated data tests for SQL models.
 Step 7 (ADR-0049): semantic catalog search with local `qwen3-embedding:0.6b` (real-model test passed on CPU).
-Next (ROADMAP M9): OAuth for MCP clients and opt-in write tools behind approval.
+Step 8a (ADR-0051): OAuth 2.1 sign-in for MCP clients (workspace is the authorization server; consent page
+`/oauth/authorize`; Settings > Connected apps; migration `d1f3a5c7e9b2`). `test_oauth.py` (32), e2e
+`test_oauth_sign_in_for_mcp_clients`, `OAuthAuthorize.test.tsx`, `ConnectedApps.test.tsx`.
+Next (ROADMAP M9): opt-in MCP write tools behind the same approval step.
 
-Release 1.1.0 prepared (1.0.0 and 1.0.1 were never published; 1.0.1's arm64 web image failed the scan on Alpine
+Release 1.1.0 published 2026-12-18 (tag `v1.1.0`, release run 50332761489). 1.0.0 and 1.0.1 were never published; 1.0.1's arm64 web image failed the scan on Alpine
 busybox CVEs whose arm64 fix lagged): web image moved to Debian trixie (ADR-0050; local amd64 build, smoke test and
-Grype gate pass), versions 1.1.0, CHANGELOG `[1.1.0]`. Published by dispatching release.yml with version 1.1.0.
+Grype gate pass), versions 1.1.0, CHANGELOG `[1.1.0]`, published by dispatching release.yml with version 1.1.0.
 
 ## 2026-12-17
 
