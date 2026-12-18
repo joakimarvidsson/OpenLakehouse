@@ -19,8 +19,9 @@ to the Assistant. Step 6 (ADR-0048): AI-drafted, validated data tests for SQL mo
 Step 7 (ADR-0049): semantic catalog search with local `qwen3-embedding:0.6b` (real-model test passed on CPU).
 Next (ROADMAP M9): OAuth for MCP clients and opt-in write tools behind approval.
 
-Release 1.0.1 prepared (1.0.0 was never tagged): versions, CHANGELOG `[1.0.1]`; release.yml completes a release
-drafted in GitHub's web interface. Publishing needs the tag `v1.0.1` on main (maintainer).
+Release 1.1.0 prepared (1.0.0 and 1.0.1 were never published; 1.0.1's arm64 web image failed the scan on Alpine
+busybox CVEs whose arm64 fix lagged): web image moved to Debian trixie (ADR-0050; local amd64 build, smoke test and
+Grype gate pass), versions 1.1.0, CHANGELOG `[1.1.0]`. Published by dispatching release.yml with version 1.1.0.
 
 ## 2026-12-17
 

@@ -9,6 +9,12 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-18
+
+AI-native workspace (milestone M9) and the first published release: 1.0.0 and 1.0.1 were prepared but never
+published, and their changes are part of this release. Deploy it with `OLH_VERSION=1.1.0` and
+`OLH_IMAGE_PREFIX=ghcr.io/joakimarvidsson/openlakehouse`.
+
 ### Added
 - AI models, free first (ADR-0044): one provider chain for AI features, local first, then opted-in free cloud tiers
   serving open-weight models (OpenRouter, Cerebras, Groq, Hugging Face), with fallback on any failure. Answers say
@@ -30,6 +36,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   and column descriptions from names and types (never rows); data engineers edit and save them as Iceberg docs.
 
 ### Changed
+- The web image is based on Debian trixie (`nginxinc/nginx-unprivileged:1.31.7-trixie`) instead of Alpine
+  (ADR-0050): Alpine's arm64 packages lagged four high-severity busybox fixes by more than a day, which blocked the
+  release. Health checks use curl.
 - Default local model is `inkling-2-mini:26b-a5b` (was `qwen2.5-coder:7b`); reasoning is off for the local model by
   default (`OLH_ASSISTANT_REASONING_EFFORT`). Ollama 0.40.24.
 
@@ -48,8 +57,7 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [1.0.1] - 2026-12-18
 
-First published release (1.0.0 was prepared but never tagged). Deploy it with `OLH_VERSION=1.0.1` and
-`OLH_IMAGE_PREFIX=ghcr.io/joakimarvidsson/openlakehouse`.
+Prepared but never published (its image build stopped on the busybox findings above); included in 1.1.0.
 
 ### Added
 - MCP resources (`olh://` URIs for namespaces, pipelines, tables, table schemas and lineage) and prompts
