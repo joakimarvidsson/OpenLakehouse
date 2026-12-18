@@ -15,7 +15,13 @@ Releases are tag-driven (ADR-0029). A maintainer cuts one; everything else is au
      the `pyproject.toml` files, `apps/web/package.json` and `openlakehouse.__version__`), then `uv lock`
      and `npm install --package-lock-only` in `apps/web`;
    - run `python3 scripts/release_check.py --tag vX.Y.Z` until it prints OK.
-4. After it merges: `git tag -s vX.Y.Z -m "OpenLakehouse X.Y.Z" && git push origin vX.Y.Z`.
+4. After it merges, create the tag on `main`, either way:
+   - `git tag -s vX.Y.Z -m "OpenLakehouse X.Y.Z" && git push origin vX.Y.Z`; or
+   - in GitHub: Releases → Draft a new release → Choose a tag → type `vX.Y.Z` → Create new tag on publish, target
+     `main` → Publish release. The workflow then fills in that release's notes and attaches the SBOM.
+
+Images are stored in GHCR. For a private repository, package storage beyond the plan's allowance is billed
+(the api image is about 3.6 GB per platform), so delete old versions you no longer deploy.
 
 A tag with a suffix such as `v0.3.0-rc.1` is published as a pre-release.
 

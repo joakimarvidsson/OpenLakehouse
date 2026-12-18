@@ -3,7 +3,12 @@
 Resume point for humans and agents. Newest first. Only list things as verified when a test or
 command output proves them.
 
-## Current state (2026-12-17)
+## Current state (2026-12-18)
+
+Release 1.0.1 prepared (1.0.0 was never tagged): versions, CHANGELOG `[1.0.1]`; release.yml completes a release
+drafted in GitHub's web interface. Publishing needs the tag `v1.0.1` on main (maintainer).
+
+## 2026-12-17
 
 After 1.0 (unreleased): CI spends Actions minutes only where needed (ADR-0042, `scripts/ci_scope.py`,
 `test_ci_scope.py`); MCP resources and prompts (`test_mcp.py` +4, e2e `test_resources_and_prompts`);

@@ -120,5 +120,12 @@ jobs:
           } >> notes.md
           prerelease=()
           [[ "$VERSION" == *-* ]] && prerelease=(--prerelease)
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "OpenLakehouse $VERSION" \
-            --notes-file notes.md "${prerelease[@]}" supply-chain/sbom-python.cdx.json
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            # Published from GitHub's web interface (which creates the tag): complete that release.
+            gh release edit "$GITHUB_REF_NAME" --title "OpenLakehouse $VERSION" --notes-file notes.md \
+              "${prerelease[@]}"
+            gh release upload "$GITHUB_REF_NAME" supply-chain/sbom-python.cdx.json --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "OpenLakehouse $VERSION" \
+              --notes-file notes.md "${prerelease[@]}" supply-chain/sbom-python.cdx.json
+          fi
