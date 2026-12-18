@@ -5,14 +5,12 @@ from __future__ import annotations
 import re
 import threading
 from typing import Any, Literal
-from urllib.parse import urlsplit
 
 from fastapi import APIRouter, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
-from .. import assistant
-from ..config import get_settings
+from .. import assistant, llm
 from ..security import Analyst, Viewer, audit
 
 router = APIRouter(prefix="/assistant", tags=["assistant"])
@@ -35,20 +33,25 @@ class ExplainIn(BaseModel):
 
 @router.get("/status")
 def status(p: Viewer) -> dict[str, Any]:
-    s = get_settings()
-    host = urlsplit(s.assistant_url).hostname if s.assistant_url else None
+    chain = llm.providers()
+    first = chain[0] if chain else None
+    cloud = [c.name for c in chain if not c.local]
+    sends = "your question and the schemas (names and types) of tables you can read; never table rows"
+    if cloud:
+        sends += f". Cloud fallbacks ({', '.join(cloud)}) receive the same when the local model is unavailable"
     return {
-        "configured": assistant.configured(),
-        "model": s.assistant_model if s.assistant_url else None,
-        "endpoint_host": host,
+        "configured": bool(chain),
+        "model": first.model if first else None,
+        "endpoint_host": first.host if first else None,
+        "providers": [c.public() for c in chain],
         "executes_sql": False,
-        "sends": "your question and the schemas (names and types) of tables you can read; never table rows",
+        "sends": sends,
     }
 
 
 def _call(fn, *args) -> dict[str, Any]:
     if not assistant.configured():
-        raise HTTPException(503, "The assistant is not configured in this deployment (set OLH_ASSISTANT_URL)")
+        raise HTTPException(503, assistant.NOT_CONFIGURED)
     if not _SLOTS.acquire(blocking=False):
         raise HTTPException(429, "The assistant is busy; try again in a moment")
     try:

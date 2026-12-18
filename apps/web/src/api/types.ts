@@ -911,6 +911,8 @@ export interface AssistantStatus {
   configured: boolean;
   model: string | null;
   endpoint_host: string | null;
+  /** The provider chain (ADR-0044), tried in order: local first, then opted-in free cloud tiers. */
+  providers?: { name: string; host: string | null; model: string; local: boolean }[];
   executes_sql: false;
   sends: string;
 }
@@ -923,12 +925,15 @@ export interface AssistantSql {
   tables: string[];
   engine: string;
   model: string;
+  /** Which provider answered: "local" or a cloud fallback such as "openrouter". */
+  provider?: string;
   attempts: number;
 }
 
 export interface AssistantExplanation {
   explanation: string;
   model: string;
+  provider?: string;
 }
 
 /** A feature view (ADR-0033): named features of one table, keyed by entity and event time. */

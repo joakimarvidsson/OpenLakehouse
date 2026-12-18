@@ -273,10 +273,11 @@ engineers and admins can also change things. The AI gateway, secrets and assista
   use a new name. Archive processed files periodically: at most 10,000 files are tracked per schedule.
 
 ## Workspace assistant (ADR-0030)
-- Off by default. `./olh assistant enable [MODEL]` adds `OLH_ASSISTANT_ENABLED=1`, `OLH_ASSISTANT_URL=http://ollama:11434/v1`
-  and `OLH_ASSISTANT_MODEL` (default `qwen2.5-coder:7b`) to `.env`, starts Ollama (`assistant` profile, no published
-  port) and downloads the model (needs internet once; 7B models need about 5 GB of disk and 6–8 GB of RAM;
-  `OLH_ASSISTANT_MEM_LIMIT`, default `12g`). `./olh assistant pull` downloads it again; `./olh assistant disable`
+- Off by default. `./olh assistant enable [small|medium|large|MODEL]` adds `OLH_ASSISTANT_ENABLED=1`,
+  `OLH_ASSISTANT_URL=http://ollama:11434/v1` and `OLH_ASSISTANT_MODEL` to `.env`, starts Ollama (`assistant` profile,
+  no published port) and downloads the model (needs internet once). Without a model it picks the tier that fits the
+  host's RAM and sets `OLH_ASSISTANT_MEM_LIMIT` (8g, 26g or 44g); tiers, sizes and free cloud fallbacks are in
+  [ai-models.md](ai-models.md) (ADR-0044). `./olh assistant pull` downloads it again; `./olh assistant disable`
   turns it off (the model volume `ollama-models` is kept).
 - Any other OpenAI-compatible endpoint works: set `OLH_ASSISTANT_URL` (and `OLH_ASSISTANT_API_KEY` if it needs one)
   in `.env` and run `./olh up`. A hosted endpoint receives the question and the names and types of up to

@@ -494,7 +494,7 @@ services:
   # Ollama (MIT) serves an OpenAI-compatible API to the api service only: no published port, no platform
   # credentials, no data. It needs internet access only to download models (`./olh assistant pull`).
   ollama-init:  # gives the model volume to the unprivileged ollama user, then exits
-    image: ollama/ollama:0.40.18
+    image: ollama/ollama:0.40.24
     profiles: [assistant]
     entrypoint: ["chown", "65534:65534", "/models"]
     volumes:
@@ -502,7 +502,7 @@ services:
     network_mode: none
   ollama:
     <<: *restart
-    image: ollama/ollama:0.40.18
+    image: ollama/ollama:0.40.24
     profiles: [assistant]
     depends_on:
       ollama-init: { condition: service_completed_successfully }

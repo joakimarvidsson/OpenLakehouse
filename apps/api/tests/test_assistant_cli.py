@@ -35,10 +35,10 @@ def olh(tmp_path):
     env = {k: v for k, v in os.environ.items() if not k.startswith("OLH_")}
     env.update(PATH=f"{bindir}:{env['PATH']}", OLH_TEST_DOCKER_LOG=str(log), OLH_PROJECT="olhtest")
 
-    def run(*args: str) -> subprocess.CompletedProcess:
+    def run(*args: str, **extra: str) -> subprocess.CompletedProcess:
         log.write_text("")
         return subprocess.run(  # noqa: S603 — fixed argv
-            [BASH, str(tmp_path / "olh"), *args], capture_output=True, text=True, env=env, cwd=tmp_path
+            [BASH, str(tmp_path / "olh"), *args], capture_output=True, text=True, env={**env, **extra}, cwd=tmp_path
         )
 
     run.env_file = tmp_path / ".env"
@@ -66,12 +66,40 @@ def test_enable_configures_the_api_starts_ollama_and_pulls_the_model(olh):
     assert oct(olh.env_file.stat().st_mode & 0o777) == "0o600"  # secrets file stays private
 
 
-def test_enable_defaults_to_the_7b_model_and_keeps_a_chosen_one(olh):
-    assert olh("assistant", "enable").returncode == 0
-    assert _env(olh.env_file)["OLH_ASSISTANT_MODEL"] == "qwen2.5-coder:7b"
+@pytest.mark.parametrize(
+    ("ram", "tier"), [("8", "small"), ("39", "small"), ("40", "medium"), ("63", "medium"), ("64", "large")]
+)
+def test_enable_without_a_model_picks_the_tier_that_fits_the_host(olh, ram, tier):
+    from openlakehouse.llm import LOCAL_TIERS
+
+    r = olh("assistant", "enable", OLH_HOST_RAM_GB=ram)
+    assert r.returncode == 0, r.stderr
+    env = _env(olh.env_file)
+    assert env["OLH_ASSISTANT_MODEL"] == LOCAL_TIERS[tier][0] and f"Picked the {tier} model" in r.stdout
+    assert env["OLH_ASSISTANT_MEM_LIMIT"] == {"small": "8g", "medium": "26g", "large": "44g"}[tier]
+
+
+def test_enable_takes_a_tier_or_a_tag_and_keeps_the_choice(olh):
+    from openlakehouse.llm import LOCAL_TIERS
+
+    assert olh("assistant", "enable", "large").returncode == 0
+    assert _env(olh.env_file)["OLH_ASSISTANT_MODEL"] == LOCAL_TIERS["large"][0]
+    assert olh.calls()[-1].endswith(f"exec -T ollama ollama pull {LOCAL_TIERS['large'][0]}")
     assert olh("assistant", "enable", "llama3.2:3b").returncode == 0
+    assert _env(olh.env_file)["OLH_ASSISTANT_MEM_LIMIT"] == "44g"  # a custom tag leaves the limit alone
     assert olh("assistant", "pull").returncode == 0
     assert olh.calls()[-1].endswith("exec -T ollama ollama pull llama3.2:3b")
+    assert olh("assistant", "enable").returncode == 0  # no argument: keeps the configured model
+    assert _env(olh.env_file)["OLH_ASSISTANT_MODEL"] == "llama3.2:3b"
+
+
+def test_models_lists_the_tiers_and_this_hosts_pick(olh):
+    from openlakehouse.llm import CLOUD_PRESETS, LOCAL_TIERS
+
+    r = olh("assistant", "models", OLH_HOST_RAM_GB="48")
+    assert r.returncode == 0, r.stderr
+    assert all(m in r.stdout for m, _ in LOCAL_TIERS.values()) and "-> medium" in r.stdout
+    assert all(name in r.stdout for name in CLOUD_PRESETS)
 
 
 def test_enable_refuses_model_names_that_are_not_plain(olh):

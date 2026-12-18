@@ -18,10 +18,10 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-import httpx
 import sqlglot
 from sqlglot import exp
 
+from . import llm
 from .config import get_settings
 from .lakehouse.query import CATALOG_ALIAS, SqlRejected, check_allowed
 
@@ -60,6 +60,9 @@ _STOP = {
     "on",
 }
 _LAYER_BOOST = {"gld": 0.3, "slv": 0.2, "plt": 0.1, "brz": 0.0}
+
+
+NOT_CONFIGURED = "The assistant is not configured (set OLH_ASSISTANT_URL or a cloud fallback)"
 
 
 class AssistantUnavailable(RuntimeError):
@@ -173,30 +176,20 @@ def explain_messages(sql: str, tables: list[TableContext]) -> list[dict[str, str
 
 
 def configured() -> bool:
-    return bool(get_settings().assistant_url)
+    return llm.configured()
+
+
+def complete(messages: list[dict[str, str]]) -> llm.Completion:
+    """One chat completion from the provider chain (local first, then opted-in cloud fallbacks)."""
+    try:
+        return llm.complete(messages)
+    except llm.ModelUnavailable as e:
+        raise AssistantUnavailable(str(e)) from None
 
 
 def chat(messages: list[dict[str, str]]) -> str:
     """One non-streaming chat completion; returns the assistant message text."""
-    s = get_settings()
-    if not s.assistant_url:
-        raise AssistantUnavailable("The assistant is not configured (set OLH_ASSISTANT_URL)")
-    headers = {"Content-Type": "application/json"}
-    if s.assistant_api_key:
-        headers["Authorization"] = f"Bearer {s.assistant_api_key.get_secret_value()}"
-    body = {"model": s.assistant_model, "messages": messages, "temperature": 0, "stream": False}
-    try:
-        r = httpx.post(
-            s.assistant_url.rstrip("/") + "/chat/completions", json=body, headers=headers, timeout=s.assistant_timeout_s
-        )
-    except httpx.HTTPError as e:
-        raise AssistantUnavailable(f"Model endpoint unreachable: {type(e).__name__}") from None
-    if r.status_code != 200:
-        raise AssistantUnavailable(f"Model endpoint returned HTTP {r.status_code}: {r.text[:200]}")
-    try:
-        return str(r.json()["choices"][0]["message"]["content"] or "")
-    except (ValueError, KeyError, IndexError, TypeError):
-        raise AssistantUnavailable("Model endpoint returned an unexpected response") from None
+    return complete(messages).text
 
 
 # ---- parsing and validation -------------------------------------------------------------------------------------
@@ -276,14 +269,15 @@ def generate_sql(question: str, pinned: list[str], engine: Engine = "duckdb") ->
     """Suggest SQL for ``question``. One repair round when the first answer fails validation."""
     s = get_settings()
     if not configured():
-        raise AssistantUnavailable("The assistant is not configured (set OLH_ASSISTANT_URL)")
+        raise AssistantUnavailable(NOT_CONFIGURED)
     tables = gather_context(question, pinned, s.assistant_max_tables)
     allowed = {t.fqn.lower() for t in tables}
     messages = sql_messages(question, tables, engine)
     attempts = 0
     while True:
         attempts += 1
-        reply = chat(messages)
+        done = complete(messages)
+        reply = done.text
         sql, explanation = parse_reply(reply)
         sql = sql.strip().rstrip(";").strip()
         if sql:
@@ -304,7 +298,8 @@ def generate_sql(question: str, pinned: list[str], engine: Engine = "duckdb") ->
         "error": error,
         "tables": [t.fqn for t in tables],
         "engine": engine,
-        "model": s.assistant_model,
+        "model": done.model,
+        "provider": done.provider,
         "attempts": attempts,
     }
 
@@ -312,13 +307,13 @@ def generate_sql(question: str, pinned: list[str], engine: Engine = "duckdb") ->
 def explain_sql(sql: str, engine: Engine = "duckdb") -> dict[str, Any]:
     s = get_settings()
     if not configured():
-        raise AssistantUnavailable("The assistant is not configured (set OLH_ASSISTANT_URL)")
+        raise AssistantUnavailable(NOT_CONFIGURED)
     try:
         names = referenced_tables(sql, engine)
     except SqlRejected:
         names = set()
     known = {f"{CATALOG_ALIAS}.{ns}.{t}".lower(): (ns, t) for ns, t in list_all_tables()}
     tables = [TableContext(ns, t, load_columns(ns, t)) for key, (ns, t) in sorted(known.items()) if key in names]
-    text = chat(explain_messages(sql, tables[: s.assistant_max_tables]))
-    text = re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
-    return {"explanation": text, "model": s.assistant_model}
+    done = complete(explain_messages(sql, tables[: s.assistant_max_tables]))
+    text = re.sub(r"<think>.*?</think>", "", done.text, flags=re.S).strip()
+    return {"explanation": text, "model": done.model, "provider": done.provider}
