@@ -947,6 +947,25 @@ export interface AgentTurn {
   model: string | null;
   provider: string | null;
   executes: false;
+  conversation_id?: string | null;
+}
+
+export type AgentStep = AgentTurn["steps"][number];
+
+export interface ConversationSummary {
+  id: string;
+  title: string;
+  updated_at: string;
+  messages: number;
+}
+
+/** A saved conversation (ADR-0047): assistant messages carry the turn's steps, proposals and model. */
+export interface Conversation {
+  id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  messages: (AgentMessage & Partial<Pick<AgentTurn, "steps" | "proposals" | "model" | "provider">>)[];
 }
 
 export interface TableDocsDraft {

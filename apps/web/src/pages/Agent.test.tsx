@@ -37,6 +37,11 @@ const TURN = {
   executes: false,
 };
 
+function sse(...events: [string, unknown][]) {
+  const text = events.map(([e, d]) => `event: ${e}\ndata: ${JSON.stringify(d)}\n\n`).join("");
+  return new Response(text, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+}
+
 function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -57,9 +62,10 @@ describe("Assistant (workspace agent)", () => {
       vi.fn(async (url: string, init?: RequestInit) => {
         calls.push(url);
         if (url === "/api/assistant/status") return json(STATUS);
-        if (url === "/api/assistant/agent") {
+        if (url === "/api/assistant/conversations") return json([]);
+        if (url === "/api/assistant/agent/stream") {
           bodies.push(JSON.parse(String(init?.body)));
-          return json(TURN);
+          return sse(["step", TURN.steps[0]], ["step", TURN.steps[1]], ["turn", { ...TURN, conversation_id: "c1" }]);
         }
         if (url === "/api/pipelines/sales_medallion/runs") return json({ id: "run-1", status: "queued" }, 202);
         return json({ detail: "unexpected" }, 500);
@@ -71,7 +77,7 @@ describe("Assistant (workspace agent)", () => {
     await user.click(screen.getByTestId("agent-send"));
 
     expect(await screen.findByText("ann has the highest total, 14.5.")).toBeInTheDocument();
-    expect(bodies[0]).toEqual({ messages: [{ role: "user", content: "Who spends the most?" }] });
+    expect(bodies[0]).toEqual({ messages: [{ role: "user", content: "Who spends the most?" }], conversation_id: null });
     expect(screen.getByTestId("agent-steps")).toHaveTextContent("Used 2 tools");
     expect(screen.getByTestId("agent-open-sql")).toHaveAttribute(
       "href",
@@ -82,7 +88,7 @@ describe("Assistant (workspace agent)", () => {
     await user.click(screen.getByTestId("agent-approve-run"));
     expect(await screen.findByTestId("agent-run-link")).toHaveAttribute("href", "/pipelines/runs/run-1");
 
-    // The next turn carries the visible history.
+    // The next turn carries the visible history and continues the saved conversation.
     await user.type(screen.getByTestId("agent-input"), "And the second?");
     await user.click(screen.getByTestId("agent-send"));
     await screen.findAllByText("ann has the highest total, 14.5.");
@@ -91,6 +97,7 @@ describe("Assistant (workspace agent)", () => {
       { role: "assistant", content: "ann has the highest total, 14.5." },
       { role: "user", content: "And the second?" },
     ]);
+    expect((bodies[1] as { conversation_id: string }).conversation_id).toBe("c1");
   });
 
   it("does not let an analyst approve a pipeline run and names a cloud provider that answered", async () => {
@@ -98,7 +105,11 @@ describe("Assistant (workspace agent)", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) =>
-        url === "/api/assistant/status" ? json(STATUS) : json({ ...TURN, model: "glm-5.3:free", provider: "openrouter" }),
+        url === "/api/assistant/status"
+          ? json(STATUS)
+          : url === "/api/assistant/conversations"
+            ? json([])
+            : sse(["turn", { ...TURN, model: "glm-5.3:free", provider: "openrouter" }]),
       ),
     );
     renderPage();
@@ -107,6 +118,63 @@ describe("Assistant (workspace agent)", () => {
     await user.click(screen.getByTestId("agent-send"));
     expect(await screen.findByTestId("agent-approve-run")).toBeDisabled();
     expect(screen.getByText("glm-5.3:free via openrouter")).toBeInTheDocument();
+  });
+
+  it("opens a saved conversation with its tools and proposals, and deletes it", async () => {
+    const calls: string[] = [];
+    let saved = [{ id: "c9", title: "Who spends the most?", updated_at: "2026-12-18T10:00:00Z", messages: 2 }];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push(`${init?.method ?? "GET"} ${url}`);
+        if (url === "/api/assistant/status") return json(STATUS);
+        if (url === "/api/assistant/conversations") return json(saved);
+        if (url === "/api/assistant/conversations/c9" && init?.method === "DELETE") {
+          saved = [];
+          return new Response(null, { status: 204 });
+        }
+        if (url === "/api/assistant/conversations/c9")
+          return json({
+            id: "c9",
+            title: "Who spends the most?",
+            created_at: "2026-12-18T10:00:00Z",
+            updated_at: "2026-12-18T10:00:00Z",
+            messages: [
+              { role: "user", content: "Who spends the most?" },
+              { role: "assistant", content: TURN.answer, steps: TURN.steps, proposals: TURN.proposals, model: "bonsai-2:9b", provider: "local" },
+            ],
+          });
+        return json({ detail: "unexpected" }, 500);
+      }),
+    );
+    renderPage();
+    const user = userEvent.setup();
+    await user.click(await screen.findByTestId("agent-conversation"));
+    expect(await screen.findByText(TURN.answer)).toBeInTheDocument();
+    expect(screen.getByTestId("agent-steps")).toHaveTextContent("Used 2 tools");
+    expect(screen.getAllByTestId("agent-proposal")).toHaveLength(2);
+    await user.click(screen.getByTestId("agent-conversation-delete"));
+    expect(await screen.findByText(/visible only to you/)).toBeInTheDocument();
+    expect(calls).toContain("DELETE /api/assistant/conversations/c9");
+    expect(screen.queryByText(TURN.answer)).not.toBeInTheDocument();
+  });
+
+  it("shows a failed turn reported by the stream", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === "/api/assistant/status"
+          ? json(STATUS)
+          : url === "/api/assistant/conversations"
+            ? json([])
+            : sse(["step", TURN.steps[0]], ["error", { status: 502, detail: "No model answered" }]),
+      ),
+    );
+    renderPage();
+    const user = userEvent.setup();
+    await user.type(await screen.findByTestId("agent-input"), "hi");
+    await user.click(screen.getByTestId("agent-send"));
+    expect(await screen.findByText("No model answered")).toBeInTheDocument();
   });
 
   it("explains how to enable it when no model is configured", async () => {

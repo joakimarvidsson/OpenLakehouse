@@ -2,21 +2,27 @@
 
 from __future__ import annotations
 
+import json
+import logging
+import queue
 import re
 import threading
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import agent, assistant, describe, llm
-from ..db import get_db
+from ..db import AgentConversation, get_db, session_scope, utcnow
 from ..security import Analyst, Viewer, audit
 from . import catalog as catalog_routes
 
 router = APIRouter(prefix="/assistant", tags=["assistant"])
+log = logging.getLogger(__name__)
 
 # Local models are slow and memory-hungry: at most this many model calls at once; more get 429.
 _SLOTS = threading.BoundedSemaphore(2)
@@ -95,31 +101,154 @@ class ChatMessage(BaseModel):
 
 class AgentIn(BaseModel):
     messages: list[ChatMessage] = Field(min_length=1, max_length=40)
+    conversation_id: str | None = Field(None, max_length=32, description="Saved conversation to continue")
+    save: bool = Field(True, description="Save the turn to a conversation (ADR-0047)")
 
 
-def _agent(p, history: list[dict[str, str]]) -> dict[str, Any]:
+MAX_SAVED = 200  # messages kept per saved conversation; the oldest are dropped
+
+
+def _agent(p, history: list[dict[str, str]], on_step=None) -> dict[str, Any]:
     try:
-        return agent.run(p, history).out()
+        return agent.run(p, history, on_step).out()
     except llm.ModelUnavailable as e:
         raise assistant.AssistantUnavailable(str(e)) from None
 
 
-@router.post("/agent")
-async def agent_turn(body: AgentIn, p: Viewer) -> dict[str, Any]:
-    """One turn of the workspace agent (ADR-0045): tools run as the caller, read-only; changes come back as
-    proposals the user carries out themselves."""
+def _owned(db: Session, p, conversation_id: str) -> AgentConversation:
+    c = db.get(AgentConversation, conversation_id)
+    if c is None or c.owner_id != p.id:  # someone else's conversation looks the same as a missing one
+        raise HTTPException(404, "Conversation not found")
+    return c
+
+
+def _check(body: AgentIn, p, db: Session) -> list[dict[str, str]]:
     if body.messages[-1].role != "user":
         raise HTTPException(422, "the last message must be the user's")
-    history = [m.model_dump() for m in body.messages]
-    out = await run_in_threadpool(_call, _agent, p, history)
+    if body.conversation_id:
+        _owned(db, p, body.conversation_id)
+    return [m.model_dump() for m in body.messages]
+
+
+def _finish(body: AgentIn, p, out: dict[str, Any]) -> dict[str, Any]:
+    """Audit the turn and, unless ``save`` is off, append it to the caller's conversation."""
+    question = body.messages[-1].content
     audit(
         "assistant.agent",
         "allowed",
         p.username,
-        body.messages[-1].content[:300],
+        question[:300],
         f"steps={len(out['steps'])} proposals={len(out['proposals'])} model={out['model']} via={out['provider']}",
     )
-    return out
+    if not body.save:
+        return {**out, "conversation_id": None}
+    with session_scope() as db:  # its own session: a streamed turn finishes after the request's session closed
+        return {**out, "conversation_id": _save(db, body, p, question, out)}
+
+
+def _save(db: Session, body: AgentIn, p, question: str, out: dict[str, Any]) -> str:
+    now = utcnow()
+    if body.conversation_id:
+        c = _owned(db, p, body.conversation_id)
+    else:
+        c = AgentConversation(owner_id=p.id, title=" ".join(question.split())[:200], messages=[], created_at=now)
+        db.add(c)
+    reply = {k: out[k] for k in ("steps", "proposals", "model", "provider")}
+    c.messages = [
+        *c.messages,
+        {"role": "user", "content": question},
+        {"role": "assistant", "content": out["answer"], **reply},
+    ][-MAX_SAVED:]
+    c.updated_at = now
+    db.commit()
+    return c.id
+
+
+@router.post("/agent")
+async def agent_turn(body: AgentIn, p: Viewer, db: Annotated[Session, Depends(get_db)]) -> dict[str, Any]:
+    """One turn of the workspace agent (ADR-0045): tools run as the caller, read-only; changes come back as
+    proposals the user carries out themselves. The turn is saved to the caller's conversation (ADR-0047)."""
+    history = _check(body, p, db)
+    out = await run_in_threadpool(_call, _agent, p, history)
+    return _finish(body, p, out)
+
+
+def _sse(event: str, data: Any) -> str:
+    return f"event: {event}\ndata: {json.dumps(data, default=str)}\n\n"
+
+
+@router.post("/agent/stream")
+async def agent_stream(body: AgentIn, p: Viewer, db: Annotated[Session, Depends(get_db)]) -> StreamingResponse:
+    """The same turn as ``POST /agent``, as server-sent events: ``step`` for each tool call as it finishes, then
+    ``turn`` (the full result) or ``error`` (``{"status", "detail"}``). Local models can take minutes; this shows
+    what the agent is doing meanwhile (ADR-0047)."""
+    history = _check(body, p, db)
+    if not assistant.configured():
+        raise HTTPException(503, assistant.NOT_CONFIGURED)
+    if not _SLOTS.acquire(blocking=False):
+        raise HTTPException(429, "The assistant is busy; try again in a moment")
+    events: queue.Queue[tuple[str, Any]] = queue.Queue()
+
+    def work() -> None:
+        try:
+            events.put(("result", _agent(p, history, lambda step: events.put(("step", step)))))
+        except assistant.AssistantUnavailable as e:
+            events.put(("error", {"status": 502, "detail": str(e)}))
+        except Exception:  # noqa: BLE001 - reported to the client, logged by the caller's handler
+            log.exception("agent turn failed")
+            events.put(("error", {"status": 500, "detail": "The agent failed; see the API log"}))
+        finally:
+            _SLOTS.release()
+
+    threading.Thread(target=work, daemon=True, name="agent-turn").start()
+
+    async def stream():
+        while True:
+            kind, data = await run_in_threadpool(events.get)
+            if kind == "step":
+                yield _sse("step", data)
+            elif kind == "error":
+                yield _sse("error", data)
+                return
+            else:
+                yield _sse("turn", await run_in_threadpool(_finish, body, p, data))
+                return
+
+    return StreamingResponse(
+        stream(), media_type="text/event-stream", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"}
+    )
+
+
+@router.get("/conversations")
+def list_conversations(p: Viewer, db: Annotated[Session, Depends(get_db)]) -> list[dict[str, Any]]:
+    """The caller's saved agent conversations, most recent first (at most 100)."""
+    rows = db.scalars(
+        select(AgentConversation)
+        .where(AgentConversation.owner_id == p.id)
+        .order_by(AgentConversation.updated_at.desc())
+        .limit(100)
+    ).all()
+    return [{"id": c.id, "title": c.title, "updated_at": c.updated_at, "messages": len(c.messages or [])} for c in rows]
+
+
+@router.get("/conversations/{conversation_id}")
+def get_conversation(conversation_id: str, p: Viewer, db: Annotated[Session, Depends(get_db)]) -> dict[str, Any]:
+    c = _owned(db, p, conversation_id)
+    return {
+        "id": c.id,
+        "title": c.title,
+        "created_at": c.created_at,
+        "updated_at": c.updated_at,
+        "messages": c.messages,
+    }
+
+
+@router.delete("/conversations/{conversation_id}", status_code=204)
+def delete_conversation(conversation_id: str, p: Viewer, db: Annotated[Session, Depends(get_db)]) -> Response:
+    db.delete(_owned(db, p, conversation_id))
+    db.commit()
+    audit("assistant.conversation.delete", "allowed", p.username, conversation_id)
+    return Response(status_code=204)
 
 
 class DescribeIn(BaseModel):

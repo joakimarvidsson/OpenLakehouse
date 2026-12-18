@@ -6,6 +6,7 @@ scripts/acceptance.sh points OLH_ASSISTANT_URL at the fixture (infra/compose/fix
 
 from __future__ import annotations
 
+import json
 import os
 
 import httpx
@@ -128,3 +129,28 @@ def test_describe_drafts_from_metadata_and_engineer_saves_it(users):
             path,
             json={"comment": before["properties"].get("comment", ""), "columns": {"symbol": old["symbol"]}},
         )
+
+
+@needs_model
+def test_agent_stream_shows_steps_and_saves_the_conversation(users):
+    """ADR-0047: the streamed turn reports the tool step before the answer, and the turn is saved for its owner."""
+    analyst = users["analyst"]
+    body = {"messages": [{"role": "user", "content": "How many feature rows?"}]}
+    with analyst.c.stream("POST", "/assistant/agent/stream", json=body) as r:
+        assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")
+        events = []
+        for line in r.iter_lines():
+            if line.startswith("event: "):
+                events.append([line[7:]])
+            elif line.startswith("data: "):
+                events[-1].append(json.loads(line[6:]))
+    assert [e[0] for e in events] == ["step", "turn"], events
+    assert events[0][1]["tool"] == "run_sql" and events[0][1]["ok"] is True
+    turn = events[1][1]
+    cid = turn["conversation_id"]
+    saved = analyst.ok("GET", f"/assistant/conversations/{cid}")
+    assert [m["role"] for m in saved["messages"]] == ["user", "assistant"]
+    assert saved["messages"][1]["content"] == turn["answer"] and saved["messages"][1]["steps"] == turn["steps"]
+    assert cid in [c["id"] for c in analyst.ok("GET", "/assistant/conversations")]
+    assert users["viewer"].get(f"/assistant/conversations/{cid}").status_code == 404
+    analyst.ok("DELETE", f"/assistant/conversations/{cid}")

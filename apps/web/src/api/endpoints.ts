@@ -1,9 +1,11 @@
 import { envQuery } from "../lib/environment";
-import { download, request } from "./client";
+import { download, request, streamRequest, type ServerEvent } from "./client";
 import type {
   ApiToken,
   AgentMessage,
   AgentTurn,
+  Conversation,
+  ConversationSummary,
   AssistantExplanation,
   AssistantSql,
   AssistantStatus,
@@ -156,6 +158,14 @@ export const api = {
     request<TableDetail>(`${tablePath(ns, table)}/docs`, { method: "PUT", body, query: { environment: envQuery(env) } }),
   agentTurn: (messages: AgentMessage[], signal?: AbortSignal) =>
     request<AgentTurn>("/assistant/agent", { method: "POST", body: { messages }, signal }),
+  agentStream: (
+    body: { messages: AgentMessage[]; conversation_id?: string | null },
+    onEvent: (e: ServerEvent) => void,
+    signal?: AbortSignal,
+  ) => streamRequest("/assistant/agent/stream", body, onEvent, signal),
+  conversations: () => request<ConversationSummary[]>("/assistant/conversations"),
+  conversation: (id: string) => request<Conversation>(`/assistant/conversations/${enc(id)}`),
+  deleteConversation: (id: string) => request<void>(`/assistant/conversations/${enc(id)}`, { method: "DELETE" }),
 
   dashboards: (project?: string) => request<DashboardSummary[]>("/dashboards", { query: { project } }),
   dashboard: (id: string) => request<Dashboard>(`/dashboards/${enc(id)}`),

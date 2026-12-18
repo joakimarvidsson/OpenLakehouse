@@ -18,6 +18,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - Workspace agent (ADR-0045): an Assistant page with a multi-turn chat that looks things up with the read-only tools
   your role allows (catalog, lineage, quality, pipelines, runs, read-only SQL), as you and audited. It proposes
   queries and pipeline runs; you open or approve them. Query results go only to a local model by default.
+- Assistant conversations (ADR-0047): the Assistant shows which tools it is using while it works, and saves your
+  conversations (visible only to you) so you can reopen, continue or delete them.
 - Table documentation with AI (ADR-0046): "Suggest descriptions" on a table's Schema tab drafts a table description
   and column descriptions from names and types (never rows); data engineers edit and save them as Iceberg docs.
 

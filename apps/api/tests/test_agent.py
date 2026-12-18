@@ -100,7 +100,10 @@ def env(control_db, monkeypatch):
             "/api/assistant/agent", json={"messages": msgs}, headers={"Authorization": f"Bearer {sessions[role]}"}
         )
 
-    yield {"turn": turn, "local": local, "sql": sql_seen}
+    def req(method, path, role, **kw):
+        return client.request(method, f"/api{path}", headers={"Authorization": f"Bearer {sessions[role]}"}, **kw)
+
+    yield {"turn": turn, "local": local, "sql": sql_seen, "req": req}
     local.server.shutdown()
     get_settings.cache_clear()
 
@@ -198,3 +201,91 @@ def test_steps_are_bounded_and_history_is_validated(env, monkeypatch):
     assert len(out["steps"]) == 2 and out["answer"] == "stopped"
     assert "tools" not in env["local"].requests[-1]  # the last step must answer
     assert env["turn"]("viewer", "q", "a").status_code == 422  # last message must be the user's
+
+
+def _events(text):
+    """Parse a server-sent-events body into (event, data) pairs."""
+    out = []
+    for block in text.strip().split("\n\n"):
+        lines = dict(line.split(": ", 1) for line in block.splitlines())
+        out.append((lines["event"], json.loads(lines["data"])))
+    return out
+
+
+def test_turns_are_saved_per_owner_and_can_be_continued_and_deleted(env):
+    req = env["req"]
+    env["local"].script = [{"content": "Hello analyst."}, {"content": "Still here."}]
+    first = req("POST", "/assistant/agent", "analyst", json={"messages": [{"role": "user", "content": "Hi  there"}]})
+    assert first.status_code == 200, first.text
+    cid = first.json()["conversation_id"]
+    assert cid
+    history = [
+        {"role": "user", "content": "Hi  there"},
+        {"role": "assistant", "content": "Hello analyst."},
+        {"role": "user", "content": "Again"},
+    ]
+    second = req("POST", "/assistant/agent", "analyst", json={"messages": history, "conversation_id": cid})
+    assert second.json()["conversation_id"] == cid
+    listed = req("GET", "/assistant/conversations", "analyst").json()
+    assert [(c["id"], c["title"], c["messages"]) for c in listed] == [(cid, "Hi there", 4)]
+    saved = req("GET", f"/assistant/conversations/{cid}", "analyst").json()["messages"]
+    assert [(m["role"], m["content"]) for m in saved] == [
+        ("user", "Hi  there"),
+        ("assistant", "Hello analyst."),
+        ("user", "Again"),
+        ("assistant", "Still here."),
+    ]
+    assert saved[1]["model"] == "tiny:1b" and saved[1]["steps"] == [] and saved[1]["proposals"] == []
+
+    # Private to the owner: another user can neither read, continue nor delete it.
+    assert req("GET", "/assistant/conversations", "viewer").json() == []
+    assert req("GET", f"/assistant/conversations/{cid}", "viewer").status_code == 404
+    other = req("POST", "/assistant/agent", "viewer", json={"messages": history, "conversation_id": cid})
+    assert other.status_code == 404
+    assert req("DELETE", f"/assistant/conversations/{cid}", "viewer").status_code == 404
+    assert req("DELETE", f"/assistant/conversations/{cid}", "analyst").status_code == 204
+    assert req("GET", "/assistant/conversations", "analyst").json() == []
+
+
+def test_unsaved_turn_and_missing_conversation(env):
+    req = env["req"]
+    env["local"].script = [{"content": "Off the record."}]
+    r = req("POST", "/assistant/agent", "analyst", json={"messages": [{"role": "user", "content": "x"}], "save": False})
+    assert r.json()["conversation_id"] is None and r.json()["answer"] == "Off the record."
+    assert req("GET", "/assistant/conversations", "analyst").json() == []
+    r = req(
+        "POST",
+        "/assistant/agent",
+        "analyst",
+        json={"messages": [{"role": "user", "content": "x"}], "conversation_id": "nope"},
+    )
+    assert r.status_code == 404
+
+
+def test_stream_reports_each_step_then_the_saved_turn(env):
+    env["local"].script = [
+        call("list_tables", {"namespace": "gld_sales"}),
+        call("run_sql", {"sql": "SELECT count(*) AS n FROM lakehouse.gld_sales.fct_orders"}, "c2"),
+        {"content": "42 orders."},
+    ]
+    r = env["req"](
+        "POST", "/assistant/agent/stream", "analyst", json={"messages": [{"role": "user", "content": "Count"}]}
+    )
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")
+    events = _events(r.text)
+    assert [e for e, _ in events] == ["step", "step", "turn"]
+    assert events[0][1] == {"tool": "list_tables", "arguments": {"namespace": "gld_sales"}, "ok": True}
+    turn = events[-1][1]
+    assert turn["answer"] == "42 orders." and turn["conversation_id"] and len(turn["steps"]) == 2
+    assert ("analyst", "allowed", "Count") in _audit("assistant.agent")
+
+
+def test_stream_reports_a_model_failure_as_an_error_event(env):
+    env["local"].status = 500
+    r = env["req"](
+        "POST", "/assistant/agent/stream", "analyst", json={"messages": [{"role": "user", "content": "Count"}]}
+    )
+    assert r.status_code == 200
+    events = _events(r.text)
+    assert [e for e, _ in events] == ["error"] and events[0][1]["status"] == 502
+    assert env["req"]("GET", "/assistant/conversations", "analyst").json() == []
