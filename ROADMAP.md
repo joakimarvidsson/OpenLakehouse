@@ -123,5 +123,6 @@ Done: agent tools `get_run` (steps, error, last log lines) and `profile_table` (
 Next, in order:
 Done (ADR-0048): AI-drafted data tests for SQL models ("Suggest tests" in the model editor). Tests:
 `test_suggest_tests.py`, e2e `test_model_tests_are_drafted_from_metadata_and_validated`, `Transforms.test.tsx`.
-1. AI across the product: semantic search over table docs with local embeddings.
-2. External agents: OAuth for MCP clients, opt-in write tools behind the same approval step.
+Done (ADR-0049): semantic catalog search with a local embedding model (global search, MCP `find_tables`). Tests:
+`test_semantic.py`, real-model `test_semantic_model.py`, e2e `test_semantic_search_finds_tables_by_meaning`.
+1. External agents: OAuth for MCP clients, opt-in write tools behind the same approval step.

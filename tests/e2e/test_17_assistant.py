@@ -166,3 +166,12 @@ def test_model_tests_are_drafted_from_metadata_and_validated(users):
     assert [r["test"] for r in out["rejected"]] == [{"type": "bogus"}] and out["writes"] is False
     user_msg = _fixture_last()["messages"][1]["content"]
     assert "Output columns: symbol, days" in user_msg and f"{TABLE}(symbol" in user_msg
+
+
+@needs_model
+def test_semantic_search_finds_tables_by_meaning(users):
+    """ADR-0049: tables ranked by a (stand-in) embedding of their metadata; viewers can use it, also over MCP."""
+    hits = users["viewer"].ok("GET", "/catalog/semantic-search", params={"q": "daily closing prices per symbol"})
+    assert hits and all({"namespace", "table", "score"} <= set(h) for h in hits)
+    assert "gld_markets.fct_daily_features" in [f"{h['namespace']}.{h['table']}" for h in hits[:5]], hits
+    assert hits == sorted(hits, key=lambda h: -h["score"])

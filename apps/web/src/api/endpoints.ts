@@ -76,6 +76,7 @@ import type {
   TableAccess,
   TableDetail,
   TableDocsDraft,
+  SemanticHit,
   ModelTestSuggestions,
   TableDocsIn,
   TableProfile,
@@ -129,6 +130,8 @@ export const api = {
     request<LineageGraph>(`${tablePath(ns, table)}/lineage`, { query: { environment: envQuery(env) } }),
   access: (ns: string, table: string, env?: string) =>
     request<TableAccess>(`${tablePath(ns, table)}/access`, { query: { environment: envQuery(env) } }),
+  semanticSearch: (q: string, signal?: AbortSignal, env?: string) =>
+    request<SemanticHit[]>("/catalog/semantic-search", { query: { q, environment: envQuery(env) }, signal }),
   search: (q: string, signal?: AbortSignal, env?: string) =>
     request<SearchHit[]>("/catalog/search", { query: { q, environment: envQuery(env) }, signal }),
   lineage: () => request<LineageGraph>("/lineage"),

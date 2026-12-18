@@ -192,6 +192,11 @@ def _preview_table(p: Principal, a: dict[str, Any]) -> Any:
     return _run_sql(p, {"sql": f"SELECT * FROM lakehouse.{ns}.{table} LIMIT {int(a.get('limit', 20))}", "limit": 100})
 
 
+def _find_tables(p: Principal, a: dict[str, Any]) -> Any:
+    """Tables ranked by meaning (ADR-0049); fails with a tool error when no embedding model is configured."""
+    return {"tables": catalog_routes.semantic_search(reader(p), PROD, str(a["query"]), int(a.get("limit", 10)))}
+
+
 def _profile_table(p: Principal, a: dict[str, Any]) -> Any:
     """Column statistics (nulls, distinct count, min, max, mean) computed with DuckDB SUMMARIZE as the reader."""
     return json.loads(json.dumps(catalog_routes.profile(a["namespace"], a["table"], reader(p), PROD), default=str))
@@ -291,6 +296,21 @@ TOOLS: dict[str, Tool] = {
                 }
             ),
             _list_runs,
+        ),
+        Tool(
+            "find_tables",
+            "Find tables by meaning",
+            "Semantic search: tables whose name, description and column descriptions best match a question in "
+            "plain language (for example 'daily revenue per customer'). Use it when you do not know the table name.",
+            "viewer",
+            _obj(
+                {
+                    "query": {"type": "string", "minLength": 2, "maxLength": 500},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 50},
+                },
+                ["query"],
+            ),
+            _find_tables,
         ),
         Tool(
             "get_run",

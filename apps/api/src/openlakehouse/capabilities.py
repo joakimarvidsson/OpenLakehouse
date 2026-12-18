@@ -342,6 +342,14 @@ CAPABILITIES: list[dict[str, Any]] = [
         "ADR-0048: model editor drafts data tests from the query and schemas (never rows); each is validated like "
         "a saved test and added to the editor; nothing is saved until an engineer saves the model",
     ),
+    _c(
+        "ai",
+        "Semantic catalog search (local embeddings)",
+        "implemented",
+        "M9",
+        "ADR-0049: local qwen3-embedding:0.6b ranks the caller's tables by meaning from metadata only; global "
+        "search, /api/catalog/semantic-search, MCP find_tables",
+    ),
 ]
 
 
@@ -357,6 +365,7 @@ _RUNTIME_ROWS = {
     "Workspace agent (multi-turn, tool-using)": "assistant",
     "AI-drafted table documentation": "assistant",
     "AI-drafted data tests for SQL models": "assistant",
+    "Semantic catalog search (local embeddings)": "assistant",
 }
 
 

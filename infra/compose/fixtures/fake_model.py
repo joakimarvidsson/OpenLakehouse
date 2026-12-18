@@ -8,6 +8,7 @@ the platform built the prompt from the live catalog:
   "drop ..."               -> a DROP TABLE statement, every time (the platform must refuse it)
   explanations             -> a fixed sentence
   model data tests         -> not_null on the first output column, min_rows 1, and one invalid test (ADR-0048)
+  embeddings (/v1/embeddings) -> hashed bag of words, so shared words mean similar texts (ADR-0049)
   table documentation      -> "The <column> column." for every column listed in the request (ADR-0046)
   agent requests (tools)   -> "how many feature rows": a run_sql tool call, then an answer quoting the row count
                               from the tool result; "refresh markets": a propose_pipeline_run tool call
@@ -18,6 +19,8 @@ GET /last returns the most recent request body, so tests can check what the plat
 from __future__ import annotations
 
 import json
+import re
+import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 TABLE = "lakehouse.gld_markets.fct_daily_features"
@@ -44,6 +47,16 @@ def agent_step(messages: list[dict], tools: list[dict]) -> dict:
         args = {"pipeline": "markets_medallion", "params": {}, "reason": "You asked to refresh markets."}
         return {"content": None, "tool_calls": [_call("propose_pipeline_run", args)]}
     return {"content": "I cannot help with that using my tools."}
+
+
+def embedding(text: str) -> list[float]:
+    """A deterministic stand-in for an embedding (ADR-0049): a hashed bag of words, so texts sharing words are
+    close. "price" and "close" share a slot, so a question about prices finds the daily features table."""
+    v = [0.0] * 64
+    for w in re.findall(r"[a-z]+", text.lower()):
+        w = {"prices": "close", "price": "close", "closing": "close"}.get(w, w)
+        v[zlib.crc32(w.encode()) % 64] += 1.0
+    return v
 
 
 def _call(name: str, args: dict) -> dict:
@@ -96,9 +109,12 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(404, {"error": "not found"})
 
     def do_POST(self):  # noqa: N802
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))) or b"{}")
+        if self.path == "/v1/embeddings":
+            data = [{"index": i, "embedding": embedding(t)} for i, t in enumerate(body.get("input") or [])]
+            return self._send(200, {"data": data, "model": body.get("model")})
         if self.path != "/v1/chat/completions":
             return self._send(404, {"error": "not found"})
-        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))) or b"{}")
         LAST.clear()
         LAST.update(body)
         if body.get("tools") or any(m.get("role") == "tool" for m in body.get("messages", [])):

@@ -33,7 +33,8 @@ lakehouse: Iceberg tables in namespaces by medallion layer (brz_ bronze, slv_ si
 sbx_ sandbox), the pipelines that build them, their runs and data quality.
 
 Rules:
-- Use the tools to look things up; never guess table or column names. Reference tables in SQL as
+- Use the tools to look things up; never guess table or column names. When you do not know which table holds
+  something, call find_tables with a plain-language description. Reference tables in SQL as
   lakehouse.<namespace>.<table>. SQL is DuckDB and read-only.
 - You cannot change anything. To suggest a query for the user to keep or edit, call propose_query. To suggest
   starting a pipeline, call propose_pipeline_run; the user decides whether to run it.

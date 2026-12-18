@@ -18,6 +18,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - Workspace agent (ADR-0045): an Assistant page with a multi-turn chat that looks things up with the read-only tools
   your role allows (catalog, lineage, quality, pipelines, runs, read-only SQL), as you and audited. It proposes
   queries and pipeline runs; you open or approve them. Query results go only to a local model by default.
+- Search by meaning (ADR-0049): the search box also lists tables related to what you typed, found by a local
+  embedding model (`qwen3-embedding:0.6b`) from table and column descriptions. Agents get the same as `find_tables`.
 - Data tests with AI (ADR-0048): "Suggest tests" in the SQL model editor drafts data tests from the query and the
   schemas it reads; each is validated like a saved test before it is added, and nothing is saved until you save.
 - Failed runs: "Ask the assistant why" opens the Assistant with the question; it reads the run's step errors and

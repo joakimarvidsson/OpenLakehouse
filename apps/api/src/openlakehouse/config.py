@@ -157,6 +157,8 @@ class Settings(BaseSettings):
     # schemas of readable tables are sent to the model, never table rows.
     assistant_url: str | None = Field(None, description="e.g. http://ollama:11434/v1")
     assistant_model: str = "inkling-2-mini:26b-a5b"
+    # Embedding model on the same local endpoint, for semantic catalog search (ADR-0049). Empty turns it off.
+    assistant_embedding_model: str = "qwen3-embedding:0.6b"
     assistant_api_key: SecretStr | None = None
     assistant_timeout_s: float = 120.0
     assistant_max_tables: int = Field(8, ge=1, le=40)
