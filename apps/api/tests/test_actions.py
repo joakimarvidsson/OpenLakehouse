@@ -379,3 +379,83 @@ def test_model_test_requests_are_checked_when_made(env, args, msg):
     else:
         assert r["result"]["isError"] and msg in r["result"]["content"][0]["text"], r
     assert env["client"].get("/api/actions", headers=auth(env)).json() == []
+
+
+# ---- "always allow" rules (ADR-0056) ---------------------------------------------------------------------------------
+
+
+def _run_req(env, tok, **params):
+    out = tool(env, tok, "request_pipeline_run", pipeline="daily_prices", params=params, reason="refresh")
+    return out["result"]["structuredContent"]
+
+
+def _always(env, req_id, user="ana"):
+    return env["client"].post(f"/api/actions/{req_id}/approve", json={"always_allow": True}, headers=auth(env, user))
+
+
+def test_always_allow_approves_the_same_run_from_the_same_app_at_once(env):
+    tok = connect(env)
+    first = _run_req(env, tok, days=3)
+    r = _always(env, first["id"])
+    assert r.status_code == 200 and r.json()["status"] == "approved", r.text
+    (rule,) = env["client"].get("/api/actions/rules", headers=auth(env)).json()
+    assert rule["match"] == {"pipeline": "daily_prices", "params": {"days": 3}} and rule["client"] == "Example Agent"
+    again = _run_req(env, tok, days=3)
+    assert again["status"] == "approved" and again["result"]["run_id"] and again["result"]["rule_id"] == rule["id"]
+    assert len(env["runner"].submitted) == 2 and env["runner"].submitted[1][2] == "ana"
+    # Different parameters, or another app connection, still wait for the person.
+    assert _run_req(env, tok, days=30)["status"] == "pending"
+    assert _run_req(env, connect(env), days=3)["status"] == "pending"
+    assert len(env["runner"].submitted) == 2
+    assert env["client"].get("/api/actions/rules", headers=auth(env)).json()[0]["uses"] == 1
+    assert _audit_names("action.auto_approve") == [("ana",)]  # audited as the person
+
+
+def _audit_names(action):
+    from openlakehouse.db import AuditEvent, session_scope
+
+    with session_scope() as db:
+        return [(a.username,) for a in db.query(AuditEvent).filter_by(action=action).all()]
+
+
+def test_rules_are_rate_limited(env, monkeypatch):
+    from openlakehouse import actions
+
+    monkeypatch.setattr(actions, "RULE_PER_HOUR", 1)
+    tok = connect(env)
+    _always(env, _run_req(env, tok)["id"])
+    assert _run_req(env, tok)["status"] == "approved"
+    assert _run_req(env, tok)["status"] == "pending"  # over the hourly limit: the person decides
+    assert _audit_names("action.auto_approve") == [("ana",)]
+
+
+def test_disconnecting_the_app_or_removing_the_rule_ends_it(env):
+    tok = connect(env)
+    _always(env, _run_req(env, tok)["id"])
+    (rule,) = env["client"].get("/api/actions/rules", headers=auth(env)).json()
+    c = env["client"]
+    assert c.delete(f"/api/actions/rules/{rule['id']}", headers=auth(env, "eve")).status_code == 404
+    assert c.delete(f"/api/actions/rules/{rule['id']}", headers=auth(env)).status_code == 204
+    assert _run_req(env, tok)["status"] == "pending"
+    _always(env, _run_req(env, tok)["id"])
+    assert len(c.get("/api/actions/rules", headers=auth(env)).json()) == 1
+    assert c.delete(f"/api/oauth/grants/{rule['grant_id']}", headers=auth(env)).status_code in (200, 204)
+    assert c.get("/api/actions/rules", headers=auth(env)).json() == []
+
+
+def test_only_pipeline_runs_from_apps_and_current_engineers(env):
+    from openlakehouse.db import User, session_scope
+
+    tok = connect(env)
+    docs = tool(env, tok, "request_table_docs", namespace="gld_markets", table="daily_close", comment="x", reason="x")[
+        "result"
+    ]["structuredContent"]
+    assert _always(env, docs["id"]).status_code == 422
+    _always(env, _run_req(env, tok)["id"])
+    with session_scope() as db:
+        db.query(User).filter_by(username="ana").one().role = "analyst"
+        db.commit()
+    # The token carries the person's current role: an analyst cannot request (or be auto-approved) at all.
+    r = tool(env, tok, "request_pipeline_run", pipeline="daily_prices", reason="x")
+    assert r["error"]["message"].startswith("Unknown tool")  # engineer-only tools are not offered to analysts
+    assert len(env["runner"].submitted) == 1

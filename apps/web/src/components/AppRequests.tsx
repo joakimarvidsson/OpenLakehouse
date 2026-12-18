@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { Link } from "react-router";
 import { errorMessage } from "../api/client";
 import { api } from "../api/endpoints";
@@ -76,8 +77,10 @@ export function AppRequests() {
   const me = useUser();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["actions", "pending"], queryFn: () => api.actions("pending"), retry: false });
+  const [always, setAlways] = useState<Record<string, boolean>>({});
   const decide = useMutation({
-    mutationFn: ({ id, approve }: { id: string; approve: boolean }) => (approve ? api.approveAction(id) : api.rejectAction(id)),
+    mutationFn: ({ id, approve }: { id: string; approve: boolean }) =>
+      approve ? api.approveAction(id, Boolean(always[id])) : api.rejectAction(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["actions"] }),
   });
   const list = Array.isArray(q.data) ? q.data : [];
@@ -116,6 +119,17 @@ export function AppRequests() {
                 {r.client} · {fmtRelative(r.created_at)} · “{r.reason}”
               </div>
               <Details r={r} />
+              {r.kind === "pipeline_run" && (
+                <label className="muted small row-wrap">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(always[r.id])}
+                    onChange={(e) => setAlways((a) => ({ ...a, [r.id]: e.target.checked }))}
+                    data-testid={`app-request-always-${r.id}`}
+                  />
+                  Always allow {r.client} to start this run with these parameters (up to 6 an hour; remove in Settings, Connected apps)
+                </label>
+              )}
             </div>
             <div className="row-wrap">
               <button

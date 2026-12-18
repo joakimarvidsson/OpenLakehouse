@@ -633,6 +633,7 @@ def principal_from_access_token(token: str, request: Request, db: Session) -> Pr
         epoch=int(user.session_epoch or 0),
         oauth_scopes=scopes,
         client=grant.client_name,
+        grant_id=grant.id,
     )
 
 

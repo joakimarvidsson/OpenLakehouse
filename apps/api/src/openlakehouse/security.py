@@ -82,6 +82,8 @@ class Principal:
     oauth_scopes: tuple[str, ...] = ()
     # The connected app an MCP access token was issued to (its name), for approval requests.
     client: str = ""
+    # The OAuth grant behind an MCP access token, so "always allow" rules bind to that connection (ADR-0056).
+    grant_id: str = ""
 
     def has_role(self, minimum: str) -> bool:
         return ROLE_RANK[self.role] >= ROLE_RANK[minimum]

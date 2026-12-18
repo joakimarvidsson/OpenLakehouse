@@ -32,7 +32,9 @@ Step 10 (ADR-0054): agents can also request cron schedules (`request_schedule`) 
 Step 11 (ADR-0055): agent evaluations, `./olh assistant eval` (7 cases on an in-memory lake). `test_evals.py` (11).
 Real run 2026-12-18, `bonsai-2:9b` on sandbox CPU (4 cores, 16k context): 7/7 after a checker fix (the first run
 scored 6/7 because the check missed the answer "$14.50"; numbers are now compared as numbers), 906 s total.
-Next (ROADMAP M9): "always allow" rules for low-risk requests; more eval cases with each new agent ability.
+Step 12 (ADR-0056): "always allow" rules for exact pipeline runs from one app connection (migration `f5b7d9a1c3e6`,
+6 per hour per rule, Settings > Connected apps). `test_actions.py` (+4), `AppRequests.test.tsx`, `ConnectedApps.test.tsx`.
+Next (ROADMAP M9): more eval cases with each new agent ability; agent memory of user preferences.
 
 Release 1.1.0 published 2026-12-18 (tag `v1.1.0`, release run 50332761489). 1.0.0 and 1.0.1 were never published; 1.0.1's arm64 web image failed the scan on Alpine
 busybox CVEs whose arm64 fix lagged): web image moved to Debian trixie (ADR-0050; local amd64 build, smoke test and

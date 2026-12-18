@@ -263,6 +263,14 @@ def _request_pipeline_run(p: Principal, a: dict[str, Any]) -> Any:
     payload = actions.check_pipeline_run(str(a["pipeline"]), dict(a.get("params") or {}))
     with session_scope() as db:
         row = actions.create(p, "pipeline_run", payload, str(a["reason"]), db)
+        if actions.auto_approve(row, p, db):
+            audit(
+                "action.auto_approve",
+                row.status,
+                p.username,
+                f"{row.kind} {row.id}",
+                f"from {row.client}: {row.result}"[:500],
+            )
         return _request_view(row)
 
 
@@ -336,8 +344,9 @@ WRITE_TOOLS: tuple[Tool, ...] = (
     Tool(
         "request_pipeline_run",
         "Request a pipeline run",
-        "Ask the user to start a pipeline run. Nothing runs now: the request waits until the user approves it in "
-        "the workspace. Returns the request; check it later with get_request.",
+        "Ask the user to start a pipeline run. The request waits until the user approves it in the workspace, unless "
+        "the user chose to always allow this exact run from this app: then it starts at once (status approved, with "
+        "the run id). Returns the request; check it later with get_request.",
         "engineer",
         _obj(
             {

@@ -131,6 +131,11 @@ Nothing changes when the tool is called. The request appears on the **Assistant*
 connected apps**; approving it runs the change as you, with your current role, through the same route the UI uses.
 Requests expire after 24 hours (`OLH_MCP_REQUEST_TTL_HOURS`). API tokens never get these tools.
 
+When you approve a pipeline run, you can tick **Always allow** (ADR-0056). The same app connection may then start
+that exact run, with the same pipeline and parameters, without asking, at most 6 times an hour. Every other request
+still waits for you. **Settings → Connected apps** lists these rules and removes them, and disconnecting the app
+ends them.
+
 ## Security notes
 
 - Every request needs a bearer token: an OAuth access token from the sign-in above, an API token, or a session token.

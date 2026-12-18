@@ -134,4 +134,5 @@ older revisions. Tests: `test_mcp.py`, e2e `test_13_mcp.py`.
 Done (ADR-0054): agents request cron schedules and SQL model data tests; `list_models`. Tests: `test_actions.py`,
 e2e `test_13_mcp.py`, `AppRequests.test.tsx`.
 Done (ADR-0055): agent evaluations (`./olh assistant eval`). Tests: `test_evals.py`.
-1. "Always allow" rules for low-risk requests; more eval cases with each new agent ability.
+Done (ADR-0056): "always allow" rules for exact pipeline runs from one app connection. Tests: `test_actions.py`.
+1. More eval cases with each new agent ability; agent memory of user preferences.

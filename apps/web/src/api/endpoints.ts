@@ -3,6 +3,7 @@ import { download, request, streamRequest, type ServerEvent } from "./client";
 import type {
   ApiToken,
   ActionRequest,
+  ActionRule,
   OAuthAuthorizeCheck,
   OAuthGrant,
   AgentMessage,
@@ -320,7 +321,10 @@ export const api = {
   oauthDecide: (params: Record<string, string>, approve: boolean) =>
     request<{ redirect: string }>("/oauth/authorize", { method: "POST", body: { params, approve } }),
   actions: (status?: ActionRequest["status"]) => request<ActionRequest[]>("/actions", { query: { status } }),
-  approveAction: (id: string) => request<ActionRequest>(`/actions/${enc(id)}/approve`, { method: "POST" }),
+  approveAction: (id: string, alwaysAllow = false) =>
+    request<ActionRequest>(`/actions/${enc(id)}/approve`, { method: "POST", body: alwaysAllow ? { always_allow: true } : undefined }),
+  actionRules: () => request<ActionRule[]>("/actions/rules"),
+  deleteActionRule: (id: string) => request<void>(`/actions/rules/${enc(id)}`, { method: "DELETE" }),
   rejectAction: (id: string) => request<ActionRequest>(`/actions/${enc(id)}/reject`, { method: "POST" }),
   oauthGrants: () => request<OAuthGrant[]>("/oauth/grants"),
   revokeOAuthGrant: (id: string) => request<void>(`/oauth/grants/${enc(id)}`, { method: "DELETE" }),

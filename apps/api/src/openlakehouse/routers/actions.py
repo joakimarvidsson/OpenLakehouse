@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from .. import actions
@@ -28,6 +28,40 @@ class ActionOut(BaseModel):
     expires_at: datetime
     decided_at: datetime | None
     result: dict[str, Any] | None
+
+
+class ApproveIn(BaseModel):
+    always_allow: bool = Field(False, description="Also approve the same pipeline run from this app from now on")
+
+
+class RuleOut(BaseModel):
+    id: str
+    grant_id: str
+    client: str
+    kind: str
+    match: dict[str, Any]
+    created_at: datetime
+    uses: int
+    last_used_at: datetime | None
+
+
+@router.get("/rules", response_model=list[RuleOut])
+def list_rules(
+    p: Annotated[Principal, Depends(require_session("viewer"))], db: Annotated[Session, Depends(get_db)]
+) -> list[RuleOut]:
+    """Your "always allow" rules (ADR-0056) for apps that are still connected."""
+    return [RuleOut(**actions.rule_view(r)) for r in actions.list_rules(p.id, db)]
+
+
+@router.delete("/rules/{rule_id}", status_code=204)
+def delete_rule(
+    rule_id: str, p: Annotated[Principal, Depends(require_session("viewer"))], db: Annotated[Session, Depends(get_db)]
+) -> None:
+    try:
+        actions.delete_rule(rule_id, p.id, db)
+    except LookupError:
+        raise HTTPException(404, "Not found") from None
+    audit("action.rule_delete", "ok", p.username, rule_id, None)
 
 
 @router.get("", response_model=list[ActionOut])
@@ -52,9 +86,13 @@ def approve(
     request_id: str,
     p: Annotated[Principal, Depends(require_session("engineer"))],
     db: Annotated[Session, Depends(get_db)],
+    body: ApproveIn | None = None,
 ) -> ActionOut:
-    """Run the request now, as you (the normal route and its checks apply)."""
+    """Run the request now, as you (the normal route and its checks apply). With ``always_allow``, the same
+    pipeline run from the same app connection is approved at once from now on (ADR-0056)."""
     row = _own(request_id, p, db)
+    if body and body.always_allow and (row.kind not in actions.RULE_KINDS or not row.grant_id):
+        raise HTTPException(422, "Only pipeline runs requested by a connected app can be always allowed")
     try:
         result = actions.approve(row, p, db)
     except ValueError as e:
@@ -68,6 +106,12 @@ def approve(
         f"{row.kind} {row.id}",
         f"from {row.client}: {result}"[:500],
     )
+    if body and body.always_allow and row.status == "approved":
+        try:
+            rule = actions.add_rule(row, db)
+        except ValueError as e:
+            raise HTTPException(409, str(e)) from None
+        audit("action.rule_add", "ok", p.username, rule.id, f"{row.client}: {rule.match}"[:500])
     return ActionOut(**actions.view(row))
 
 
