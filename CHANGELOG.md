@@ -24,6 +24,10 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - `docs/parity-matrix.md` is now `docs/capability-matrix.md`, listing capabilities by what they do; docs and ADRs no
   longer compare the project with a named commercial vendor.
 
+### Fixed
+- Spark image build falls back to Google's Maven Central mirror when Maven Central rate-limits (HTTP 429);
+  the jars' SHA-512 checksums are still verified.
+
 ### Security
 - Workflows hardened for a public repository (ADR-0043): every action pinned to a commit SHA, checkout without
   persisted credentials, and a test that keeps triggers, permissions and pins that way.

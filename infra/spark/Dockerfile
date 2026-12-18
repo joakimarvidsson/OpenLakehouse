@@ -9,10 +9,15 @@ USER root
 RUN --mount=type=secret,id=build_ca,required=false \
     set -eu; \
     if [ -s /run/secrets/build_ca ]; then set -- --cacert /run/secrets/build_ca; else set --; fi; \
-    base=https://repo1.maven.org/maven2/org/apache/iceberg; cd /opt/spark/jars; \
+    cd /opt/spark/jars; \
     for jar in iceberg-spark-runtime-4.1_2.13/1.12.0/iceberg-spark-runtime-4.1_2.13-1.12.0.jar \
                iceberg-aws-bundle/1.12.0/iceberg-aws-bundle-1.12.0.jar; do \
-      curl -fsSL "$@" --retry 6 --retry-delay 20 --retry-all-errors -o "$(basename "$jar")" "$base/$jar"; \
+      # Maven Central rate-limits shared CI addresses (HTTP 429), so fall back to Google's Maven Central mirror; \
+      # the SHA-512 check below makes the source irrelevant to what is installed. \
+      for base in https://repo1.maven.org/maven2 https://maven-central.storage-download.googleapis.com/maven2; do \
+        curl -fsSL "$@" --retry 3 --retry-delay 10 --retry-all-errors -o "$(basename "$jar")" \
+          "$base/org/apache/iceberg/$jar" && break; \
+      done; \
     done; \
     printf '%s  %s\n' \
       ac1e2cb00970309f0c6bf241fabf334aef373c1f3e3b443181d429d5f2c0903ace47df9cfc1d55c95807a096cf405ae0a8868831b9e9eb5696dfdb6380587f38 \
