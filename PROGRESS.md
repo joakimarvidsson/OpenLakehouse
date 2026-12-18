@@ -12,8 +12,10 @@ AI-native, step 2 (ADR-0045): workspace agent (Assistant page, `POST /api/assist
 proposals only, rows local-only. Real model: `bonsai-2:9b` on CPU found, described and queried a table and answered
 correctly (6 tool calls, ~145 s).
 AI-native, step 3 (ADR-0046): AI-drafted table and column descriptions (`POST /api/assistant/describe`, metadata
-only) saved by engineers (`PUT /api/catalog/tables/{ns}/{table}/docs`, one metadata commit). Next (ROADMAP M9):
-streaming and saved conversations; more AI features across the product; MCP OAuth and approved write tools.
+only) saved by engineers (`PUT /api/catalog/tables/{ns}/{table}/docs`, one metadata commit).
+AI-native, step 4 (ADR-0047): agent tool steps stream as server-sent events; turns are saved to per-user
+conversations (migration `c8e2a4f6b0d1`). Next (ROADMAP M9): agent profiling and run-log tools; more AI features
+across the product; MCP OAuth and approved write tools.
 
 Release 1.0.1 prepared (1.0.0 was never tagged): versions, CHANGELOG `[1.0.1]`; release.yml completes a release
 drafted in GitHub's web interface. Publishing needs the tag `v1.0.1` on main (maintainer).

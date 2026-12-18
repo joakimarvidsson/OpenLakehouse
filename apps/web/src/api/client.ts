@@ -138,6 +138,52 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   return (text ? JSON.parse(text) : undefined) as T;
 }
 
+/** One server-sent event: its name and parsed JSON data. */
+export interface ServerEvent {
+  event: string;
+  data: unknown;
+}
+
+/** POSTs and calls ``onEvent`` for each server-sent event in the response as it arrives. */
+export async function streamRequest(
+  path: string,
+  body: unknown,
+  onEvent: (e: ServerEvent) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const res = await rawRequest(path, { method: "POST", body, signal });
+  let buffer = "";
+  const flush = (final: boolean) => {
+    const blocks = buffer.split("\n\n");
+    buffer = final ? "" : (blocks.pop() ?? "");
+    for (const block of blocks) {
+      if (!block.trim()) continue;
+      let event = "message";
+      let data = "";
+      for (const line of block.split("\n")) {
+        if (line.startsWith("event: ")) event = line.slice(7);
+        else if (line.startsWith("data: ")) data += line.slice(6);
+      }
+      onEvent({ event, data: data ? JSON.parse(data) : null });
+    }
+  };
+  if (!res.body) {
+    buffer = await res.text();
+    flush(true);
+    return;
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    flush(false);
+  }
+  buffer += decoder.decode();
+  flush(true);
+}
+
 /** POSTs and returns the response as a Blob plus the server-suggested filename. */
 export async function download(
   path: string,

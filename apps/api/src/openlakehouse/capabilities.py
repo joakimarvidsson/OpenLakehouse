@@ -323,7 +323,8 @@ CAPABILITIES: list[dict[str, Any]] = [
         "M9",
         "ADR-0045: Assistant page; uses the read-only MCP tools the user's role allows, as the user, audited; "
         "queries and pipeline runs come back as proposals the user approves; query results go only to a local "
-        "model unless OLH_ASSISTANT_CLOUD_ROWS is set",
+        "model unless OLH_ASSISTANT_CLOUD_ROWS is set; ADR-0047: tool steps stream live, conversations are saved "
+        "per user",
     ),
     _c(
         "ai",

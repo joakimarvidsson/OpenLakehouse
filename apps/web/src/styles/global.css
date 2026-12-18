@@ -2053,3 +2053,31 @@ table.list tr.selected td {
   max-height: 240px;
   overflow: auto;
 }
+
+/* Workspace agent (ADR-0045, ADR-0047): saved conversations beside the chat */
+.agent-layout {
+  display: grid;
+  grid-template-columns: minmax(160px, 220px) 1fr;
+  gap: var(--space-4, 16px);
+  align-items: start;
+}
+.agent-history ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.agent-history li {
+  justify-content: space-between;
+  gap: 4px;
+}
+.agent-history .btn.active {
+  font-weight: 600;
+}
+.agent-live ul {
+  margin: 4px 0 0;
+}
+@media (max-width: 720px) {
+  .agent-layout {
+    grid-template-columns: 1fr;
+  }
+}

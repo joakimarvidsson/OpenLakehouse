@@ -8,14 +8,15 @@ The agent never changes anything. ``propose_*`` tools only record a proposal; th
 carries it out with their own permissions (open the query in the SQL editor, or start the pipeline run through the
 normal API). Query results (table rows) are sent only to a local model unless ``OLH_ASSISTANT_CLOUD_ROWS`` is set.
 
-The conversation is stateless on the server: the client sends the visible history (user and assistant text) each
-turn, and gets back the answer, the tool steps and any proposals.
+The client sends the visible history (user and assistant text) each turn, and gets back the answer, the tool steps
+and any proposals. The router saves the conversation for its owner (ADR-0047); the agent itself keeps no state.
 """
 
 from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -148,8 +149,9 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> tuple[st
     return text, not res["isError"]
 
 
-def run(p: Principal, history: list[dict[str, str]]) -> Turn:
-    """Answer the last user message in ``history``, calling tools as needed (at most the configured steps)."""
+def run(p: Principal, history: list[dict[str, str]], on_step: Callable[[dict[str, Any]], None] | None = None) -> Turn:
+    """Answer the last user message in ``history``, calling tools as needed (at most the configured steps).
+    ``on_step`` is called with each tool step as soon as it finishes (for live progress, ADR-0047)."""
     s = get_settings()
     tools = tool_specs(p)
     messages: list[dict[str, Any]] = [
@@ -171,5 +173,7 @@ def run(p: Principal, history: list[dict[str, str]]) -> Turn:
             name, args = _args(call)
             text, ok = _call(p, name, args, turn)
             turn.steps.append({"tool": name, "arguments": args, "ok": ok})
+            if on_step:
+                on_step(turn.steps[-1])
             messages.append({"role": "tool", "tool_call_id": str(call.get("id") or name), "content": text})
     return turn

@@ -91,3 +91,25 @@ describe("api client", () => {
     expect(filenameFromDisposition(null)).toBeNull();
   });
 });
+
+describe("streamRequest", () => {
+  it("parses server-sent events split across chunks", async () => {
+    const { streamRequest } = await import("./client");
+    const enc = new TextEncoder();
+    const chunks = ['event: step\ndata: {"tool":', '"a"}\n\nevent: tu', 'rn\ndata: {"answer":"ok"}\n\n'];
+    const body = new ReadableStream({
+      start(c) {
+        for (const x of chunks) c.enqueue(enc.encode(x));
+        c.close();
+      },
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(body, { status: 200 })));
+    const seen: unknown[] = [];
+    await streamRequest("/x", {}, (e) => seen.push(e));
+    expect(seen).toEqual([
+      { event: "step", data: { tool: "a" } },
+      { event: "turn", data: { answer: "ok" } },
+    ]);
+    vi.unstubAllGlobals();
+  });
+});

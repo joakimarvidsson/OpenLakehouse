@@ -1,8 +1,8 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { api } from "../api/endpoints";
-import type { AgentMessage, AgentProposal, AgentTurn } from "../api/types";
+import type { AgentMessage, AgentProposal, AgentStep, AgentTurn, Conversation } from "../api/types";
 import { EmptyState, ErrorState, PageHeader, QueryView, Spinner } from "../components/ui";
 import { hasRole, useUser } from "../lib/auth";
 
@@ -67,20 +67,136 @@ function Steps({ turn }: { turn: AgentTurn }) {
   );
 }
 
+function toEntries(c: Conversation): Entry[] {
+  return c.messages.map((m) =>
+    m.role === "assistant"
+      ? {
+          message: { role: "assistant", content: m.content },
+          turn: {
+            answer: m.content,
+            steps: m.steps ?? [],
+            proposals: m.proposals ?? [],
+            model: m.model ?? null,
+            provider: m.provider ?? null,
+            executes: false,
+          },
+        }
+      : { message: { role: m.role, content: m.content } },
+  );
+}
+
+function History({
+  active,
+  onOpen,
+  onDeleted,
+  disabled,
+}: {
+  active: string | null;
+  onOpen: (id: string) => void;
+  onDeleted: (id: string) => void;
+  disabled: boolean;
+}) {
+  const qc = useQueryClient();
+  const list = useQuery({ queryKey: ["agent-conversations"], queryFn: api.conversations });
+  const remove = useMutation({
+    mutationFn: (id: string) => api.deleteConversation(id),
+    onSuccess: (_, id) => {
+      onDeleted(id);
+      void qc.invalidateQueries({ queryKey: ["agent-conversations"] });
+    },
+  });
+  return (
+    <nav className="agent-history stack" aria-label="Saved conversations" data-testid="agent-history">
+      <strong className="small">Conversations</strong>
+      <QueryView q={list} lines={3}>
+        {(items) =>
+          items.length === 0 ? (
+            <p className="muted small">Your conversations are saved here, visible only to you.</p>
+          ) : (
+            <ul className="plain">
+              {items.map((c) => (
+                <li key={c.id} className="row">
+                  <button
+                    type="button"
+                    className={`btn btn-ghost btn-sm${c.id === active ? " active" : ""}`}
+                    aria-current={c.id === active ? "true" : undefined}
+                    onClick={() => onOpen(c.id)}
+                    disabled={disabled}
+                    title={c.title}
+                    data-testid="agent-conversation"
+                  >
+                    {c.title.length > 40 ? `${c.title.slice(0, 40)}…` : c.title}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    aria-label={`Delete conversation ${c.title}`}
+                    onClick={() => remove.mutate(c.id)}
+                    disabled={disabled || remove.isPending}
+                    data-testid="agent-conversation-delete"
+                  >
+                    ×
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )
+        }
+      </QueryView>
+    </nav>
+  );
+}
+
 /**
  * Workspace agent (ADR-0045): a chat that looks things up with the platform's read-only tools as the signed-in
  * user. It never changes anything; queries and pipeline runs come back as proposals the user carries out.
+ * Turns stream their tool steps as they happen and are saved to the user's conversations (ADR-0047).
  */
 export default function AgentPage() {
   const user = useUser();
+  const qc = useQueryClient();
   const status = useQuery({ queryKey: ["assistant-status"], queryFn: api.assistantStatus, staleTime: 60_000 });
   const [entries, setEntries] = useState<Entry[]>([]);
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [live, setLive] = useState<AgentStep[]>([]);
   const [text, setText] = useState("");
   const ask = useMutation({
-    mutationFn: (history: AgentMessage[]) => api.agentTurn(history),
-    onSuccess: (turn) =>
-      setEntries((e) => [...e, { message: { role: "assistant", content: turn.answer }, turn }]),
+    mutationFn: (history: AgentMessage[]) =>
+      new Promise<AgentTurn>((resolve, reject) => {
+        let settled = false;
+        api
+          .agentStream({ messages: history, conversation_id: conversationId }, (e) => {
+            if (e.event === "step") setLive((s) => [...s, e.data as AgentStep]);
+            else if (e.event === "turn") {
+              settled = true;
+              resolve(e.data as AgentTurn);
+            } else if (e.event === "error") {
+              settled = true;
+              reject(new Error((e.data as { detail?: string })?.detail ?? "The agent failed"));
+            }
+          })
+          .then(() => settled || reject(new Error("The answer was cut off; try again")), reject);
+      }),
+    onMutate: () => setLive([]),
+    onSuccess: (turn) => {
+      setEntries((e) => [...e, { message: { role: "assistant", content: turn.answer }, turn }]);
+      if (turn.conversation_id) setConversationId(turn.conversation_id);
+      void qc.invalidateQueries({ queryKey: ["agent-conversations"] });
+    },
   });
+  const open = useMutation({
+    mutationFn: (id: string) => api.conversation(id),
+    onSuccess: (c) => {
+      setEntries(toEntries(c));
+      setConversationId(c.id);
+      ask.reset();
+    },
+  });
+  const reset = () => {
+    setEntries([]);
+    setConversationId(null);
+    ask.reset();
+  };
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -105,50 +221,70 @@ export default function AgentPage() {
               An admin can turn it on with a local open model: <code>./olh assistant enable</code>.
             </EmptyState>
           ) : (
-            <div className="agent stack" data-testid="agent">
-              <div className="agent-log stack" aria-live="polite">
-                {entries.map((x, i) => (
-                  <div key={i} className={`agent-msg agent-${x.message.role}`} data-testid={`agent-${x.message.role}`}>
-                    <p style={{ whiteSpace: "pre-wrap" }}>{x.message.content}</p>
-                    {x.turn && <Steps turn={x.turn} />}
-                    {x.turn?.proposals.map((p, j) => (
-                      <Proposal key={j} p={p} canRun={hasRole(user, "engineer")} />
-                    ))}
-                    {x.turn?.model && (
-                      <p className="muted small">
-                        {x.turn.model}
-                        {x.turn.provider && x.turn.provider !== "local" ? ` via ${x.turn.provider}` : ""}
-                      </p>
+            <div className="agent-layout">
+              <History
+                active={conversationId}
+                onOpen={(id) => open.mutate(id)}
+                onDeleted={(id) => id === conversationId && reset()}
+                disabled={ask.isPending}
+              />
+              <div className="agent stack" data-testid="agent">
+                {open.isError && <ErrorState error={open.error} title="Could not open the conversation" />}
+                <div className="agent-log stack" aria-live="polite">
+                  {entries.map((x, i) => (
+                    <div key={i} className={`agent-msg agent-${x.message.role}`} data-testid={`agent-${x.message.role}`}>
+                      <p style={{ whiteSpace: "pre-wrap" }}>{x.message.content}</p>
+                      {x.turn && <Steps turn={x.turn} />}
+                      {x.turn?.proposals.map((p, j) => (
+                        <Proposal key={j} p={p} canRun={hasRole(user, "engineer")} />
+                      ))}
+                      {x.turn?.model && (
+                        <p className="muted small">
+                          {x.turn.model}
+                          {x.turn.provider && x.turn.provider !== "local" ? ` via ${x.turn.provider}` : ""}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                  {ask.isPending && (
+                    <div className="agent-live small muted" data-testid="agent-live">
+                      <Spinner label={live.length ? `Working (${live.length} step${live.length === 1 ? "" : "s"})` : "Thinking"} />
+                      <ul>
+                        {live.map((s, i) => (
+                          <li key={i} data-testid="agent-live-step">
+                            {s.ok ? "✓" : "✗"} <code>{s.tool}</code>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {ask.isError && <ErrorState error={ask.error} title="No answer" />}
+                </div>
+                <form onSubmit={submit} className="stack">
+                  <label className="field">
+                    <span>Message</span>
+                    <textarea
+                      rows={3}
+                      maxLength={20000}
+                      value={text}
+                      onChange={(e) => setText(e.target.value)}
+                      placeholder="e.g. Which gold tables changed today, and did their quality checks pass?"
+                      data-testid="agent-input"
+                    />
+                  </label>
+                  <div className="row">
+                    <button className="btn btn-primary" type="submit" disabled={ask.isPending || !text.trim()} data-testid="agent-send">
+                      Send
+                    </button>
+                    {entries.length > 0 && (
+                      <button className="btn btn-ghost" type="button" onClick={reset} disabled={ask.isPending} data-testid="agent-new">
+                        New conversation
+                      </button>
                     )}
                   </div>
-                ))}
-                {ask.isPending && <Spinner label="Thinking" />}
-                {ask.isError && <ErrorState error={ask.error} title="No answer" />}
+                  <p className="muted small">Sends {st.sends}.</p>
+                </form>
               </div>
-              <form onSubmit={submit} className="stack">
-                <label className="field">
-                  <span>Message</span>
-                  <textarea
-                    rows={3}
-                    maxLength={20000}
-                    value={text}
-                    onChange={(e) => setText(e.target.value)}
-                    placeholder="e.g. Which gold tables changed today, and did their quality checks pass?"
-                    data-testid="agent-input"
-                  />
-                </label>
-                <div className="row">
-                  <button className="btn btn-primary" type="submit" disabled={ask.isPending || !text.trim()} data-testid="agent-send">
-                    Send
-                  </button>
-                  {entries.length > 0 && (
-                    <button className="btn btn-ghost" type="button" onClick={() => setEntries([])} disabled={ask.isPending}>
-                      New conversation
-                    </button>
-                  )}
-                </div>
-                <p className="muted small">Sends {st.sends}.</p>
-              </form>
             </div>
           )
         }

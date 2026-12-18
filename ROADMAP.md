@@ -116,8 +116,10 @@ proposals (query, pipeline run) the user approves, rows only to a local model. T
 `tests/e2e/test_17_assistant.py`, `tests/browser/test_assistant.py`, `Agent.test.tsx`, real-model `test_agent_model.py`.
 Done (ADR-0046): AI-drafted table and column descriptions on the Schema tab, saved by engineers. Tests:
 `test_describe.py`, e2e `test_describe_drafts_from_metadata_and_engineer_saves_it`, `SchemaDocs.test.tsx`.
+Done (ADR-0047): agent turns stream their tool steps and are saved per user. Tests: `test_agent.py`, e2e
+`test_agent_stream_shows_steps_and_saves_the_conversation`, `Agent.test.tsx`.
 Next, in order:
-1. Agent: streaming answers, saved conversations, profiling and run-log tools.
+1. Agent: profiling and run-log tools.
 2. AI across the product: data-quality checks, failed-run explanations,
    semantic search over table docs with local embeddings.
 3. External agents: OAuth for MCP clients, opt-in write tools behind the same approval step.
