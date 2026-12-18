@@ -9,7 +9,7 @@ Until now the control plane talked to Polaris with two shared service principals
 admins and pipelines, and `olh_reader` for analysts and viewers. Polaris enforced the read/write split, but it
 could not tell users apart: its events and logs showed only two identities, a credential leak of one principal
 affected everyone, and any later finer-grained grant (per namespace or per table) could only be per access level.
-Databricks Unity Catalog authorizes every request as the calling user.
+A governed catalog should authorize every request as the calling user.
 
 ## Decision
 1. **One Polaris principal per caller.** Each user and service account that uses the catalog interactively gets a

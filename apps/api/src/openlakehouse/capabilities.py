@@ -1,4 +1,4 @@
-"""Capability registry: what this build actually does. Drives UI gating and the parity matrix.
+"""Capability registry: what this build actually does. Drives UI gating and the capability matrix.
 
 Status values: implemented (and covered by automated tests), partial, planned, unsupported.
 Only mark something ``implemented`` when a test exercises it.

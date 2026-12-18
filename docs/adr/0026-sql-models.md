@@ -6,8 +6,8 @@
 
 ## Context
 M2 lists a SQL transformation framework ("dbt-core or SQLMesh, ADR pending"). Users need to define derived tables
-as SQL, with dependencies, tests and lineage, and rebuild them on demand or on a schedule, the way Databricks users
-use Delta Live Tables or dbt. Options considered:
+as SQL, with dependencies, tests and lineage, and rebuild them on demand or on a schedule, the way
+teams use dbt or declarative pipeline frameworks. Options considered:
 
 - **dbt-core + dbt-duckdb**: mature, but materializations target DuckDB files or external Parquet; writing Iceberg
   tables through Polaris needs adapter plugins that bypass our catalog permissions and snapshot bookkeeping. Models

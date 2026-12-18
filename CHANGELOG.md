@@ -9,6 +9,10 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Documentation
+- `docs/parity-matrix.md` is now `docs/capability-matrix.md`, listing capabilities by what they do; docs and ADRs no
+  longer compare the project with a named commercial vendor.
+
 ### Security
 - Workflows hardened for a public repository (ADR-0043): every action pinned to a commit SHA, checkout without
   persisted credentials, and a test that keeps triggers, permissions and pins that way.

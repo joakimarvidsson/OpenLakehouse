@@ -1,6 +1,6 @@
 # Existing full-stack OSS lakehouse projects
 
-Researched 2026-10-11. The question: is there an existing open-source "Databricks in a box" we could adopt wholesale instead of building OpenLakehouse?
+Researched 2026-10-11. The question: is there an existing open-source "lakehouse platform in a box" we could adopt wholesale instead of building OpenLakehouse?
 
 **Short answer: no.** None of the candidates combines all of the following:
 - (a) a permissive license end-to-end

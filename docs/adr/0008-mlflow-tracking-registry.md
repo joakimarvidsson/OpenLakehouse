@@ -4,7 +4,7 @@
 - Date: 2026-10-11
 
 ## Context
-Databricks parity requires experiment tracking, a model registry, and (increasingly) GenAI tracing and evaluation. See [component-matrix §6](../research/component-matrix.md#6-ml--ai).
+A complete ML platform needs experiment tracking, a model registry, and (increasingly) GenAI tracing and evaluation. See [component-matrix §6](../research/component-matrix.md#6-ml--ai).
 
 ## Decision
 **MLflow 3.17.x** (Apache-2.0; 3.17.0 on 2026-10-07):
@@ -14,7 +14,7 @@ Databricks parity requires experiment tracking, a model registry, and (increasin
 - Model serving in v1 is `mlflow models serve` containers, launched by Dagster or manually. Ollama, llama.cpp or vLLM serve LLMs separately (optional AI profile).
 
 ## Consequences
-- The de facto standard, with broad framework autologging. MLflow is Databricks-led, but Apache-2.0.
+- The de facto standard, with broad framework autologging. MLflow is vendor-led, but Apache-2.0.
 - No feature store in v1. Feast 0.66 is deferred because it is pre-1.0 and its Iceberg offline store maturity is unverified.
 
 ## Alternatives

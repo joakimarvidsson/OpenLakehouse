@@ -4,7 +4,7 @@
 - Date: 2026-10-11
 
 ## Context
-The target users are small teams, labs and on-prem departments that want a Databricks-like platform on one or a few hosts. Every existing full-stack project we found is K8s-first (Stackable, Ilum, Open Data Hub) or is a tutorial (see [existing-lakehouse-projects](../research/existing-lakehouse-projects.md)).
+The target users are small teams, labs and on-prem departments that want an integrated lakehouse platform on one or a few hosts. Every existing full-stack project we found is K8s-first (Stackable, Ilum, Open Data Hub) or is a tutorial (see [existing-lakehouse-projects](../research/existing-lakehouse-projects.md)).
 
 ## Decision
 Use a single `compose.yaml` with **profiles**.

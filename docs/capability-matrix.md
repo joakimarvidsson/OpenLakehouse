@@ -1,36 +1,36 @@
-# Databricks capability parity (honest status)
+# Capability matrix (honest status)
 
 Statuses: **Implemented and tested** · **Partially implemented** · **Planned** · **Unsupported**.
-"Implemented and tested" requires an automated test listed in `ACCEPTANCE.md`. OpenLakehouse does
-not claim feature parity with commercial Databricks. Last reviewed: 2026-12-14 (before v1.0).
+"Implemented and tested" requires an automated test listed in `ACCEPTANCE.md`. Each row is a capability
+teams expect from a lakehouse platform. Last reviewed: 2026-12-14 (before v1.0).
 
-| Databricks capability | OpenLakehouse equivalent | Status |
+| Capability | OpenLakehouse equivalent | Status |
 |---|---|---|
-| Delta Lake tables, ACID commits | Apache Iceberg v2 via Polaris (atomic catalog commits) | Implemented and tested |
+| Open table format, ACID commits | Apache Iceberg v2 via Polaris (atomic catalog commits) | Implemented and tested |
 | Time travel | Iceberg snapshots; `AT (VERSION => id)` in SQL; snapshot picker in UI | Implemented and tested |
-| Unity Catalog: catalogs/schemas/tables | Polaris catalogs per environment (prod, dev, test; ADR-0034) + namespaces (brz/slv/gld/plt/sbx); table promotion between environments | Implemented and tested (environments; no arbitrary user-created catalogs) |
-| Unity Catalog: grants | Polaris catalog roles; every interactive request runs as the caller's own Polaris principal (ADR-0035) | Partially implemented (catalog-wide grants per role; no per-table grants yet) |
-| Unity Catalog: row filters / column masks | – | Unsupported |
+| Governed catalog: catalogs/schemas/tables | Polaris catalogs per environment (prod, dev, test; ADR-0034) + namespaces (brz/slv/gld/plt/sbx); table promotion between environments | Implemented and tested (environments; no arbitrary user-created catalogs) |
+| Governed catalog: grants | Polaris catalog roles; every interactive request runs as the caller's own Polaris principal (ADR-0035) | Partially implemented (catalog-wide grants per role; no per-table grants yet) |
+| Governed catalog: row filters / column masks | – | Unsupported |
 | Credential vending / storage isolation | Polaris STS vending on RustFS, path-scoped, read-only for readers | Implemented and tested |
-| Auto Loader / ingestion | `ingest_file` (landing zone, S3, HTTP), REST API, Postgres and MySQL connectors; file-arrival triggers run one ingest per new landing file | Implemented and tested (polling, no cloud notifications) |
-| Delta Live Tables / medallion pipelines | Plugin pipelines with steps, quality checks, quarantine, watermarks; declarative SQL models (`{{ ref() }}`, data tests, incremental) | Partially implemented (no streaming tables) |
-| Workflows / Jobs scheduling | Built-in scheduler: cron, table-change and file-arrival triggers, retries, backfills; Dagster executor in the full profile | Implemented and tested |
+| Incremental file ingestion | `ingest_file` (landing zone, S3, HTTP), REST API, Postgres and MySQL connectors; file-arrival triggers run one ingest per new landing file | Implemented and tested (polling, no cloud notifications) |
+| Declarative / medallion pipelines | Plugin pipelines with steps, quality checks, quarantine, watermarks; declarative SQL models (`{{ ref() }}`, data tests, incremental) | Partially implemented (no streaming tables) |
+| Job scheduling and triggers | Built-in scheduler: cron, table-change and file-arrival triggers, retries, backfills; Dagster executor in the full profile | Implemented and tested |
 | Expectations / data quality | Built-in per-run checks, Pandera contracts, SQL model data tests | Implemented and tested |
 | Lineage | Pipeline-recorded table lineage + OpenLineage events | Partially implemented |
-| Databricks SQL editor | SQL editor: history, saved queries, export, cancel, autocomplete | Implemented and tested (API); UI covered by browser test |
+| SQL editor | SQL editor: history, saved queries, export, cancel, autocomplete | Implemented and tested (API); UI covered by browser test |
 | SQL warehouses (serverless/distributed) | DuckDB (single node, both profiles); Trino on the same Polaris tables in the full profile, with the same SQL guard (ADR-0018) | Implemented and tested (single-node Trino; no autoscaling) |
 | Spark clusters | Spark 4.1 Connect and `./olh spark-submit` on Polaris tables, read-only and writer catalogs (full profile, ADR-0018) | Implemented and tested (single node; no cluster manager) |
 | Notebooks | Marimo editor per project behind platform auth; headless runs as the caller (ADR-0019). JupyterLab planned | Implemented (Marimo, M3) |
-| Dashboards / AI/BI | Native dashboards: SELECT widgets checked at save and refresh, run with the refreshing user's role, cached (ADR-0020) | Implemented and tested (no Genie-style AI/BI) |
+| Dashboards | Native dashboards: SELECT widgets checked at save and refresh, run with the refreshing user's role, cached (ADR-0020) | Implemented and tested (no natural-language dashboards) |
 | MLflow tracking + registry | MLflow 3.18 server and registry behind platform auth (ADR-0022) | Implemented and tested |
 | ML runtime (GPU clusters, PyTorch) | `train_tabular` families incl. PyTorch MLP; GPU detection and opt-in CUDA build with GPU reservation on the host (ADR-0040) | Implemented (CPU tested in CI; GPU path not CI-tested) |
 | Feature store | Feature views over Iceberg tables, point-in-time training sets, as-of lookup API (ADR-0033); no online store | Partially implemented (offline only) |
 | Model serving | `/api/ml/models/{name}/predict` on MLflow pyfunc, as the caller (ADR-0036) | Implemented (CPU, in the API process) |
-| Databricks Assistant / Genie | SQL editor Ask panel: NL→SQL and explanations on a local model (opt-in Ollama, or any OpenAI-compatible endpoint); schemas only, never rows | Implemented and tested (single-turn; no chat or Genie-style spaces) |
+| Data assistant (natural language to SQL) | SQL editor Ask panel: NL→SQL and explanations on a local model (opt-in Ollama, or any OpenAI-compatible endpoint); schemas only, never rows | Implemented and tested (single-turn; no multi-turn chat) |
 | MCP / agent access | MCP server, read-only default (`/api/mcp`, ADR-0025, docs/mcp.md) | Implemented and tested (M7) |
 | SSO (SAML/OIDC), SCIM | OIDC single sign-on (Keycloak tested; groups → roles), SCIM 2.0 users and groups, single logout (RP-initiated and back-channel) (ADR-0032, ADR-0039) | Implemented and tested (no SAML) |
 | Audit logs | Control-plane audit log | Implemented and tested |
 | Tracing / query profiles | OpenTelemetry spans for requests, queries, pipeline runs and Polaris; opt-in Jaeger (ADR-0038) | Implemented and tested (no per-operator query profile) |
 | System tables / monitoring | Health/compute endpoints, `/api/metrics` and bundled Prometheus with alert rules (full profile); Grafana not bundled (AGPL) | Implemented; the Prometheus scrape test runs on the full profile only |
-| Repos / Git folders | – | Planned (after 1.0) |
-| Multi-cloud managed service, serverless compute, Photon | – | Unsupported (out of scope for self-hosted OSS) |
+| Git-backed workspace folders | – | Planned (after 1.0) |
+| Multi-cloud managed service, serverless compute, vectorised proprietary engine | – | Unsupported (out of scope for self-hosted OSS) |

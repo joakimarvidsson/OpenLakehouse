@@ -4,7 +4,7 @@
 - Date: 2026-10-11
 
 ## Context
-We need scheduling, a dependency graph, backfills, sensors and an API that the control plane can drive. It must model data assets (Iceberg tables, ML models), not only tasks, to give a Databricks-Workflows/DLT-like experience. See [component-matrix §5](../research/component-matrix.md#5-orchestration-transformation-ingestion).
+We need scheduling, a dependency graph, backfills, sensors and an API that the control plane can drive. It must model data assets (Iceberg tables, ML models), not only tasks, to give a managed-workflows and declarative-pipelines experience. See [component-matrix §5](../research/component-matrix.md#5-orchestration-transformation-ingestion).
 
 ## Decision
 **Dagster 1.13.x** (Apache-2.0; 1.13.26 on 2026-10-09) runs as its webserver, its daemon and user-code gRPC servers, on Postgres.

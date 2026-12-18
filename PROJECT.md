@@ -7,7 +7,7 @@ pipelines, ML lifecycle, governance and an AI/MCP layer, delivered as one unifie
 ## Principles
 - Entire core is free/open source (prefer Apache-2.0/MIT/BSD); licenses are verified, not assumed
   (see `docs/research/licensing.md`).
-- No mandatory SaaS, telemetry, paid API or vendor account. No Databricks/Snowflake dependency.
+- No mandatory SaaS, telemetry, paid API or vendor account. No dependency on a commercial data platform.
 - Open standards first: Iceberg, Parquet, SQL, REST/OpenAPI, OIDC, OpenTelemetry, OpenLineage.
 - Reuse established engines; integrate rather than fork.
 - Security is enforced by backend services and tested by bypassing the UI.
@@ -31,4 +31,4 @@ up to 128 GB RAM, RTX 3090). macOS development where dependencies permit. CPU-on
 | `DECISIONS.md` | index of ADRs (`docs/adr/`) |
 | `ACCEPTANCE.md` | acceptance gates and their automated tests |
 | `AGENTS.md` | instructions for coding agents working in this repo |
-| `docs/parity-matrix.md` | Databricks capability parity, with honest status |
+| `docs/capability-matrix.md` | Lakehouse capabilities and their honest status |

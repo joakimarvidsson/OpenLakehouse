@@ -19,6 +19,6 @@ We need one open table format that every engine we ship (DuckDB, Trino, Spark, a
 - The control plane enforces the default table properties on create.
 
 ## Alternatives
-- **Delta Lake** (4.4.1, Apache-2.0): strong in Spark/Databricks, but REST-catalog interoperability across DuckDB and Trino is weaker, and Unity OSS is Delta-first. Rejected as the primary format.
+- **Delta Lake** (4.4.1, Apache-2.0): strong in the Spark ecosystem, but REST-catalog interoperability across DuckDB and Trino is weaker, and Unity OSS is Delta-first. Rejected as the primary format.
 - **Apache Hudi / Paimon**: smaller multi-engine footprint for our engines. Rejected.
 - **DuckLake**: elegant, but DuckDB-centric. Deferred; it can be bridged from Iceberg with `iceberg_to_ducklake`.
