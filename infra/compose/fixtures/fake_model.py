@@ -7,6 +7,8 @@ the platform built the prompt from the live catalog:
   "count rows per symbol"  -> a grouped count over lakehouse.gld_markets.fct_daily_features (if in the prompt)
   "drop ..."               -> a DROP TABLE statement, every time (the platform must refuse it)
   explanations             -> a fixed sentence
+  agent requests (tools)   -> "how many feature rows": a run_sql tool call, then an answer quoting the row count
+                              from the tool result; "refresh markets": a propose_pipeline_run tool call
 
 GET /last returns the most recent request body, so tests can check what the platform sent to the model.
 """
@@ -18,6 +20,32 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 TABLE = "lakehouse.gld_markets.fct_daily_features"
 LAST: dict = {}
+
+
+def agent_step(messages: list[dict], tools: list[dict]) -> dict:
+    """One agent step (ADR-0045): a tool call, or the final answer once a tool result is in the conversation."""
+    question = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "").lower()
+    results = [m for m in messages if m["role"] == "tool"]
+    names = {t["function"]["name"] for t in tools}
+    if results:
+        try:
+            data = json.loads(results[-1]["content"])
+        except ValueError:
+            return {"content": f"The tool failed: {results[-1]['content'][:200]}"}
+        if "rows" in data:
+            return {"content": f"{TABLE} has {data['rows'][0][0]} rows."}
+        return {"content": "Done: " + results[-1]["content"][:200]}
+    if "how many feature rows" in question and "run_sql" in names:
+        args = {"sql": f"SELECT count(*) AS n FROM {TABLE}"}
+        return {"content": None, "tool_calls": [_call("run_sql", args)]}
+    if "refresh markets" in question and "propose_pipeline_run" in names:
+        args = {"pipeline": "markets_medallion", "params": {}, "reason": "You asked to refresh markets."}
+        return {"content": None, "tool_calls": [_call("propose_pipeline_run", args)]}
+    return {"content": "I cannot help with that using my tools."}
+
+
+def _call(name: str, args: dict) -> dict:
+    return {"id": "call-1", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}
 
 
 def answer(messages: list[dict]) -> str:
@@ -60,8 +88,11 @@ class Handler(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))) or b"{}")
         LAST.clear()
         LAST.update(body)
-        content = answer(body.get("messages", []))
-        return self._send(200, {"choices": [{"message": {"role": "assistant", "content": content}}]})
+        if body.get("tools") or any(m.get("role") == "tool" for m in body.get("messages", [])):
+            msg = agent_step(body.get("messages", []), body.get("tools") or [])
+        else:
+            msg = {"content": answer(body.get("messages", []))}
+        return self._send(200, {"choices": [{"message": {"role": "assistant", **msg}}]})
 
 
 if __name__ == "__main__":

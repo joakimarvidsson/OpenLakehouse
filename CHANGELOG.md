@@ -15,6 +15,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   which provider and model replied. `./olh assistant enable` picks a current open model for the host's RAM
   (small `bonsai-2:9b`, medium `inkling-2-mini:26b-a5b`, large `qwen4:35b-a3b`); `./olh assistant models` lists them.
   See docs/ai-models.md.
+- Workspace agent (ADR-0045): an Assistant page with a multi-turn chat that looks things up with the read-only tools
+  your role allows (catalog, lineage, quality, pipelines, runs, read-only SQL), as you and audited. It proposes
+  queries and pipeline runs; you open or approve them. Query results go only to a local model by default.
 
 ### Changed
 - Default local model is `inkling-2-mini:26b-a5b` (was `qwen2.5-coder:7b`); reasoning is off for the local model by

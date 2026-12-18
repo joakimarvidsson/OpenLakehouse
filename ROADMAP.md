@@ -111,9 +111,11 @@ Standing rule: always the latest state-of-the-art open-source tools and open-wei
 cloud (docs/ai-models.md).
 Done (ADR-0044): provider chain, local first then opted-in free cloud tiers with fallback; local tiers by host RAM;
 reasoning off locally. Tests: `apps/api/tests/test_llm.py`, `test_assistant_cli.py`, real-model `test_assistant_model.py`.
+Done (ADR-0045): workspace agent on the Assistant page: multi-turn, role-filtered read-only MCP tools as the user,
+proposals (query, pipeline run) the user approves, rows only to a local model. Tests: `test_agent.py`,
+`tests/e2e/test_17_assistant.py`, `tests/browser/test_assistant.py`, `Agent.test.tsx`, real-model `test_agent_model.py`.
 Next, in order:
-1. Workspace agent: multi-turn chat that calls tools (catalog, read-only SQL, profiling, lineage, run history) as the
-   signed-in user, audited, streaming; changes (transforms, pipeline runs) are proposals run only after approval.
+1. Agent: streaming answers, saved conversations, profiling and run-log tools.
 2. AI across the product: suggested table and column descriptions, data-quality checks, failed-run explanations,
    semantic search over table docs with local embeddings.
 3. External agents: OAuth for MCP clients, opt-in write tools behind the same approval step.

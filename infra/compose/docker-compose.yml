@@ -514,6 +514,9 @@ services:
       OLLAMA_HOST: 0.0.0.0:11434
       OLLAMA_KEEP_ALIVE: ${OLH_ASSISTANT_KEEP_ALIVE:-30m}
       OLLAMA_NUM_PARALLEL: "2"
+      # Context window per request (ADR-0045): Ollama's 4096 default is too small for the agent's tools and
+      # results. Larger windows need more memory (the tier memory limits allow for 16384).
+      OLLAMA_CONTEXT_LENGTH: ${OLH_ASSISTANT_CONTEXT_LENGTH:-16384}
     tmpfs:
       - /tmp:uid=65534,gid=65534
     volumes:

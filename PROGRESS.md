@@ -7,8 +7,11 @@ command output proves them.
 
 AI-native, step 1 (ADR-0044): `openlakehouse.llm` provider chain (local first, opted-in free cloud tiers on open
 models, fallback on failure), local tiers by host RAM in `./olh assistant`, reasoning off locally, Ollama 0.40.24.
-Real-model test: `bonsai-2:9b` on CPU 3 of 3 correct (85 s). Next (ROADMAP M9): tool-using workspace agent with
-approval for changes; AI features across the product; MCP OAuth and approved write tools.
+Real-model test: `bonsai-2:9b` on CPU 3 of 3 correct (85 s).
+AI-native, step 2 (ADR-0045): workspace agent (Assistant page, `POST /api/assistant/agent`): MCP tools as the user,
+proposals only, rows local-only. Real model: `bonsai-2:9b` on CPU found, described and queried a table and answered
+correctly (6 tool calls, ~145 s). Next (ROADMAP M9): streaming and saved conversations; AI features across the
+product; MCP OAuth and approved write tools.
 
 Release 1.0.1 prepared (1.0.0 was never tagged): versions, CHANGELOG `[1.0.1]`; release.yml completes a release
 drafted in GitHub's web interface. Publishing needs the tag `v1.0.1` on main (maintainer).

@@ -1,0 +1,200 @@
+"""Workspace agent (ADR-0045): tool loop as the caller, role-filtered tools, proposals only, rows stay local."""
+
+from __future__ import annotations
+
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import pytest
+from fastapi.testclient import TestClient
+from openlakehouse.lakehouse.query import QueryResult
+
+
+class ScriptedModel:
+    """OpenAI-compatible endpoint that replays scripted messages (text or tool calls) and records requests."""
+
+    def __init__(self):
+        self.script: list[dict] = []
+        self.requests: list[dict] = []
+        self.status = 200
+        model = self
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):  # noqa: N802
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                model.requests.append(body)
+                msg = model.script.pop(0) if model.script else {"content": "done"}
+                data = json.dumps({"choices": [{"message": {"role": "assistant", **msg}}]}).encode()
+                self.send_response(model.status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}/v1"
+
+
+def call(name, args, id_="c1"):
+    return {"tool_calls": [{"id": id_, "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]}
+
+
+@pytest.fixture
+def env(control_db, monkeypatch):
+    from openlakehouse.config import get_settings
+    from openlakehouse.db import User, session_scope
+    from openlakehouse.main import create_app
+    from openlakehouse.routers import catalog as catalog_routes
+    from openlakehouse.routers import mcp
+    from openlakehouse.routers import pipelines as pipeline_routes
+    from openlakehouse.security import hash_password, issue_token
+
+    local = ScriptedModel()
+    for k in ("FALLBACKS", "CLOUD_ROWS", "OPENROUTER_API_KEY"):
+        monkeypatch.delenv(f"OLH_ASSISTANT_{k}", raising=False)
+    monkeypatch.setenv("OLH_ASSISTANT_URL", local.url)
+    monkeypatch.setenv("OLH_ASSISTANT_MODEL", "tiny:1b")
+    get_settings.cache_clear()
+    sessions = {}
+    with session_scope() as db:
+        for role in ("viewer", "analyst", "engineer"):
+            u = User(username=role, display_name=role, role=role, password_hash=hash_password("x" * 12))
+            db.add(u)
+            db.flush()
+            sessions[role] = issue_token(u)[0]
+        db.commit()
+
+    sql_seen = []
+
+    class FakeQueries:
+        def execute(self, sql, access, limit, query_id=None, timeout_s=None, params=None, principal=None):
+            from openlakehouse.lakehouse.query import check_allowed
+
+            stype = check_allowed(sql, access)  # the real service's guard: raises SqlRejected for writes
+            sql_seen.append((sql, access, principal.username))
+            return QueryResult(
+                query_id=query_id or "q",
+                columns=[{"name": "n", "type": "BIGINT"}],
+                rows=[[42]],
+                row_count=1,
+                truncated=False,
+                elapsed_ms=3,
+                statement_type=stype,
+            )
+
+    monkeypatch.setattr(
+        catalog_routes, "list_tables", lambda ns, p, env: [{"namespace": ns, "name": "fct_orders", "layer": "gold"}]
+    )
+    monkeypatch.setattr(pipeline_routes, "list_pipelines", lambda p, db: [{"name": "markets_medallion"}])
+    monkeypatch.setattr(mcp, "query_service", lambda: FakeQueries())
+    client = TestClient(create_app(run_startup=False))
+
+    def turn(role, *texts):
+        msgs = [{"role": "user" if i % 2 == 0 else "assistant", "content": t} for i, t in enumerate(texts)]
+        return client.post(
+            "/api/assistant/agent", json={"messages": msgs}, headers={"Authorization": f"Bearer {sessions[role]}"}
+        )
+
+    yield {"turn": turn, "local": local, "sql": sql_seen}
+    local.server.shutdown()
+    get_settings.cache_clear()
+
+
+def _audit(action):
+    from openlakehouse.db import AuditEvent, session_scope
+
+    with session_scope() as db:
+        return [(e.username, e.outcome, e.resource) for e in db.query(AuditEvent).filter_by(action=action)]
+
+
+def test_tool_loop_answers_with_the_users_tools_and_is_audited(env):
+    env["local"].script = [
+        call("list_tables", {"namespace": "gld_sales"}),
+        call("run_sql", {"sql": "SELECT count(*) AS n FROM lakehouse.gld_sales.fct_orders"}, "c2"),
+        {"content": "<think>count</think>There are 42 orders in gld_sales.fct_orders."},
+    ]
+    r = env["turn"]("analyst", "How many orders are there?")
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert out["answer"] == "There are 42 orders in gld_sales.fct_orders."
+    assert [(s["tool"], s["ok"]) for s in out["steps"]] == [("list_tables", True), ("run_sql", True)]
+    assert out["executes"] is False and out["provider"] == "local" and out["model"] == "tiny:1b"
+    # The SQL ran on the read-only catalog as the user, not as a service account.
+    assert env["sql"] == [("SELECT count(*) AS n FROM lakehouse.gld_sales.fct_orders", "read", "analyst")]
+    first, last = env["local"].requests[0], env["local"].requests[-1]
+    names = {t["function"]["name"] for t in first["tools"]}
+    assert {"list_tables", "run_sql", "propose_query"} <= names and "propose_pipeline_run" not in names
+    assert "analyst" in first["messages"][0]["content"]
+    tool_msgs = [m for m in last["messages"] if m["role"] == "tool"]
+    assert [m["tool_call_id"] for m in tool_msgs] == ["c1", "c2"] and '"rows": [[42]]' in tool_msgs[1]["content"]
+    assert ("analyst", "allowed", "How many orders are there?") in _audit("assistant.agent")
+    assert {a[2] for a in _audit("mcp.tool")} >= {"list_tables", "run_sql"}
+
+
+def test_viewer_gets_no_sql_and_a_forbidden_tool_call_is_refused(env):
+    env["local"].script = [call("run_sql", {"sql": "SELECT 1"}), {"content": "I cannot query data."}]
+    out = env["turn"]("viewer", "Show me rows").json()
+    names = {t["function"]["name"] for t in env["local"].requests[0]["tools"]}
+    assert "run_sql" not in names and "preview_table" not in names and "list_tables" in names
+    assert out["steps"] == [{"tool": "run_sql", "arguments": {"sql": "SELECT 1"}, "ok": False}]
+    assert env["sql"] == []
+
+
+def test_writes_are_refused_and_changes_are_only_proposed(env):
+    env["local"].script = [
+        call("run_sql", {"sql": "DROP TABLE lakehouse.gld_sales.fct_orders"}),
+        call("propose_pipeline_run", {"pipeline": "nope", "reason": "x"}, "c2"),
+        call("propose_pipeline_run", {"pipeline": "markets_medallion", "params": {"days": 5}, "reason": "stale"}, "c3"),
+        call("propose_query", {"title": "Orders", "sql": "SELECT * FROM lakehouse.gld_sales.fct_orders"}, "c4"),
+        {"content": "I proposed a run and a query."},
+    ]
+    out = env["turn"]("engineer", "Refresh markets and drop orders").json()
+    assert [s["ok"] for s in out["steps"]] == [False, False, True, True]
+    assert out["proposals"] == [
+        {"kind": "pipeline_run", "pipeline": "markets_medallion", "params": {"days": 5}, "reason": "stale"},
+        {"kind": "query", "title": "Orders", "sql": "SELECT * FROM lakehouse.gld_sales.fct_orders"},
+    ]
+    tool_texts = [m["content"] for m in env["local"].requests[-1]["messages"] if m["role"] == "tool"]
+    assert "rejected" in tool_texts[0].lower() and "unknown pipeline" in tool_texts[1]
+    assert env["sql"] == []  # the DROP never reached the engine; nothing was started
+
+
+def test_rows_never_go_to_a_cloud_fallback_unless_allowed(env, monkeypatch):
+    from openlakehouse import llm
+    from openlakehouse.config import get_settings
+
+    cloud = ScriptedModel()
+    monkeypatch.setitem(llm.CLOUD_PRESETS, "openrouter", llm.Preset("openrouter", cloud.url, "m:free", "x", "x"))
+    monkeypatch.setenv("OLH_ASSISTANT_FALLBACKS", "openrouter")
+    monkeypatch.setenv("OLH_ASSISTANT_OPENROUTER_API_KEY", "k")  # pragma: allowlist secret
+    get_settings.cache_clear()
+    env["local"].status = 503  # local model down: the cloud fallback answers the first step
+    cloud.script = [call("run_sql", {"sql": "SELECT 1 AS n"})]
+    r = env["turn"]("analyst", "count")
+    assert r.status_code == 502 and "only sent to a local model" in r.json()["detail"]
+    assert "local: HTTP 503" in r.json()["detail"]
+    assert len(cloud.requests) == 1  # the follow-up holding the rows was not sent to the cloud
+
+    monkeypatch.setenv("OLH_ASSISTANT_CLOUD_ROWS", "true")
+    get_settings.cache_clear()
+    cloud.script = [call("run_sql", {"sql": "SELECT 1 AS n"}), {"content": "42"}]
+    out = env["turn"]("analyst", "count").json()
+    assert out["answer"] == "42" and out["provider"] == "openrouter"
+    cloud.server.shutdown()
+
+
+def test_steps_are_bounded_and_history_is_validated(env, monkeypatch):
+    from openlakehouse.config import get_settings
+
+    monkeypatch.setenv("OLH_ASSISTANT_AGENT_MAX_STEPS", "2")
+    get_settings.cache_clear()
+    env["local"].script = [call("list_pipelines", {}), call("list_pipelines", {}, "c2"), {"content": "stopped"}]
+    out = env["turn"]("viewer", "loop forever").json()
+    assert len(out["steps"]) == 2 and out["answer"] == "stopped"
+    assert "tools" not in env["local"].requests[-1]  # the last step must answer
+    assert env["turn"]("viewer", "q", "a").status_code == 422  # last message must be the user's

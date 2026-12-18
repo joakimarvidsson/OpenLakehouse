@@ -2,6 +2,8 @@ import { envQuery } from "../lib/environment";
 import { download, request } from "./client";
 import type {
   ApiToken,
+  AgentMessage,
+  AgentTurn,
   AssistantExplanation,
   AssistantSql,
   AssistantStatus,
@@ -146,6 +148,8 @@ export const api = {
     request<AssistantSql>("/assistant/sql", { method: "POST", body, signal }),
   assistantExplain: (body: { sql: string; engine?: string }, signal?: AbortSignal) =>
     request<AssistantExplanation>("/assistant/explain", { method: "POST", body, signal }),
+  agentTurn: (messages: AgentMessage[], signal?: AbortSignal) =>
+    request<AgentTurn>("/assistant/agent", { method: "POST", body: { messages }, signal }),
 
   dashboards: (project?: string) => request<DashboardSummary[]>("/dashboards", { query: { project } }),
   dashboard: (id: string) => request<Dashboard>(`/dashboards/${enc(id)}`),

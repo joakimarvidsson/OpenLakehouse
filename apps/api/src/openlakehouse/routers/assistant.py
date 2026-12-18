@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
-from .. import assistant, llm
+from .. import agent, assistant, llm
 from ..security import Analyst, Viewer, audit
 
 router = APIRouter(prefix="/assistant", tags=["assistant"])
@@ -82,4 +82,38 @@ async def suggest_sql(body: SqlIn, p: Analyst) -> dict[str, Any]:
 async def explain(body: ExplainIn, p: Analyst) -> dict[str, Any]:
     out = await run_in_threadpool(_call, assistant.explain_sql, body.sql, body.engine)
     audit("assistant.explain", "allowed", p.username, body.sql[:300])
+    return out
+
+
+class ChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=20_000)
+
+
+class AgentIn(BaseModel):
+    messages: list[ChatMessage] = Field(min_length=1, max_length=40)
+
+
+def _agent(p, history: list[dict[str, str]]) -> dict[str, Any]:
+    try:
+        return agent.run(p, history).out()
+    except llm.ModelUnavailable as e:
+        raise assistant.AssistantUnavailable(str(e)) from None
+
+
+@router.post("/agent")
+async def agent_turn(body: AgentIn, p: Viewer) -> dict[str, Any]:
+    """One turn of the workspace agent (ADR-0045): tools run as the caller, read-only; changes come back as
+    proposals the user carries out themselves."""
+    if body.messages[-1].role != "user":
+        raise HTTPException(422, "the last message must be the user's")
+    history = [m.model_dump() for m in body.messages]
+    out = await run_in_threadpool(_call, _agent, p, history)
+    audit(
+        "assistant.agent",
+        "allowed",
+        p.username,
+        body.messages[-1].content[:300],
+        f"steps={len(out['steps'])} proposals={len(out['proposals'])} model={out['model']} via={out['provider']}",
+    )
     return out
