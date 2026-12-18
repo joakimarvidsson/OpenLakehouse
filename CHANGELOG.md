@@ -21,6 +21,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   `server/discover`, checked routing headers) as well as the older versions, on the same URL.
 - Agents can also ask for a pipeline schedule or new data tests on a SQL model (ADR-0054). These are approved on
   the Assistant page like other requests. AI tools can list SQL models with `list_models`.
+- The assistant remembers your preferences (ADR-0057): when you say something like "always report amounts in EUR",
+  it offers to remember it, and it saves the note only if you click Remember. The Assistant page lists the notes,
+  and you can forget any of them.
 - "Always allow" for routine runs (ADR-0056): when you approve a pipeline run that a connected app asked for, you
   can let that app start the same run again without asking (at most 6 times an hour). Settings, Connected apps
   lists these rules and removes them; disconnecting the app ends them.

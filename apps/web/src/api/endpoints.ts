@@ -4,6 +4,7 @@ import type {
   ApiToken,
   ActionRequest,
   ActionRule,
+  AgentMemory,
   OAuthAuthorizeCheck,
   OAuthGrant,
   AgentMessage,
@@ -323,6 +324,9 @@ export const api = {
   actions: (status?: ActionRequest["status"]) => request<ActionRequest[]>("/actions", { query: { status } }),
   approveAction: (id: string, alwaysAllow = false) =>
     request<ActionRequest>(`/actions/${enc(id)}/approve`, { method: "POST", body: alwaysAllow ? { always_allow: true } : undefined }),
+  agentMemories: () => request<AgentMemory[]>("/assistant/memories"),
+  saveAgentMemory: (note: string) => request<AgentMemory>("/assistant/memories", { method: "POST", body: { note } }),
+  forgetAgentMemory: (id: string) => request<void>(`/assistant/memories/${enc(id)}`, { method: "DELETE" }),
   actionRules: () => request<ActionRule[]>("/actions/rules"),
   deleteActionRule: (id: string) => request<void>(`/actions/rules/${enc(id)}`, { method: "DELETE" }),
   rejectAction: (id: string) => request<ActionRequest>(`/actions/${enc(id)}/reject`, { method: "POST" }),
