@@ -103,7 +103,8 @@ jobs:
     # Emulated builds are slow: only when an image's inputs changed (scripts/ci_scope.py), never again on main.
     if: needs.changes.outputs.arm64 == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    # Normally ~30 min; a hung emulated build must not burn two hours of minutes (ADR-0042).
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v7.0.1
       - name: Free runner disk

@@ -20,6 +20,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 ### Changed
 - CI runs acceptance and the arm64 image builds only for ready pull requests whose changes need them, and not again
   after merging (ADR-0042).
+- The web image's bundle is built on the build host's platform (`--platform=$BUILDPLATFORM`): multi-platform builds
+  no longer run Node under emulation, which crashed under QEMU.
 
 ## [1.0.0] - 2026-12-14
 
