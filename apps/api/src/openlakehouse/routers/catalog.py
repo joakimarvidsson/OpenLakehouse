@@ -111,6 +111,58 @@ def get_table(ns: str, table: str, p: Viewer, env: Env) -> dict[str, Any]:
     return {**table_detail(_load(ns, table, p, env)), "environment": env}
 
 
+class DocsIn(BaseModel):
+    comment: str | None = Field(None, max_length=1000, description="Table description; empty removes it")
+    columns: dict[str, str] = Field(default_factory=dict, max_length=500, description="Column name to description")
+
+
+def upstream_of(db: Session, env: str, ns: str, table: str) -> list[str]:
+    """Names of the tables a table was last built from, from recorded lineage (most recent first, deduplicated)."""
+    ident = scoped_ident(env, _ident(ns, table))
+    edges = db.scalars(select(LineageEdge).where(LineageEdge.target == ident).order_by(desc(LineageEdge.at))).all()
+    return list(dict.fromkeys(e.source for e in edges))[:10]
+
+
+@router.put("/tables/{ns}/{table}/docs")
+def set_docs(ns: str, table: str, body: DocsIn, p: Engineer, env: Env) -> dict[str, Any]:
+    """Set the table description and column descriptions in one Iceberg commit (ADR-0046). Only metadata
+    changes: no data files are written."""
+    ident = _ident(ns, table)
+    try:
+        tbl = principal_catalog(p, env, "write").load_table(ident)
+    except (NoSuchTableError, NoSuchNamespaceError):
+        raise HTTPException(404, f"Table {ident} not found") from None
+    names = {f.name for f in tbl.schema().fields}
+    unknown = sorted(set(body.columns) - names)
+    if unknown:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"Unknown columns: {', '.join(unknown[:5])}")
+    too_long = sorted(k for k, v in body.columns.items() if len(v) > 500)
+    if too_long:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, f"Descriptions over 500 characters: {', '.join(too_long[:5])}"
+        )
+    current = {f.name: f.doc or "" for f in tbl.schema().fields}
+    changed = {k: v.strip() for k, v in body.columns.items() if v.strip() != current[k]}
+    with tbl.transaction() as tx:
+        if body.comment is not None:
+            if body.comment.strip():
+                tx.set_properties(comment=body.comment.strip())
+            elif "comment" in tbl.properties:
+                tx.remove_properties("comment")
+        if changed:
+            with tx.update_schema() as us:
+                for name, doc in changed.items():
+                    us.update_column(name, doc=doc)
+    audit(
+        "catalog.docs",
+        "allowed",
+        p.username,
+        f"{env}:{ident}",
+        f"comment={'set' if body.comment is not None else 'kept'} columns={len(changed)}",
+    )
+    return {**table_detail(tbl.refresh()), "environment": env}
+
+
 @router.get("/tables/{ns}/{table}/preview", response_model=ResultSet)
 def preview(
     ns: str,

@@ -73,6 +73,8 @@ import type {
   StartRunOptions,
   TableAccess,
   TableDetail,
+  TableDocsDraft,
+  TableDocsIn,
   TableProfile,
   TableRef,
   TrainingSet,
@@ -148,6 +150,10 @@ export const api = {
     request<AssistantSql>("/assistant/sql", { method: "POST", body, signal }),
   assistantExplain: (body: { sql: string; engine?: string }, signal?: AbortSignal) =>
     request<AssistantExplanation>("/assistant/explain", { method: "POST", body, signal }),
+  describeTable: (table: string, environment?: string) =>
+    request<TableDocsDraft>("/assistant/describe", { method: "POST", body: { table, environment: environment || "prod" } }),
+  setTableDocs: (ns: string, table: string, body: TableDocsIn, env?: string) =>
+    request<TableDetail>(`${tablePath(ns, table)}/docs`, { method: "PUT", body, query: { environment: envQuery(env) } }),
   agentTurn: (messages: AgentMessage[], signal?: AbortSignal) =>
     request<AgentTurn>("/assistant/agent", { method: "POST", body: { messages }, signal }),
 

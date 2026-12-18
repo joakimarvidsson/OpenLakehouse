@@ -7,6 +7,7 @@ the platform built the prompt from the live catalog:
   "count rows per symbol"  -> a grouped count over lakehouse.gld_markets.fct_daily_features (if in the prompt)
   "drop ..."               -> a DROP TABLE statement, every time (the platform must refuse it)
   explanations             -> a fixed sentence
+  table documentation      -> "The <column> column." for every column listed in the request (ADR-0046)
   agent requests (tools)   -> "how many feature rows": a run_sql tool call, then an answer quoting the row count
                               from the tool result; "refresh markets": a propose_pipeline_run tool call
 
@@ -53,6 +54,11 @@ def answer(messages: list[dict]) -> str:
     question = next((m["content"] for m in messages if m["role"] == "user"), "").lower()
     if system.startswith("Explain"):
         return "Counts the rows for each symbol."
+    if system.startswith("You document tables"):
+        user = next((m["content"] for m in messages if m["role"] == "user"), "")
+        names = [line[2:].split(" ", 1)[0] for line in user.splitlines() if line.startswith("- ")]
+        table = user.splitlines()[0].removeprefix("Table: ")
+        return json.dumps({"table": f"Documentation for {table}.", "columns": {n: f"The {n} column." for n in names}})
     if "drop" in question:
         return json.dumps({"sql": f"DROP TABLE {TABLE}", "explanation": "Drops the table."})
     if "count rows per symbol" in question:

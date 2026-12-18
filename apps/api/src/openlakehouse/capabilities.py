@@ -325,6 +325,14 @@ CAPABILITIES: list[dict[str, Any]] = [
         "queries and pipeline runs come back as proposals the user approves; query results go only to a local "
         "model unless OLH_ASSISTANT_CLOUD_ROWS is set",
     ),
+    _c(
+        "ai",
+        "AI-drafted table documentation",
+        "implemented",
+        "M9",
+        "ADR-0046: Schema tab drafts table and column descriptions from metadata only (never rows); data "
+        "engineers review and save them as Iceberg docs in one metadata commit",
+    ),
 ]
 
 
@@ -338,6 +346,7 @@ _RUNTIME_ROWS = {
     "Experiment tracking and model registry (MLflow)": "mlflow",
     "AI-assisted SQL and explanations (local LLM)": "assistant",
     "Workspace agent (multi-turn, tool-using)": "assistant",
+    "AI-drafted table documentation": "assistant",
 }
 
 
