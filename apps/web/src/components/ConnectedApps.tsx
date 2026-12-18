@@ -10,13 +10,54 @@ export function claudeMcpOAuthCommand(origin?: string): string {
   return `claude mcp add --transport http openlakehouse ${mcpUrl(origin)}`;
 }
 
+/** "Always allow" rules (ADR-0056): runs a connected app may start without asking, and a way to remove them. */
+function AlwaysAllowed() {
+  const qc = useQueryClient();
+  const rules = useQuery({ queryKey: ["action-rules"], queryFn: api.actionRules });
+  const remove = useMutation({
+    mutationFn: api.deleteActionRule,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["action-rules"] }),
+  });
+  const list = Array.isArray(rules.data) ? rules.data : [];
+  if (list.length === 0) return null;
+  return (
+    <div className="stack" data-testid="action-rules">
+      <h3 className="small">Always allowed</h3>
+      <p className="muted small">These apps start these runs without asking you, up to 6 times an hour each. Disconnecting an app removes its rules.</p>
+      <ul className="list-plain">
+        {list.map((r) => (
+          <li key={r.id} className="row-wrap" data-testid={`action-rule-${r.id}`}>
+            <span>
+              <strong>{r.client}</strong> may start <code>{r.match.pipeline}</code>
+              {Object.keys(r.match.params).length > 0 && <> with {JSON.stringify(r.match.params)}</>}
+              <span className="muted small"> · used {r.uses} time{r.uses === 1 ? "" : "s"}</span>
+            </span>
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={remove.isPending}
+              onClick={() => remove.mutate(r.id)}
+              data-testid={`action-rule-remove-${r.id}`}
+            >
+              Remove
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** Settings > Connected apps: AI tools the user signed in to the MCP server, with a way to disconnect them. */
 export function ConnectedAppsTab() {
   const qc = useQueryClient();
   const grants = useQuery({ queryKey: ["oauth-grants"], queryFn: api.oauthGrants });
   const revoke = useMutation({
     mutationFn: api.revokeOAuthGrant,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["oauth-grants"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["oauth-grants"] });
+      qc.invalidateQueries({ queryKey: ["action-rules"] });
+    },
   });
   return (
     <div className="grid-2">
@@ -73,6 +114,7 @@ export function ConnectedAppsTab() {
             )
           }
         </QueryView>
+        <AlwaysAllowed />
       </Card>
       <Card title="Connect an AI tool">
         <div className="stack">

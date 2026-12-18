@@ -18,12 +18,15 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .config import PROD, get_settings
-from .db import ActionRequest
+from .db import ActionRequest, ActionRule
 from .security import Principal
 
 KINDS = ("pipeline_run", "table_docs", "schedule", "model_tests")
 WRITE_SCOPE = "mcp:write"
 MAX_PENDING = 20  # per person, so a runaway agent cannot flood the approval list
+RULE_KINDS = ("pipeline_run",)  # kinds an "always allow" rule may cover (ADR-0056)
+RULE_PER_HOUR = 6  # auto-approvals per rule per hour; more wait for the person as usual
+MAX_RULES = 20  # per person
 
 
 def _now() -> datetime:
@@ -74,6 +77,7 @@ def create(p: Principal, kind: str, payload: dict[str, Any], reason: str, db: Se
         client=(p.client or "connected app")[:200],
         kind=kind,
         payload=payload,
+        grant_id=p.grant_id or None,
         reason=reason[:1000],
         status="pending",
         expires_at=_now() + timedelta(hours=get_settings().mcp_request_ttl_hours),
@@ -282,6 +286,97 @@ def approve(row: ActionRequest, p: Principal, db: Session) -> dict[str, Any]:
     row.result, row.decided_at = result, _now()
     db.commit()
     return result
+
+
+# --- "always allow" rules (ADR-0056) ------------------------------------------------------------------------------
+
+
+def _match(row: ActionRequest) -> dict[str, Any]:
+    return {"pipeline": row.payload["pipeline"], "params": row.payload.get("params") or {}}
+
+
+def add_rule(row: ActionRequest, db: Session) -> ActionRule:
+    """Always allow requests like ``row`` (an approved pipeline run) from the same app connection."""
+    if row.kind not in RULE_KINDS:
+        raise ValueError("only pipeline runs can be always allowed")
+    if row.status != "approved":
+        raise ValueError("approve the request first")
+    if not row.grant_id:
+        raise ValueError("this request did not come from a connected app")
+    match = _match(row)
+    rules = list_rules(row.requester_id, db)
+    for r in rules:
+        if r.grant_id == row.grant_id and r.kind == row.kind and r.match == match:
+            return r
+    if len(rules) >= MAX_RULES:
+        raise ValueError(f"you already have {MAX_RULES} always-allow rules; remove one first")
+    rule = ActionRule(user_id=row.requester_id, grant_id=row.grant_id, client=row.client, kind=row.kind, match=match)
+    db.add(rule)
+    db.commit()
+    return rule
+
+
+def list_rules(user_id: str, db: Session) -> list[ActionRule]:
+    """The person's rules whose app connection is still live (a disconnected app's rules no longer apply)."""
+    from .oauth import grants_of
+
+    live = {g.id for g in grants_of(user_id, db)}
+    rows = db.scalars(select(ActionRule).where(ActionRule.user_id == user_id).order_by(ActionRule.created_at)).all()
+    return [r for r in rows if r.grant_id in live]
+
+
+def delete_rule(rule_id: str, user_id: str, db: Session) -> None:
+    rule = db.get(ActionRule, rule_id)
+    if rule is None or rule.user_id != user_id:
+        raise LookupError("no such rule")
+    db.delete(rule)
+    db.commit()
+
+
+def rule_view(rule: ActionRule) -> dict[str, Any]:
+    return {
+        "id": rule.id,
+        "grant_id": rule.grant_id,
+        "client": rule.client,
+        "kind": rule.kind,
+        "match": rule.match,
+        "created_at": rule.created_at,
+        "uses": rule.uses,
+        "last_used_at": rule.last_used_at,
+    }
+
+
+def auto_approve(row: ActionRequest, p: Principal, db: Session) -> bool:
+    """Approve ``row`` at once when one of the person's rules for this app connection matches it exactly and the
+    rule is under its hourly limit. Runs as ``p`` with the person's current role, like a manual approval."""
+    if row.kind not in RULE_KINDS or not row.grant_id or row.status != "pending":
+        return False
+    match = _match(row)
+    rule = next(
+        (
+            r
+            for r in list_rules(row.requester_id, db)
+            if r.grant_id == row.grant_id and r.kind == row.kind and r.match == match
+        ),
+        None,
+    )
+    if rule is None or not p.has_role("engineer"):
+        return False
+    at = _now()
+    if rule.window_start is None or _aware(rule.window_start) < at - timedelta(hours=1):
+        rule.window_start, rule.window_uses = at, 0
+    if rule.window_uses >= RULE_PER_HOUR:
+        db.commit()
+        return False
+    rule.window_uses += 1
+    rule.uses = (rule.uses or 0) + 1
+    rule.last_used_at = at
+    db.commit()
+    result = approve(row, p, db)
+    result["rule_id"] = rule.id
+    row.result = dict(result)
+    db.commit()
+    return True
 
 
 def reject(row: ActionRequest, db: Session) -> None:

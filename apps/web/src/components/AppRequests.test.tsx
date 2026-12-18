@@ -128,6 +128,25 @@ describe("Requests from connected apps", () => {
     expect(tests).toHaveTextContent("expression: close_usd >= 0 (warn only)");
   });
 
+  it("approves with always allow", async () => {
+    const bodies: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        if (init?.method === "POST") {
+          bodies.push(init.body ? JSON.parse(String(init.body)) : null);
+          return json({ ...RUN, status: "approved", result: { run_id: "run-9" } });
+        }
+        return json([RUN, DOCS]);
+      }),
+    );
+    renderIt();
+    await userEvent.click(await screen.findByTestId("app-request-always-r1"));
+    expect(screen.queryByTestId("app-request-always-r2")).not.toBeInTheDocument(); // table docs: no rule
+    await userEvent.click(screen.getByTestId("app-request-approve-r1"));
+    await waitFor(() => expect(bodies).toEqual([{ always_allow: true }]));
+  });
+
   it("only engineers can approve", async () => {
     role.current = "analyst";
     vi.stubGlobal("fetch", vi.fn(async () => json([RUN])));

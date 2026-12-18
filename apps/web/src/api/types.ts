@@ -1076,6 +1076,18 @@ export interface ActionRequest {
   result: Record<string, unknown> | null;
 }
 
+/** "Always allow" rule (ADR-0056): this exact pipeline run from this app connection is approved at once. */
+export interface ActionRule {
+  id: string;
+  grant_id: string;
+  client: string;
+  kind: "pipeline_run";
+  match: { pipeline: string; params: Record<string, unknown> };
+  created_at: string;
+  uses: number;
+  last_used_at: string | null;
+}
+
 /** An app the user connected to the MCP server (Settings > Connected apps). */
 export interface OAuthGrant {
   id: string;

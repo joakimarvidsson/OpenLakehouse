@@ -37,6 +37,7 @@ describe("Connected apps", () => {
           grants = [];
           return new Response(null, { status: 204 });
         }
+        if (url.includes("/actions/rules")) return json([]);
         return json(grants);
       }),
     );
@@ -51,5 +52,44 @@ describe("Connected apps", () => {
     await userEvent.click(screen.getByTestId("app-revoke-g1"));
     await waitFor(() => expect(deleted[0]).toContain("/api/oauth/grants/g1"));
     expect(await screen.findByText("No connected apps")).toBeInTheDocument();
+  });
+
+  it("lists always-allow rules and removes one", async () => {
+    let rules = [
+      {
+        id: "r1",
+        grant_id: "g1",
+        client: "Example Agent",
+        kind: "pipeline_run",
+        match: { pipeline: "daily_prices", params: { days: 3 } },
+        created_at: "2026-12-18T10:00:00Z",
+        uses: 2,
+        last_used_at: null,
+      },
+    ];
+    const deleted: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === "DELETE") {
+          deleted.push(url);
+          rules = [];
+          return new Response(null, { status: 204 });
+        }
+        return json(url.includes("/actions/rules") ? rules : [GRANT]);
+      }),
+    );
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <ConnectedAppsTab />
+      </QueryClientProvider>,
+    );
+    const rule = await screen.findByTestId("action-rule-r1");
+    expect(rule).toHaveTextContent("Example Agent may start daily_prices with {\"days\":3}");
+    expect(rule).toHaveTextContent("used 2 times");
+    await userEvent.click(screen.getByTestId("action-rule-remove-r1"));
+    await waitFor(() => expect(deleted[0]).toContain("/api/actions/rules/r1"));
+    await waitFor(() => expect(screen.queryByTestId("action-rules")).not.toBeInTheDocument());
   });
 });
