@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import re
 import threading
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
-from .. import agent, assistant, llm
+from .. import agent, assistant, describe, llm
+from ..db import get_db
 from ..security import Analyst, Viewer, audit
+from . import catalog as catalog_routes
 
 router = APIRouter(prefix="/assistant", tags=["assistant"])
 
@@ -117,3 +120,37 @@ async def agent_turn(body: AgentIn, p: Viewer) -> dict[str, Any]:
         f"steps={len(out['steps'])} proposals={len(out['proposals'])} model={out['model']} via={out['provider']}",
     )
     return out
+
+
+class DescribeIn(BaseModel):
+    table: str = Field(pattern=r"^[a-z][a-z0-9_]{0,62}\.[a-z][a-z0-9_]{0,62}$", description="namespace.table")
+    environment: str = Field("prod", max_length=16)
+
+
+def _describe(ns: str, table: str, tbl: Any, upstream: list[str]) -> dict[str, Any]:
+    try:
+        return describe.suggest(ns, table, tbl, upstream)
+    except llm.ModelUnavailable as e:
+        raise assistant.AssistantUnavailable(str(e)) from None
+    except describe.DescribeFailed as e:
+        raise HTTPException(502, str(e)) from None
+
+
+@router.post("/describe")
+async def describe_table(body: DescribeIn, p: Viewer, db: Annotated[Session, Depends(get_db)]) -> dict[str, Any]:
+    """Draft a table description and column descriptions from the table's metadata (ADR-0046). Sends names,
+    types, existing descriptions and upstream table names, never rows; writes nothing."""
+    env = catalog_routes.environment_param(body.environment)
+    ns, table = body.table.split(".", 1)
+    tbl = catalog_routes._load(ns, table, p, env)
+    upstream = catalog_routes.upstream_of(db, env, ns, table)
+    out = await run_in_threadpool(_call, _describe, ns, table, tbl, upstream)
+    filled = sum(1 for c in out["columns"] if c["suggested"])
+    audit(
+        "assistant.describe",
+        "allowed",
+        p.username,
+        f"{env}:{body.table}",
+        f"columns={filled}/{len(out['columns'])} model={out['model']} via={out['provider']}",
+    )
+    return {**out, "environment": env}

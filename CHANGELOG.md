@@ -18,6 +18,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - Workspace agent (ADR-0045): an Assistant page with a multi-turn chat that looks things up with the read-only tools
   your role allows (catalog, lineage, quality, pipelines, runs, read-only SQL), as you and audited. It proposes
   queries and pipeline runs; you open or approve them. Query results go only to a local model by default.
+- Table documentation with AI (ADR-0046): "Suggest descriptions" on a table's Schema tab drafts a table description
+  and column descriptions from names and types (never rows); data engineers edit and save them as Iceberg docs.
 
 ### Changed
 - Default local model is `inkling-2-mini:26b-a5b` (was `qwen2.5-coder:7b`); reasoning is off for the local model by

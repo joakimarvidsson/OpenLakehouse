@@ -949,6 +949,21 @@ export interface AgentTurn {
   executes: false;
 }
 
+export interface TableDocsDraft {
+  table: string;
+  environment: string;
+  comment: { current: string; suggested: string };
+  columns: { name: string; type: string; current: string; suggested: string }[];
+  model: string;
+  provider: string;
+  writes: false;
+}
+
+export interface TableDocsIn {
+  comment?: string | null;
+  columns: Record<string, string>;
+}
+
 export interface AssistantExplanation {
   explanation: string;
   model: string;

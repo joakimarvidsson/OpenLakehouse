@@ -114,8 +114,10 @@ reasoning off locally. Tests: `apps/api/tests/test_llm.py`, `test_assistant_cli.
 Done (ADR-0045): workspace agent on the Assistant page: multi-turn, role-filtered read-only MCP tools as the user,
 proposals (query, pipeline run) the user approves, rows only to a local model. Tests: `test_agent.py`,
 `tests/e2e/test_17_assistant.py`, `tests/browser/test_assistant.py`, `Agent.test.tsx`, real-model `test_agent_model.py`.
+Done (ADR-0046): AI-drafted table and column descriptions on the Schema tab, saved by engineers. Tests:
+`test_describe.py`, e2e `test_describe_drafts_from_metadata_and_engineer_saves_it`, `SchemaDocs.test.tsx`.
 Next, in order:
 1. Agent: streaming answers, saved conversations, profiling and run-log tools.
-2. AI across the product: suggested table and column descriptions, data-quality checks, failed-run explanations,
+2. AI across the product: data-quality checks, failed-run explanations,
    semantic search over table docs with local embeddings.
 3. External agents: OAuth for MCP clients, opt-in write tools behind the same approval step.

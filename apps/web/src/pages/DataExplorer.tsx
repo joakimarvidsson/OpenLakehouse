@@ -238,33 +238,174 @@ function OverviewTab({ t }: { t: TableDetail }) {
   );
 }
 
-function SchemaTab({ t }: { t: TableDetail }) {
+type DocsDraft = {
+  comment: string;
+  columns: Record<string, string>;
+  via?: string;
+};
+
+export function SchemaTab({ t }: { t: TableDetail }) {
+  const { env } = useCatalogEnv();
+  const user = useUser();
+  const qc = useQueryClient();
+  const canSave = hasRole(user, "engineer");
+  const [draft, setDraft] = useState<DocsDraft | null>(null);
+  const current = (): DocsDraft => ({
+    comment: t.properties.comment ?? "",
+    columns: Object.fromEntries(t.schema.map((c) => [c.name, c.doc ?? ""])),
+  });
+  const suggest = useMutation({
+    mutationFn: () => api.describeTable(`${t.namespace}.${t.name}`, env),
+    onSuccess: (d) =>
+      setDraft({
+        comment: d.comment.suggested || d.comment.current,
+        columns: Object.fromEntries(
+          d.columns.map((c) => [c.name, c.suggested || c.current]),
+        ),
+        via: `${d.model} via ${d.provider}`,
+      }),
+  });
+  const save = useMutation({
+    mutationFn: (d: DocsDraft) =>
+      api.setTableDocs(
+        t.namespace,
+        t.name,
+        { comment: d.comment, columns: d.columns },
+        env,
+      ),
+    onSuccess: (updated) => {
+      qc.setQueryData(["table", t.namespace, t.name, env], updated);
+      setDraft(null);
+    },
+  });
+  const setCol = (name: string, v: string) =>
+    setDraft((d) => (d ? { ...d, columns: { ...d.columns, [name]: v } } : d));
+
   return (
-    <div className="table-scroll">
-      <table className="list" data-testid="schema-table">
-        <thead>
-          <tr>
-            <th scope="col" className="num">
-              ID
-            </th>
-            <th scope="col">Column</th>
-            <th scope="col">Type</th>
-            <th scope="col">Required</th>
-            <th scope="col">Description</th>
-          </tr>
-        </thead>
-        <tbody>
-          {t.schema.map((c) => (
-            <tr key={c.id}>
-              <td className="num muted">{c.id}</td>
-              <td className="mono">{c.name}</td>
-              <td className="mono">{c.type}</td>
-              <td>{c.required ? "yes" : "no"}</td>
-              <td>{c.doc ?? <span className="muted">—</span>}</td>
+    <div className="stack">
+      <div className="toolbar">
+        {draft ? (
+          <>
+            {canSave ? (
+              <button
+                type="button"
+                className="btn primary"
+                onClick={() => save.mutate(draft)}
+                disabled={save.isPending}
+                data-testid="docs-save"
+              >
+                {save.isPending ? "Saving…" : "Save descriptions"}
+              </button>
+            ) : (
+              <span className="muted small" data-testid="docs-readonly">
+                Only data engineers can save descriptions. Copy what you need,
+                or ask one to save it.
+              </span>
+            )}
+            <button
+              type="button"
+              className="btn"
+              onClick={() => setDraft(null)}
+              data-testid="docs-discard"
+            >
+              Discard
+            </button>
+            {draft.via && (
+              <span className="muted small" data-testid="docs-via">
+                Draft by {draft.via}. Review before saving.
+              </span>
+            )}
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => suggest.mutate()}
+              disabled={suggest.isPending}
+              data-testid="describe-table"
+              title="Drafts descriptions from column names and types. No table rows are sent."
+            >
+              <Icon name="chat" />{" "}
+              {suggest.isPending ? "Drafting…" : "Suggest descriptions"}
+            </button>
+            {canSave && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setDraft(current())}
+                data-testid="docs-edit"
+              >
+                Edit descriptions
+              </button>
+            )}
+          </>
+        )}
+      </div>
+      {suggest.isError && (
+        <p className="error" role="alert" data-testid="describe-error">
+          {errorMessage(suggest.error)}
+        </p>
+      )}
+      {save.isError && (
+        <p className="error" role="alert">
+          {errorMessage(save.error)}
+        </p>
+      )}
+      {draft ? (
+        <label className="field">
+          <span>Table description</span>
+          <textarea
+            rows={2}
+            maxLength={1000}
+            value={draft.comment}
+            onChange={(e) => setDraft({ ...draft, comment: e.target.value })}
+            data-testid="docs-comment"
+          />
+        </label>
+      ) : (
+        t.properties.comment && (
+          <p data-testid="table-comment">{t.properties.comment}</p>
+        )
+      )}
+      <div className="table-scroll">
+        <table className="list" data-testid="schema-table">
+          <thead>
+            <tr>
+              <th scope="col" className="num">
+                ID
+              </th>
+              <th scope="col">Column</th>
+              <th scope="col">Type</th>
+              <th scope="col">Required</th>
+              <th scope="col">Description</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {t.schema.map((c) => (
+              <tr key={c.id}>
+                <td className="num muted">{c.id}</td>
+                <td className="mono">{c.name}</td>
+                <td className="mono">{c.type}</td>
+                <td>{c.required ? "yes" : "no"}</td>
+                <td>
+                  {draft ? (
+                    <input
+                      aria-label={`Description of ${c.name}`}
+                      maxLength={500}
+                      value={draft.columns[c.name] ?? ""}
+                      onChange={(e) => setCol(c.name, e.target.value)}
+                      data-testid={`docs-col-${c.name}`}
+                    />
+                  ) : (
+                    (c.doc ?? <span className="muted">—</span>)
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

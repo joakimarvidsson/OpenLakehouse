@@ -99,3 +99,32 @@ def test_agent_only_proposes_a_pipeline_run(users):
     ]
     after = len(engineer.ok("GET", "/pipelines/runs", params={"pipeline": "markets_medallion", "limit": 100}))
     assert after == before  # nothing started until the user approves it in the UI
+
+
+@needs_model
+def test_describe_drafts_from_metadata_and_engineer_saves_it(users):
+    ref = "gld_markets.fct_daily_features"
+    out = users["viewer"].ok("POST", "/assistant/describe", json={"table": ref})
+    assert out["writes"] is False and out["comment"]["suggested"] == f"Documentation for {ref}."
+    assert all(c["suggested"] == f"The {c['name']} column." for c in out["columns"]), out
+    user_msg = _fixture_last()["messages"][1]["content"]
+    assert "- symbol " in user_msg and "Built from:" in user_msg
+
+    path = "/catalog/tables/gld_markets/fct_daily_features/docs"
+    assert users["analyst"].put(path, json={"columns": {"symbol": "x"}}).status_code == 403
+    engineer = users["engineer"]
+    before = engineer.ok("GET", "/catalog/tables/gld_markets/fct_daily_features")
+    old = {c["name"]: c["doc"] or "" for c in before["schema"]}
+    try:
+        saved = engineer.ok("PUT", path, json={"comment": "E2E docs.", "columns": {"symbol": "Ticker symbol."}})
+        assert saved["properties"]["comment"] == "E2E docs."
+        assert next(c for c in saved["schema"] if c["name"] == "symbol")["doc"] == "Ticker symbol."
+        assert saved["current_snapshot_id"] == before["current_snapshot_id"]  # metadata only, no new snapshot
+        rows = users["analyst"].ok("POST", "/sql/execute", json={"sql": f"SELECT count(*) FROM {TABLE}"})["rows"]
+        assert rows[0][0] > 0
+    finally:
+        engineer.ok(
+            "PUT",
+            path,
+            json={"comment": before["properties"].get("comment", ""), "columns": {"symbol": old["symbol"]}},
+        )
