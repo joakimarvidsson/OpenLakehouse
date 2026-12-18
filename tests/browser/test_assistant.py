@@ -34,3 +34,13 @@ def test_ask_suggests_sql_that_the_user_then_runs(page: Page, admin_password):
     expect(page.get_by_test_id("results-table")).to_contain_text("SYN")
     page.get_by_test_id("assistant-explain").click()
     expect(page.get_by_test_id("assistant-explanation")).to_contain_text("Counts the rows for each symbol.")
+
+
+def test_agent_chat_answers_and_only_proposes(page: Page, admin_password):
+    """Workspace agent (ADR-0045): the answer comes from a tool call on the live lakehouse."""
+    login(page, ADMIN, admin_password)
+    page.get_by_test_id("nav-assistant").click()
+    page.get_by_test_id("agent-input").fill("How many feature rows?")
+    page.get_by_test_id("agent-send").click()
+    expect(page.get_by_test_id("agent-assistant")).to_contain_text("lakehouse.gld_markets.fct_daily_features has")
+    expect(page.get_by_test_id("agent-steps")).to_contain_text("Used 1 tool")

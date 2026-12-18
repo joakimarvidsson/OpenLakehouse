@@ -136,10 +136,18 @@ def _call(p: Provider, messages: list[dict[str, Any]], tools: list[dict[str, Any
         raise ModelUnavailable(f"{p.name}: unexpected response") from None
 
 
-def complete(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None) -> Completion:
-    """One chat completion from the first provider in the chain that answers."""
-    chain = providers()
+def complete(
+    messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None, *, local_only: bool = False
+) -> Completion:
+    """One chat completion from the first provider in the chain that answers. ``local_only`` skips cloud
+    providers: callers set it when the messages hold table rows, which never leave the host by default."""
+    chain = [p for p in providers() if p.local or not local_only]
     if not chain:
+        if local_only and providers():
+            raise ModelUnavailable(
+                "This conversation holds table rows, which are only sent to a local model, and none is configured "
+                "(set OLH_ASSISTANT_URL, or OLH_ASSISTANT_CLOUD_ROWS=true to allow cloud fallbacks)"
+            )
         raise ModelUnavailable("The assistant is not configured (set OLH_ASSISTANT_URL or a cloud fallback)")
     errors = []
     for p in chain:
@@ -147,4 +155,6 @@ def complete(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None 
             return _call(p, messages, tools)
         except ModelUnavailable as e:
             errors.append(str(e))
+    if local_only and len(chain) < len(providers()):
+        errors.append("cloud fallbacks skipped: table rows are only sent to a local model (OLH_ASSISTANT_CLOUD_ROWS)")
     raise ModelUnavailable("; ".join(errors))

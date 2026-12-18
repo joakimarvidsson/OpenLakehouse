@@ -64,3 +64,38 @@ def test_explain(users):
     out = users["analyst"].ok("POST", "/assistant/explain", json={"sql": sql})
     assert out["explanation"] == "Counts the rows for each symbol."
     assert f"{TABLE}(symbol" in _fixture_last()["messages"][0]["content"]
+
+
+@needs_model
+def test_agent_answers_with_the_users_read_only_tools(users):
+    """Workspace agent (ADR-0045): the tool call runs on the live lakehouse as the analyst; the answer quotes it."""
+    analyst = users["analyst"]
+    want = analyst.ok("POST", "/sql/execute", json={"sql": f"SELECT count(*) FROM {TABLE}"})["rows"][0][0]
+    out = analyst.ok(
+        "POST", "/assistant/agent", json={"messages": [{"role": "user", "content": "How many feature rows?"}]}
+    )
+    assert out["answer"] == f"{TABLE} has {want} rows.", out
+    assert out["steps"] == [{"tool": "run_sql", "arguments": {"sql": f"SELECT count(*) AS n FROM {TABLE}"}, "ok": True}]
+    assert out["executes"] is False and out["proposals"] == []
+    # A viewer's agent has no SQL tool at all.
+    viewer = users["viewer"].ok(
+        "POST", "/assistant/agent", json={"messages": [{"role": "user", "content": "How many feature rows?"}]}
+    )
+    assert viewer["steps"] == [] and "cannot help" in viewer["answer"]
+
+
+@needs_model
+def test_agent_only_proposes_a_pipeline_run(users):
+    engineer = users["engineer"]
+    before = len(engineer.ok("GET", "/pipelines/runs", params={"pipeline": "markets_medallion", "limit": 100}))
+    out = engineer.ok("POST", "/assistant/agent", json={"messages": [{"role": "user", "content": "Refresh markets"}]})
+    assert out["proposals"] == [
+        {
+            "kind": "pipeline_run",
+            "pipeline": "markets_medallion",
+            "params": {},
+            "reason": "You asked to refresh markets.",
+        }
+    ]
+    after = len(engineer.ok("GET", "/pipelines/runs", params={"pipeline": "markets_medallion", "limit": 100}))
+    assert after == before  # nothing started until the user approves it in the UI

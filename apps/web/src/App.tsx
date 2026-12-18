@@ -9,6 +9,7 @@ const HomePage = lazy(() => import("./pages/Home"));
 const WorkspacePage = lazy(() => import("./pages/Workspace"));
 const DataExplorerPage = lazy(() => import("./pages/DataExplorer"));
 const SqlEditorPage = lazy(() => import("./pages/SqlEditor"));
+const AgentPage = lazy(() => import("./pages/Agent"));
 const PipelinesPage = lazy(() => import("./pages/Pipelines"));
 const RunDetailPage = lazy(() => import("./pages/RunDetail"));
 const SchedulesPage = lazy(() => import("./pages/Schedules"));
@@ -63,6 +64,7 @@ export function App() {
         <Route path="data" element={<Page><DataExplorerPage /></Page>} />
         <Route path="data/:ns/:table" element={<Page><DataExplorerPage /></Page>} />
         <Route path="sql" element={<Page><SqlEditorPage /></Page>} />
+        <Route path="assistant" element={<Page><AgentPage /></Page>} />
         <Route path="transforms" element={<Page><TransformsPage /></Page>} />
         <Route path="pipelines" element={<Page><PipelinesPage /></Page>} />
         <Route path="pipelines/runs/:runId" element={<Page><RunDetailPage /></Page>} />

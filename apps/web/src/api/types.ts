@@ -930,6 +930,25 @@ export interface AssistantSql {
   attempts: number;
 }
 
+/** Workspace agent (ADR-0045): one turn; tools ran read-only as the user, changes come back as proposals. */
+export interface AgentMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export type AgentProposal =
+  | { kind: "query"; title: string; sql: string }
+  | { kind: "pipeline_run"; pipeline: string; params: Record<string, unknown>; reason: string };
+
+export interface AgentTurn {
+  answer: string;
+  steps: { tool: string; arguments: Record<string, unknown>; ok: boolean }[];
+  proposals: AgentProposal[];
+  model: string | null;
+  provider: string | null;
+  executes: false;
+}
+
 export interface AssistantExplanation {
   explanation: string;
   model: string;

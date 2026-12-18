@@ -166,6 +166,10 @@ class Settings(BaseSettings):
     # Free-first fallback (ADR-0044): cloud providers tried in this order after the local endpoint, each only when
     # its API key is set (they receive the same question and schemas as the local model). See llm.CLOUD_PRESETS.
     assistant_fallbacks: str = ""
+    # The workspace agent (ADR-0045) can read query results. Those rows go only to the local model unless this is
+    # set: a cloud fallback then receives them too.
+    assistant_cloud_rows: bool = False
+    assistant_agent_max_steps: int = Field(8, ge=1, le=20)
     assistant_openrouter_api_key: SecretStr | None = None
     assistant_openrouter_model: str | None = None
     assistant_cerebras_api_key: SecretStr | None = None

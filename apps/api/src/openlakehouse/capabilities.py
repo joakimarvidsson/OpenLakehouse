@@ -316,6 +316,15 @@ CAPABILITIES: list[dict[str, Any]] = [
         "via `./olh assistant enable`), then opted-in free cloud tiers with fallback. Sends the question and "
         "readable table schemas, never rows; suggestions are checked by the SQL guard and never executed",
     ),
+    _c(
+        "ai",
+        "Workspace agent (multi-turn, tool-using)",
+        "implemented",
+        "M9",
+        "ADR-0045: Assistant page; uses the read-only MCP tools the user's role allows, as the user, audited; "
+        "queries and pipeline runs come back as proposals the user approves; query results go only to a local "
+        "model unless OLH_ASSISTANT_CLOUD_ROWS is set",
+    ),
 ]
 
 
@@ -328,6 +337,7 @@ _RUNTIME_ROWS = {
     "Notebooks (Marimo)": "notebooks",
     "Experiment tracking and model registry (MLflow)": "mlflow",
     "AI-assisted SQL and explanations (local LLM)": "assistant",
+    "Workspace agent (multi-turn, tool-using)": "assistant",
 }
 
 

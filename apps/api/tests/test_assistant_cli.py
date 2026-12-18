@@ -133,4 +133,5 @@ def test_ollama_service_is_opt_in_unprivileged_and_not_published(tmp_path):
     svc = _config(tmp_path, COMPOSE, profiles=("lite", "assistant"))["services"]["ollama"]
     assert svc["user"] == "65534:65534" and svc["read_only"] is True
     assert not svc.get("ports")
+    assert int(svc["environment"]["OLLAMA_CONTEXT_LENGTH"]) >= 16384  # room for the agent's tools and results
     assert svc["networks"] == {"lakehouse": None} or list(svc["networks"]) == ["lakehouse"]
