@@ -55,6 +55,8 @@ OLH_MAINTENANCE_ORPHAN_MIN_AGE_S=10
 # Workspace assistant (ADR-0030) against the scripted model fixture that scripts/test-e2e.sh starts.
 OLH_ASSISTANT_URL=http://olh-fake-model:8000/v1
 OLH_ASSISTANT_MODEL=fake-model
+# MCP write tools (ADR-0052): agents may request changes that the user approves; tested by tests/e2e/test_13_mcp.py.
+OLH_MCP_WRITE_TOOLS=true
 # Single sign-on (ADR-0032) against the Keycloak test realm that scripts/test-e2e.sh starts (fixture credentials).
 OLH_OIDC_ISSUER=http://olh-keycloak:8080/realms/openlakehouse
 OLH_OIDC_CLIENT_ID=openlakehouse-workspace

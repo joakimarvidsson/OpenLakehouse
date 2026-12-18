@@ -317,6 +317,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "ai",
+        "Agents request changes you approve (MCP write tools)",
+        "implemented",
+        "M9",
+        "ADR-0052: opt-in request_pipeline_run / request_table_docs for OAuth-connected people with mcp:write; "
+        "approved on the Assistant page and run as you",
+    ),
+    _c(
+        "ai",
         "AI-assisted SQL and explanations (local LLM)",
         "implemented",
         "M7",

@@ -59,6 +59,7 @@ describe("OAuth consent (MCP clients)", () => {
     expect(screen.getByTestId("oauth-client-host")).toHaveTextContent("agent.example.com");
     expect(screen.getByTestId("oauth-redirect-host")).toHaveTextContent("127.0.0.1");
     expect(screen.getByTestId("oauth-details")).toHaveTextContent("run read-only SQL");
+    expect(screen.queryByTestId("oauth-write")).not.toBeInTheDocument();
     expect(calls[0]!.url).toContain("/api/oauth/authorize?");
     expect(calls[0]!.url).toContain("client_id=https%3A%2F%2Fagent.example.com%2Fclient.json");
     expect(goTo).not.toHaveBeenCalled();
@@ -77,11 +78,12 @@ describe("OAuth consent (MCP clients)", () => {
           bodies.push(JSON.parse(String(init.body)));
           return json({ redirect: "http://127.0.0.1:5/cb?error=access_denied" });
         }
-        return json({ request: { ...VIEW, kind: "registered", client_host: "" }, error_redirect: null });
+        return json({ request: { ...VIEW, kind: "registered", client_host: "", scope: "mcp mcp:write" }, error_redirect: null });
       }),
     );
     renderPage();
     expect(await screen.findByTestId("oauth-unverified")).toBeInTheDocument();
+    expect(screen.getByTestId("oauth-write")).toHaveTextContent("Nothing changes until you approve");
     await userEvent.click(screen.getByTestId("oauth-deny"));
     await waitFor(() => expect(goTo).toHaveBeenCalledWith("http://127.0.0.1:5/cb?error=access_denied"));
     expect(bodies[0]).toMatchObject({ approve: false });

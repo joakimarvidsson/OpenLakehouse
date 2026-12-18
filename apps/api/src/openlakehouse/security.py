@@ -78,6 +78,10 @@ class Principal:
     scope: str = "session"
     # Session epoch of the user when the token was issued (ADR-0039); scoped tokens inherit it.
     epoch: int = 0
+    # OAuth scopes of an MCP access token (ADR-0051/0052), e.g. ("mcp", "mcp:write"); empty for other tokens.
+    oauth_scopes: tuple[str, ...] = ()
+    # The connected app an MCP access token was issued to (its name), for approval requests.
+    client: str = ""
 
     def has_role(self, minimum: str) -> bool:
         return ROLE_RANK[self.role] >= ROLE_RANK[minimum]

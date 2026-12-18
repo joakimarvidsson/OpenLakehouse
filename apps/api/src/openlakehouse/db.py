@@ -292,6 +292,25 @@ class OAuthGrant(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class ActionRequest(Base):
+    """A change an external agent asked for through an MCP write tool (ADR-0052). Nothing happens until the person
+    who connected the agent approves it in the workspace; approval runs it as that person."""
+
+    __tablename__ = "action_requests"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    requester_id: Mapped[str] = mapped_column(String(32), index=True)
+    requester: Mapped[str] = mapped_column(String(64))
+    client: Mapped[str] = mapped_column(String(200))  # the connected app's name, or "workspace session"
+    kind: Mapped[str] = mapped_column(String(32))  # pipeline_run | table_docs
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    reason: Mapped[str] = mapped_column(String(1000), default="")
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+
+
 class AuditEvent(Base):
     __tablename__ = "audit_events"
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)

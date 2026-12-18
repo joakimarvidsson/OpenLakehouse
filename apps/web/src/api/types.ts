@@ -1061,6 +1061,21 @@ export interface OAuthAuthorizeCheck {
   error_redirect: string | null;
 }
 
+/** A change a connected app asked for through an MCP write tool (ADR-0052). */
+export interface ActionRequest {
+  id: string;
+  kind: "pipeline_run" | "table_docs";
+  client: string;
+  requester: string;
+  payload: Record<string, unknown>;
+  reason: string;
+  status: "pending" | "approved" | "rejected" | "failed" | "expired";
+  created_at: string;
+  expires_at: string;
+  decided_at: string | null;
+  result: Record<string, unknown> | null;
+}
+
 /** An app the user connected to the MCP server (Settings > Connected apps). */
 export interface OAuthGrant {
   id: string;

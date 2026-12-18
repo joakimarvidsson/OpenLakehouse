@@ -20,6 +20,7 @@ from .migrate import upgrade
 from .pipelines.runner import runner
 from .pipelines.scheduler import scheduler
 from .routers import (
+    actions,
     admin,
     assistant,
     auth,
@@ -138,6 +139,7 @@ def create_app(run_startup: bool = True) -> FastAPI:
         features.router,
         scim.router,
         oauth.router,
+        actions.router,
     ):
         app.include_router(r, prefix="/api")
     app.include_router(oauth.wellknown)  # /.well-known/oauth-* (ADR-0051) live at the origin's root

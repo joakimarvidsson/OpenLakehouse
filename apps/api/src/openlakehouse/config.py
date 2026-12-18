@@ -146,6 +146,10 @@ class Settings(BaseSettings):
     mcp_oauth_allow_private_clients: bool = False
     # Dynamic Client Registration (RFC 7591), kept for clients without metadata documents (deprecated in MCP).
     mcp_oauth_registration_enabled: bool = True
+    # MCP write tools (ADR-0052): agents may *request* changes (start a pipeline, update table docs); each request
+    # waits until the person who connected the agent approves it in the workspace. Off unless an admin opts in.
+    mcp_write_tools: bool = False
+    mcp_request_ttl_hours: int = 24
 
     # Single sign-on (ADR-0032): OpenID Connect authorization-code flow with PKCE, confidential client. Off unless
     # oidc_issuer is set. oidc_discovery_url lets the API reach the provider on an internal address (for example

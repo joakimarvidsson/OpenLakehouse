@@ -1,0 +1,109 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router";
+import { errorMessage } from "../api/client";
+import { api } from "../api/endpoints";
+import type { ActionRequest } from "../api/types";
+import { hasRole, useUser } from "../lib/auth";
+import { fmtRelative } from "../lib/format";
+import { Card } from "./ui";
+
+/** One line saying what a request would do. */
+export function describeRequest(r: ActionRequest): string {
+  if (r.kind === "pipeline_run") {
+    const params = r.payload.params as Record<string, unknown> | undefined;
+    const shown = params && Object.keys(params).length ? ` with ${JSON.stringify(params)}` : "";
+    return `Start pipeline ${String(r.payload.pipeline)}${shown}`;
+  }
+  const cols = Object.keys((r.payload.columns as Record<string, string> | undefined) ?? {});
+  const parts = [r.payload.comment !== undefined ? "the table description" : "", cols.length ? `${cols.length} column description${cols.length > 1 ? "s" : ""}` : ""];
+  return `Update ${parts.filter(Boolean).join(" and ")} of ${String(r.payload.namespace)}.${String(r.payload.table)}`;
+}
+
+function Details({ r }: { r: ActionRequest }) {
+  if (r.kind !== "table_docs") return null;
+  const cols = (r.payload.columns as Record<string, string> | undefined) ?? {};
+  return (
+    <ul className="muted small">
+      {r.payload.comment !== undefined && <li>Table: {String(r.payload.comment) || "(remove the description)"}</li>}
+      {Object.entries(cols).map(([c, d]) => (
+        <li key={c}>
+          <code>{c}</code>: {d || "(remove)"}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Requests that connected apps made through MCP write tools (ADR-0052). Nothing happens until you approve. */
+export function AppRequests() {
+  const me = useUser();
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ["actions", "pending"], queryFn: () => api.actions("pending"), retry: false });
+  const decide = useMutation({
+    mutationFn: ({ id, approve }: { id: string; approve: boolean }) => (approve ? api.approveAction(id) : api.rejectAction(id)),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["actions"] }),
+  });
+  const list = Array.isArray(q.data) ? q.data : [];
+  const last = decide.data;
+  if (list.length === 0 && !last) return null;
+  const canApprove = hasRole(me, "engineer");
+  return (
+    <Card title="Requests from connected apps" testId="app-requests">
+      <div className="stack">
+        <p className="muted small">AI tools you connected asked for these changes. Nothing happens until you approve; approving runs it as you.</p>
+        {decide.isError && (
+          <div className="banner banner-err" role="alert">
+            {errorMessage(decide.error)}
+          </div>
+        )}
+        {last && (
+          <div className={`banner ${last.status === "approved" ? "banner-ok" : "banner-err"}`} role="status" data-testid="app-request-result">
+            {last.status === "approved" && last.kind === "pipeline_run" && last.result?.run_id ? (
+              <>
+                Started. <Link to={`/pipelines/runs/${String(last.result.run_id)}`}>Open the run</Link>
+              </>
+            ) : last.status === "approved" ? (
+              "Done."
+            ) : last.status === "rejected" ? (
+              "Rejected. The app is told when it checks."
+            ) : (
+              `Failed: ${String(last.result?.error ?? last.status)}`
+            )}
+          </div>
+        )}
+        {list.map((r) => (
+          <div key={r.id} className="stack" data-testid={`app-request-${r.id}`}>
+            <div>
+              <strong>{describeRequest(r)}</strong>
+              <div className="muted small">
+                {r.client} · {fmtRelative(r.created_at)} · “{r.reason}”
+              </div>
+              <Details r={r} />
+            </div>
+            <div className="row-wrap">
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                disabled={!canApprove || decide.isPending}
+                title={canApprove ? undefined : "Approving changes needs the engineer role"}
+                onClick={() => decide.mutate({ id: r.id, approve: true })}
+                data-testid={`app-request-approve-${r.id}`}
+              >
+                Approve
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={decide.isPending}
+                onClick={() => decide.mutate({ id: r.id, approve: false })}
+                data-testid={`app-request-reject-${r.id}`}
+              >
+                Reject
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
