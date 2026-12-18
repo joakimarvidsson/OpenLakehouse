@@ -64,7 +64,7 @@ function hitPath(h: SearchHit): string | null {
   return `/data?ns=${encodeURIComponent(h.namespace)}`;
 }
 
-function GlobalSearch() {
+export function GlobalSearch() {
   const { env } = useCatalogEnv();
   const [q, setQ] = useState("");
   const [debounced, setDebounced] = useState("");
@@ -97,7 +97,21 @@ function GlobalSearch() {
     enabled: debounced.length >= 2,
     staleTime: 30_000,
   });
-  const hits = (results.data ?? []).slice(0, 20);
+  // Tables by meaning (ADR-0049), from a local embedding model; silently absent when none is configured.
+  const related = useQuery({
+    queryKey: ["semantic-search", debounced, env],
+    queryFn: ({ signal }) => api.semanticSearch(debounced, signal, env),
+    enabled: debounced.length >= 3,
+    staleTime: 30_000,
+    retry: false,
+  });
+  const lexical = (results.data ?? []).slice(0, 20);
+  const seen = new Set(lexical.filter((h) => h.table).map((h) => `${h.namespace}.${h.table}`));
+  const meaning: SearchHit[] = (related.data ?? [])
+    .filter((h) => !seen.has(`${h.namespace}.${h.table}`))
+    .slice(0, 5)
+    .map((h) => ({ kind: "related", namespace: h.namespace, table: h.table, type: h.comment || null }));
+  const hits = [...lexical, ...meaning];
 
   const go = (h: SearchHit | undefined) => {
     if (!h) return;
@@ -150,7 +164,7 @@ function GlobalSearch() {
         <div className="search-pop" id="search-results" role="listbox" data-testid="search-results">
           {results.isPending && <div className="search-msg muted">Searching…</div>}
           {results.isError && <div className="search-msg err">{(results.error as Error).message}</div>}
-          {results.isSuccess && hits.length === 0 && <div className="search-msg muted">No matches for “{debounced}”</div>}
+          {results.isSuccess && hits.length === 0 && related.fetchStatus !== "fetching" && <div className="search-msg muted">No matches for “{debounced}”</div>}
           {hits.map((h, i) => (
             <button
               key={`${h.kind}-${h.namespace}-${h.table ?? ""}-${h.column ?? ""}-${i}`}
@@ -160,6 +174,8 @@ function GlobalSearch() {
               className={`search-hit${i === active ? " active" : ""}`}
               onMouseEnter={() => setActive(i)}
               onClick={() => go(h)}
+              data-testid={h.kind === "related" ? "search-related" : undefined}
+              title={h.kind === "related" ? "Related by meaning" : undefined}
             >
               <span className="hit-kind">{h.kind}</span>
               <span className="hit-name">

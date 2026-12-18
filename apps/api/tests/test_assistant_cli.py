@@ -84,11 +84,13 @@ def test_enable_takes_a_tier_or_a_tag_and_keeps_the_choice(olh):
 
     assert olh("assistant", "enable", "large").returncode == 0
     assert _env(olh.env_file)["OLH_ASSISTANT_MODEL"] == LOCAL_TIERS["large"][0]
-    assert olh.calls()[-1].endswith(f"exec -T ollama ollama pull {LOCAL_TIERS['large'][0]}")
+    assert olh.calls()[-2].endswith(f"exec -T ollama ollama pull {LOCAL_TIERS['large'][0]}")
     assert olh("assistant", "enable", "llama3.2:3b").returncode == 0
     assert _env(olh.env_file)["OLH_ASSISTANT_MEM_LIMIT"] == "44g"  # a custom tag leaves the limit alone
     assert olh("assistant", "pull").returncode == 0
-    assert olh.calls()[-1].endswith("exec -T ollama ollama pull llama3.2:3b")
+    assert olh.calls()[-2].endswith("exec -T ollama ollama pull llama3.2:3b")
+    # The embedding model for semantic search (ADR-0049) comes with it.
+    assert olh.calls()[-1].endswith("exec -T ollama ollama pull qwen3-embedding:0.6b")
     assert olh("assistant", "enable").returncode == 0  # no argument: keeps the configured model
     assert _env(olh.env_file)["OLH_ASSISTANT_MODEL"] == "llama3.2:3b"
 

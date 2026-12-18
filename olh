@@ -318,6 +318,10 @@ cmd_assistant() {
       model="${model:-$(assistant_tier_model "$(assistant_auto_tier)")}"
       echo "Downloading $model (3 to 37 GB depending on the model; needs internet access)..."
       compose exec -T ollama ollama pull "$model"
+      local embed; embed="$(env_get OLH_ASSISTANT_EMBEDDING_MODEL)"
+      embed="${embed:-qwen3-embedding:0.6b}"
+      echo "Downloading the embedding model $embed for semantic search (about 0.6 GB)..."
+      compose exec -T ollama ollama pull "$embed"
       echo "Assistant ready: open the SQL editor and use Ask."
       ;;
     disable)

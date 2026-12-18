@@ -18,6 +18,9 @@ the models' Hugging Face licences.
 ./olh assistant models            # tiers, this host's RAM and its pick
 ```
 
+Semantic search (ADR-0049) uses the embedding model `qwen3-embedding:0.6b` (0.6 GB, Apache-2.0) on the same
+endpoint; `./olh assistant pull` downloads it too. `OLH_ASSISTANT_EMBEDDING_MODEL` picks another (empty: off).
+
 Reasoning is off for the local model (`OLH_ASSISTANT_REASONING_EFFORT=none`): thinking models on CPU take minutes
 per answer otherwise. On a GPU set it to `low`, `medium` or `high`.
 

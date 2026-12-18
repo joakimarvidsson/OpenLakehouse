@@ -324,6 +324,14 @@ export interface SearchHit {
   type?: string | null;
 }
 
+/** A table found by meaning (ADR-0049). */
+export interface SemanticHit {
+  namespace: string;
+  table: string;
+  comment: string;
+  score: number;
+}
+
 export interface Engine {
   name: string;
   available: boolean;

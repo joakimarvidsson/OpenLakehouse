@@ -158,3 +158,36 @@ def complete(
     if local_only and len(chain) < len(providers()):
         errors.append("cloud fallbacks skipped: table rows are only sent to a local model (OLH_ASSISTANT_CLOUD_ROWS)")
     raise ModelUnavailable("; ".join(errors))
+
+
+def embedding_configured() -> bool:
+    s = get_settings()
+    return bool(s.assistant_url and s.assistant_embedding_model)
+
+
+def embed(texts: list[str]) -> list[list[float]]:
+    """Embedding vectors from the local endpoint's ``/embeddings`` (ADR-0049). Local only: search runs on every
+    keystroke-sized query, and a local model keeps it free and private."""
+    s = get_settings()
+    if not embedding_configured():
+        raise ModelUnavailable("Semantic search needs a local model endpoint (OLH_ASSISTANT_URL)")
+    headers = {"Content-Type": "application/json"}
+    if s.assistant_api_key:
+        headers["Authorization"] = f"Bearer {s.assistant_api_key.get_secret_value()}"
+    body = {"model": s.assistant_embedding_model, "input": texts}
+    try:
+        r = httpx.post(
+            s.assistant_url.rstrip("/") + "/embeddings", json=body, headers=headers, timeout=s.assistant_timeout_s
+        )
+    except httpx.HTTPError as e:
+        raise ModelUnavailable(f"local: embeddings endpoint unreachable ({type(e).__name__})") from None
+    if r.status_code != 200:
+        raise ModelUnavailable(f"local: embeddings HTTP {r.status_code}: {r.text[:200]}")
+    try:
+        data = sorted(r.json()["data"], key=lambda d: d["index"])
+        vectors = [[float(x) for x in d["embedding"]] for d in data]
+    except (ValueError, KeyError, TypeError):
+        raise ModelUnavailable("local: unexpected embeddings response") from None
+    if len(vectors) != len(texts):
+        raise ModelUnavailable("local: embeddings response has the wrong length")
+    return vectors
