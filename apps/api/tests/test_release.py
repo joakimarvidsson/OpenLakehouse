@@ -1,6 +1,7 @@
 """Release engineering (ADR-0029): scripts/release_check.py and .github/workflows/release.yml."""
 
 import importlib.util
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -111,8 +112,10 @@ def test_cli(capsys):
 def test_release_workflow_gates_and_permissions():
     wf = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text())
     on = wf.get("on", wf.get(True))  # YAML 1.1 reads the key `on` as True
-    assert set(on) == {"push"} and set(on["push"]) == {"tags"}
+    assert set(on) == {"push", "workflow_dispatch"} and set(on["push"]) == {"tags"}
     assert all(t.startswith("v") for t in on["push"]["tags"])
+    # Run by hand: only from main, never over an existing tag, and the tag is created last, on the built commit.
+    assert on["workflow_dispatch"]["inputs"]["version"]["required"] is True
     assert wf["permissions"] == {"contents": "read"}
     jobs = wf["jobs"]
     verify = " ".join(s.get("run", "") for s in jobs["verify"]["steps"])
@@ -130,11 +133,16 @@ def test_release_workflow_gates_and_permissions():
     assert qemu and qemu[0]["with"]["platforms"] == "arm64" and ":latest" not in qemu[0]["with"]["image"]
     assert set(jobs["release"]["needs"]) == {"verify", "images"}
     assert jobs["release"]["permissions"] == {"contents": "write"}
-    # Third-party actions are pinned to an exact release.
-    for job in jobs.values():
-        for step in job["steps"]:
-            if "uses" in step:
-                assert step["uses"].count(".") >= 2, step["uses"]
+
+
+def test_release_by_hand_tags_the_verified_commit_last():
+    wf = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text())
+    jobs = wf["jobs"]
+    verify = next(s["run"] for s in jobs["verify"]["steps"] if s.get("id") == "version")
+    assert "refs/heads/main" in verify and "already exists" in verify and "release_check.py --tag" in verify
+    publish = " ".join(s.get("run", "") for s in jobs["release"]["steps"])
+    assert '--target "$GITHUB_SHA"' in publish and "--verify-tag" in publish
+    assert "GITHUB_REF_NAME" not in publish  # the tag comes from verify, for both triggers
 
 
 def test_ci_builds_every_image_for_arm64():
@@ -143,6 +151,20 @@ def test_ci_builds_every_image_for_arm64():
     run = " ".join(s.get("run", "") for s in job["steps"])
     assert "release_check.py --images" in run and "--platform linux/arm64" in run
     assert "platform.machine() == 'aarch64'" in run and "pytorch-mlp" in run
-    for step in job["steps"]:
-        if "uses" in step:
-            assert step["uses"].count(".") >= 2, step["uses"]
+
+
+@pytest.mark.parametrize("name", ["ci.yml", "release.yml"])
+def test_workflow_actions_are_pinned_to_commits_and_drop_the_token(name):
+    """Public-repo hardening: a moved tag cannot change what runs, and checkout leaves no token on disk."""
+    text = (ROOT / ".github/workflows" / name).read_text()
+    wf = yaml.safe_load(text)
+    steps = [s for job in wf["jobs"].values() for s in job["steps"] if "uses" in s]
+    assert steps
+    for step in steps:
+        assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", step["uses"]), step["uses"]
+        if step["uses"].startswith("actions/checkout@"):
+            assert step["with"]["persist-credentials"] is False
+    # Each pin names the release it was taken from, for review and updates.
+    assert all(re.search(r"@[0-9a-f]{40}  # v\d+\.\d+\.\d+$", line) for line in text.splitlines() if "uses:" in line)
+    assert "pull_request_target" not in wf[True] and "workflow_run" not in wf[True]
+    assert wf["permissions"] == {"contents": "read"}

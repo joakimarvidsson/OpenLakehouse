@@ -9,6 +9,16 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Security
+- Workflows hardened for a public repository (ADR-0043): every action pinned to a commit SHA, checkout without
+  persisted credentials, and a test that keeps triggers, permissions and pins that way.
+- SECURITY.md: only the latest release is supported (it still said pre-1.0).
+
+## [1.0.1] - 2026-12-18
+
+First published release (1.0.0 was prepared but never tagged). Deploy it with `OLH_VERSION=1.0.1` and
+`OLH_IMAGE_PREFIX=ghcr.io/joakimarvidsson/openlakehouse`.
+
 ### Added
 - MCP resources (`olh://` URIs for namespaces, pipelines, tables, table schemas and lineage) and prompts
   (`explore_table`, `answer_with_sql`), with the same role checks and audit entries as the tools.
@@ -22,6 +32,10 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   after merging (ADR-0042).
 - The web image's bundle is built on the build host's platform (`--platform=$BUILDPLATFORM`): multi-platform builds
   no longer run Node under emulation, which crashed under QEMU.
+- The release workflow completes a GitHub release that already exists for the tag (one drafted in GitHub's web
+  interface creates the tag) instead of failing: it sets the notes and attaches the SBOM.
+- The release workflow can also be run by hand on `main` with a version: it verifies, builds and publishes, then
+  creates the tag on that commit. No tag push is needed.
 
 ## [1.0.0] - 2026-12-14
 

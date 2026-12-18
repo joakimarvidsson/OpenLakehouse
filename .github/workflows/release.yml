@@ -1,6 +1,8 @@
 name: release
 
-# Publishes a release (ADR-0029) when a maintainer pushes a tag vMAJOR.MINOR.PATCH:
+# Publishes a release (ADR-0029) when a maintainer pushes a tag vMAJOR.MINOR.PATCH, or when the workflow is run by
+# hand on main with the version (Actions → release → Run workflow; the API works too): then the tag is created on the
+# tested commit at the end, only once everything passed, so no person or git push is needed:
 #   1. checks that the tag, every version string and the CHANGELOG section agree;
 #   2. runs the unit tests and the supply-chain checks (SBOM, licence policy, secret scan);
 #   3. builds every OpenLakehouse image for linux/amd64 and linux/arm64 (ADR-0041), scans each platform for known
@@ -12,12 +14,18 @@ name: release
 on:
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release from main, e.g. 1.0.1 (creates the tag vX.Y.Z when everything passed)"
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ inputs.version || github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -25,21 +33,39 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
     steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: astral-sh/setup-uv@v10.3.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884  # v10.3.0
         with:
           version: "0.11.32"
-      - name: Tag, versions and CHANGELOG agree
-        run: python3 scripts/release_check.py --tag "$GITHUB_REF_NAME"
       - id: version
-        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+        name: Tag, versions and CHANGELOG agree
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            [ "$GITHUB_REF" = refs/heads/main ] || { echo "run the release from main, not $GITHUB_REF"; exit 1; }
+            tag="v${INPUT_VERSION#v}"
+            if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
+              echo "tag $tag already exists"; exit 1
+            fi
+          else
+            tag="$GITHUB_REF_NAME"
+          fi
+          python3 scripts/release_check.py --tag "$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
       - run: uv sync --frozen
       - run: uv run ruff check apps domains packages tests
       - run: uv run pytest apps domains packages -q
       - name: Supply-chain checks
         run: scripts/supply-chain.sh
-      - uses: actions/upload-artifact@v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: supply-chain
           path: reports/supply-chain/
@@ -54,11 +80,13 @@ jobs:
     env:
       VERSION: ${{ needs.verify.outputs.version }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
       - name: Free runner disk
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
       # arm64 images (ADR-0041) are built under QEMU emulation on the amd64 runner.
-      - uses: docker/setup-qemu-action@v4.4.0
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1  # v4.4.0
         with:
           image: tonistiigi/binfmt:qemu-v10.2.3
           platforms: arm64
@@ -100,10 +128,13 @@ jobs:
       contents: write
     env:
       VERSION: ${{ needs.verify.outputs.version }}
+      TAG: ${{ needs.verify.outputs.tag }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/download-artifact@v8.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: supply-chain
           path: supply-chain
@@ -120,5 +151,16 @@ jobs:
           } >> notes.md
           prerelease=()
           [[ "$VERSION" == *-* ]] && prerelease=(--prerelease)
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "OpenLakehouse $VERSION" \
-            --notes-file notes.md "${prerelease[@]}" supply-chain/sbom-python.cdx.json
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # Published from GitHub's web interface (which creates the tag): complete that release.
+            gh release edit "$TAG" --title "OpenLakehouse $VERSION" --notes-file notes.md \
+              "${prerelease[@]}"
+            gh release upload "$TAG" supply-chain/sbom-python.cdx.json --clobber
+          elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            # Run by hand: the tag is created now, on the commit that was verified and built.
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "OpenLakehouse $VERSION" \
+              --notes-file notes.md "${prerelease[@]}" supply-chain/sbom-python.cdx.json
+          else
+            gh release create "$TAG" --verify-tag --title "OpenLakehouse $VERSION" \
+              --notes-file notes.md "${prerelease[@]}" supply-chain/sbom-python.cdx.json
+          fi

@@ -15,7 +15,18 @@ Releases are tag-driven (ADR-0029). A maintainer cuts one; everything else is au
      the `pyproject.toml` files, `apps/web/package.json` and `openlakehouse.__version__`), then `uv lock`
      and `npm install --package-lock-only` in `apps/web`;
    - run `python3 scripts/release_check.py --tag vX.Y.Z` until it prints OK.
-4. After it merges: `git tag -s vX.Y.Z -m "OpenLakehouse X.Y.Z" && git push origin vX.Y.Z`.
+4. After it merges, publish it, one of three ways:
+   - **Run the release workflow by hand** (no git needed; agents use this): Actions → release → Run workflow on
+     `main` with the version `X.Y.Z`, or `gh api -X POST repos/<owner>/<repo>/actions/workflows/release.yml/dispatches
+     -f ref=main -f "inputs[version]=X.Y.Z"`. It refuses to run off `main` or over an existing tag, and creates the tag
+     on the verified commit only after every check and image passed.
+   - push a tag: `git tag -s vX.Y.Z -m "OpenLakehouse X.Y.Z" && git push origin vX.Y.Z`; or
+   - in GitHub: Releases → Draft a new release → Choose a tag → type `vX.Y.Z` → Create new tag on publish, target
+     `main` → Publish release. The workflow then fills in that release's notes and attaches the SBOM.
+
+Images are stored in GHCR. Public packages are free to store and pull. If the repository is private, package
+storage beyond the plan's allowance is billed (the api image is about 3.6 GB per platform), so delete old versions
+you no longer deploy.
 
 A tag with a suffix such as `v0.3.0-rc.1` is published as a pre-release.
 
@@ -30,8 +41,8 @@ A tag with a suffix such as `v0.3.0-rc.1` is published as a pre-release.
 3. **release:** creates the GitHub release with the changelog section, the list of images and the Python SBOM
    (`sbom-python.cdx.json`) attached.
 
-New GHCR packages start private. Make them public once in the package settings if anyone outside the repository
-should pull them.
+New GHCR packages start private. Make each one public once (package settings → Change visibility → Public) so
+anyone can pull it without logging in (ADR-0043).
 
 ## Deploy a published release
 Check out the matching tag (the compose files and `olh` come from the repository), then add to `.env`:

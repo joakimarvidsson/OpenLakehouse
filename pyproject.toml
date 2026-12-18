@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-workspace"
-version = "1.0.0"
+version = "1.0.1"
 description = "OpenLakehouse monorepo (uv workspace root; not published)"
 requires-python = ">=3.12"
 dependencies = []

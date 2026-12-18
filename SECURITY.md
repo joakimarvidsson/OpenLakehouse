@@ -9,7 +9,8 @@ We aim to acknowledge a report within 5 working days and to agree a fix and disc
 given in the advisory unless you prefer otherwise. Please do not test against deployments you do not own.
 
 ## Supported versions
-OpenLakehouse is pre-1.0. Security fixes go into `main` and the next release; older releases are not patched.
+Security fixes go into `main` and the next release. Only the latest release is supported; older releases are not
+patched, so upgrade to get fixes.
 
 ## What is enforced today (and tested)
 - API authentication (argon2id passwords, signed JWT sessions), service accounts with hashed API tokens shown once,
@@ -21,7 +22,8 @@ OpenLakehouse is pre-1.0. Security fixes go into `main` and the next release; ol
 - Encrypted (AES-256-GCM) scheduled backups, downloadable by admins only.
 - Audit log of logins, denials, writes, exports, token lifecycle and admin actions.
 - Supply chain: SBOM, licence policy and secret scan (`scripts/supply-chain.sh`); released images carry SBOM and
-  provenance attestations (see [docs/releasing.md](docs/releasing.md)).
+  provenance attestations (see [docs/releasing.md](docs/releasing.md)). CI is safe for fork pull requests: no
+  `pull_request_target`, a read-only token, actions pinned to commit SHAs (ADR-0043).
 
 These controls are tested by bypassing the UI (`tests/e2e/test_02_security.py`, `tests/e2e/test_12_governance.py`).
 

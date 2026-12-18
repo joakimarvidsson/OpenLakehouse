@@ -49,6 +49,8 @@ to the uv workspace and the API Dockerfile, and add unit tests that need no serv
   Actions minutes are a budget (ADR-0042): open pull requests as drafts while iterating (only lint, unit and web
   tests run), then mark them ready for review to run acceptance once. Documentation-only changes skip acceptance;
   the arm64 image builds run only when Dockerfiles, locks, manifests, `infra/` or workflows change.
+- Pull requests from forks run the same CI after a maintainer approves the first run. Workflows never use
+  `pull_request_target`, keep the token read-only and pin every action to a commit SHA (ADR-0043); keep it that way.
 - Commits should explain *why*. Squash merges are the default.
 
 ## Licence
