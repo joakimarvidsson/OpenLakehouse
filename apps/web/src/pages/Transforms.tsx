@@ -107,6 +107,18 @@ export function ModelEditor({
       onSaved?.(null);
     },
   });
+  const suggest = useMutation({
+    mutationFn: () => {
+      const parsed = parseTests(draft.tests);
+      if ("error" in parsed) throw new Error(parsed.error);
+      return api.suggestModelTests({ sql: draft.sql, description: draft.description, tests: parsed.tests });
+    },
+    onSuccess: (s) => {
+      const parsed = parseTests(draft.tests);
+      const current = "error" in parsed ? [] : parsed.tests;
+      if (s.tests.length) setDraft((d) => ({ ...d, tests: JSON.stringify([...current, ...s.tests], null, 2) }));
+    },
+  });
   const runPreview = useMutation({ mutationFn: () => api.previewSqlModel(project, model!.name), onSuccess: setPreview });
   const build = useMutation({
     mutationFn: () => api.buildSqlModels(project, { select: model!.name }),
@@ -127,7 +139,7 @@ export function ModelEditor({
     }
     save.mutate();
   };
-  const err = formError ?? [save, remove, runPreview, build].map((m) => (m.isError ? errorMessage(m.error) : null)).find(Boolean);
+  const err = formError ?? [save, remove, runPreview, build, suggest].map((m) => (m.isError ? errorMessage(m.error) : null)).find(Boolean);
   const busy = save.isPending || remove.isPending || build.isPending;
   const set = (k: keyof Draft) => (e: { target: { value: string } }) => setDraft({ ...draft, [k]: e.target.value });
   const refs = modelRefs(draft.sql);
@@ -181,6 +193,28 @@ export function ModelEditor({
         <span>Data tests (JSON: not_null, unique, accepted_values, min_rows, expression; add "warn_only": true to warn)</span>
         <textarea value={draft.tests} onChange={set("tests")} readOnly={!canEdit} rows={5} spellCheck={false} className="mono" data-testid="model-tests" />
       </label>
+      {canEdit && (
+        <div className="row-wrap">
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={suggest.isPending || !draft.sql.trim()}
+            onClick={() => suggest.mutate()}
+            title="Drafts tests from the query and the schemas it reads. No table rows are sent."
+            data-testid="model-suggest-tests"
+          >
+            <Icon name="chat" /> {suggest.isPending ? "Drafting tests…" : "Suggest tests"}
+          </button>
+          {suggest.data && (
+            <span className="muted small" data-testid="model-suggest-result">
+              {suggest.data.tests.length
+                ? `Added ${suggest.data.tests.length} suggested test${suggest.data.tests.length === 1 ? "" : "s"} from ${suggest.data.model}. Review them, then save.`
+                : `No new tests suggested by ${suggest.data.model}.`}
+              {suggest.data.rejected.length > 0 && ` Left out ${suggest.data.rejected.length} invalid: ${suggest.data.rejected.map((r) => r.reason).join("; ")}`}
+            </span>
+          )}
+        </div>
+      )}
       {err && (
         <div className="err small mono-wrap" role="alert" data-testid="model-error">
           {err}

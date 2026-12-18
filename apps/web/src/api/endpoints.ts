@@ -76,6 +76,7 @@ import type {
   TableAccess,
   TableDetail,
   TableDocsDraft,
+  ModelTestSuggestions,
   TableDocsIn,
   TableProfile,
   TableRef,
@@ -154,6 +155,8 @@ export const api = {
     request<AssistantExplanation>("/assistant/explain", { method: "POST", body, signal }),
   describeTable: (table: string, environment?: string) =>
     request<TableDocsDraft>("/assistant/describe", { method: "POST", body: { table, environment: environment || "prod" } }),
+  suggestModelTests: (body: { sql: string; description: string; tests: SqlModelTest[] }) =>
+    request<ModelTestSuggestions>("/assistant/model-tests", { method: "POST", body }),
   setTableDocs: (ns: string, table: string, body: TableDocsIn, env?: string) =>
     request<TableDetail>(`${tablePath(ns, table)}/docs`, { method: "PUT", body, query: { environment: envQuery(env) } }),
   agentTurn: (messages: AgentMessage[], signal?: AbortSignal) =>

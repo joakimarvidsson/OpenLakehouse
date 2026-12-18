@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import agent, assistant, describe, llm
+from .. import agent, assistant, describe, llm, suggest_tests
 from ..db import AgentConversation, get_db, session_scope, utcnow
 from ..security import Analyst, Viewer, audit
 from . import catalog as catalog_routes
@@ -283,3 +283,33 @@ async def describe_table(body: DescribeIn, p: Viewer, db: Annotated[Session, Dep
         f"columns={filled}/{len(out['columns'])} model={out['model']} via={out['provider']}",
     )
     return {**out, "environment": env}
+
+
+class ModelTestsIn(BaseModel):
+    sql: str = Field(min_length=1, max_length=100_000)
+    description: str = Field("", max_length=4000)
+    tests: list[dict[str, Any]] = Field(default_factory=list, max_length=200, description="The model's current tests")
+
+
+def _model_tests(body: ModelTestsIn) -> dict[str, Any]:
+    try:
+        return suggest_tests.suggest(body.sql, body.description, body.tests)
+    except llm.ModelUnavailable as e:
+        raise assistant.AssistantUnavailable(str(e)) from None
+    except suggest_tests.SuggestFailed as e:
+        raise HTTPException(502, str(e)) from None
+
+
+@router.post("/model-tests")
+async def suggest_model_tests(body: ModelTestsIn, p: Analyst) -> dict[str, Any]:
+    """Draft data tests for a SQL model (ADR-0048) from its query and the schemas it reads, never rows. Every
+    suggestion is validated like a saved test; nothing is saved."""
+    out = await run_in_threadpool(_call, _model_tests, body)
+    audit(
+        "assistant.model_tests",
+        "allowed",
+        p.username,
+        body.sql[:300],
+        f"tests={len(out['tests'])} rejected={len(out['rejected'])} model={out['model']} via={out['provider']}",
+    )
+    return out
