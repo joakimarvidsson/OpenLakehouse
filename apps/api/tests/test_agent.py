@@ -103,7 +103,7 @@ def env(control_db, monkeypatch):
     def req(method, path, role, **kw):
         return client.request(method, f"/api{path}", headers={"Authorization": f"Bearer {sessions[role]}"}, **kw)
 
-    yield {"turn": turn, "local": local, "sql": sql_seen, "req": req}
+    yield {"turn": turn, "local": local, "sql": sql_seen, "req": req, "client": client}
     local.server.shutdown()
     get_settings.cache_clear()
 

@@ -12,10 +12,70 @@ interface Entry {
   turn?: AgentTurn;
 }
 
+function MemoryProposal({ note }: { note: string }) {
+  const qc = useQueryClient();
+  const save = useMutation({
+    mutationFn: () => api.saveAgentMemory(note),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["agent-memories"] }),
+  });
+  return (
+    <div className="card agent-proposal" data-testid="agent-proposal">
+      <strong>Remember this?</strong>
+      <p className="small">{note}</p>
+      {save.isSuccess ? (
+        <span className="small" data-testid="agent-memory-saved">
+          Saved. The assistant will use it in later conversations.
+        </span>
+      ) : (
+        <button className="btn btn-sm" disabled={save.isPending} onClick={() => save.mutate()} data-testid="agent-save-memory">
+          Remember
+        </button>
+      )}
+      {save.isError && <ErrorState error={save.error} title="Could not save the note" />}
+    </div>
+  );
+}
+
+/** Notes the assistant keeps about you (ADR-0057): you saved each one, and you can forget any of them. */
+export function AgentMemories() {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ["agent-memories"], queryFn: api.agentMemories, retry: false });
+  const forget = useMutation({
+    mutationFn: api.forgetAgentMemory,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["agent-memories"] }),
+  });
+  const list = Array.isArray(q.data) ? q.data : [];
+  if (list.length === 0) return null;
+  return (
+    <details className="small" data-testid="agent-memories">
+      <summary>
+        The assistant remembers {list.length} note{list.length === 1 ? "" : "s"} about you
+      </summary>
+      <ul>
+        {list.map((m) => (
+          <li key={m.id} data-testid={`agent-memory-${m.id}`}>
+            {m.note}{" "}
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={forget.isPending}
+              onClick={() => forget.mutate(m.id)}
+              data-testid={`agent-forget-${m.id}`}
+            >
+              Forget
+            </button>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 function Proposal({ p, canRun }: { p: AgentProposal; canRun: boolean }) {
   const start = useMutation({
     mutationFn: () => (p.kind === "pipeline_run" ? api.startRun(p.pipeline, p.params) : Promise.reject()),
   });
+  if (p.kind === "memory") return <MemoryProposal note={p.note} />;
   if (p.kind === "query")
     return (
       <div className="card agent-proposal" data-testid="agent-proposal">
@@ -217,6 +277,7 @@ export default function AgentPage() {
         subtitle="Ask about your tables, pipelines and runs. It looks things up as you and never changes anything."
       />
       <AppRequests />
+      <AgentMemories />
       <QueryView q={status} lines={3}>
         {(st) =>
           !st.configured ? (

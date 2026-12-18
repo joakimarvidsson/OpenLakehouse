@@ -330,6 +330,17 @@ class ActionRule(Base):
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class AgentMemory(Base):
+    """A note the user saved for the workspace agent (ADR-0057): a lasting preference or fact, confirmed by the
+    user, added to the agent's instructions in every later conversation."""
+
+    __tablename__ = "agent_memories"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(32), index=True)
+    note: Mapped[str] = mapped_column(String(300))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class AuditEvent(Base):
     __tablename__ = "audit_events"
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)

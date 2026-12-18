@@ -17,8 +17,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import agent, assistant, describe, llm, suggest_tests
-from ..db import AgentConversation, get_db, session_scope, utcnow
-from ..security import Analyst, Viewer, audit
+from ..db import AgentConversation, AgentMemory, get_db, session_scope, utcnow
+from ..security import Analyst, Principal, Viewer, audit, require_session
 from . import catalog as catalog_routes
 
 router = APIRouter(prefix="/assistant", tags=["assistant"])
@@ -248,6 +248,59 @@ def delete_conversation(conversation_id: str, p: Viewer, db: Annotated[Session, 
     db.delete(_owned(db, p, conversation_id))
     db.commit()
     audit("assistant.conversation.delete", "allowed", p.username, conversation_id)
+    return Response(status_code=204)
+
+
+# ---- notes the user saves for the agent (ADR-0057) -------------------------------------------------------------------
+
+
+class MemoryIn(BaseModel):
+    note: str = Field(min_length=3, max_length=agent.MEMORY_CHARS)
+
+
+def _memory_out(m: AgentMemory) -> dict[str, Any]:
+    return {"id": m.id, "note": m.note, "created_at": m.created_at}
+
+
+@router.get("/memories")
+def list_memories(p: Viewer, db: Annotated[Session, Depends(get_db)]) -> list[dict[str, Any]]:
+    """What the agent remembers about the caller, oldest first."""
+    rows = db.scalars(select(AgentMemory).where(AgentMemory.user_id == p.id).order_by(AgentMemory.created_at)).all()
+    return [_memory_out(m) for m in rows]
+
+
+@router.post("/memories", status_code=201)
+def save_memory(
+    body: MemoryIn,
+    p: Annotated[Principal, Depends(require_session("viewer"))],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict[str, Any]:
+    """Save a note the user confirmed. Session tokens only: an app or a token cannot plant notes."""
+    note = " ".join(body.note.split())
+    rows = db.scalars(select(AgentMemory).where(AgentMemory.user_id == p.id)).all()
+    if any(m.note == note for m in rows):
+        raise HTTPException(409, "The assistant already remembers this")
+    if len(rows) >= agent.MAX_MEMORIES:
+        raise HTTPException(409, f"The assistant remembers at most {agent.MAX_MEMORIES} notes; forget one first")
+    m = AgentMemory(user_id=p.id, note=note)
+    db.add(m)
+    db.commit()
+    audit("assistant.memory.save", "allowed", p.username, m.id, note[:200])
+    return _memory_out(m)
+
+
+@router.delete("/memories/{memory_id}", status_code=204)
+def forget_memory(
+    memory_id: str,
+    p: Annotated[Principal, Depends(require_session("viewer"))],
+    db: Annotated[Session, Depends(get_db)],
+) -> Response:
+    m = db.get(AgentMemory, memory_id)
+    if m is None or m.user_id != p.id:
+        raise HTTPException(404, "Not found")
+    db.delete(m)
+    db.commit()
+    audit("assistant.memory.forget", "allowed", p.username, memory_id)
     return Response(status_code=204)
 
 

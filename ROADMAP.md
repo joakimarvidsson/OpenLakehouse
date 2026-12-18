@@ -135,4 +135,5 @@ Done (ADR-0054): agents request cron schedules and SQL model data tests; `list_m
 e2e `test_13_mcp.py`, `AppRequests.test.tsx`.
 Done (ADR-0055): agent evaluations (`./olh assistant eval`). Tests: `test_evals.py`.
 Done (ADR-0056): "always allow" rules for exact pipeline runs from one app connection. Tests: `test_actions.py`.
-1. More eval cases with each new agent ability; agent memory of user preferences.
+Done (ADR-0057): agent memory of notes the user confirms. Tests: `test_agent_memory.py`, `Agent.test.tsx`.
+1. The agent drafts SQL models and dashboards from a question (as proposals); more eval cases with each.
