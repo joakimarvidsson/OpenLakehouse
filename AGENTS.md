@@ -33,6 +33,7 @@ uv run pytest apps domains packages -q             # unit tests
 cd apps/web && npm ci && npm test && npm run build
 ./olh up / ./olh down / ./olh status      # deploy / stop / health
 scripts/test-e2e.sh                       # e2e against running stack
+# CI (ADR-0042): keep PRs draft while iterating; mark ready once to run acceptance; dispatch full profile rarely.
 scripts/acceptance.sh                     # full acceptance run from scratch (destroys the 'olh-acc' project only)
 ```
 

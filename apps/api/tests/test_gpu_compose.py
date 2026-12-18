@@ -17,7 +17,7 @@ COMPOSE = ROOT / "infra/compose/docker-compose.yml"
 GPU = ROOT / "infra/compose/docker-compose.gpu.yml"
 
 
-def _config(tmp_path: Path, *files: Path, **env: str) -> dict:
+def _config(tmp_path: Path, *files: Path, profiles: tuple[str, ...] = ("full",), **env: str) -> dict:
     envfile = tmp_path / "olh.env"
     values = {
         "OLH_ENV_FILE": str(envfile),
@@ -34,7 +34,9 @@ def _config(tmp_path: Path, *files: Path, **env: str) -> dict:
         args = ["docker", "compose", "-p", "gputest", "--env-file", str(envfile)]
         for f in files:
             args += ["-f", str(f)]
-        args += ["--profile", "full", "config", "--format", "json"]
+        for profile in profiles:
+            args += ["--profile", profile]
+        args += ["config", "--format", "json"]
         # The caller's OLH_* variables (e.g. OLH_ENV_FILE set by scripts/acceptance.sh) would override the env file.
         clean = {k: v for k, v in os.environ.items() if not k.startswith("OLH_")}
         r = subprocess.run(args, capture_output=True, text=True, env=clean)  # noqa: S603 — fixed argv

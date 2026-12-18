@@ -1,7 +1,9 @@
 # syntax=docker/dockerfile:1
 
 # ---- build ----
-FROM node:22.24.0-alpine3.24 AS build
+# The bundle is plain JavaScript and CSS, the same for every platform, so it is built on the build host's own
+# platform: no Node under emulation for multi-platform builds (ADR-0041), only the nginx stage is per-platform.
+FROM --platform=$BUILDPLATFORM node:22.24.0-alpine3.24 AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 # Optional build secret `build_ca` (extra CA bundle) for builds behind a TLS-intercepting proxy:

@@ -3,7 +3,13 @@
 Resume point for humans and agents. Newest first. Only list things as verified when a test or
 command output proves them.
 
-## Current state (2026-12-15)
+## Current state (2026-12-17)
+
+After 1.0 (unreleased): CI spends Actions minutes only where needed (ADR-0042, `scripts/ci_scope.py`,
+`test_ci_scope.py`); MCP resources and prompts (`test_mcp.py` +4, e2e `test_resources_and_prompts`);
+`./olh assistant` covered by `test_assistant_cli.py`. ACCEPTANCE row 19 (MCP) was stale and is ✅.
+
+## 2026-12-15
 
 Release 1.0.0 verified on both profiles in CI (PR #21): lite acceptance (156 e2e passed, 33 full-only skipped; browser
 23) and a full-profile dispatch run (`acceptance_profile=full`: 188 e2e passed, Dagster/Marquez and Trino/Spark

@@ -50,7 +50,7 @@ def test_new_snapshot_fires_once_and_own_writes_do_not_loop(users, suffix):
 
         run = wait_for(fired, 180, "the table trigger to fire")
         assert run["trigger"] == "table" and run["triggered_by"] == f"table:on-events-{suffix}"
-        assert eng.wait_run(run["id"])["status"] == "succeeded"
+        eng.assert_succeeded(run["id"])
         assert sql(ana, f"SELECT n FROM lakehouse.{model['table']}") == [[2]]
 
         # The run wrote the watched model table; two more sensor intervals must not fire it again.

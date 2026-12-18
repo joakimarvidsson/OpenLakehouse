@@ -5,6 +5,7 @@
 * An analyst token queries Gold with run_sql and reads table metadata and lineage.
 * Writes are refused for every role, including an engineer token, and the table is unchanged afterwards.
 * Calls are audited; a missing or revoked token gets 401.
+* Catalog metadata is readable as olh:// resources, and the prompts are filtered by role.
 """
 
 from __future__ import annotations
@@ -84,6 +85,22 @@ def test_analyst_explores_and_queries_gold(users, suffix):
     assert any(e["target"] == f"{GOLD_NS}.{GOLD_TABLE}" for e in lineage["edges"])
     preview = m.call("preview_table", namespace=GOLD_NS, table=GOLD_TABLE, limit=3)["structuredContent"]
     assert preview["row_count"] == 3
+
+
+def test_resources_and_prompts(users, suffix):
+    m = Mcp(_token(users["engineer"], suffix, "viewer")[0])
+    caps = m.init()["capabilities"]
+    assert "resources" in caps and "prompts" in caps
+    uri = f"olh://tables/{GOLD_NS}/{GOLD_TABLE}"
+    (content,) = m.rpc("resources/read", {"uri": uri})["result"]["contents"]
+    assert content["uri"] == uri and GOLD_TABLE in content["text"]
+    lineage = m.rpc("resources/read", {"uri": uri + "/lineage"})["result"]["contents"][0]["text"]
+    assert f"{GOLD_NS}.{GOLD_TABLE}" in lineage
+    assert m.rpc("resources/read", {"uri": f"olh://tables/{GOLD_NS}/no_such_table"})["error"]["code"] == -32002
+    prompts = {p["name"] for p in m.rpc("prompts/list")["result"]["prompts"]}
+    assert prompts == {"explore_table"}  # answer_with_sql needs analyst
+    got = m.rpc("prompts/get", {"name": "explore_table", "arguments": {"namespace": GOLD_NS, "table": GOLD_TABLE}})
+    assert f"lakehouse.{GOLD_NS}.{GOLD_TABLE}" in got["result"]["messages"][0]["content"]["text"]
 
 
 def test_writes_are_refused_even_for_engineers(users, admin, suffix):

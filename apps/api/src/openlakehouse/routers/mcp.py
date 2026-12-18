@@ -9,6 +9,8 @@ Security model:
 * every tool is read-only, and the catalog is always opened with the *reader* principal, even for engineers
   and admins, so a write cannot happen through this endpoint whatever the SQL guard decides;
 * every tool call is written to the audit log (``mcp.tool``); SQL also lands in the query history;
+* resources (catalog metadata by ``olh://`` URI) and prompts (ready-made exploration tasks) are thin views over the
+  same tools: a resource read is a tool call with the same role check and audit entry;
 * requests from browser pages are refused unless their origin is allow-listed (DNS-rebinding protection).
 """
 
@@ -46,7 +48,8 @@ INSTRUCTIONS = (
     "OpenLakehouse is an open-source lakehouse of Apache Iceberg tables organised in medallion layers: "
     "namespaces prefixed brz_ (Bronze, raw), slv_ (Silver, cleaned) and gld_ (Gold, curated). "
     "Start with list_namespaces / list_tables / describe_table, then query with run_sql (DuckDB dialect). "
-    "Reference tables as lakehouse.<namespace>.<table>. All tools are read-only."
+    "Reference tables as lakehouse.<namespace>.<table>. All tools are read-only. Catalog metadata is also "
+    "available as olh:// resources, and the explore_table and answer_with_sql prompts start common tasks."
 )
 
 # JSON-RPC error codes
@@ -296,6 +299,147 @@ TOOLS: dict[str, Tool] = {
 }
 
 
+# ---- resources and prompts -------------------------------------------------------------------------------------------
+# Resources expose catalog metadata by URI so clients can attach it as context; each URI maps onto one read-only tool.
+
+RESOURCE_NOT_FOUND = -32002
+_ID = r"([a-z][a-z0-9_]{0,62})"
+RESOURCES = (
+    {
+        "uri": "olh://namespaces",
+        "name": "namespaces",
+        "title": "Namespaces",
+        "description": "Every lakehouse namespace with its medallion layer and properties.",
+        "mimeType": "application/json",
+    },
+    {
+        "uri": "olh://pipelines",
+        "name": "pipelines",
+        "title": "Pipelines",
+        "description": "The installed pipelines with their steps, schedules and latest runs.",
+        "mimeType": "application/json",
+    },
+)
+RESOURCE_TEMPLATES = (
+    {
+        "uriTemplate": "olh://namespaces/{namespace}/tables",
+        "name": "tables",
+        "title": "Tables in a namespace",
+        "mimeType": "application/json",
+    },
+    {
+        "uriTemplate": "olh://tables/{namespace}/{table}",
+        "name": "table",
+        "title": "Table schema and snapshots",
+        "mimeType": "application/json",
+    },
+    {
+        "uriTemplate": "olh://tables/{namespace}/{table}/lineage",
+        "name": "table-lineage",
+        "title": "Table lineage",
+        "mimeType": "application/json",
+    },
+)
+_RESOURCE_ROUTES: tuple[tuple[re.Pattern[str], str, tuple[str, ...]], ...] = (
+    (re.compile(r"olh://namespaces"), "list_namespaces", ()),
+    (re.compile(r"olh://pipelines"), "list_pipelines", ()),
+    (re.compile(rf"olh://namespaces/{_ID}/tables"), "list_tables", ("namespace",)),
+    (re.compile(rf"olh://tables/{_ID}/{_ID}"), "describe_table", ("namespace", "table")),
+    (re.compile(rf"olh://tables/{_ID}/{_ID}/lineage"), "table_lineage", ("namespace", "table")),
+)
+
+
+def read_resource(p: Principal, params: dict[str, Any]) -> dict[str, Any]:
+    uri = params.get("uri")
+    if not isinstance(uri, str):
+        raise LookupError("uri must be a string")
+    for pattern, tool, names in _RESOURCE_ROUTES:
+        m = pattern.fullmatch(uri)
+        if m:
+            out = call_tool(p, {"name": tool, "arguments": dict(zip(names, m.groups(), strict=True))})
+            if out["isError"]:
+                raise FileNotFoundError(out["content"][0]["text"])
+            return {"contents": [{"uri": uri, "mimeType": "application/json", "text": out["content"][0]["text"]}]}
+    raise FileNotFoundError(f"Resource not found: {uri}")
+
+
+@dataclass(frozen=True)
+class Prompt:
+    name: str
+    title: str
+    description: str
+    min_role: str
+    arguments: tuple[tuple[str, str], ...]  # (name, description); all required
+    template: str
+
+    def spec(self) -> dict[str, Any]:
+        return {
+            "name": self.name,
+            "title": self.title,
+            "description": self.description,
+            "arguments": [{"name": n, "description": d, "required": True} for n, d in self.arguments],
+        }
+
+
+PROMPTS: dict[str, Prompt] = {
+    pr.name: pr
+    for pr in (
+        Prompt(
+            "explore_table",
+            "Explore a table",
+            "Explain what a table holds, how fresh and trustworthy it is, and where it comes from.",
+            "viewer",
+            (("namespace", "Namespace, e.g. gld_markets"), ("table", "Table name")),
+            "Explain the OpenLakehouse table lakehouse.{namespace}.{table}. Use describe_table for its columns, "
+            "partitioning and latest snapshot (how fresh it is), table_quality for recent data-quality results and "
+            "table_lineage for its upstream tables and the pipeline that writes it. Summarise what one row "
+            "represents, the key columns, freshness, any failing checks, and where the data comes from.",
+        ),
+        Prompt(
+            "answer_with_sql",
+            "Answer a question with SQL",
+            "Find the right Gold tables, write a read-only DuckDB query and answer a question from its result.",
+            "analyst",
+            (("question", "The question to answer from the lakehouse"),),
+            "Answer this question from the OpenLakehouse lakehouse: {question}\n\n"
+            "Prefer Gold (gld_) tables. Find candidates with search_catalog or list_namespaces and list_tables, "
+            "check their columns with describe_table, then run one read-only DuckDB query with run_sql, "
+            "referencing tables as lakehouse.<namespace>.<table>. Show the SQL you ran and answer from its result; "
+            "say so if the data cannot answer the question.",
+        ),
+    )
+}
+
+
+def visible_prompts(p: Principal) -> list[Prompt]:
+    return [pr for pr in PROMPTS.values() if p.has_role(pr.min_role)]
+
+
+def get_prompt(p: Principal, params: dict[str, Any]) -> dict[str, Any]:
+    name = params.get("name")
+    prompt = PROMPTS.get(name) if isinstance(name, str) else None
+    if prompt is None or not p.has_role(prompt.min_role):
+        raise LookupError(f"Unknown prompt: {name!r}")
+    args = params.get("arguments") or {}
+    if not isinstance(args, dict):
+        raise LookupError("arguments must be an object")
+    values: dict[str, str] = {}
+    for arg, _ in prompt.arguments:
+        v = args.get(arg)
+        if not isinstance(v, str) or not v.strip():
+            raise LookupError(f"Missing required argument: {arg}")
+        if arg in ("namespace", "table") and not re.fullmatch(_ID, v):
+            raise LookupError(f"{arg} is not a valid identifier")
+        if len(v) > 1000:
+            raise LookupError(f"{arg} is too long")
+        values[arg] = v.strip()
+    text = prompt.template.format(**values)
+    return {
+        "description": prompt.description,
+        "messages": [{"role": "user", "content": {"type": "text", "text": text}}],
+    }
+
+
 # ---- argument validation -------------------------------------------------------------------------------------------
 
 
@@ -397,7 +541,11 @@ def handle(p: Principal, msg: Any) -> dict[str, Any] | None:
             id_,
             {
                 "protocolVersion": version,
-                "capabilities": {"tools": {"listChanged": False}},
+                "capabilities": {
+                    "tools": {"listChanged": False},
+                    "resources": {"listChanged": False, "subscribe": False},
+                    "prompts": {"listChanged": False},
+                },
                 "serverInfo": SERVER_INFO,
                 "instructions": INSTRUCTIONS,
             },
@@ -409,6 +557,24 @@ def handle(p: Principal, msg: Any) -> dict[str, Any] | None:
     if method == "tools/call":
         try:
             return _result(id_, call_tool(p, params))
+        except LookupError as e:
+            return _error(id_, INVALID_PARAMS, str(e))
+    if method == "resources/list":
+        return _result(id_, {"resources": list(RESOURCES)})
+    if method == "resources/templates/list":
+        return _result(id_, {"resourceTemplates": list(RESOURCE_TEMPLATES)})
+    if method == "resources/read":
+        try:
+            return _result(id_, read_resource(p, params))
+        except FileNotFoundError as e:
+            return _error(id_, RESOURCE_NOT_FOUND, str(e))
+        except LookupError as e:
+            return _error(id_, INVALID_PARAMS, str(e))
+    if method == "prompts/list":
+        return _result(id_, {"prompts": [pr.spec() for pr in visible_prompts(p)]})
+    if method == "prompts/get":
+        try:
+            return _result(id_, get_prompt(p, params))
         except LookupError as e:
             return _error(id_, INVALID_PARAMS, str(e))
     return _error(id_, METHOD_NOT_FOUND, f"Method not found: {method}")

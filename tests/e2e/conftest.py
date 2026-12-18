@@ -51,6 +51,15 @@ class Api:
             time.sleep(2)
         raise AssertionError(f"run {run_id} did not finish in {timeout}s")
 
+    def assert_succeeded(self, run_id: str, timeout: float = 600) -> dict:
+        """Wait for a run and fail with its error and last log lines (not just its status) if it did not succeed."""
+        run = self.wait_run(run_id, timeout)
+        if run["status"] != "succeeded":
+            logs = self.ok("GET", f"/pipelines/runs/{run_id}/logs")
+            tail = "\n".join(f"  [{e.get('level')}] {e.get('step')}: {e.get('message')}" for e in logs[-15:])
+            raise AssertionError(f"run {run_id} {run['status']}: {run.get('error')}\nlast logs:\n{tail}")
+        return run
+
 
 def login(username: str, password: str) -> Api:
     r = httpx.post(f"{API}/auth/login", json={"username": username, "password": password}, timeout=30)

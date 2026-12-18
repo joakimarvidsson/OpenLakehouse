@@ -46,6 +46,9 @@ to the uv workspace and the API Dockerfile, and add unit tests that need no serv
 ## Pull requests
 - Keep a pull request to one change, with a clear summary and the tests you ran (the template asks for both).
 - CI runs lint, unit tests, web tests and the lite acceptance suite; all must pass before merge.
+  Actions minutes are a budget (ADR-0042): open pull requests as drafts while iterating (only lint, unit and web
+  tests run), then mark them ready for review to run acceptance once. Documentation-only changes skip acceptance;
+  the arm64 image builds run only when Dockerfiles, locks, manifests, `infra/` or workflows change.
 - Commits should explain *why*. Squash merges are the default.
 
 ## Licence
