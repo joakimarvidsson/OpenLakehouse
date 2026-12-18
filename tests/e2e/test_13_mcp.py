@@ -47,8 +47,8 @@ class Mcp:
         assert r.status_code == 202
         return res
 
-    def call(self, name: str, **args) -> dict:
-        return self.rpc("tools/call", {"name": name, "arguments": args})["result"]
+    def call(self, tool: str, /, **args) -> dict:
+        return self.rpc("tools/call", {"name": tool, "arguments": args})["result"]
 
 
 def _token(api: Api, suffix: str, role: str) -> tuple[str, str]:
