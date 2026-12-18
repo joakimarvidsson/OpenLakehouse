@@ -6,6 +6,7 @@
 * Writes are refused for every role, including an engineer token, and the table is unchanged afterwards.
 * Calls are audited; a missing or revoked token gets 401.
 * Catalog metadata is readable as olh:// resources, and the prompts are filtered by role.
+* A stateless 2026-07-28 client discovers the server and calls tools without a handshake.
 """
 
 from __future__ import annotations
@@ -101,6 +102,31 @@ def test_resources_and_prompts(users, suffix):
     assert prompts == {"explore_table"}  # answer_with_sql needs analyst
     got = m.rpc("prompts/get", {"name": "explore_table", "arguments": {"namespace": GOLD_NS, "table": GOLD_TABLE}})
     assert f"lakehouse.{GOLD_NS}.{GOLD_TABLE}" in got["result"]["messages"][0]["content"]["text"]
+
+
+def test_stateless_protocol_2026_07_28(users, suffix):
+    """ADR-0053: a 2026-07-28 client needs no handshake; its routing headers pass through the front door."""
+    token = _token(users["engineer"], suffix, "analyst")[0]
+    c = httpx.Client(timeout=120, headers={"Authorization": f"Bearer {token}", "MCP-Protocol-Version": "2026-07-28"})
+    meta = {
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientCapabilities": {},
+        "io.modelcontextprotocol/clientInfo": {"name": "e2e", "version": "0"},
+    }
+
+    def call(method: str, params: dict, name: str | None = None) -> httpx.Response:
+        h = {"Mcp-Method": method} | ({"Mcp-Name": name} if name else {})
+        return c.post(
+            MCP, json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params | {"_meta": meta}}, headers=h
+        )
+
+    found = call("server/discover", {}).json()["result"]
+    assert found["supportedVersions"][0] == "2026-07-28" and found["resultType"] == "complete"
+    q = call("tools/call", {"name": "run_sql", "arguments": {"sql": "SELECT 41 + 1 AS n"}}, "run_sql")
+    assert q.status_code == 200, q.text
+    assert q.json()["result"]["structuredContent"]["rows"] == [[42]]
+    bad = call("tools/call", {"name": "run_sql", "arguments": {"sql": "SELECT 1"}}, "list_namespaces")
+    assert bad.status_code == 400 and bad.json()["error"]["code"] == -32020
 
 
 def test_writes_are_refused_even_for_engineers(users, admin, suffix):

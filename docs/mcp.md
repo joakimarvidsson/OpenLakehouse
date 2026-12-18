@@ -3,6 +3,8 @@
 OpenLakehouse exposes a [Model Context Protocol](https://modelcontextprotocol.io) server at
 `https://<host>:8444/api/mcp` (ADR-0025). Any MCP client that speaks the Streamable HTTP transport can use it:
 Claude Code, Claude Desktop (through `mcp-remote`), Cursor, VS Code, or your own agent built with an MCP SDK.
+The server speaks MCP 2026-07-28 (stateless: no handshake, `server/discover`) and the older revisions 2025-11-25,
+2025-06-18 and 2025-03-26 on the same URL (ADR-0053), so clients connect with whichever they support.
 
 All tools are **read-only**. The server opens the catalog with the reader principal even for engineers and
 admins, so an assistant can explore and query but cannot change data, whatever SQL it writes.
