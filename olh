@@ -11,6 +11,7 @@
 #   ./olh assistant enable [TIER|MODEL]  run the workspace assistant on a local open model (ADR-0044) and pull it
 #   ./olh assistant models          list the model tiers and the one that fits this host
 #   ./olh assistant pull|disable    download the configured model again / turn the assistant off
+#   ./olh assistant eval [ARGS]     score the configured model on the agent's tasks (ADR-0055)
 #   ./olh tracing enable|disable    OpenTelemetry traces to a local Jaeger (ADR-0038)
 #   ./olh gpu enable|disable|status NVIDIA GPUs for training: CUDA PyTorch build + GPU reservation (ADR-0040)
 #   ./olh backup    write a backup archive to ./backups
@@ -331,13 +332,17 @@ cmd_assistant() {
       EXTRA_PROFILES=()
       cmd_up
       ;;
+    eval)
+      shift
+      compose exec -T api openlakehouse-api eval-agent "$@"
+      ;;
     models)
       echo "Local tiers (Ollama, Apache-2.0 weights):"
       for t in small medium large; do printf '  %-7s %s\n' "$t" "$(assistant_tier_model "$t")"; done
       echo "This host: $(host_ram_gb) GB RAM -> $(assistant_auto_tier) (enable sets the model server's memory limit)"
       echo "Free cloud fallbacks (opt-in, need a key): openrouter, cerebras, groq, huggingface. See docs/ai-models.md."
       ;;
-    *) echo "usage: ./olh assistant enable [small|medium|large|MODEL] | models | pull | disable" >&2; exit 2 ;;
+    *) echo "usage: ./olh assistant enable [small|medium|large|MODEL] | models | pull | eval | disable" >&2; exit 2 ;;
   esac
 }
 

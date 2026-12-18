@@ -21,6 +21,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   `server/discover`, checked routing headers) as well as the older versions, on the same URL.
 - Agents can also ask for a pipeline schedule or new data tests on a SQL model (ADR-0054). These are approved on
   the Assistant page like other requests. AI tools can list SQL models with `list_models`.
+- `./olh assistant eval` scores the configured model on the agent's tasks before you switch models (ADR-0055). It
+  covers answers, a failed run, a pipeline proposal, prompt injection and a write refusal, on a built-in sample lake.
 
 ## [1.1.0] - 2026-12-18
 

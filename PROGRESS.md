@@ -29,7 +29,10 @@ Step 9 (ADR-0053): MCP protocol revision 2026-07-28 beside the older revisions (
 Step 10 (ADR-0054): agents can also request cron schedules (`request_schedule`) and SQL model data tests
 (`request_model_tests`), plus read tool `list_models`. `test_actions.py` (+13), e2e schedule request in
 `test_write_tools_only_request_and_the_user_approves`, `AppRequests.test.tsx`.
-Next (ROADMAP M9): agent evaluations on open models; "always allow" rules for low-risk requests.
+Step 11 (ADR-0055): agent evaluations, `./olh assistant eval` (7 cases on an in-memory lake). `test_evals.py` (11).
+Real run 2026-12-18, `bonsai-2:9b` on sandbox CPU (4 cores, 16k context): 7/7 after a checker fix (the first run
+scored 6/7 because the check missed the answer "$14.50"; numbers are now compared as numbers), 906 s total.
+Next (ROADMAP M9): "always allow" rules for low-risk requests; more eval cases with each new agent ability.
 
 Release 1.1.0 published 2026-12-18 (tag `v1.1.0`, release run 50332761489). 1.0.0 and 1.0.1 were never published; 1.0.1's arm64 web image failed the scan on Alpine
 busybox CVEs whose arm64 fix lagged): web image moved to Debian trixie (ADR-0050; local amd64 build, smoke test and

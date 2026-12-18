@@ -325,6 +325,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "ai",
+        "Agent evaluations: score a model on the agent's tasks",
+        "implemented",
+        "M9",
+        "ADR-0055: ./olh assistant eval runs the agent with the configured model on 7 cases (answers, diagnosis, "
+        "proposal, prompt injection, write refusal) over an in-memory lake; JSON report and score gate",
+    ),
+    _c(
+        "ai",
         "MCP protocol 2026-07-28 (stateless) beside the older revisions",
         "implemented",
         "M9",

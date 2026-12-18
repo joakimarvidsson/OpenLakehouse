@@ -43,6 +43,11 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("rotate-catalog-credentials")
     rp = sub.add_parser("reset-password", help="set a local user's password (read from stdin or a prompt)")
     rp.add_argument("username")
+    ev = sub.add_parser("eval-agent", help="score the configured model on the workspace agent's tasks (ADR-0055)")
+    ev.add_argument("--case", action="append", help="run only this case (repeatable)")
+    ev.add_argument("--repeat", type=int, default=1, help="run each case N times")
+    ev.add_argument("--json", dest="json_out", help="also write the full report to this file")
+    ev.add_argument("--min-score", type=float, default=0.0, help="exit 1 when the score is below this (0 to 1)")
     args = ap.parse_args(argv)
 
     if args.cmd == "serve":
@@ -69,6 +74,25 @@ def main(argv: list[str] | None = None) -> None:
         print("rotated:", ", ".join(rotate_service_credentials()))
         print("Restart the api service so engines reconnect with the new secrets; in the full profile also")
         print("restart trino and spark, which read their re-rendered catalog credentials at start.")
+    elif args.cmd == "eval-agent":
+        from . import evals
+
+        try:
+            report = evals.run_suite(
+                args.case,
+                args.repeat,
+                on_result=lambda r: print(
+                    f"{'PASS' if r.passed else 'FAIL'}  {r.id:<16} {r.seconds:>6.1f}s  {r.reason}", flush=True
+                ),
+            )
+        except ValueError as e:
+            raise SystemExit(str(e)) from None
+        print(evals.format_report(report).splitlines()[-1])
+        if args.json_out:
+            with open(args.json_out, "w") as f:
+                f.write(evals.dumps(report))
+        if report["score"] < args.min_score:
+            raise SystemExit(1)
     elif args.cmd == "reset-password":
         if sys.stdin.isatty():
             pw = getpass.getpass("new password: ")
