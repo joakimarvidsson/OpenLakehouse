@@ -9,6 +9,11 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Security
+- Workflows hardened for a public repository (ADR-0043): every action pinned to a commit SHA, checkout without
+  persisted credentials, and a test that keeps triggers, permissions and pins that way.
+- SECURITY.md: only the latest release is supported (it still said pre-1.0).
+
 ## [1.0.1] - 2026-12-18
 
 First published release (1.0.0 was prepared but never tagged). Deploy it with `OLH_VERSION=1.0.1` and

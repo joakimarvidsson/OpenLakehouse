@@ -24,8 +24,9 @@ Releases are tag-driven (ADR-0029). A maintainer cuts one; everything else is au
    - in GitHub: Releases → Draft a new release → Choose a tag → type `vX.Y.Z` → Create new tag on publish, target
      `main` → Publish release. The workflow then fills in that release's notes and attaches the SBOM.
 
-Images are stored in GHCR. For a private repository, package storage beyond the plan's allowance is billed
-(the api image is about 3.6 GB per platform), so delete old versions you no longer deploy.
+Images are stored in GHCR. Public packages are free to store and pull. If the repository is private, package
+storage beyond the plan's allowance is billed (the api image is about 3.6 GB per platform), so delete old versions
+you no longer deploy.
 
 A tag with a suffix such as `v0.3.0-rc.1` is published as a pre-release.
 
@@ -40,8 +41,8 @@ A tag with a suffix such as `v0.3.0-rc.1` is published as a pre-release.
 3. **release:** creates the GitHub release with the changelog section, the list of images and the Python SBOM
    (`sbom-python.cdx.json`) attached.
 
-New GHCR packages start private. Make them public once in the package settings if anyone outside the repository
-should pull them.
+New GHCR packages start private. Make each one public once (package settings → Change visibility → Public) so
+anyone can pull it without logging in (ADR-0043).
 
 ## Deploy a published release
 Check out the matching tag (the compose files and `olh` come from the repository), then add to `.env`:
