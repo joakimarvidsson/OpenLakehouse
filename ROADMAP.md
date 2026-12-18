@@ -102,5 +102,18 @@ release workflow publishing versioned images to GHCR with SBOM and provenance, `
 (docs/releasing.md). Tests: `apps/api/tests/test_release.py`.
 Done (ADR-0041): multi-platform images (linux/amd64 + linux/arm64), each platform scanned; CI builds every image
 for arm64 and smoke-tests the api image (`arm64-images` job).
-1.0.0 prepared and verified on both profiles (2026-12-15); remaining: push the v1.0.0 tag (publishes the release),
-an acceptance-test report attached to each release.
+1.0.0 prepared and verified on both profiles (2026-12-15), never tagged; 1.0.1 is published by the release
+workflow's manual dispatch (it creates the tag). The repository is public (ADR-0043). Remaining: an acceptance-test
+report attached to each release.
+
+## M9 — Agentic and AI-native, on current open models (top priority) 🟡
+Standing rule: always the latest state-of-the-art open-source tools and open-weight models, free first, local and
+cloud (docs/ai-models.md).
+Done (ADR-0044): provider chain, local first then opted-in free cloud tiers with fallback; local tiers by host RAM;
+reasoning off locally. Tests: `apps/api/tests/test_llm.py`, `test_assistant_cli.py`, real-model `test_assistant_model.py`.
+Next, in order:
+1. Workspace agent: multi-turn chat that calls tools (catalog, read-only SQL, profiling, lineage, run history) as the
+   signed-in user, audited, streaming; changes (transforms, pipeline runs) are proposals run only after approval.
+2. AI across the product: suggested table and column descriptions, data-quality checks, failed-run explanations,
+   semantic search over table docs with local embeddings.
+3. External agents: OAuth for MCP clients, opt-in write tools behind the same approval step.

@@ -8,7 +8,8 @@
 #   ./olh status    show service health (all profiles)
 #   ./olh logs [s]  follow logs
 #   ./olh spark-submit APP [ARGS]  run a Spark batch job in a one-off container (full profile)
-#   ./olh assistant enable [MODEL]  run the workspace assistant on a local Ollama model (ADR-0030) and pull it
+#   ./olh assistant enable [TIER|MODEL]  run the workspace assistant on a local open model (ADR-0044) and pull it
+#   ./olh assistant models          list the model tiers and the one that fits this host
 #   ./olh assistant pull|disable    download the configured model again / turn the assistant off
 #   ./olh tracing enable|disable    OpenTelemetry traces to a local Jaeger (ADR-0038)
 #   ./olh gpu enable|disable|status NVIDIA GPUs for training: CUDA PyTorch build + GPU reservation (ADR-0040)
@@ -260,13 +261,50 @@ env_set() {  # env_set KEY VALUE: replace or append one line of .env
   fi
 }
 
-# Workspace assistant (ADR-0030): Ollama in the `assistant` profile; the API reaches it at http://ollama:11434/v1.
+# Workspace assistant (ADR-0030, ADR-0044): Ollama in the `assistant` profile; the API reaches it at
+# http://ollama:11434/v1. Tiers name current open models (Apache-2.0); see docs/ai-models.md.
+assistant_tier_model() {  # small | medium | large -> Ollama tag
+  case "$1" in
+    small) echo "bonsai-2:9b" ;;
+    medium) echo "inkling-2-mini:26b-a5b" ;;
+    large) echo "qwen4:35b-a3b" ;;
+    *) return 1 ;;
+  esac
+}
+
+host_ram_gb() {  # total memory of this host in GB (0 when unknown)
+  if [[ -r /proc/meminfo ]]; then
+    awk '/^MemTotal:/ {printf "%d", $2 / 1048576}' /proc/meminfo
+  elif command -v sysctl >/dev/null 2>&1; then
+    echo $(( $(sysctl -n hw.memsize 2>/dev/null || echo 0) / 1073741824 ))
+  else
+    echo 0
+  fi
+}
+
+assistant_tier_mem() {  # memory limit for the model server per tier (weights + context cache)
+  case "$1" in small) echo 8g ;; medium) echo 26g ;; large) echo 44g ;; *) return 1 ;; esac
+}
+
+assistant_auto_tier() {  # the largest tier that fits next to the platform's own services
+  local ram="${OLH_HOST_RAM_GB:-$(host_ram_gb)}"
+  if (( ram >= 64 )); then echo large; elif (( ram >= 40 )); then echo medium; else echo small; fi
+}
+
 cmd_assistant() {
   [[ -f "$ENV_FILE" ]] || cmd_init
   case "${1:-}" in
     enable)
-      local model="${2:-$(env_get OLH_ASSISTANT_MODEL)}"
-      model="${model:-qwen2.5-coder:7b}"
+      local model="${2:-$(env_get OLH_ASSISTANT_MODEL)}" tier="" tier_model=""
+      if [[ -z "$model" ]]; then
+        tier="$(assistant_auto_tier)"
+        model="$(assistant_tier_model "$tier")"
+        echo "Picked the $tier model for this host ($model); pass small, medium, large or an Ollama tag to choose."
+      elif tier_model="$(assistant_tier_model "$model")"; then
+        tier="$model"
+        model="$tier_model"
+      fi
+      [[ -n "$tier" ]] && env_set OLH_ASSISTANT_MEM_LIMIT "$(assistant_tier_mem "$tier")"
       [[ "$model" =~ ^[A-Za-z0-9._/:-]+$ ]] || { echo "invalid model name: $model" >&2; exit 2; }
       env_set OLH_ASSISTANT_ENABLED 1
       env_set OLH_ASSISTANT_URL http://ollama:11434/v1
@@ -277,8 +315,9 @@ cmd_assistant() {
       ;;
     pull)
       local model; model="$(env_get OLH_ASSISTANT_MODEL)"
-      echo "Downloading $model (several GB for 7B models; needs internet access)..."
-      compose exec -T ollama ollama pull "${model:-qwen2.5-coder:7b}"
+      model="${model:-$(assistant_tier_model "$(assistant_auto_tier)")}"
+      echo "Downloading $model (3 to 37 GB depending on the model; needs internet access)..."
+      compose exec -T ollama ollama pull "$model"
       echo "Assistant ready: open the SQL editor and use Ask."
       ;;
     disable)
@@ -288,7 +327,13 @@ cmd_assistant() {
       EXTRA_PROFILES=()
       cmd_up
       ;;
-    *) echo "usage: ./olh assistant enable [MODEL] | pull | disable" >&2; exit 2 ;;
+    models)
+      echo "Local tiers (Ollama, Apache-2.0 weights):"
+      for t in small medium large; do printf '  %-7s %s\n' "$t" "$(assistant_tier_model "$t")"; done
+      echo "This host: $(host_ram_gb) GB RAM -> $(assistant_auto_tier) (enable sets the model server's memory limit)"
+      echo "Free cloud fallbacks (opt-in, need a key): openrouter, cerebras, groq, huggingface. See docs/ai-models.md."
+      ;;
+    *) echo "usage: ./olh assistant enable [small|medium|large|MODEL] | models | pull | disable" >&2; exit 2 ;;
   esac
 }
 

@@ -271,7 +271,11 @@ def test_explain_uses_only_referenced_table_schemas(env):
     sql = "SELECT symbol, avg(close) FROM lakehouse.gld_markets.fct_daily_features GROUP BY 1"
     r = env["call"]("analyst", "explain", {"sql": sql})
     assert r.status_code == 200
-    assert r.json() == {"explanation": "Returns the average close for each symbol.", "model": "test-model:1b"}
+    assert r.json() == {
+        "explanation": "Returns the average close for each symbol.",
+        "model": "test-model:1b",
+        "provider": "local",
+    }
     system = env["model"].requests[0]["body"]["messages"][0]["content"]
     assert "fct_daily_features(symbol string" in system and "fct_orders" not in system
     assert _audit("assistant.explain")[0][:2] == ("analyst", "allowed")

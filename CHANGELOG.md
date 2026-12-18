@@ -9,9 +9,24 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Added
+- AI models, free first (ADR-0044): one provider chain for AI features, local first, then opted-in free cloud tiers
+  serving open-weight models (OpenRouter, Cerebras, Groq, Hugging Face), with fallback on any failure. Answers say
+  which provider and model replied. `./olh assistant enable` picks a current open model for the host's RAM
+  (small `bonsai-2:9b`, medium `inkling-2-mini:26b-a5b`, large `qwen4:35b-a3b`); `./olh assistant models` lists them.
+  See docs/ai-models.md.
+
+### Changed
+- Default local model is `inkling-2-mini:26b-a5b` (was `qwen2.5-coder:7b`); reasoning is off for the local model by
+  default (`OLH_ASSISTANT_REASONING_EFFORT`). Ollama 0.40.24.
+
 ### Documentation
 - `docs/parity-matrix.md` is now `docs/capability-matrix.md`, listing capabilities by what they do; docs and ADRs no
   longer compare the project with a named commercial vendor.
+
+### Fixed
+- Spark image build falls back to Google's Maven Central mirror when Maven Central rate-limits (HTTP 429);
+  the jars' SHA-512 checksums are still verified.
 
 ### Security
 - Workflows hardened for a public repository (ADR-0043): every action pinned to a commit SHA, checkout without

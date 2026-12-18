@@ -312,9 +312,9 @@ CAPABILITIES: list[dict[str, Any]] = [
         "AI-assisted SQL and explanations (local LLM)",
         "implemented",
         "M7",
-        "Opt-in (ADR-0030): SQL editor Ask panel; any OpenAI-compatible endpoint, Ollama bundled via "
-        "`./olh assistant enable`. Sends the question and readable table schemas, never rows; suggestions are "
-        "checked by the SQL guard and never executed by the assistant",
+        "Opt-in (ADR-0030, ADR-0044): SQL editor Ask panel on open models, local first (Ollama tiers by host RAM "
+        "via `./olh assistant enable`), then opted-in free cloud tiers with fallback. Sends the question and "
+        "readable table schemas, never rows; suggestions are checked by the SQL guard and never executed",
     ),
 ]
 
@@ -347,10 +347,14 @@ def capabilities_with_runtime() -> list[dict[str, Any]]:
             rt = {"executor": st["executor"], **st["dagster"]}
             active = st["executor"] == "dagster"
         elif kind == "assistant":
-            from .config import get_settings
+            from . import llm
 
-            s = get_settings()
-            rt = {"configured": bool(s.assistant_url), "model": s.assistant_model if s.assistant_url else None}
+            chain = llm.providers()
+            rt = {
+                "configured": bool(chain),
+                "model": chain[0].model if chain else None,
+                "providers": [c.name for c in chain],
+            }
             active = rt["configured"]
         elif kind == "marquez":
             rt = {"endpoint": st["lineage_export"]["endpoint"], **st["lineage_export"]["marquez"]}

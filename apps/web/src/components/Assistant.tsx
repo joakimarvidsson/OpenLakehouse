@@ -99,7 +99,8 @@ export function AssistantPanel({
                 )}
                 {suggestion.explanation && <p className="small">{suggestion.explanation}</p>}
                 <p className="muted small">
-                  Suggested by {suggestion.model}. Review it before running; it runs with your own permissions.
+                  Suggested by {suggestion.model}
+                  {suggestion.provider && suggestion.provider !== "local" ? ` via ${suggestion.provider}` : ""}. Review it before running; it runs with your own permissions.
                 </p>
               </div>
             )}

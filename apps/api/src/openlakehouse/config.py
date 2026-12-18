@@ -156,10 +156,31 @@ class Settings(BaseSettings):
     # chat-completions endpoint (Ollama by default). Off unless assistant_url is set. Only the question and the
     # schemas of readable tables are sent to the model, never table rows.
     assistant_url: str | None = Field(None, description="e.g. http://ollama:11434/v1")
-    assistant_model: str = "qwen2.5-coder:7b"
+    assistant_model: str = "inkling-2-mini:26b-a5b"
     assistant_api_key: SecretStr | None = None
     assistant_timeout_s: float = 120.0
     assistant_max_tables: int = Field(8, ge=1, le=40)
+    # Sent to the local endpoint as `reasoning_effort` (ADR-0044). Thinking models on CPU take minutes per answer
+    # with reasoning on; "none" keeps answers to seconds. Use low/medium/high on a GPU. Empty: not sent.
+    assistant_reasoning_effort: Literal["", "none", "low", "medium", "high"] = "none"
+    # Free-first fallback (ADR-0044): cloud providers tried in this order after the local endpoint, each only when
+    # its API key is set (they receive the same question and schemas as the local model). See llm.CLOUD_PRESETS.
+    assistant_fallbacks: str = ""
+    assistant_openrouter_api_key: SecretStr | None = None
+    assistant_openrouter_model: str | None = None
+    assistant_cerebras_api_key: SecretStr | None = None
+    assistant_cerebras_model: str | None = None
+    assistant_groq_api_key: SecretStr | None = None
+    assistant_groq_model: str | None = None
+    assistant_huggingface_api_key: SecretStr | None = None
+    assistant_huggingface_model: str | None = None
+
+    def cloud_api_key(self, name: str) -> str | None:
+        v = getattr(self, f"assistant_{name}_api_key", None)
+        return v.get_secret_value() if v else None
+
+    def cloud_model(self, name: str) -> str | None:
+        return getattr(self, f"assistant_{name}_model", None)
 
     # Tracing (ADR-0038): OpenTelemetry spans over OTLP/HTTP, off unless otel_endpoint is set (e.g. the opt-in Jaeger
     # of `./olh tracing enable`: http://jaeger:4318). Spans carry ids, routes and counts, never SQL text or rows.

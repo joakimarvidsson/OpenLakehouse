@@ -51,7 +51,8 @@ describe("Assistant panel", () => {
           error: null,
           tables: ["lakehouse.gld_markets.fct_daily_features"],
           engine: "duckdb",
-          model: "qwen2.5-coder:7b",
+          model: "glm-5.3:free",
+          provider: "openrouter",
           attempts: 1,
         });
       }
@@ -65,6 +66,8 @@ describe("Assistant panel", () => {
     expect(screen.getByTestId("assistant-valid")).toHaveTextContent("checked");
     expect(screen.getByText("Average close per symbol.")).toBeInTheDocument();
     expect(screen.getByText(/never table rows to qwen2.5-coder:7b \(ollama\)/)).toBeInTheDocument();
+    // A cloud fallback that answered is named, so the user knows the schemas left the host.
+    expect(screen.getByText(/Suggested by glm-5.3:free via openrouter\./)).toBeInTheDocument();
     expect(onUse).not.toHaveBeenCalled();
     await userEvent.click(screen.getByTestId("assistant-use"));
     expect(onUse).toHaveBeenCalledWith("SELECT symbol, avg(close) FROM lakehouse.gld_markets.fct_daily_features GROUP BY 1");

@@ -1,0 +1,150 @@
+"""Model providers for AI features (ADR-0044): free first, local first, with fallback.
+
+Every AI feature talks to an OpenAI-compatible ``/chat/completions`` endpoint. The chain is tried in order:
+
+1. the local endpoint (``OLH_ASSISTANT_URL``: Ollama from ``./olh assistant enable``, or vLLM / llama.cpp server),
+2. then each cloud provider named in ``OLH_ASSISTANT_FALLBACKS`` that has an API key, in the order given.
+
+Cloud providers are opt-in twice over (listed *and* given a key) because they receive what the local model
+would: the question and table schemas, never rows. The presets below use open-weight models on free tiers;
+``OLH_ASSISTANT_<NAME>_MODEL`` overrides a preset's model and ``docs/ai-models.md`` says how the defaults are chosen.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+from urllib.parse import urlsplit
+
+import httpx
+
+from .config import get_settings
+
+
+class ModelUnavailable(RuntimeError):
+    """No provider is configured, or every configured provider failed."""
+
+
+@dataclass(frozen=True)
+class Preset:
+    name: str
+    url: str
+    model: str
+    licence: str
+    note: str
+
+
+# Open-weight models on free tiers, reviewed 2026-12-18 (docs/ai-models.md). Free model lists change: keep the
+# model overridable and re-check with `scripts/check_models.py`.
+CLOUD_PRESETS: dict[str, Preset] = {
+    p.name: p
+    for p in [
+        Preset(
+            "openrouter",
+            "https://openrouter.ai/api/v1",
+            "z-ai/glm-5.3:free",
+            "open weights (GLM licence)",
+            "free models are rate-limited per day",
+        ),
+        Preset("cerebras", "https://api.cerebras.ai/v1", "qwen-3.8-27b", "Apache-2.0", "free tier, fast inference"),
+        Preset("groq", "https://api.groq.com/openai/v1", "openai/gpt-oss-120b", "Apache-2.0", "free tier"),
+        Preset(
+            "huggingface",
+            "https://router.huggingface.co/v1",
+            "Qwen/Qwen4-35B-A3B",
+            "Apache-2.0",
+            "monthly free credits",
+        ),
+    ]
+}
+
+# Local tiers for `./olh assistant enable [small|medium|large]` (Ollama tags; also listed in docs/ai-models.md).
+LOCAL_TIERS: dict[str, tuple[str, str]] = {
+    "small": ("bonsai-2:9b", "3.2 GB download; laptops and CPU-only hosts under 16 GB RAM"),
+    "medium": ("inkling-2-mini:26b-a5b", "20 GB; mixture of experts (5B active), fine on CPU with 32 GB RAM"),
+    "large": ("qwen4:35b-a3b", "37 GB; mixture of experts (3B active), 48 GB RAM or a 48 GB GPU"),
+}
+
+
+@dataclass(frozen=True)
+class Provider:
+    name: str
+    url: str
+    model: str
+    api_key: str | None
+    local: bool
+
+    @property
+    def host(self) -> str | None:
+        return urlsplit(self.url).hostname
+
+    def public(self) -> dict[str, Any]:
+        return {"name": self.name, "host": self.host, "model": self.model, "local": self.local}
+
+
+def providers() -> list[Provider]:
+    """The chain, in the order it is tried. Cloud presets without a key are left out."""
+    s = get_settings()
+    chain: list[Provider] = []
+    if s.assistant_url:
+        key = s.assistant_api_key.get_secret_value() if s.assistant_api_key else None
+        chain.append(Provider("local", s.assistant_url, s.assistant_model, key, True))
+    for name in [n.strip().lower() for n in s.assistant_fallbacks.split(",") if n.strip()]:
+        preset = CLOUD_PRESETS.get(name)
+        key = s.cloud_api_key(name)
+        if preset is None or not key:
+            continue
+        chain.append(Provider(name, preset.url, s.cloud_model(name) or preset.model, key, False))
+    return chain
+
+
+def configured() -> bool:
+    return bool(providers())
+
+
+@dataclass(frozen=True)
+class Completion:
+    text: str
+    provider: str
+    model: str
+    tool_calls: list[dict[str, Any]]
+
+
+def _call(p: Provider, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None) -> Completion:
+    s = get_settings()
+    headers = {"Content-Type": "application/json"}
+    if p.api_key:
+        headers["Authorization"] = f"Bearer {p.api_key}"
+    body: dict[str, Any] = {"model": p.model, "messages": messages, "temperature": 0, "stream": False}
+    if tools:
+        body["tools"] = tools
+    if p.local and s.assistant_reasoning_effort:
+        body["reasoning_effort"] = s.assistant_reasoning_effort
+    try:
+        r = httpx.post(
+            p.url.rstrip("/") + "/chat/completions", json=body, headers=headers, timeout=s.assistant_timeout_s
+        )
+    except httpx.HTTPError as e:
+        raise ModelUnavailable(f"{p.name}: endpoint unreachable ({type(e).__name__})") from None
+    if r.status_code != 200:
+        raise ModelUnavailable(f"{p.name}: HTTP {r.status_code}: {r.text[:200]}")
+    try:
+        msg = r.json()["choices"][0]["message"]
+        calls = msg.get("tool_calls") or []
+        return Completion(str(msg.get("content") or ""), p.name, p.model, list(calls))
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+        raise ModelUnavailable(f"{p.name}: unexpected response") from None
+
+
+def complete(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None) -> Completion:
+    """One chat completion from the first provider in the chain that answers."""
+    chain = providers()
+    if not chain:
+        raise ModelUnavailable("The assistant is not configured (set OLH_ASSISTANT_URL or a cloud fallback)")
+    errors = []
+    for p in chain:
+        try:
+            return _call(p, messages, tools)
+        except ModelUnavailable as e:
+            errors.append(str(e))
+    raise ModelUnavailable("; ".join(errors))

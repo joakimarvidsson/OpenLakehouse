@@ -191,6 +191,7 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 
 ## Assistant models (ADR-0030)
 The workspace assistant does not bundle model weights. `./olh assistant enable` pulls Ollama (MIT, image
-`ollama/ollama:0.40.18`) and, at the operator's request, a model from the Ollama registry. The default,
-`qwen2.5-coder:7b`, is Apache-2.0. Operators who choose another model accept its licence; some popular weights
+`ollama/ollama:0.40.24`) and, at the operator's request, a model from the Ollama registry. The tier models
+(ADR-0044: `bonsai-2:9b`, `inkling-2-mini:26b-a5b`, `qwen4:35b-a3b`) are Apache-2.0. Opt-in free cloud fallbacks
+serve open-weight models (`docs/ai-models.md`); their terms of service are the operator's to accept. Operators who choose another model accept its licence; some popular weights
 (for example Llama community licences) carry use restrictions.
