@@ -89,6 +89,7 @@ async with httpx.AsyncClient(headers={"Authorization": "Bearer olh_…"}, verify
 | `list_runs` | viewer | Recent pipeline runs |
 | `find_tables` | viewer | Tables ranked by meaning (needs the local embedding model) |
 | `get_run` | viewer | One run: steps, error and its last log lines |
+| `list_models` | viewer | SQL models by project: table, output columns, data tests, SQL |
 | `profile_table` | analyst | Column statistics (nulls, distinct, min, max, mean) |
 | `preview_table` | analyst | First rows of a table |
 | `run_sql` | analyst | One read-only DuckDB statement (`lakehouse.<ns>.<table>`) |
@@ -122,6 +123,8 @@ changes (scope `mcp:write`, shown on the consent page):
 |---|---|---|
 | `request_pipeline_run` | engineer | Files a request to start a pipeline with parameters, with a reason |
 | `request_table_docs` | engineer | Files a request to set a table description and/or column descriptions |
+| `request_schedule` | engineer | Files a request to schedule a pipeline on a cron expression (ADR-0054) |
+| `request_model_tests` | engineer | Files a request to add data tests to a SQL model (ADR-0054) |
 | `get_request` | viewer | Status of a request: pending, approved (with the result, e.g. a run id), rejected, failed, expired |
 
 Nothing changes when the tool is called. The request appears on the **Assistant** page under **Requests from

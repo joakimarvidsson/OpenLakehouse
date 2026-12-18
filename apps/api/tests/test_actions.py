@@ -45,6 +45,7 @@ def env(control_db, monkeypatch, tmp_path):
     from openlakehouse.main import create_app
     from openlakehouse.pipelines import runner as runner_mod
     from openlakehouse.routers import catalog as catalog_routes
+    from openlakehouse.routers import orchestration
     from openlakehouse.routers import pipelines as pipeline_routes
     from openlakehouse.security import hash_password, issue_token
     from pyiceberg.catalog.sql import SqlCatalog
@@ -63,6 +64,7 @@ def env(control_db, monkeypatch, tmp_path):
     fake = FakeRunner()
     monkeypatch.setattr(runner_mod, "runner", lambda: fake)
     monkeypatch.setattr(pipeline_routes, "runner", lambda: fake)
+    monkeypatch.setattr(orchestration, "runner", lambda: fake)
     cat = SqlCatalog("t", uri=f"sqlite:///{tmp_path}/cat.db", warehouse=f"file://{tmp_path}/wh")
     cat.create_namespace("gld_markets")
     data = pa.table({"symbol": ["AAA"], "close_usd": [10.5]})
@@ -97,8 +99,8 @@ def mcp(env, token, method, params_=None):
     )
 
 
-def tool(env, token, name, **args):
-    r = mcp(env, token, "tools/call", {"name": name, "arguments": args})
+def tool(env, token, tool_name, /, **args):
+    r = mcp(env, token, "tools/call", {"name": tool_name, "arguments": args})
     assert r.status_code == 200, r.text
     return r.json()
 
@@ -251,3 +253,129 @@ def test_pending_requests_are_capped(env, monkeypatch):
         assert not tool(env, tok, "request_pipeline_run", pipeline="daily_prices", reason="x")["result"]["isError"]
     r = tool(env, tok, "request_pipeline_run", pipeline="daily_prices", reason="x")["result"]
     assert r["isError"] and "waiting for approval" in r["content"][0]["text"]
+
+
+# ---- more request kinds (ADR-0054) -----------------------------------------------------------------------------------
+
+
+def test_schedule_is_created_only_after_approval(env):
+    from openlakehouse.db import Schedule, session_scope
+
+    tok = connect(env)
+    req = tool(
+        env,
+        tok,
+        "request_schedule",
+        name="prices daily",
+        pipeline="daily_prices",
+        cron="0 6 * * 1-5",
+        timezone="Europe/Stockholm",
+        params={"days": 2},
+        reason="refresh before the market opens",
+    )["result"]["structuredContent"]
+    assert req["status"] == "pending" and req["payload"]["next_run_at"]
+    with session_scope() as db:
+        assert db.query(Schedule).count() == 0
+    r = env["client"].post(f"/api/actions/{req['id']}/approve", headers=auth(env))
+    assert r.status_code == 200 and r.json()["status"] == "approved", r.text
+    with session_scope() as db:
+        sc = db.query(Schedule).one()
+        assert (sc.name, sc.cron, sc.timezone, sc.params, sc.created_by) == (
+            "prices daily",
+            "0 6 * * 1-5",
+            "Europe/Stockholm",
+            {"days": 2},
+            "ana",
+        )
+    assert r.json()["result"]["schedule_id"] == sc.id
+
+
+@pytest.mark.parametrize(
+    ("args", "msg"),
+    [
+        ({"cron": "every day"}, ""),
+        ({"cron": "0 6 * * *", "timezone": "Mars/Base"}, ""),
+        ({"cron": "0 6 * * *", "pipeline": "nope"}, "nope"),
+        ({"cron": "0 6 * * *", "params": {"rm": 1}}, "rm"),
+        ({"cron": "0 6 * * *", "name": "taken"}, "already exists"),
+    ],
+)
+def test_schedule_requests_are_checked_when_made(env, args, msg):
+    from openlakehouse.db import Schedule, session_scope
+
+    with session_scope() as db:
+        db.add(Schedule(name="taken", pipeline="daily_prices", cron="0 1 * * *", created_by="x"))
+        db.commit()
+    tok = connect(env)
+    full = {"name": "s1", "pipeline": "daily_prices", "reason": "x", **args}
+    r = tool(env, tok, "request_schedule", **full)["result"]
+    assert r["isError"] and msg in r["content"][0]["text"]
+    assert env["client"].get("/api/actions", headers=auth(env)).json() == []
+
+
+def _model(tests=None):
+    from openlakehouse.db import Project, SqlModel, session_scope
+
+    with session_scope() as db:
+        proj = Project(name="markets", created_by="x")
+        db.add(proj)
+        db.flush()
+        db.add(
+            SqlModel(
+                project_id=proj.id,
+                name="daily_close",
+                namespace="gld_markets",
+                sql="SELECT symbol, close_usd FROM lakehouse.slv_markets.prices",
+                tests=tests or [{"type": "not_null", "column": "symbol", "warn_only": False}],
+                created_by="x",
+            )
+        )
+        db.commit()
+
+
+def test_model_tests_are_added_only_after_approval(env):
+    from openlakehouse.db import SqlModel, session_scope
+
+    _model()
+    tok = connect(env)
+    listed = tool(env, tok, "list_models")["result"]["structuredContent"]["models"]
+    assert listed[0]["output_columns"] == ["symbol", "close_usd"] and listed[0]["project"] == "markets"
+    new = [
+        {"type": "not_null", "column": "symbol"},  # already there: dropped
+        {"type": "unique", "column": "symbol"},
+        {"type": "expression", "expression": "close_usd >= 0"},
+    ]
+    req = tool(env, tok, "request_model_tests", project="markets", model="daily_close", tests=new, reason="guards")
+    req = req["result"]["structuredContent"]
+    assert [t["type"] for t in req["payload"]["tests"]] == ["unique", "expression"]
+    with session_scope() as db:
+        assert len(db.query(SqlModel).one().tests) == 1
+    r = env["client"].post(f"/api/actions/{req['id']}/approve", headers=auth(env))
+    assert r.status_code == 200 and r.json()["status"] == "approved", r.text
+    assert r.json()["result"]["added"] == 2
+    with session_scope() as db:
+        assert [t["type"] for t in db.query(SqlModel).one().tests] == ["not_null", "unique", "expression"]
+
+
+@pytest.mark.parametrize(
+    ("args", "msg"),
+    [
+        ({"project": "nope"}, "project"),
+        ({"model": "nope"}, "model"),
+        ({"tests": [{"type": "unique", "column": "volume"}]}, "not an output column"),
+        ({"tests": [{"type": "frobnicate"}]}, "unknown data test type"),
+        ({"tests": [{"type": "not_null", "column": "symbol"}]}, "already has"),
+        ({"tests": ["x"]}, "must be an object"),
+    ],
+)
+def test_model_test_requests_are_checked_when_made(env, args, msg):
+    _model()
+    tok = connect(env)
+    full = {"project": "markets", "model": "daily_close", "tests": [{"type": "min_rows", "min_rows": 1}], "reason": "x"}
+    full.update(args)
+    r = tool(env, tok, "request_model_tests", **full)
+    if "error" in r:  # argument validation is a protocol error
+        assert msg in r["error"]["message"]
+    else:
+        assert r["result"]["isError"] and msg in r["result"]["content"][0]["text"], r
+    assert env["client"].get("/api/actions", headers=auth(env)).json() == []
