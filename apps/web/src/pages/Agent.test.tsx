@@ -42,11 +42,11 @@ function sse(...events: [string, unknown][]) {
   return new Response(text, { status: 200, headers: { "Content-Type": "text/event-stream" } });
 }
 
-function renderPage() {
+function renderPage(path = "/assistant") {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[path]}>
         <AgentPage />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -175,6 +175,15 @@ describe("Assistant (workspace agent)", () => {
     await user.type(await screen.findByTestId("agent-input"), "hi");
     await user.click(screen.getByTestId("agent-send"));
     expect(await screen.findByText("No model answered")).toBeInTheDocument();
+  });
+
+  it("prefills the question from a link elsewhere in the product", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => (url === "/api/assistant/status" ? json(STATUS) : json([]))),
+    );
+    renderPage(`/assistant?q=${encodeURIComponent("Why did run r1 fail?")}`);
+    expect(await screen.findByTestId("agent-input")).toHaveValue("Why did run r1 fail?");
   });
 
   it("explains how to enable it when no model is configured", async () => {

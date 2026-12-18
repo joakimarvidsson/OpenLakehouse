@@ -76,6 +76,8 @@ async with httpx.AsyncClient(headers={"Authorization": "Bearer olh_…"}, verify
 | `table_lineage` | viewer | Upstream and downstream lineage |
 | `list_pipelines` | viewer | Pipelines, steps, parameters, last run |
 | `list_runs` | viewer | Recent pipeline runs |
+| `get_run` | viewer | One run: steps, error and its last log lines |
+| `profile_table` | analyst | Column statistics (nulls, distinct, min, max, mean) |
 | `preview_table` | analyst | First rows of a table |
 | `run_sql` | analyst | One read-only DuckDB statement (`lakehouse.<ns>.<table>`) |
 

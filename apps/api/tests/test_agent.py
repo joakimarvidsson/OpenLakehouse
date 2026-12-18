@@ -183,6 +183,15 @@ def test_rows_never_go_to_a_cloud_fallback_unless_allowed(env, monkeypatch):
     assert "local: HTTP 503" in r.json()["detail"]
     assert len(cloud.requests) == 1  # the follow-up holding the rows was not sent to the cloud
 
+    # Column statistics hold table values too (min, max): the same rule applies.
+    from openlakehouse.routers import catalog as catalog_routes
+
+    monkeypatch.setattr(catalog_routes, "profile", lambda ns, t, p, e: {"row_count": 1, "columns": [{"min": "ann"}]})
+    cloud.script = [call("profile_table", {"namespace": "gld_sales", "table": "fct_orders"})]
+    r = env["turn"]("analyst", "profile")
+    assert r.status_code == 502 and "only sent to a local model" in r.json()["detail"]
+    assert len(cloud.requests) == 2
+
     monkeypatch.setenv("OLH_ASSISTANT_CLOUD_ROWS", "true")
     get_settings.cache_clear()
     cloud.script = [call("run_sql", {"sql": "SELECT 1 AS n"}), {"content": "42"}]

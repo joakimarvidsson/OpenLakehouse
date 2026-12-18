@@ -133,3 +133,22 @@ def test_missing_or_revoked_token_is_401(users, suffix):
     assert m.rpc("ping")["result"] == {}
     users["engineer"].ok("DELETE", f"/tokens/{token_id}")
     assert m.c.post(MCP, json={"jsonrpc": "2.0", "id": 9, "method": "ping"}).status_code == 401
+
+
+def test_run_details_and_profile_for_explaining_runs(users, suffix):
+    """M9: get_run gives an agent a run's steps, error and last log lines; profile_table gives column statistics."""
+    runs = users["viewer"].ok("GET", "/pipelines/runs", params={"limit": 1})
+    assert runs, "the acceptance stack has run pipelines by now"
+    viewer = Mcp(_token(users["engineer"], suffix + "r", "viewer")[0])
+    viewer.init()
+    out = viewer.call("get_run", run_id=runs[0]["id"], log_lines=10)
+    assert out["isError"] is False
+    data = out["structuredContent"]
+    assert data["run"]["id"] == runs[0]["id"] and "steps" in data["run"]
+    assert len(data["logs"]) <= 10 and all("message" in entry for entry in data["logs"])
+    assert viewer.call("profile_table", namespace="gld_markets", table="fct_daily_features")["isError"] is True
+
+    analyst = Mcp(_token(users["engineer"], suffix + "p", "analyst")[0])
+    analyst.init()
+    prof = analyst.call("profile_table", namespace="gld_markets", table="fct_daily_features")["structuredContent"]
+    assert prof["row_count"] > 0 and "symbol" in {c["name"] for c in prof["columns"]}

@@ -118,8 +118,8 @@ Done (ADR-0046): AI-drafted table and column descriptions on the Schema tab, sav
 `test_describe.py`, e2e `test_describe_drafts_from_metadata_and_engineer_saves_it`, `SchemaDocs.test.tsx`.
 Done (ADR-0047): agent turns stream their tool steps and are saved per user. Tests: `test_agent.py`, e2e
 `test_agent_stream_shows_steps_and_saves_the_conversation`, `Agent.test.tsx`.
+Done: agent tools `get_run` (steps, error, last log lines) and `profile_table` (analysts; local model only), and
+"Ask the assistant why" on failed runs. Tests: `test_mcp.py`, `test_agent.py`, e2e `test_13_mcp.py`, `Agent.test.tsx`.
 Next, in order:
-1. Agent: profiling and run-log tools.
-2. AI across the product: data-quality checks, failed-run explanations,
-   semantic search over table docs with local embeddings.
-3. External agents: OAuth for MCP clients, opt-in write tools behind the same approval step.
+1. AI across the product: drafting data-quality checks, semantic search over table docs with local embeddings.
+2. External agents: OAuth for MCP clients, opt-in write tools behind the same approval step.

@@ -14,8 +14,8 @@ correctly (6 tool calls, ~145 s).
 AI-native, step 3 (ADR-0046): AI-drafted table and column descriptions (`POST /api/assistant/describe`, metadata
 only) saved by engineers (`PUT /api/catalog/tables/{ns}/{table}/docs`, one metadata commit).
 AI-native, step 4 (ADR-0047): agent tool steps stream as server-sent events; turns are saved to per-user
-conversations (migration `c8e2a4f6b0d1`). Next (ROADMAP M9): agent profiling and run-log tools; more AI features
-across the product; MCP OAuth and approved write tools.
+conversations (migration `c8e2a4f6b0d1`). Step 5: MCP/agent tools `get_run` and `profile_table`; failed runs link
+to the Assistant. Next (ROADMAP M9): data-quality check drafting, semantic search; MCP OAuth and write tools.
 
 Release 1.0.1 prepared (1.0.0 was never tagged): versions, CHANGELOG `[1.0.1]`; release.yml completes a release
 drafted in GitHub's web interface. Publishing needs the tag `v1.0.1` on main (maintainer).

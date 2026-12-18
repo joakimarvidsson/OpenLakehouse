@@ -260,3 +260,53 @@ def test_prompts_are_filtered_by_role_and_fill_their_arguments(env):
 )
 def test_bad_prompt_requests_are_protocol_errors(env, role, params):
     assert rpc(env, role, "prompts/get", params).json()["error"]["code"] == -32602
+
+
+def _tool(env, role, name, **args):
+    return rpc(env, role, "tools/call", {"name": name, "arguments": args}).json()["result"]
+
+
+def test_get_run_returns_steps_and_the_last_log_lines(env):
+    from openlakehouse.db import PipelineRun, RunLog, session_scope
+
+    with session_scope() as db:
+        run = PipelineRun(pipeline="markets_medallion", status="failed", triggered_by="sched", error="boom", params={})
+        db.add(run)
+        db.flush()
+        for i in range(1, 61):
+            db.add(
+                RunLog(
+                    run_id=run.id,
+                    seq=i,
+                    level="error" if i == 60 else "info",
+                    step="silver",
+                    message=f"line {i}" + "x" * 900 * (i == 60),
+                )
+            )
+        db.commit()
+        rid = run.id
+    out = _tool(env, "viewer", "get_run", run_id=rid, log_lines=5)
+    assert out["isError"] is False
+    data = out["structuredContent"]
+    assert data["run"]["status"] == "failed" and data["run"]["error"] == "boom"
+    assert [entry["seq"] for entry in data["logs"]] == [56, 57, 58, 59, 60]
+    assert len(data["logs"][-1]["message"]) == 500  # long lines are cut
+    missing = _tool(env, "viewer", "get_run", run_id="nope")
+    assert missing["isError"] is True and "not found" in missing["content"][0]["text"].lower()
+
+
+def test_profile_table_is_for_analysts_and_uses_the_reader(env, monkeypatch):
+    from openlakehouse.routers import catalog as catalog_routes
+
+    seen = []
+
+    def fake_profile(ns, table, p, environment):
+        seen.append((ns, table, p.role, environment))
+        return {"row_count": 3, "columns": [{"name": "x", "type": "BIGINT", "null_count": 0, "min": "1", "max": "3"}]}
+
+    monkeypatch.setattr(catalog_routes, "profile", fake_profile)
+    assert "profile_table" not in {t["name"] for t in rpc(env, "viewer", "tools/list").json()["result"]["tools"]}
+    assert _tool(env, "viewer", "profile_table", namespace="gld_x", table="t")["isError"] is True
+    out = _tool(env, "engineer", "profile_table", namespace="gld_x", table="t")
+    assert out["structuredContent"]["row_count"] == 3
+    assert seen == [("gld_x", "t", "analyst", "prod")]  # engineers read through the reader catalog too
