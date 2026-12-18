@@ -101,7 +101,7 @@ Checked from installed package metadata (and the LICENSE file where the metadata
   4.7.0 (MIT), `xgboost-cpu` 3.4.1 (Apache-2.0), catboost 1.2.10 (Apache-2.0). New transitive packages:
   - Apache-2.0: databricks-sdk 0.153.0, google-auth 2.62.0, opentelemetry-proto/-sdk 1.45.1,
     opentelemetry-semantic-conventions 0.66b1 and importlib-metadata 9.0.1. mlflow-skinny depends on these; no
-    Databricks service is called.
+    external service is called.
   - BSD: cloudpickle, joblib, threadpoolctl, contourpy, cycler, kiwisolver, prettytable, pyasn1, pyasn1-modules
     and sqlparse.
   - MIT: fonttools, graphviz (the Python wrapper only, not the Graphviz binaries), plotly, wcwidth and zipp.

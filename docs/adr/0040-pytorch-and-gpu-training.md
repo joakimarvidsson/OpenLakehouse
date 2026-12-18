@@ -6,7 +6,7 @@
 
 ## Context
 `train_tabular` covers linear models, random forests and gradient boosting (ADR-0022). Teams that use neural
-networks, and hosts with NVIDIA GPUs, had no path inside the platform. Databricks offers GPU clusters with PyTorch
+networks, and hosts with NVIDIA GPUs, had no path inside the platform. Managed ML platforms offer GPU clusters with PyTorch
 preinstalled. The platform must stay reproducible, keep loading registered models free of arbitrary unpickling, and
 keep the default images CPU-only and of reasonable size.
 

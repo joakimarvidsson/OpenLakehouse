@@ -9,7 +9,7 @@ one unified workspace. No SaaS accounts, no telemetry, no proprietary dependenci
 > Trino/Spark and Dagster (full profile), ML with MLflow, dashboards, API tokens, TLS, encrypted backups, Prometheus
 > metrics, a read-only [MCP server](docs/mcp.md) for AI assistants and an opt-in SQL assistant on a local model.
 > SSO is on the [roadmap](ROADMAP.md); planned features are shown as *not available yet* in the UI. See the honest
-> [capability matrix](docs/parity-matrix.md), [acceptance gates](ACCEPTANCE.md) and [changelog](CHANGELOG.md).
+> [capability matrix](docs/capability-matrix.md), [acceptance gates](ACCEPTANCE.md) and [changelog](CHANGELOG.md).
 
 ## Quick start (Linux or macOS with Docker)
 

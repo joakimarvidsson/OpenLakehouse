@@ -8,7 +8,7 @@
 Single sign-on (ADR-0032) creates accounts at first sign-in and refreshes roles at each sign-in. Two gaps remain for
 an organisation that runs an identity provider: someone who leaves keeps a valid workspace session (up to the token
 lifetime) and keeps an account that only an admin can disable, and nobody can be given access before their first
-sign-in. Databricks answers both with SCIM provisioning and IdP-driven sign-out.
+sign-in. Enterprise platforms answer both with SCIM provisioning and IdP-driven sign-out.
 
 ## Decision
 1. **Sessions can be ended.** Each user has a session epoch; session and notebook tokens carry the epoch they were

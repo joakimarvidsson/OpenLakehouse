@@ -7,7 +7,7 @@
 ## Context
 Registered models could only score data in batch (`batch_inference` writes `gld_ml.predictions_<model>`).
 Applications and analysts had no way to ask "what does the champion predict for this row now?" without running a
-pipeline. Databricks offers Model Serving endpoints for this. A separate serving cluster is out of scope for a
+pipeline. Managed platforms offer model serving endpoints for this. A separate serving cluster is out of scope for a
 single-host, CPU-first platform; what is needed is a low-latency request path that gives exactly the same numbers as
 batch inference.
 

@@ -7,7 +7,7 @@
 ## Context
 M2 lists dev/test/prod catalogs. Until now every pipeline, SQL query and notebook wrote to one Polaris catalog.
 Trying a pipeline change, a new connector or different parameters therefore meant writing into the tables that
-dashboards, models and other pipelines read. Databricks users separate this with one Unity Catalog per
+dashboards, models and other pipelines read. Teams usually separate this with one catalog per
 environment and promote data or code between them.
 
 ## Decision

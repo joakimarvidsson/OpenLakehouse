@@ -5,7 +5,7 @@
 - Refines: ADR-0025 (MCP server)
 
 ## Context
-M7 asks for an in-workspace assistant (the open alternative to Databricks Assistant): ask a question in plain
+M7 asks for an in-workspace assistant (an open, self-hosted alternative to proprietary data assistants): ask a question in plain
 language and get SQL, and explain a query. The platform must stay self-hosted with no SaaS dependency, no data may
 leave the deployment by default, and an LLM's output cannot be trusted.
 

@@ -6,7 +6,7 @@
 
 ## Context
 Metrics (ADR-0028) say that something is slow or failing, not where. A request in OpenLakehouse crosses the API,
-DuckDB, Polaris, MLflow and, in the full profile, Dagster run workers. Databricks exposes query profiles and job run
+DuckDB, Polaris, MLflow and, in the full profile, Dagster run workers. Managed platforms expose query profiles and job run
 timelines; operators of a self-hosted platform expect OpenTelemetry so they can use whatever backend they run.
 
 ## Decision

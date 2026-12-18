@@ -6,7 +6,7 @@
 
 ## Context
 M2 lists event sensors for upstream table commits. With SQL models (ADR-0026) the common need is "rebuild these
-models when Silver changes" rather than "every hour". Databricks offers table-update triggers for jobs; Dagster
+models when Silver changes" rather than "every hour". Managed lakehouse platforms offer table-update triggers for jobs; Dagster
 has asset sensors, but Dagster only runs in the full profile and is not the trigger authority (ADR-0017).
 
 ## Decision

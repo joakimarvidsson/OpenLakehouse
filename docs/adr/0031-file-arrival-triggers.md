@@ -5,7 +5,7 @@
 - Refines: ADR-0016 (connectors and landing zone), ADR-0027 (table-change triggers)
 
 ## Context
-M2 lists file-arrival sensors: the Auto Loader pattern, where dropping a file into a folder ingests it without
+M2 lists file-arrival sensors: the incremental file-ingestion pattern, where dropping a file into a folder ingests it without
 anyone starting a run. Uploads already land in `s3://<warehouse>/landing/` (ADR-0016) and `ingest_file` reads a
 landing path or glob into Bronze. The scheduler is already the single trigger authority in both profiles
 (ADR-0017) and polls the catalog for table changes (ADR-0027).
