@@ -121,5 +121,7 @@ Done (ADR-0047): agent turns stream their tool steps and are saved per user. Tes
 Done: agent tools `get_run` (steps, error, last log lines) and `profile_table` (analysts; local model only), and
 "Ask the assistant why" on failed runs. Tests: `test_mcp.py`, `test_agent.py`, e2e `test_13_mcp.py`, `Agent.test.tsx`.
 Next, in order:
-1. AI across the product: drafting data-quality checks, semantic search over table docs with local embeddings.
+Done (ADR-0048): AI-drafted data tests for SQL models ("Suggest tests" in the model editor). Tests:
+`test_suggest_tests.py`, e2e `test_model_tests_are_drafted_from_metadata_and_validated`, `Transforms.test.tsx`.
+1. AI across the product: semantic search over table docs with local embeddings.
 2. External agents: OAuth for MCP clients, opt-in write tools behind the same approval step.

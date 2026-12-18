@@ -154,3 +154,15 @@ def test_agent_stream_shows_steps_and_saves_the_conversation(users):
     assert cid in [c["id"] for c in analyst.ok("GET", "/assistant/conversations")]
     assert users["viewer"].get(f"/assistant/conversations/{cid}").status_code == 404
     analyst.ok("DELETE", f"/assistant/conversations/{cid}")
+
+
+@needs_model
+def test_model_tests_are_drafted_from_metadata_and_validated(users):
+    """ADR-0048: suggestions for a SQL model are validated like saved tests; nothing is written."""
+    sql = f"SELECT symbol, count(*) AS days FROM {TABLE} GROUP BY symbol"
+    assert users["viewer"].post("/assistant/model-tests", json={"sql": sql}).status_code == 403
+    out = users["analyst"].ok("POST", "/assistant/model-tests", json={"sql": sql, "description": "Days per symbol"})
+    assert out["tests"] == [{"type": "not_null", "column": "symbol"}, {"type": "min_rows", "min_rows": 1}]
+    assert [r["test"] for r in out["rejected"]] == [{"type": "bogus"}] and out["writes"] is False
+    user_msg = _fixture_last()["messages"][1]["content"]
+    assert "Output columns: symbol, days" in user_msg and f"{TABLE}(symbol" in user_msg

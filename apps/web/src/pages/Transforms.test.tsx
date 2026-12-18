@@ -107,4 +107,41 @@ describe("ModelEditor", () => {
     expect(await screen.findByTestId("model-preview-result")).toHaveTextContent("1 row(s)");
     expect(fetchMock.mock.calls[0]![0]).toBe("/api/projects/p/models/summary/preview");
   });
+  it("adds suggested tests to the editor without saving, and says what was left out", async () => {
+    const calls: { url: string; body: unknown }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push({ url, body: init?.body ? JSON.parse(String(init.body)) : null });
+        return new Response(
+          JSON.stringify({
+            tests: [{ type: "not_null", column: "symbol" }],
+            rejected: [{ test: { type: "bogus" }, reason: "unknown data test type 'bogus'" }],
+            output_columns: null,
+            model: "bonsai-2:9b",
+            provider: "local",
+            writes: false,
+          }),
+          { status: 200 },
+        );
+      }),
+    );
+    wrap(<ModelEditor project="lab" model={MODEL} canEdit canPreview />);
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("model-suggest-tests"));
+    expect(await screen.findByTestId("model-suggest-result")).toHaveTextContent("Added 1 suggested test from bonsai-2:9b");
+    expect(screen.getByTestId("model-suggest-result")).toHaveTextContent("Left out 1 invalid");
+    expect(JSON.parse((screen.getByTestId("model-tests") as HTMLTextAreaElement).value)).toEqual([
+      { type: "unique", column: "symbol" },
+      { type: "not_null", column: "symbol" },
+    ]);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toBe("/api/assistant/model-tests");
+    expect(calls[0]!.body).toEqual({ sql: MODEL.sql, description: "", tests: MODEL.tests });
+  });
+
+  it("does not offer suggestions to analysts", () => {
+    wrap(<ModelEditor project="lab" model={MODEL} canEdit={false} canPreview />);
+    expect(screen.queryByTestId("model-suggest-tests")).not.toBeInTheDocument();
+  });
 });

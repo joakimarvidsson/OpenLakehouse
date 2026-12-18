@@ -334,6 +334,14 @@ CAPABILITIES: list[dict[str, Any]] = [
         "ADR-0046: Schema tab drafts table and column descriptions from metadata only (never rows); data "
         "engineers review and save them as Iceberg docs in one metadata commit",
     ),
+    _c(
+        "ai",
+        "AI-drafted data tests for SQL models",
+        "implemented",
+        "M9",
+        "ADR-0048: model editor drafts data tests from the query and schemas (never rows); each is validated like "
+        "a saved test and added to the editor; nothing is saved until an engineer saves the model",
+    ),
 ]
 
 
@@ -348,6 +356,7 @@ _RUNTIME_ROWS = {
     "AI-assisted SQL and explanations (local LLM)": "assistant",
     "Workspace agent (multi-turn, tool-using)": "assistant",
     "AI-drafted table documentation": "assistant",
+    "AI-drafted data tests for SQL models": "assistant",
 }
 
 

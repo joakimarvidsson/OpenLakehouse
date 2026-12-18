@@ -978,6 +978,15 @@ export interface TableDocsDraft {
   writes: false;
 }
 
+export interface ModelTestSuggestions {
+  tests: SqlModelTest[];
+  rejected: { test: unknown; reason: string }[];
+  output_columns: string[] | null;
+  model: string;
+  provider: string;
+  writes: false;
+}
+
 export interface TableDocsIn {
   comment?: string | null;
   columns: Record<string, string>;
