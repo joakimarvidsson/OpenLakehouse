@@ -15,7 +15,9 @@ COPY . .
 RUN npm run build
 
 # ---- runtime ----
-FROM nginxinc/nginx-unprivileged:1.31.7-alpine3.24
+# Debian trixie rather than Alpine (ADR-0050): Alpine's arm64 builds can lag its security fixes by days, which
+# blocked a release; Debian ships fixes for both architectures together.
+FROM nginxinc/nginx-unprivileged:1.31.7-trixie
 # Upstream for /api/ (compose service name by default); override at runtime if needed.
 # OLH_NOTEBOOK_SERVER_TOKEN is set by compose; empty here, so the notebook origin fails closed.
 ENV OLH_API_UPSTREAM=http://api:8000 \
@@ -27,8 +29,11 @@ ENV OLH_API_UPSTREAM=http://api:8000 \
 USER root
 # Security updates of the base distribution (ADR-0037): published base images lag the distribution's fixes.
 RUN --mount=type=secret,id=build_ca,required=false \
-    if [ -s /run/secrets/build_ca ]; then export SSL_CERT_FILE=/run/secrets/build_ca; fi; \
-    apk upgrade --no-cache && rm -f /etc/nginx/conf.d/default.conf && mkdir -p /etc/nginx/snippets
+    if [ -s /run/secrets/build_ca ]; then cp /run/secrets/build_ca /usr/local/share/ca-certificates/build-ca.crt \
+      && update-ca-certificates >/dev/null; fi; \
+    apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/* \
+    && rm -f /usr/local/share/ca-certificates/build-ca.crt && update-ca-certificates --fresh >/dev/null \
+    && rm -f /etc/nginx/conf.d/default.conf && mkdir -p /etc/nginx/snippets
 COPY nginx/security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY nginx/notebook-headers.conf /etc/nginx/snippets/notebook-headers.conf
 COPY nginx/mlflow-headers.conf /etc/nginx/snippets/mlflow-headers.conf
@@ -40,4 +45,4 @@ RUN chown -R 101:101 /etc/nginx/conf.d && chmod -R a+rX /usr/share/nginx/html /e
 USER 101
 # /etc/nginx/tls: server certificate and key from the tls-data volume (read-only mount, written by tls-init).
 EXPOSE 8080 8443 8081 8083
-HEALTHCHECK --interval=10s --timeout=3s --retries=5 CMD wget -qO- http://127.0.0.1:8080/healthz >/dev/null || exit 1
+HEALTHCHECK --interval=10s --timeout=3s --retries=5 CMD curl -fsS -o /dev/null http://127.0.0.1:8080/healthz || exit 1
