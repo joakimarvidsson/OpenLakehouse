@@ -2092,3 +2092,11 @@ table.list tr.selected td {
     grid-template-columns: 1fr;
   }
 }
+
+/* SQL change proposed by the assistant (ADR-0061): the +/- signs carry the meaning, colour only supports it. */
+.diff-add {
+  background: var(--ok-bg);
+}
+.diff-del {
+  background: var(--err-bg);
+}

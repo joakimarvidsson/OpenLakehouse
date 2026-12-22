@@ -320,6 +320,9 @@ def _request_dashboard(p: Principal, a: dict[str, Any]) -> Any:
         return _request_view(actions.create(p, "dashboard", payload, str(a["reason"]), db))
 
 
+MODEL_SQL_CHARS = 4000
+
+
 def _list_models(p: Principal, a: dict[str, Any]) -> Any:
     from .. import suggest_tests
     from ..db import Project, SqlModel
@@ -328,6 +331,8 @@ def _list_models(p: Principal, a: dict[str, Any]) -> Any:
         q = select(SqlModel, Project.name).join(Project, Project.id == SqlModel.project_id)
         if a.get("project"):
             q = q.where(Project.name == a["project"])
+        if a.get("model"):
+            q = q.where(SqlModel.name == a["model"])
         rows = db.execute(q.order_by(Project.name, SqlModel.name).limit(200)).all()
         projects = db.scalars(select(Project.name).order_by(Project.name).limit(200)).all()
         return {
@@ -340,7 +345,10 @@ def _list_models(p: Principal, a: dict[str, Any]) -> Any:
                     "description": m.description,
                     "output_columns": suggest_tests.output_columns(m.sql),
                     "tests": m.tests or [],
-                    "sql": m.sql[:4000],
+                    "materialization": m.materialization or "table",
+                    "unique_key": m.unique_key or [],
+                    "sql": m.sql[:MODEL_SQL_CHARS],
+                    "sql_truncated": len(m.sql) > MODEL_SQL_CHARS,
                 }
                 for m, proj in rows
             ],
@@ -559,9 +567,10 @@ TOOLS: dict[str, Tool] = {
         Tool(
             "list_models",
             "List SQL models",
-            "Projects, and their SQL models (transformations) with table, output columns, data tests and SQL.",
+            "Projects, and their SQL models (transformations) with table, output columns, data tests and SQL. "
+            "Name a model to get only that one.",
             "viewer",
-            _obj({"project": {"type": "string", "minLength": 1, "maxLength": 128}}),
+            _obj({"project": {"type": "string", "minLength": 1, "maxLength": 128}, "model": _IDENT}),
             _list_models,
         ),
         Tool(

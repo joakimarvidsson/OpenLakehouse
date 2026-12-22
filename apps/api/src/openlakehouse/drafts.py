@@ -66,6 +66,53 @@ def check_model(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
     return {"project": project, "name": name, "sql": sql, "description": _line(args.get("description"), 1000)}
 
 
+def check_model_edit(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
+    """New SQL for an existing model (ADR-0061), checked the way ``PUT /projects/{project}/models/{name}`` will.
+
+    The result carries the current SQL for the diff, and the columns and data tests the edit would break."""
+    from . import suggest_tests
+    from . import transform as tf
+
+    project, name = str(args.get("project") or "").strip(), str(args.get("name") or "").strip()
+    sql = str(args.get("sql") or "").strip().rstrip(";").strip()
+    data = _tool(p, "list_models", {"project": project})
+    if project not in data["projects"]:
+        raise ValueError(f"unknown project {project!r}; projects are {data['projects']}")
+    models = {m["model"]: m for m in data["models"]}
+    current = models.get(name)
+    if current is None:
+        raise ValueError(f"model {name!r} not found in project {project!r}; its models are {sorted(models)}")
+    if current["sql_truncated"]:
+        raise ValueError(f"the SQL of {name!r} is too long to edit here; tell the user what to change in Transforms")
+    if sql == current["sql"].strip().rstrip(";").strip():
+        raise ValueError("the SQL is the same as the current SQL")
+    defs = [
+        tf.ModelDef(
+            name=m["model"],
+            namespace=m["table"].split(".")[0],
+            sql=sql if m["model"] == name else "SELECT 1" if m["sql_truncated"] else m["sql"],
+            materialization=m["materialization"],
+            unique_key=tuple(m["unique_key"]),
+        )
+        for m in models.values()
+    ]
+    tf.plan(defs)
+    before, after = current["output_columns"], suggest_tests.output_columns(sql)
+    removed = [c for c in before if c not in after] if before is not None and after is not None else []
+    lost = [c for c in current["unique_key"] if c in removed]
+    if lost:
+        raise ValueError(f"the model is incremental and its unique key needs the column(s) {lost}")
+    return {
+        "project": project,
+        "name": name,
+        "sql": sql,
+        "base_sql": current["sql"],
+        "summary": _line(args.get("summary"), 300),
+        "removed_columns": removed,
+        "broken_tests": [t for t in current["tests"] if t.get("column") in removed],
+    }
+
+
 def _widget(p: Principal, w: Any) -> dict[str, Any]:
     """One checked widget. Raises ValueError with what to fix. No row values are returned to the model."""
     from pydantic import ValidationError

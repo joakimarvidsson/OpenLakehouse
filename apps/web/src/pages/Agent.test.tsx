@@ -225,6 +225,46 @@ describe("Assistant (workspace agent)", () => {
     ]);
   });
 
+  it("shows a proposed model change as a diff and applies it only on the SQL it was drafted from", async () => {
+    const puts: unknown[] = [];
+    const edit = {
+      kind: "model_edit",
+      project: "sales",
+      name: "stg_orders",
+      base_sql: "SELECT id, customer\nFROM t",
+      sql: "SELECT id\nFROM t",
+      summary: "Drop customer",
+      removed_columns: ["customer"],
+      broken_tests: [{ type: "not_null", column: "customer" }],
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === "/api/assistant/status") return json(STATUS);
+        if (url === "/api/assistant/conversations") return json([]);
+        if (url === "/api/assistant/agent/stream") return sse(["turn", { ...TURN, steps: [], proposals: [edit] }]);
+        if (url === "/api/projects/sales/models/stg_orders" && init?.method === "PUT") {
+          puts.push(JSON.parse(String(init.body)));
+          return puts.length === 1 ? json({ detail: "Model stg_orders was changed" }, 409) : json({ name: "stg_orders" });
+        }
+        return json([]);
+      }),
+    );
+    renderPage();
+    const user = userEvent.setup();
+    await user.type(await screen.findByTestId("agent-input"), "Drop customer");
+    await user.click(screen.getByTestId("agent-send"));
+    const lines = Array.from((await screen.findByTestId("agent-model-diff")).children).map((c) => c.textContent);
+    expect(lines).toEqual(["- SELECT id, customer", "+ SELECT id", "  FROM t"]);
+    expect(screen.getByTestId("agent-model-breaks")).toHaveTextContent("removes customer from the table. 1 data test will fail");
+    expect(puts).toEqual([]);
+    await user.click(screen.getByTestId("agent-apply-model"));
+    expect(await screen.findByText("Model stg_orders was changed")).toBeInTheDocument();
+    await user.click(screen.getByTestId("agent-apply-model"));
+    expect(await screen.findByTestId("agent-model-applied")).toBeInTheDocument();
+    expect(puts[0]).toEqual({ sql: edit.sql, expected_sql: edit.base_sql });
+  });
+
   it("creates a drafted dashboard with its widgets only when an analyst confirms it", async () => {
     role.current = "analyst";
     const posts: unknown[] = [];

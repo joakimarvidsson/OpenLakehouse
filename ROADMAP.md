@@ -140,4 +140,5 @@ Done (ADR-0058): the agent drafts SQL models that an engineer creates. Tests: `t
 Done (ADR-0059): the agent drafts dashboards that the user creates. Tests: `test_agent_dashboards.py`, `Agent.test.tsx`.
 Done (ADR-0060): connected AI tools request SQL models and dashboards. Tests: `test_actions.py`, e2e `test_13_mcp.py`,
 `AppRequests.test.tsx`.
-1. The agent proposes edits to existing SQL models and dashboards; more eval cases.
+Done (ADR-0061): the agent proposes edits to SQL models as a diff. Tests: `test_agent_models.py`, `Agent.test.tsx`.
+1. The agent proposes edits to existing dashboards; more eval cases.

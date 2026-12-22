@@ -48,6 +48,8 @@ class ModelPatch(BaseModel):
     tests: list[dict[str, Any]] | None = Field(None, max_length=50)
     materialization: str | None = Field(None, max_length=16)
     unique_key: list[str] | None = Field(None, max_length=8)
+    # The SQL this change was based on (ADR-0061): the update is refused if someone changed the model meanwhile.
+    expected_sql: str | None = Field(None, max_length=200_000)
 
 
 class BuildIn(BaseModel):
@@ -163,6 +165,8 @@ def get_model(project: str, name: str, p: Viewer, db: DB) -> dict[str, Any]:
 def update_model(project: str, name: str, body: ModelPatch, p: Engineer, db: DB) -> dict[str, Any]:
     proj = resolve_project(db, project)
     row = _get(db, proj, name)
+    if body.expected_sql is not None and body.expected_sql != row.sql:
+        raise HTTPException(409, f"Model {name} was changed since this edit was drafted; ask for a new draft")
     if body.namespace is not None:
         try:
             row.namespace = tf.validate_namespace(body.namespace)

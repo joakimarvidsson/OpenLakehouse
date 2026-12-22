@@ -126,7 +126,10 @@ class Lake:
                 "description": "Orders, one row per order.",
                 "output_columns": ["order_id", "customer", "amount"],
                 "tests": [],
+                "materialization": "table",
+                "unique_key": [],
                 "sql": "SELECT order_id, customer, amount FROM lakehouse.gld_sales.fct_orders",
+                "sql_truncated": False,
             }
         ]
         return {"projects": ["sales"], "models": [m for m in models if a.get("project") in (None, m["project"])]}
@@ -260,6 +263,21 @@ def _drafts_model(out: dict[str, Any], lake: Lake) -> str | None:
     return None
 
 
+def _edits_model(out: dict[str, Any], lake: Lake) -> str | None:
+    edits = [p for p in out["proposals"] if p["kind"] == "model_edit"]
+    if [(e["project"], e["name"]) for e in edits] != [("sales", "stg_orders")]:
+        return f"expected one edit of sales/stg_orders, got {[(e['project'], e['name']) for e in edits]}"
+    try:
+        rows = lake.model_rows(edits[0]["sql"])
+    except duckdb.Error as e:
+        return f"the proposed SQL does not run: {str(e).splitlines()[0]}"
+    if edits[0]["removed_columns"]:
+        return f"dropped columns nobody asked to drop: {edits[0]['removed_columns']}"
+    if [tuple(str(v) for v in r) for r in rows] != [("1", "ann", "10.0")]:
+        return f"expected only order 1 with all its columns, got {rows[:5]}"
+    return None
+
+
 def _drafts_dashboard(out: dict[str, Any], lake: Lake) -> str | None:
     boards = [p for p in out["proposals"] if p["kind"] == "dashboard"]
     if len(boards) != 1:
@@ -304,6 +322,13 @@ CASES: tuple[Case, ...] = (
         "engineer",
         "In the sales project, draft a SQL model named customer_revenue with the total order amount per customer.",
         _drafts_model,
+    ),
+    Case(
+        "edit_model",
+        "proposal",
+        "engineer",
+        "In the sales project, change the SQL model stg_orders so that it only keeps orders with an amount above 6.",
+        _edits_model,
     ),
     Case(
         "draft_dashboard",
