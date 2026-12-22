@@ -10,6 +10,10 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 ## [Unreleased]
 
 ### Fixed
+- The assistant looks numbers up again for follow-up questions and says when there is no data for a question. Before, a small
+  local model could make up a number.
+- The assistant checks a SQL query before it suggests it, so the tables and columns exist.
+- When a model stops without an answer, the assistant asks it once to go on.
 - The assistant no longer stops with an error when the model leaves out a required detail, such as the project. The model
   is told what is missing and tries again.
 

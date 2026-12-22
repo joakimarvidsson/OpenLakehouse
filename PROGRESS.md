@@ -50,7 +50,7 @@ against overwriting. New eval case `edit_model`. `test_agent_models.py` (+3), `l
 Step 18 (ADR-0062): the agent adds and changes dashboard widgets as proposals (`propose_dashboard_widget`), with read tools
 `list_dashboards` and `get_dashboard`. New eval case `add_widget`. `test_agent_dashboards.py` (+4), `Agent.test.tsx`,
 e2e `test_13_mcp.py`.
-Versions set to 1.2.0 (CHANGELOG `[1.2.0]`); publish by dispatching release.yml with version 1.2.0 after the merge.
+Versions set to 1.2.0 (CHANGELOG `[1.2.0]`), released by dispatching release.yml (run 51064567906).
 Step 19 (ADR-0063, after 1.2.0): the local model is warmed when the Assistant page opens. `test_agent_warm.py` (5),
 `Agent.test.tsx`.
 Step 20 (ADR-0064): 20 eval cases with three wordings each; `--all-questions` asks all 60. `test_evals.py`.
@@ -58,6 +58,9 @@ Step 21 (ADR-0065): the agent proposes schedules, data tests and table descripti
 arguments no longer fail the turn. `test_agent_changes.py` (11), `Agent.test.tsx`, `test_evals.py`.
 Step 22 (ADR-0066): data quality issues across all tables (route, MCP tool `list_quality_issues`, home page card), eval case
 `quality` (24). `test_quality_issues.py` (3), `QualityIssues.test.tsx`.
+Real run of 8 new eval cases 2026-12-22, bonsai-2:9b on CPU: 4 of 8 passed. Failures: a made-up number for a follow-up, an
+empty result taken as an answer, a proposed query on a table that does not exist, and an empty reply. The agent now has rules
+for the first two, plans a query before proposing it, and nudges the model once after an empty reply (`test_agent.py`, +2).
 Next (ROADMAP M9): see the list there.
 
 Release 1.1.0 published 2026-12-18 (tag `v1.1.0`, release run 50332761489). 1.0.0 and 1.0.1 were never published; 1.0.1's arm64 web image failed the scan on Alpine

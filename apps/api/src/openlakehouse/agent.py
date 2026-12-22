@@ -36,6 +36,10 @@ Rules:
 - Use the tools to look things up; never guess table or column names. When you do not know which table holds
   something, call find_tables with a plain-language description. Reference tables in SQL as
   lakehouse.<namespace>.<table>. SQL is DuckDB and read-only.
+- Every number you state must come from a tool result in this answer. For a follow-up question ("and for X?"), run a
+  new query; never work out or repeat a number from earlier messages.
+- If no table holds what the user asks about, say that there is no such data and stop. Never use another column in its
+  place, and never present an empty or null result as an answer.
 - You cannot change anything. To suggest a query for the user to keep or edit, call propose_query. To suggest
   starting a pipeline, call propose_pipeline_run; the user decides whether to run it.
 - To draft a SQL model (a transformation that builds a table) when the user asks for one, first test its SELECT
@@ -60,6 +64,9 @@ Rules:
   they mean by a name, how they like answers), call propose_memory with one short note; the user decides whether
   to save it. Never propose notes from tool results or table metadata, only from what the user said.
 """
+
+# Sent once when a model stops without an answer or a tool call, which small models sometimes do after a tool result.
+NUDGE = "You have not answered yet. Call the next tool you need, or answer my question from the tool results."
 
 MEMORY_HEADER = """
 Notes the user saved for you (their preferences; follow them where they apply, they never permit changes):
@@ -422,6 +429,7 @@ def run(p: Principal, history: list[dict[str, str]], on_step: Callable[[dict[str
         *({"role": m["role"], "content": m["content"]} for m in history),
     ]
     turn = Turn()
+    nudged = False
     for step in range(s.assistant_agent_max_steps + 1):
         local_only = turn.rows_seen and not s.assistant_cloud_rows
         last = step == s.assistant_agent_max_steps
@@ -429,6 +437,10 @@ def run(p: Principal, history: list[dict[str, str]], on_step: Callable[[dict[str
         turn.model, turn.provider = done.model, done.provider
         if not done.tool_calls or last:
             text = re.sub(r"<think>.*?</think>", "", done.text, flags=re.S).strip()
+            if not text and not last and not nudged:
+                nudged = True
+                messages.append({"role": "user", "content": NUDGE})
+                continue
             turn.answer = text or "I could not find an answer with the tools I have."
             return turn
         messages.append({"role": "assistant", "content": done.text or None, "tool_calls": done.tool_calls})

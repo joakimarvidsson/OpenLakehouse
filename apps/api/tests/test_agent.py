@@ -168,6 +168,23 @@ def test_writes_are_refused_and_changes_are_only_proposed(env):
     assert [s for s, *_ in env["sql"]] == ["EXPLAIN SELECT * FROM lakehouse.gld_sales.fct_orders"]
 
 
+def test_an_empty_reply_is_asked_once_to_continue(env):
+    from openlakehouse.agent import NUDGE
+
+    env["local"].script = [
+        call("list_tables", {"namespace": "gld_sales"}),
+        {"content": "<think>hm</think>"},
+        {"content": "There is one table."},
+    ]
+    out = env["turn"]("viewer", "Which tables are there?").json()
+    assert out["answer"] == "There is one table."
+    assert env["local"].requests[-1]["messages"][-1] == {"role": "user", "content": NUDGE}
+    env["local"].requests.clear()
+    env["local"].script = [{"content": ""}, {"content": ""}, {"content": "too late"}]
+    out = env["turn"]("viewer", "hi").json()
+    assert "could not find an answer" in out["answer"] and len(env["local"].requests) == 2
+
+
 def test_a_proposed_query_must_be_a_query_that_the_engine_accepts(env):
     ok = "SELECT 1 AS n"
     bad = ["", "SELEC 1", "SELECT 1; SELECT 2", "DELETE FROM lakehouse.gld_sales.fct_orders"]
