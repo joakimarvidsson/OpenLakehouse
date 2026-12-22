@@ -9,6 +9,16 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-22
+
+The assistant now drafts the work, and you confirm it: SQL models, dashboards and changes to both. AI tools you already
+use can connect with your own account. Database migrations run when the API starts; no configuration changes are
+needed. Deploy it with `OLH_VERSION=1.2.0` and `OLH_IMAGE_PREFIX=ghcr.io/joakimarvidsson/openlakehouse`.
+
+### Security
+- Updated docutils to 0.23.2 (CVE-2026-144963, CVE-2026-144966) and the web test dependency parse5 to 8.1.1
+  (GHSA-wp8c-jm64-5g84).
+
 ### Added
 - Connect AI tools with your own account (ADR-0051): MCP clients such as Claude Code, Cursor or VS Code now sign in
   through the browser (OAuth 2.1) instead of a pasted API token. Add `https://<host>/api/mcp`, approve the app on
