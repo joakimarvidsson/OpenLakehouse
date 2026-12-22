@@ -20,7 +20,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from . import llm
+from . import drafts, llm
 from .config import get_settings
 from .routers import mcp
 from .security import Principal
@@ -121,7 +121,6 @@ PROPOSE_MODEL = {
         },
     },
 }
-MAX_WIDGETS = 6
 PROPOSE_DASHBOARD = {
     "type": "function",
     "function": {
@@ -133,26 +132,7 @@ PROPOSE_DASHBOARD = {
             "properties": {
                 "name": {"type": "string", "minLength": 1, "maxLength": 128},
                 "description": {"type": "string", "maxLength": 1000},
-                "widgets": {
-                    "type": "array",
-                    "minItems": 1,
-                    "maxItems": MAX_WIDGETS,
-                    "items": {
-                        "type": "object",
-                        "properties": {
-                            "title": {"type": "string", "minLength": 1, "maxLength": 128},
-                            "sql": {"type": "string", "minLength": 1, "maxLength": 20000},
-                            "chart": {"type": "string", "enum": ["kpi", "bar", "line", "area", "scatter", "table"]},
-                            "x": {"type": "string", "description": "Column on the x axis (not for kpi or table)"},
-                            "y": {
-                                "type": "array",
-                                "items": {"type": "string"},
-                                "description": "Value columns; for a kpi, the one value column",
-                            },
-                        },
-                        "required": ["title", "sql", "chart"],
-                    },
-                },
+                "widgets": drafts.WIDGETS_SCHEMA,
             },
             "required": ["name", "widgets"],
         },
@@ -239,99 +219,29 @@ def _propose(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> str:
         turn.proposals.append({"kind": "pipeline_run", "pipeline": pipeline, "params": params, "reason": reason})
         return "Proposed. The run starts only if the user approves it."
     if name == "propose_model" and p.has_role("engineer"):
-        return _propose_model(p, args, turn)
+        return _draft(
+            turn,
+            "model",
+            lambda: drafts.check_model(p, args),
+            "Proposed. The model is created only if the user confirms it; the project's next build builds it.",
+        )
     if name == "propose_dashboard" and p.has_role("analyst"):
-        return _propose_dashboard(p, args, turn)
+        return _draft(
+            turn,
+            "dashboard",
+            lambda: drafts.check_dashboard(p, args),
+            "Proposed. The dashboard is created only if the user confirms it.",
+        )
     return f"Error: unknown tool {name!r}"
 
 
-def _draft_widget(p: Principal, w: Any) -> dict[str, Any]:
-    """One checked widget. Raises ValueError with what to fix. No row values are returned to the model."""
-    from pydantic import ValidationError
-
-    from .dashboards import ChartSpec, check_widget_sql
-
-    if not isinstance(w, dict):
-        raise ValueError("a widget is an object with title, sql and chart")
-    title = " ".join(str(w.get("title") or "").split())[:128]
-    sql = str(w.get("sql") or "").strip().rstrip(";").strip()
-    if not title or not sql:
-        raise ValueError("title and sql are required")
-    y = w.get("y") or []
+def _draft(turn: Turn, kind: str, check: Callable[[], dict[str, Any]], ok: str) -> str:
+    """Propose a draft that passes its check (drafts.py), or tell the model what to fix."""
     try:
-        chart = ChartSpec(type=w.get("chart") or "table", x=w.get("x"), y=[y] if isinstance(y, str) else y)
-    except ValidationError as e:
-        raise ValueError(e.errors()[0]["msg"]) from None
-    check_widget_sql(sql, "duckdb", "read", set())
-    res = mcp.call_tool(p, {"name": "run_sql", "arguments": {"sql": sql, "limit": 1}})
-    if res["isError"]:
-        raise ValueError(res["content"][0]["text"])
-    columns = [c["name"] for c in res["structuredContent"]["columns"]]
-    missing = [f for f in [chart.x, *chart.y] if f and f not in columns]
-    if missing:
-        raise ValueError(f"chart fields {missing} are not columns of its query; the columns are {columns}")
-    return {"title": title, "sql": sql, "chart": chart.model_dump()}
-
-
-def _layout(widgets: list[dict[str, Any]]) -> None:
-    """Place widgets left to right on the 12-column grid: small KPI tiles first, then charts two to a row."""
-    widgets.sort(key=lambda w: w["chart"]["type"] != "kpi")  # stable: keeps the drafted order otherwise
-    x = y = row_h = 0
-    for w in widgets:
-        width, height = (3, 2) if w["chart"]["type"] == "kpi" else (6, 4)
-        if x + width > 12 or (row_h and row_h != height):
-            x, y = 0, y + row_h
-        w["position"] = {"x": x, "y": y, "w": width, "h": height}
-        x, row_h = x + width, height
-
-
-def _propose_dashboard(p: Principal, args: dict[str, Any], turn: Turn) -> str:
-    """Check a drafted dashboard, running each query as the caller (ADR-0059), so the model can fix it."""
-    name = " ".join(str(args.get("name") or "").split())[:128]
-    drafts = args.get("widgets")
-    if not name:
-        return "Error: name is required"
-    if not isinstance(drafts, list) or not 1 <= len(drafts) <= MAX_WIDGETS:
-        return f"Error: widgets is a list of 1 to {MAX_WIDGETS} widgets"
-    widgets, errors = [], []
-    for i, w in enumerate(drafts, 1):
-        try:
-            widgets.append(_draft_widget(p, w))
-        except ValueError as e:
-            errors.append(f"widget {i}: {e}")
-    if errors:
-        return "Error: nothing was proposed. " + "; ".join(errors)
-    _layout(widgets)
-    description = " ".join(str(args.get("description") or "").split())[:1000]
-    turn.proposals.append({"kind": "dashboard", "name": name, "description": description, "widgets": widgets})
-    return "Proposed. The dashboard is created only if the user confirms it."
-
-
-def _propose_model(p: Principal, args: dict[str, Any], turn: Turn) -> str:
-    """Check a drafted model the way POST /projects/{project}/models will (ADR-0058), so the model can fix it."""
-    from . import transform as tf
-
-    project = str(args.get("project") or "").strip()
-    sql = str(args.get("sql") or "").strip().rstrip(";").strip()
-    description = " ".join(str(args.get("description") or "").split())[:1000]
-    listed = mcp.call_tool(p, {"name": "list_models", "arguments": {"project": project}})
-    if listed["isError"]:
-        return f"Error: {listed['content'][0]['text']}"
-    data = listed["structuredContent"]
-    if project not in data.get("projects", []):
-        return f"Error: unknown project {project!r}; projects are {data.get('projects', [])}"
-    try:
-        name = tf.validate_name(str(args.get("name") or ""))
-        existing = [
-            tf.ModelDef(name=m["model"], namespace=m["table"].split(".")[0], sql="SELECT 1") for m in data["models"]
-        ]
-        if any(m.name == name for m in existing):
-            return f"Error: model {name!r} already exists in project {project!r}; choose another name"
-        tf.plan([*existing, tf.ModelDef(name=name, namespace=tf.default_namespace(project), sql=sql)])
-    except tf.ModelError as e:
+        turn.proposals.append({"kind": kind, **check()})
+    except ValueError as e:
         return f"Error: {e}"
-    turn.proposals.append({"kind": "model", "project": project, "name": name, "sql": sql, "description": description})
-    return "Proposed. The model is created only if the user confirms it; it is built by the project's next build."
+    return ok
 
 
 def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> tuple[str, bool]:

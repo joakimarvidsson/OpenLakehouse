@@ -22,6 +22,11 @@ export function describeRequest(r: ActionRequest): string {
     const n = ((r.payload.tests as unknown[] | undefined) ?? []).length;
     return `Add ${n} data test${n === 1 ? "" : "s"} to model ${String(r.payload.project)}/${String(r.payload.model)}`;
   }
+  if (r.kind === "sql_model") return `Create SQL model ${String(r.payload.name)} in project ${String(r.payload.project)}`;
+  if (r.kind === "dashboard") {
+    const n = ((r.payload.widgets as unknown[] | undefined) ?? []).length;
+    return `Create dashboard “${String(r.payload.name)}” with ${n} widget${n === 1 ? "" : "s"}`;
+  }
   const cols = Object.keys((r.payload.columns as Record<string, string> | undefined) ?? {});
   const parts = [r.payload.comment !== undefined ? "the table description" : "", cols.length ? `${cols.length} column description${cols.length > 1 ? "s" : ""}` : ""];
   return `Update ${parts.filter(Boolean).join(" and ")} of ${String(r.payload.namespace)}.${String(r.payload.table)}`;
@@ -53,6 +58,26 @@ function Details({ r }: { r: ActionRequest }) {
         {tests.map((t, i) => (
           <li key={i}>
             <code>{describeTest(t)}</code>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+  if (r.kind === "sql_model") {
+    return (
+      <>
+        {Boolean(r.payload.description) && <p className="muted small">{String(r.payload.description)}</p>}
+        <pre className="code small">{String(r.payload.sql)}</pre>
+      </>
+    );
+  }
+  if (r.kind === "dashboard") {
+    const widgets = (r.payload.widgets as { title: string; sql: string; chart: { type: string } }[] | undefined) ?? [];
+    return (
+      <ul className="muted small">
+        {widgets.map((w, i) => (
+          <li key={i}>
+            {w.title} ({w.chart.type})<pre className="code small">{w.sql}</pre>
           </li>
         ))}
       </ul>
@@ -101,6 +126,14 @@ export function AppRequests() {
             {last.status === "approved" && last.kind === "pipeline_run" && last.result?.run_id ? (
               <>
                 Started. <Link to={`/pipelines/runs/${String(last.result.run_id)}`}>Open the run</Link>
+              </>
+            ) : last.status === "approved" && last.kind === "dashboard" && last.result?.dashboard_id ? (
+              <>
+                Created. <Link to={`/dashboards/${String(last.result.dashboard_id)}`}>Open the dashboard</Link>
+              </>
+            ) : last.status === "approved" && last.kind === "sql_model" ? (
+              <>
+                Created. <Link to="/transforms">Open Transforms</Link>
               </>
             ) : last.status === "approved" ? (
               "Done."

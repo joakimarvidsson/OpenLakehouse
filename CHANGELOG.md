@@ -21,6 +21,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   `server/discover`, checked routing headers) as well as the older versions, on the same URL.
 - Agents can also ask for a pipeline schedule or new data tests on a SQL model (ADR-0054). These are approved on
   the Assistant page like other requests. AI tools can list SQL models with `list_models`.
+- AI tools you connect can ask you to create a SQL model or a dashboard (ADR-0060). The request shows the SQL, and
+  nothing is created until you approve it on the Assistant page.
 - The assistant drafts dashboards (ADR-0059): describe what you want to see, and it shows a dashboard draft with a
   Create dashboard button. It runs every query first, so the charts work when you create it.
 - The assistant drafts SQL models (ADR-0058): ask an engineer's assistant for "a table of revenue per customer" and

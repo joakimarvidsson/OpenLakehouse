@@ -62,6 +62,18 @@ const TESTS: ActionRequest = {
     ],
   },
 };
+const MODEL: ActionRequest = {
+  ...RUN,
+  id: "r5",
+  kind: "sql_model",
+  payload: { project: "sales", name: "customer_revenue", sql: "SELECT customer FROM t", description: "Per customer" },
+};
+const BOARD: ActionRequest = {
+  ...RUN,
+  id: "r6",
+  kind: "dashboard",
+  payload: { name: "Sales", description: "", widgets: [{ title: "Total", sql: "SELECT 1 AS n", chart: { type: "kpi", y: ["n"] } }] },
+};
 
 function renderIt() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -153,5 +165,23 @@ describe("Requests from connected apps", () => {
     renderIt();
     expect(await screen.findByTestId("app-request-approve-r1")).toBeDisabled();
     expect(screen.getByTestId("app-request-reject-r1")).toBeEnabled();
+  });
+
+  it("shows the SQL of a requested model and dashboard, and links to the created dashboard", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) =>
+        init?.method === "POST"
+          ? json({ ...BOARD, status: "approved", result: { dashboard_id: "d1", name: "Sales" } })
+          : json([MODEL, BOARD]),
+      ),
+    );
+    renderIt();
+    expect(await screen.findByText("Create SQL model customer_revenue in project sales")).toBeInTheDocument();
+    expect(screen.getByText("SELECT customer FROM t")).toBeInTheDocument();
+    expect(screen.getByText("Create dashboard “Sales” with 1 widget")).toBeInTheDocument();
+    expect(screen.getByText("SELECT 1 AS n")).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByTestId("app-request-approve-r6"));
+    expect(await screen.findByRole("link", { name: "Open the dashboard" })).toHaveAttribute("href", "/dashboards/d1");
   });
 });

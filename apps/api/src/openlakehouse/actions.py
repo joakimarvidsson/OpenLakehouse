@@ -21,7 +21,7 @@ from .config import PROD, get_settings
 from .db import ActionRequest, ActionRule
 from .security import Principal
 
-KINDS = ("pipeline_run", "table_docs", "schedule", "model_tests")
+KINDS = ("pipeline_run", "table_docs", "schedule", "model_tests", "sql_model", "dashboard")
 WRITE_SCOPE = "mcp:write"
 MAX_PENDING = 20  # per person, so a runaway agent cannot flood the approval list
 RULE_KINDS = ("pipeline_run",)  # kinds an "always allow" rule may cover (ADR-0056)
@@ -274,6 +274,18 @@ def approve(row: ActionRequest, p: Principal, db: Session) -> dict[str, Any]:
             added = [t for t in row.payload["tests"] if _test_key(t) not in have]
             model_routes.update_model(proj, name, model_routes.ModelPatch(tests=[*current, *added]), p, db)
             result = {"model": f"{proj}/{name}", "added": len(added)}
+        elif row.kind == "sql_model":
+            from .routers import models as model_routes
+
+            pl = row.payload
+            model = model_routes.ModelIn(name=pl["name"], sql=pl["sql"], description=pl["description"])
+            model_routes.create_model(pl["project"], model, p, db)
+            result = {"model": f"{pl['project']}/{pl['name']}"}
+        elif row.kind == "dashboard":
+            from .routers import dashboards as dashboard_routes
+
+            made = dashboard_routes.create_dashboard(dashboard_routes.DashboardIn(**row.payload), p, db)
+            result = {"dashboard_id": made["id"], "name": made["name"]}
         else:
             from .routers import catalog as catalog_routes
 
