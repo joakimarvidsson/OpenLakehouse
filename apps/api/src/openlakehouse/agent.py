@@ -48,6 +48,9 @@ Rules:
   to create it.
 - To add a widget to an existing dashboard or change one, read it with list_dashboards and get_dashboard, then call
   propose_dashboard_widget. Give widget_id and only what changes, or no widget_id to add a widget.
+- To schedule a pipeline, call propose_schedule with a 5-field cron expression. To add data tests to a SQL model,
+  read it with list_models, then call propose_model_tests. To describe a table or its columns, read it with
+  describe_table, then call propose_table_docs. Do so only when the user asks for it; the user decides.
 - To explain a pipeline run, especially a failed one, call get_run and read its step errors and last log lines;
   say what failed, the likely cause, and what to check or change.
 - Be brief and concrete: answer in a few sentences or a small table, and say which tables you used.
@@ -179,6 +182,93 @@ PROPOSE_WIDGET = {
     },
 }
 
+PROPOSE_SCHEDULE = {
+    "type": "function",
+    "function": {
+        "name": "propose_schedule",
+        "description": "Propose running a pipeline on a cron schedule. The user must create it; this call does not.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "minLength": 1, "maxLength": 128},
+                "pipeline": {"type": "string", "maxLength": 128},
+                "cron": {"type": "string", "maxLength": 128, "description": "5 fields, e.g. 30 7 * * 1-5"},
+                "timezone": {"type": "string", "maxLength": 64, "description": "IANA name; default UTC"},
+                "params": {"type": "object"},
+            },
+            "required": ["name", "pipeline", "cron"],
+        },
+    },
+}
+PROPOSE_MODEL_TESTS = {
+    "type": "function",
+    "function": {
+        "name": "propose_model_tests",
+        "description": "Propose data tests for an existing SQL model. A test is {type: not_null|unique, column}, "
+        "{type: accepted_values, column, values}, {type: min_rows, min_rows} or {type: expression, expression: SQL "
+        "that is true for every good row}. The user must add them; this call adds nothing.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "project": {"type": "string", "minLength": 1, "maxLength": 128},
+                "model": {"type": "string", "minLength": 1, "maxLength": 63},
+                "tests": {"type": "array", "minItems": 1, "maxItems": 20, "items": {"type": "object"}},
+            },
+            "required": ["project", "model", "tests"],
+        },
+    },
+}
+PROPOSE_TABLE_DOCS = {
+    "type": "function",
+    "function": {
+        "name": "propose_table_docs",
+        "description": "Propose a table description (comment), column descriptions, or both. The user must save them; "
+        "this call saves nothing.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "namespace": {"type": "string", "minLength": 1, "maxLength": 128},
+                "table": {"type": "string", "minLength": 1, "maxLength": 128},
+                "comment": {"type": "string", "maxLength": 1000},
+                "columns": {
+                    "type": "object",
+                    "additionalProperties": {"type": "string", "maxLength": 500},
+                    "description": "Column name to description",
+                },
+            },
+            "required": ["namespace", "table"],
+        },
+    },
+}
+# Changes only an engineer may make: tool -> (proposal kind, its check, what the model is told)
+ENGINEER_DRAFTS: dict[str, tuple[str, Callable[[Principal, dict[str, Any]], dict[str, Any]], str]] = {
+    "propose_model": (
+        "model",
+        drafts.check_model,
+        "Proposed. The model is created only if the user confirms it; the project's next build builds it.",
+    ),
+    "propose_model_edit": (
+        "model_edit",
+        drafts.check_model_edit,
+        "Proposed. The model changes only if the user applies the edit.",
+    ),
+    "propose_schedule": (
+        "schedule",
+        drafts.check_schedule,
+        "Proposed. The schedule is created only if the user confirms it.",
+    ),
+    "propose_model_tests": (
+        "model_tests",
+        drafts.check_model_tests,
+        "Proposed. The tests are added only if the user confirms them.",
+    ),
+    "propose_table_docs": (
+        "table_docs",
+        drafts.check_table_docs,
+        "Proposed. The descriptions are saved only if the user confirms them.",
+    ),
+}
+
 
 @dataclass
 class Turn:
@@ -225,6 +315,9 @@ def tool_specs(p: Principal) -> list[dict[str, Any]]:
         specs.append(PROPOSE_RUN)
         specs.append(PROPOSE_MODEL)
         specs.append(PROPOSE_MODEL_EDIT)
+        specs.append(PROPOSE_SCHEDULE)
+        specs.append(PROPOSE_MODEL_TESTS)
+        specs.append(PROPOSE_TABLE_DOCS)
     return specs
 
 
@@ -260,20 +353,9 @@ def _propose(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> str:
         reason = str(args.get("reason") or "")[:300]
         turn.proposals.append({"kind": "pipeline_run", "pipeline": pipeline, "params": params, "reason": reason})
         return "Proposed. The run starts only if the user approves it."
-    if name == "propose_model" and p.has_role("engineer"):
-        return _draft(
-            turn,
-            "model",
-            lambda: drafts.check_model(p, args),
-            "Proposed. The model is created only if the user confirms it; the project's next build builds it.",
-        )
-    if name == "propose_model_edit" and p.has_role("engineer"):
-        return _draft(
-            turn,
-            "model_edit",
-            lambda: drafts.check_model_edit(p, args),
-            "Proposed. The model changes only if the user applies the edit.",
-        )
+    if name in ENGINEER_DRAFTS and p.has_role("engineer"):
+        kind, check, ok = ENGINEER_DRAFTS[name]
+        return _draft(turn, kind, lambda: check(p, args), ok)
     if name == "propose_dashboard" and p.has_role("analyst"):
         return _draft(
             turn,

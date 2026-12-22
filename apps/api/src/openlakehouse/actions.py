@@ -121,7 +121,7 @@ def get_own(request_id: str, user_id: str, db: Session) -> ActionRequest:
 # --- checks when a request is made ------------------------------------------------------------------------------
 
 
-def check_pipeline_run(pipeline: str, params: dict[str, Any]) -> dict[str, Any]:
+def check_params(pipeline: str, params: dict[str, Any]) -> None:
     from .pipelines.runner import runner
 
     pl = runner().pipelines.get(pipeline)
@@ -131,6 +131,10 @@ def check_pipeline_run(pipeline: str, params: dict[str, Any]) -> dict[str, Any]:
         pl.resolve_params(params)
     except (ValueError, TypeError) as e:
         raise ValueError(f"invalid params: {e}") from None
+
+
+def check_pipeline_run(pipeline: str, params: dict[str, Any]) -> dict[str, Any]:
+    check_params(pipeline, params)
     return {"pipeline": pipeline, "params": params}
 
 
@@ -174,9 +178,9 @@ def check_schedule(
         raise ValueError(f"invalid schedule: {e.errors()[0]['loc'][-1]}: {e.errors()[0]['msg']}") from None
     try:
         nxt = orchestration._check_cron(body.cron or "", body.timezone)
-        orchestration._resolve(body.pipeline, body.params)
     except HTTPException as e:
         raise _http_to_value(e) from None
+    check_params(body.pipeline, body.params)
     if db.scalar(select(Schedule.id).where(Schedule.name == body.name)):
         raise ValueError(f"a schedule named {body.name!r} already exists")
     return {
@@ -202,24 +206,15 @@ def _test_key(t: dict[str, Any]) -> str:
     return json.dumps(t, sort_keys=True)
 
 
-def check_model_tests(project: str, model: str, tests: list[dict[str, Any]], db: Session) -> dict[str, Any]:
-    """Data tests to add to a SQL model (ADR-0054): each parses, names an output column, and is new."""
-    from . import suggest_tests
+def new_tests(
+    model: str, columns: list[str] | None, existing: list[dict[str, Any]], tests: list[Any]
+) -> list[dict[str, Any]]:
+    """The tests to add to ``model``: each parses, names an output column, and is not there yet."""
     from . import transform as tf
-    from .db import SqlModel
-    from .notebooks import resolve_project
 
-    try:
-        proj = resolve_project(db, project)
-    except HTTPException:
-        raise ValueError(f"project {project!r} not found; call list_models") from None
-    row = db.scalar(select(SqlModel).where(SqlModel.project_id == proj.id, SqlModel.name == model))
-    if row is None:
-        raise ValueError(f"model {model!r} not found in project {proj.name}; call list_models")
     if not tests:
         raise ValueError("give at least one test")
-    columns = suggest_tests.output_columns(row.sql)
-    seen = {_test_key(t) for t in row.tests or []}
+    seen = {_test_key(t) for t in existing}
     new: list[dict[str, Any]] = []
     for raw in tests:
         try:
@@ -234,8 +229,25 @@ def check_model_tests(project: str, model: str, tests: list[dict[str, Any]], db:
             new.append(t.as_dict())
     if not new:
         raise ValueError("the model already has all of these tests")
-    if len(row.tests or []) + len(new) > 50:
+    if len(existing) + len(new) > 50:
         raise ValueError("a model can have at most 50 tests")
+    return new
+
+
+def check_model_tests(project: str, model: str, tests: list[dict[str, Any]], db: Session) -> dict[str, Any]:
+    """Data tests to add to a SQL model (ADR-0054): each parses, names an output column, and is new."""
+    from . import suggest_tests
+    from .db import SqlModel
+    from .notebooks import resolve_project
+
+    try:
+        proj = resolve_project(db, project)
+    except HTTPException:
+        raise ValueError(f"project {project!r} not found; call list_models") from None
+    row = db.scalar(select(SqlModel).where(SqlModel.project_id == proj.id, SqlModel.name == model))
+    if row is None:
+        raise ValueError(f"model {model!r} not found in project {proj.name}; call list_models")
+    new = new_tests(model, suggest_tests.output_columns(row.sql), row.tests or [], tests)
     return {"project": proj.name, "model": row.name, "table": f"{row.namespace}.{row.name}", "tests": new}
 
 
@@ -269,11 +281,10 @@ def approve(row: ActionRequest, p: Principal, db: Session) -> dict[str, Any]:
             from .routers import models as model_routes
 
             proj, name = row.payload["project"], row.payload["model"]
-            current = model_routes.get_model(proj, name, p, db)["tests"]
-            have = {_test_key(t) for t in current}
-            added = [t for t in row.payload["tests"] if _test_key(t) not in have]
-            model_routes.update_model(proj, name, model_routes.ModelPatch(tests=[*current, *added]), p, db)
-            result = {"model": f"{proj}/{name}", "added": len(added)}
+            before = len(model_routes.get_model(proj, name, p, db)["tests"])
+            patch = model_routes.ModelPatch(add_tests=row.payload["tests"])
+            after = len(model_routes.update_model(proj, name, patch, p, db)["tests"])
+            result = {"model": f"{proj}/{name}", "added": after - before}
         elif row.kind == "sql_model":
             from .routers import models as model_routes
 

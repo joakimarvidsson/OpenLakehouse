@@ -114,6 +114,8 @@ def get_table(ns: str, table: str, p: Viewer, env: Env) -> dict[str, Any]:
 class DocsIn(BaseModel):
     comment: str | None = Field(None, max_length=1000, description="Table description; empty removes it")
     columns: dict[str, str] = Field(default_factory=dict, max_length=500, description="Column name to description")
+    # The descriptions this change was based on (ADR-0065): refused if someone changed one of them meanwhile.
+    expected: dict[str, str] | None = Field(None, max_length=501, description="Column to old text; '' is the table")
 
 
 def upstream_of(db: Session, env: str, ns: str, table: str) -> list[str]:
@@ -142,6 +144,10 @@ def set_docs(ns: str, table: str, body: DocsIn, p: Engineer, env: Env) -> dict[s
             status.HTTP_422_UNPROCESSABLE_CONTENT, f"Descriptions over 500 characters: {', '.join(too_long[:5])}"
         )
     current = {f.name: f.doc or "" for f in tbl.schema().fields}
+    before = {**current, "": tbl.properties.get("comment", "")}
+    stale = sorted(k or "the table" for k, v in (body.expected or {}).items() if before.get(k) != v)
+    if stale:
+        raise HTTPException(409, f"Descriptions changed since this draft: {', '.join(stale[:5])}; ask for a new draft")
     changed = {k: v.strip() for k, v in body.columns.items() if v.strip() != current[k]}
     with tbl.transaction() as tx:
         if body.comment is not None:

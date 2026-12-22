@@ -233,6 +233,7 @@ export const api = {
       materialization?: "table" | "incremental";
       unique_key?: string[];
       expected_sql?: string;
+      add_tests?: SqlModelTest[];
     },
   ) => request<SqlModel>(`/projects/${enc(project)}/models/${enc(name)}`, { method: "PUT", body }),
   deleteSqlModel: (project: string, name: string) =>

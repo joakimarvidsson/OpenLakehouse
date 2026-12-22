@@ -970,6 +970,25 @@ export type AgentProposal =
       position: WidgetPosition | null;
       base: { title: string; sql: string; chart: ChartSpec; updated_at: string } | null;
     }
+  | {
+      kind: "schedule";
+      name: string;
+      pipeline: string;
+      cron: string;
+      timezone: string;
+      params: Record<string, unknown>;
+      next_run_at: string;
+    }
+  | { kind: "model_tests"; project: string; model: string; tests: SqlModelTest[] }
+  | {
+      kind: "table_docs";
+      namespace: string;
+      table: string;
+      comment: string | null;
+      columns: Record<string, string>;
+      /** Current text of what changes, by column; "" is the table itself. */
+      base: Record<string, string>;
+    }
   | { kind: "dashboard"; name: string; description: string; widgets: (WidgetIn & { sql: string })[] };
 
 /** A note the user saved for the workspace agent (ADR-0057). */
@@ -1029,6 +1048,8 @@ export interface ModelTestSuggestions {
 export interface TableDocsIn {
   comment?: string | null;
   columns: Record<string, string>;
+  /** Refuse the change when one of these descriptions is no longer the current text (ADR-0065). */
+  expected?: Record<string, string>;
 }
 
 export interface AssistantExplanation {

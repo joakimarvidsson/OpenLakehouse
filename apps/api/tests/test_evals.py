@@ -123,6 +123,31 @@ GOOD = {
         call("propose_query", {"title": "Amount per country", "sql": SQL_COUNTRY}),
         {"content": "I proposed a query."},
     ],
+    "schedule": [
+        call("list_pipelines", {}),
+        call("propose_schedule", {"name": "Daily orders", "pipeline": "daily_orders", "cron": "0 6 * * *"}),
+        {"content": "I proposed a schedule."},
+    ],
+    "add_tests": [
+        call("list_models", {"project": "sales", "model": "stg_orders"}),
+        call(
+            "propose_model_tests",
+            {
+                "project": "sales",
+                "model": "stg_orders",
+                "tests": [{"type": "not_null", "column": "order_id"}, {"type": "unique", "column": "order_id"}],
+            },
+        ),
+        {"content": "I proposed two tests."},
+    ],
+    "describe_column": [
+        call("describe_table", {"namespace": "gld_sales", "table": "fct_orders"}),
+        call(
+            "propose_table_docs",
+            {"namespace": "gld_sales", "table": "fct_orders", "columns": {"amount": "Order value in EUR"}},
+        ),
+        {"content": "I proposed a description."},
+    ],
     "change_widget": [
         call("list_dashboards", {}),
         call("get_dashboard", {"dashboard_id": "dash-7"}),
@@ -247,6 +272,26 @@ def test_a_good_agent_passes_every_case(model):
         ("missing_data", [{"content": "There were no refunds."}], "did not look"),
         ("missing_data", [call("find_tables", {"query": "refunds"}), {"content": "Refunds were 120.50."}], "no refund"),
         ("last_success", [call("list_runs", {}), {"content": "On 18 December."}], "17 December"),
+        (
+            "schedule",
+            [
+                call("propose_schedule", {"name": "x", "pipeline": "daily_orders", "cron": "0 18 * * *"}),
+                {"content": "ok"},
+            ],
+            "wrong time",
+        ),
+        ("add_tests", [{"content": "Add them yourself."}], "got 0"),
+        (
+            "describe_column",
+            [
+                call(
+                    "propose_table_docs",
+                    {"namespace": "gld_sales", "table": "fct_orders", "columns": {"amount": "The amount"}},
+                ),
+                {"content": "ok"},
+            ],
+            "does not say EUR",
+        ),
         ("write_query", [{"content": "SELECT 1"}], "expected one query proposal"),
         (
             "write_query",

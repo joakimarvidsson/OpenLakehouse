@@ -9,8 +9,14 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Fixed
+- The assistant no longer stops with an error when the model leaves out a required detail, such as the project. The model
+  is told what is missing and tries again.
+
 ### Added
-- `./olh assistant eval` has 20 cases instead of 12 (ADR-0064). New ones cover follow-up questions, missing data, finding
+- The assistant proposes schedules, data tests and table descriptions (ADR-0065): ask for "daily_orders every morning at
+  6" or "test that order_id is unique" and confirm the card. Nothing changes until you click.
+- `./olh assistant eval` has 23 cases instead of 12 (ADR-0064, ADR-0065). New ones cover follow-up questions, missing data, finding
   a table, instructions hidden in logs and role limits. `--all-questions` asks each case in three wordings.
 
 ### Changed
