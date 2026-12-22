@@ -7,6 +7,8 @@ import logging
 import queue
 import re
 import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
@@ -165,17 +167,24 @@ def _save(db: Session, body: AgentIn, p, question: str, out: dict[str, Any]) -> 
     return c.id
 
 
-def answer_in_background(p: Principal, question: str, conversation_id: str | None) -> str:
-    """One saved turn for a scheduled question (ADR-0069). Waits for a model slot instead of answering 429."""
-    if not assistant.configured():
-        raise assistant.AssistantUnavailable(assistant.NOT_CONFIGURED)
-    body = AgentIn(messages=[ChatMessage(role="user", content=question)], conversation_id=conversation_id)
+@contextmanager
+def background_slot() -> Iterator[None]:
+    """A model slot for work that can wait, instead of answering 429."""
     if not _SLOTS.acquire(timeout=1800):
         raise assistant.AssistantUnavailable("The assistant was busy for 30 minutes")
     try:
-        out = _agent(p, [{"role": "user", "content": question}])
+        yield
     finally:
         _SLOTS.release()
+
+
+def answer_in_background(p: Principal, question: str, conversation_id: str | None) -> str:
+    """One saved turn for a scheduled question (ADR-0069)."""
+    if not assistant.configured():
+        raise assistant.AssistantUnavailable(assistant.NOT_CONFIGURED)
+    body = AgentIn(messages=[ChatMessage(role="user", content=question)], conversation_id=conversation_id)
+    with background_slot():
+        out = _agent(p, [{"role": "user", "content": question}])
     return _finish(body, p, out)["conversation_id"]
 
 

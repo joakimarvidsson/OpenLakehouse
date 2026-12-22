@@ -169,12 +169,37 @@ function TriggerValue({ r }: { r: Run }) {
   return <>{label}</>;
 }
 
+/** Written by the assistant after a scheduled run failed (ADR-0071). */
+export function Explanation({ e }: { e: NonNullable<Run["explanation"]> }) {
+  return (
+    <Card title="Why it failed, according to the assistant" testId="run-explanation">
+      <p style={{ whiteSpace: "pre-wrap" }}>{e.text}</p>
+      <p className="muted small">
+        Written by {e.model ?? "the assistant"} {fmtRelative(e.created_at)}. It can be wrong, so check the log.
+        {e.same_as && (
+          <>
+            {" "}
+            The same error stopped <Link to={`/pipelines/runs/${encodeURIComponent(e.same_as)}`}>an earlier run</Link>, and this was written
+            for that one.
+          </>
+        )}
+      </p>
+    </Card>
+  );
+}
+
 export default function RunDetailPage() {
   const { runId = "" } = useParams();
   const run = useQuery({
     queryKey: ["run", runId],
     queryFn: () => api.run(runId),
-    refetchInterval: (q) => (q.state.data && isActiveRun(q.state.data) ? 3000 : false),
+    refetchInterval: (q) => {
+      const d = q.state.data;
+      if (d && isActiveRun(d)) return 3000;
+      // The explanation of a fresh failure can take the local model some minutes.
+      const fresh = d?.finished_at && Date.now() - Date.parse(d.finished_at) < 15 * 60_000;
+      return d?.status === "failed" && !d.explanation && fresh ? 15_000 : false;
+    },
   });
   const pipelines = useQuery({ queryKey: ["pipelines"], queryFn: api.pipelines, staleTime: 60_000 });
   const active = run.data ? isActiveRun(run.data) : true;
@@ -222,6 +247,7 @@ export default function RunDetailPage() {
           </Link>
         </div>
       )}
+      {r.explanation && <Explanation e={r.explanation} />}
       <div className="grid-2">
         <Card title="Details">
           <KeyValues

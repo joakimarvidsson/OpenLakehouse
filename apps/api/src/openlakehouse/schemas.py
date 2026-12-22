@@ -46,6 +46,15 @@ class StepOut(BaseModel):
     message: str | None
 
 
+class ExplanationOut(BaseModel):
+    """Why the run failed, according to the assistant (ADR-0071). A model wrote it: it can be wrong."""
+
+    text: str
+    model: str | None
+    same_as: str | None = None
+    created_at: datetime
+
+
 class RunOut(BaseModel):
     id: str
     pipeline: str
@@ -69,6 +78,7 @@ class RunOut(BaseModel):
     external_url: str | None = None
     environment: str = "prod"
     steps: list[StepOut]
+    explanation: ExplanationOut | None = None  # only for a single run
 
 
 def run_out(r: PipelineRun) -> RunOut:

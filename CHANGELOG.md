@@ -14,6 +14,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   answers wait in one conversation that only you can read. It only looks things up; what it suggests waits for your approval.
 - The home page shows the newest answers to your scheduled questions (ADR-0070), and the assistant offers a schedule when you say
   something like "tell me every weekday at 7 which checks fail".
+- When a scheduled run fails for good, the assistant reads its log and writes on the run page why it failed (ADR-0071). It uses only
+  the local model. `OLH_ASSISTANT_EXPLAIN_FAILURES=false` turns it off.
 
 ### Changed
 - The assistant tries a query before it suggests it, and checks it again when it finds no rows, which is how a join on the

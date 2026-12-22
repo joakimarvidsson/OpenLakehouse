@@ -88,6 +88,8 @@ to the model once when it finds nothing (`test_evals.py`). On bonsai-2, `write_q
 8 steps, so the limit is now 12. Not yet run with 12.
 Step 29 (ADR-0070): newest scheduled answers on the home page, `propose_question_schedule`, eval case `ask_daily` (26).
 `test_agent_tasks.py` (15), `ScheduledAnswers.test.tsx`, `Agent.test.tsx`. No real-model run of `ask_daily` yet.
+Step 30 (ADR-0071): failed runs explained without asking (`failures.py`, `run_explanations`, migration `c1e3f5a7b9d2`, run page).
+`test_failures.py` (10), `RunDetail.test.tsx`, e2e `test_04`. Not tried with a real model yet.
 Next (ROADMAP M9): see the list there.
 
 Release 1.2.0 published 2026-12-22 (tag `v1.2.0`, release run 51064567906).

@@ -500,11 +500,17 @@ def warm(p: Principal) -> bool:
     return llm.warm([{"role": "system", "content": _system(p)}, {"role": "user", "content": "hi"}], tool_specs(p))
 
 
-def run(p: Principal, history: list[dict[str, str]], on_step: Callable[[dict[str, Any]], None] | None = None) -> Turn:
+def run(
+    p: Principal,
+    history: list[dict[str, str]],
+    on_step: Callable[[dict[str, Any]], None] | None = None,
+    unattended: bool = False,
+) -> Turn:
     """Answer the last user message in ``history``, calling tools as needed (at most the configured steps).
-    ``on_step`` is called with each tool step as soon as it finishes (for live progress, ADR-0047)."""
+    ``on_step`` is called with each tool step as soon as it finishes (for live progress, ADR-0047).
+    ``unattended`` is for work nobody asked for (ADR-0071): only the local model, and nothing to propose to anyone."""
     s = get_settings()
-    tools = tool_specs(p)
+    tools = [t for t in tool_specs(p) if not (unattended and t["function"]["name"].startswith("propose_"))]
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": _system(p)},
         *({"role": m["role"], "content": m["content"]} for m in history),
@@ -514,7 +520,7 @@ def run(p: Principal, history: list[dict[str, str]], on_step: Callable[[dict[str
     empty = 0  # replies without text or a tool call
     sources = [m["content"] for m in history]
     for step in range(s.assistant_agent_max_steps + 1):
-        local_only = turn.rows_seen and not s.assistant_cloud_rows
+        local_only = unattended or (turn.rows_seen and not s.assistant_cloud_rows)
         last = step == s.assistant_agent_max_steps
         # After a second empty reply the model gets no tools, so that all it can do is answer from what it has.
         done = llm.complete(messages, tools=None if last or empty > 1 else tools, local_only=local_only)
@@ -542,7 +548,9 @@ def run(p: Principal, history: list[dict[str, str]], on_step: Callable[[dict[str
         for call in done.tool_calls:
             name, args = _args(call)
             before = [x["ok"] for x in turn.steps if (x["tool"], x["arguments"]) == (name, args)]
-            if any(before) and name.startswith("propose_"):
+            if unattended and name.startswith("propose_"):
+                text, ok = f"Error: unknown tool {name!r}", False
+            elif any(before) and name.startswith("propose_"):
                 text, ok = "You already proposed exactly this. Tell the user about it.", True
             else:
                 text, ok = _call(p, name, args, turn)

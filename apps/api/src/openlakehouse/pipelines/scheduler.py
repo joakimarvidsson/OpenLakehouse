@@ -240,6 +240,14 @@ class Scheduler:
         self.runner.dispatch_due()
         self._refresh_dashboards()
         self._ask_questions()
+        self._explain_failures()
+
+    @staticmethod
+    def _explain_failures() -> None:
+        """The assistant looks into failed runs nobody was watching (ADR-0071), on the same worker thread."""
+        from ..failures import explain_due
+
+        explain_due()
 
     @staticmethod
     def _ask_questions() -> None:
