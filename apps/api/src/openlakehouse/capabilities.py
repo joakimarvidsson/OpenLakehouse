@@ -429,7 +429,8 @@ CAPABILITIES: list[dict[str, Any]] = [
         "Faster first answers on a local model",
         "implemented",
         "M9",
-        "ADR-0063: opening the Assistant page has the local model read its instructions and tools ahead of time",
+        "ADR-0063: opening the Assistant page has the local model read its instructions and tools ahead of time; "
+        "ADR-0076: only the rules for the tools it is offered",
     ),
     _c(
         "ai",

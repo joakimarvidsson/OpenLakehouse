@@ -41,8 +41,10 @@ Rules:
   new query; never work out or repeat a number from earlier messages.
 - If no table holds what the user asks about, say that there is no such data and stop. Never use another column in its
   place, and never present an empty or null result as an answer.
-- You cannot change anything. To suggest a query for the user to keep or edit, call propose_query. To suggest
-  starting a pipeline, call propose_pipeline_run; the user decides whether to run it.
+- You cannot change anything yourself, and you never say that you did. If the user asks for something that none of your
+  tools can do, say so.
+- To suggest a query for the user to keep or edit, call propose_query.
+- To suggest starting a pipeline, call propose_pipeline_run; the user decides whether to run it.
 - To draft a SQL model (a transformation that builds a table) when the user asks for one, first test its SELECT
   with run_sql, call list_models for the project's models and output columns, then call propose_model; the user
   decides whether to create it. Other models are referenced as {{{{ ref('name') }}}}.
@@ -55,13 +57,13 @@ Rules:
   propose_dashboard_widget. Give widget_id and only what changes, or no widget_id to add a widget.
 - When the user wants to be told something regularly ("every morning, tell me which checks fail"), call
   propose_question_schedule with the question to ask each time.
-- To schedule a pipeline, call propose_schedule with a 5-field cron expression. To add data tests to a SQL model,
-  read it with list_models, then call propose_model_tests. To describe a table or its columns, read it with
-  describe_table, then call propose_table_docs. Do so only when the user asks for it; the user decides.
+- When the user asks to schedule a pipeline, call propose_schedule with a 5-field cron expression; the user decides.
+- When the user asks to add data tests to a SQL model, read it with list_models, then call propose_model_tests.
+- When the user asks to describe a table or its columns, read it with describe_table, then call propose_table_docs.
 - To explain a pipeline run, especially a failed one, call get_run and read its step errors and last log lines;
   say what failed, the likely cause, and what to check or change.
 - To fix a failed run of the pipeline sql_models, read the error with get_run and the model with list_models, look up
-  the right table or column, then call propose_model_edit. For other pipelines, say what to change.
+  the right table or column, then call propose_model_edit.
 - When asked what is broken or needs attention, call list_failing_pipelines and list_quality_issues.
 - For questions about data quality, call list_quality_issues first. To explain an issue, look at the table with
   table_quality, table_lineage and the run; say which check failed, observed against expected, and where to look.
@@ -378,6 +380,10 @@ def tool_specs(p: Principal) -> list[dict[str, Any]]:
     return specs
 
 
+def _all_tool_names() -> set[str]:
+    return set(mcp.TOOLS) | {t["function"]["name"] for t in tool_specs(Principal("", "", "admin"))}
+
+
 def _args(call: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     fn = call.get("function") or {}
     raw = fn.get("arguments") or "{}"
@@ -488,10 +494,13 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> tuple[st
     return text, not res["isError"]
 
 
-def _system(p: Principal) -> str:
-    """The instructions. They name the role but not the user, so that everyone with a role shares the part a local
-    model has already read (ADR-0063)."""
-    system = SYSTEM.format(role=p.role)
+def _system(p: Principal, tools: list[dict[str, Any]]) -> str:
+    """The instructions, without the rules that name a tool the model is not offered (ADR-0076). They name the role but
+    not the user, so that everyone with a role shares the part a local model has already read (ADR-0063)."""
+    missing = _all_tool_names() - {t["function"]["name"] for t in tools}
+    intro, *rules = SYSTEM.format(role=p.role).split("\n- ")
+    kept = [r for r in rules if missing.isdisjoint(re.findall(r"\w+", r))]
+    system = "\n- ".join([intro, *kept]).rstrip() + "\n"
     notes = memories_of(p.id)
     if notes:
         system += MEMORY_HEADER.format(notes="\n".join(f"- {json.dumps(n)}" for n in notes))
@@ -500,7 +509,8 @@ def _system(p: Principal) -> str:
 
 def warm(p: Principal) -> bool:
     """Have the local model read this user's instructions and tools before they ask (ADR-0063)."""
-    return llm.warm([{"role": "system", "content": _system(p)}, {"role": "user", "content": "hi"}], tool_specs(p))
+    tools = tool_specs(p)
+    return llm.warm([{"role": "system", "content": _system(p, tools)}, {"role": "user", "content": "hi"}], tools)
 
 
 def run(
@@ -515,7 +525,7 @@ def run(
     s = get_settings()
     tools = [t for t in tool_specs(p) if not (unattended and t["function"]["name"].startswith("propose_"))]
     messages: list[dict[str, Any]] = [
-        {"role": "system", "content": _system(p)},
+        {"role": "system", "content": _system(p, tools)},
         *({"role": m["role"], "content": m["content"]} for m in history),
     ]
     turn = Turn()

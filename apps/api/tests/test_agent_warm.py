@@ -3,6 +3,7 @@ the first question; a question waits for its own warm-up; cloud providers are ne
 
 from __future__ import annotations
 
+import re
 import threading
 import time
 
@@ -56,7 +57,28 @@ def test_people_with_the_same_role_share_the_prompt(env):  # noqa: F811
     from openlakehouse.security import Principal
 
     a, b = (Principal(id=i, username=f"user-{i}", role="analyst") for i in ("1", "2"))
-    assert agent._system(a) == agent._system(b) and "user-1" not in agent._system(a)
+    tools = agent.tool_specs(a)
+    assert agent._system(a, tools) == agent._system(b, tools) and "user-1" not in agent._system(a, tools)
+
+
+def test_the_instructions_name_only_tools_the_model_is_offered(control_db):  # ADR-0076
+    from openlakehouse import agent
+    from openlakehouse.security import Principal
+
+    sizes = {}
+    for role in ("viewer", "analyst", "engineer", "admin"):
+        p = Principal(id="1", username="u", role=role)
+        for unattended in (False, True):
+            tools = [t for t in agent.tool_specs(p) if not (unattended and t["function"]["name"].startswith("propose"))]
+            text = agent._system(p, tools)
+            named = agent._all_tool_names() & set(re.findall(r"\w+", text))
+            assert named and named <= {t["function"]["name"] for t in tools}, role
+            assert "You cannot change anything yourself" in text and "Be brief and concrete" in text
+            sizes[role, unattended] = len(text)
+    assert sizes["viewer", False] < sizes["analyst", False] < sizes["engineer", False]
+    assert sizes["engineer", True] < sizes["engineer", False]
+    full = agent.SYSTEM.format(role="engineer")
+    assert agent._system(Principal("1", "u", "engineer"), agent.tool_specs(Principal("1", "u", "engineer"))) == full
 
 
 def test_a_question_waits_for_its_own_warm_up_only(env, monkeypatch):  # noqa: F811
