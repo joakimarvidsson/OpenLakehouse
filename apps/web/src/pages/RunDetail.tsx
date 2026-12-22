@@ -188,7 +188,12 @@ export function Explanation({ e }: { e: NonNullable<Run["explanation"]> }) {
   );
 }
 
+/** What the assistant is asked about a failed build of SQL models; it answers with a change to review (ADR-0073). */
+const fixQuestion = (runId: string) =>
+  `Run ${runId} of sql_models failed. Find the SQL model that caused it and propose a change that fixes it.`;
+
 export default function RunDetailPage() {
+  const user = useUser();
   const { runId = "" } = useParams();
   const run = useQuery({
     queryKey: ["run", runId],
@@ -245,6 +250,14 @@ export default function RunDetailPage() {
           >
             Ask the assistant why
           </Link>
+          {r.pipeline === "sql_models" && hasRole(user, "engineer") && (
+            <>
+              {" · "}
+              <Link to={`/assistant?q=${encodeURIComponent(fixQuestion(r.id))}`} data-testid="run-fix">
+                Let it propose a fix
+              </Link>
+            </>
+          )}
         </div>
       )}
       {r.explanation && <Explanation e={r.explanation} />}

@@ -9,6 +9,12 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Added
+- On a failed build of SQL models, the assistant can propose the fix (ADR-0073). You see the change and decide whether to apply it.
+
+### Changed
+- The engine checks every SQL model that the assistant or a connected app proposes, so its tables and columns exist.
+
 ## [1.4.0] - 2026-12-22
 
 ### Added

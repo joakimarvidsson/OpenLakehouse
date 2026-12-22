@@ -388,6 +388,13 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "ai",
+        "Fixes for failed SQL models, proposed by the assistant",
+        "implemented",
+        "M9",
+        "ADR-0073: from the run page, as a diff to apply; the engine plans every proposed model first",
+    ),
+    _c(
+        "ai",
         "Failing pipelines in one list, for people and agents",
         "implemented",
         "M9",
@@ -429,7 +436,7 @@ CAPABILITIES: list[dict[str, Any]] = [
         "Agent evaluations: score a model on the agent's tasks",
         "implemented",
         "M9",
-        "ADR-0055, ADR-0064: ./olh assistant eval runs the agent with the configured model on 27 cases with 3 wordings "
+        "ADR-0055, ADR-0064: ./olh assistant eval runs the agent with the configured model on 28 cases with 3 wordings "
         "each (answers, diagnosis, proposals, prompt injection, refusals) over an in-memory lake; JSON report and "
         "score gate",
     ),

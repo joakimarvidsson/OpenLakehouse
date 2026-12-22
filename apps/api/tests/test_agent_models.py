@@ -187,3 +187,48 @@ def test_only_engineers_get_the_edit_tool(env):  # noqa: F811
     out = env["turn"]("analyst", "Change stg_orders").json()
     names = {t["function"]["name"] for t in env["local"].requests[0]["tools"]}
     assert "propose_model_edit" not in names and out["proposals"] == [] and out["steps"][0]["ok"] is False
+
+
+def test_the_engine_plans_a_drafted_model(env, monkeypatch):  # noqa: F811
+    """ADR-0073: a wrong column goes back to the model, unless a referenced model has no up-to-date table yet."""
+    from openlakehouse.lakehouse.query import SqlRejected
+    from openlakehouse.routers import catalog as catalog_routes
+    from openlakehouse.routers import mcp
+
+    real, seen, built = mcp.query_service(), [], []
+
+    class Engine:
+        def execute(self, sql, *a, **kw):
+            seen.append(sql)
+            if "amuont" in sql:
+                raise SqlRejected('Binder Error: Referenced column "amuont" not found in FROM clause!')
+            return real.execute(sql, *a, **kw)
+
+    def describe(ns, table, p, *a):
+        if not built:
+            raise mcp.HTTPException(404, "Table not found")
+        fields = [{"id": i, "name": n, "type": "string", "required": False, "doc": None} for i, n in enumerate(built)]
+        return {"namespace": ns, "name": table, "schema": fields, "properties": {}}
+
+    monkeypatch.setattr(mcp, "query_service", lambda: Engine())
+    monkeypatch.setattr(catalog_routes, "get_table", describe)
+    _seed()
+    proposals, text = _proposed(env, sql=EDIT.replace("amount >", "amuont >"))
+    assert proposals == [] and "amuont" in text
+    assert _proposed(env)[0] and seen[-1] == f"EXPLAIN {EDIT}"
+
+    def draft(sql):
+        env["local"].script = [
+            call("propose_model", {"project": "sales", "name": "rev", "sql": sql, "description": "d"}),
+            {"content": "done"},
+        ]
+        return env["turn"]("engineer", "Draft a model").json()["proposals"]
+
+    bad = GOOD.replace("sum(amount)", "sum(amuont)")
+    n = len(seen)
+    assert draft(bad)  # stg_orders is not built: nothing to plan against
+    built[:] = ["order_id", "customer"]  # built before amount was added
+    assert draft(bad) and len(seen) == n
+    built.append("amount")
+    assert draft(bad) == [] and "FROM lakehouse.mdl_sales.stg_orders" in seen[-1]
+    assert draft(GOOD)

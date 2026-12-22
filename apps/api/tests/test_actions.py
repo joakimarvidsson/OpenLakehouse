@@ -386,7 +386,23 @@ def test_model_test_requests_are_checked_when_made(env, args, msg):
 REVENUE = "SELECT symbol, max(close_usd) AS top FROM {{ ref('daily_close') }} GROUP BY symbol"
 
 
-def test_a_sql_model_is_created_only_after_approval(env):
+@pytest.fixture
+def engine(monkeypatch):
+    """Stands in for DuckDB, which plans a requested model's SQL (ADR-0073)."""
+    from openlakehouse.lakehouse.query import QueryResult, SqlRejected
+    from openlakehouse.routers import mcp as mcp_routes
+
+    class Engine:
+        def execute(self, sql, access, limit, query_id=None, timeout_s=None, params=None, principal=None):
+            assert sql.startswith("EXPLAIN ") and access == "read"
+            if "close_eur" in sql:
+                raise SqlRejected('Binder Error: Referenced column "close_eur" not found')
+            return QueryResult(query_id or "q", [], [], 0, False, 1, "explain")
+
+    monkeypatch.setattr(mcp_routes, "query_service", lambda: Engine())
+
+
+def test_a_sql_model_is_created_only_after_approval(env, engine):
     from openlakehouse.db import SqlModel, session_scope
 
     _model()
@@ -397,6 +413,7 @@ def test_a_sql_model_is_created_only_after_approval(env):
         ({"name": "daily_close"}, "already exists"),
         ({"sql": "DROP TABLE x"}, "SELECT"),
         ({"sql": "SELECT * FROM {{ ref('nope') }}"}, "unknown model"),
+        ({"sql": "SELECT close_eur FROM lakehouse.gld_markets.daily_close"}, "close_eur"),
     ):
         r = tool(env, tok, "request_sql_model", **{**args, **bad}, reason="x")["result"]
         assert r["isError"] and msg in r["content"][0]["text"], r
@@ -411,7 +428,7 @@ def test_a_sql_model_is_created_only_after_approval(env):
         assert (m.sql, m.namespace, m.created_by) == (REVENUE, "mdl_markets", "ana")
 
 
-def test_a_model_name_taken_while_waiting_fails_the_approval(env):
+def test_a_model_name_taken_while_waiting_fails_the_approval(env, engine):
     _model()
     tok = connect(env)
     args = {"project": "markets", "name": "top_close", "sql": REVENUE, "reason": "x"}
