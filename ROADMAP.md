@@ -137,4 +137,5 @@ Done (ADR-0055): agent evaluations (`./olh assistant eval`). Tests: `test_evals.
 Done (ADR-0056): "always allow" rules for exact pipeline runs from one app connection. Tests: `test_actions.py`.
 Done (ADR-0057): agent memory of notes the user confirms. Tests: `test_agent_memory.py`, `Agent.test.tsx`.
 Done (ADR-0058): the agent drafts SQL models that an engineer creates. Tests: `test_agent_models.py`, `Agent.test.tsx`.
-1. The agent drafts dashboards from a question (as proposals); more eval cases with each.
+Done (ADR-0059): the agent drafts dashboards that the user creates. Tests: `test_agent_dashboards.py`, `Agent.test.tsx`.
+1. Connected AI tools can request new SQL models and dashboards (approved like other requests); more eval cases.

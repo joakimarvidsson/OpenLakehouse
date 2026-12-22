@@ -225,6 +225,38 @@ describe("Assistant (workspace agent)", () => {
     ]);
   });
 
+  it("creates a drafted dashboard with its widgets only when an analyst confirms it", async () => {
+    role.current = "analyst";
+    const posts: unknown[] = [];
+    const widgets = [
+      { title: "Total", sql: "SELECT 1 AS n", chart: { type: "kpi", y: ["n"] }, position: { x: 0, y: 0, w: 3, h: 2 } },
+    ];
+    const proposal = { kind: "dashboard", name: "Sales", description: "Orders overview", widgets };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === "/api/assistant/status") return json(STATUS);
+        if (url === "/api/assistant/conversations") return json([]);
+        if (url === "/api/assistant/agent/stream") return sse(["turn", { ...TURN, steps: [], proposals: [proposal] }]);
+        if (url === "/api/dashboards" && init?.method === "POST") {
+          posts.push(JSON.parse(String(init.body)));
+          return json({ id: "d1", name: "Sales" }, 201);
+        }
+        return json([]);
+      }),
+    );
+    renderPage();
+    const user = userEvent.setup();
+    await user.type(await screen.findByTestId("agent-input"), "Draft a sales dashboard");
+    await user.click(screen.getByTestId("agent-send"));
+    expect(await screen.findByText("New dashboard: Sales")).toBeInTheDocument();
+    expect(screen.getByText("Total (kpi)")).toBeInTheDocument();
+    expect(posts).toEqual([]);
+    await user.click(screen.getByTestId("agent-create-dashboard"));
+    expect(await screen.findByTestId("agent-dashboard-link")).toHaveAttribute("href", "/dashboards/d1");
+    expect(posts).toEqual([{ name: "Sales", description: "Orders overview", widgets }]);
+  });
+
   it("shows a failed turn reported by the stream", async () => {
     vi.stubGlobal(
       "fetch",

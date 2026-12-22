@@ -180,7 +180,13 @@ export const api = {
 
   dashboards: (project?: string) => request<DashboardSummary[]>("/dashboards", { query: { project } }),
   dashboard: (id: string) => request<Dashboard>(`/dashboards/${enc(id)}`),
-  createDashboard: (body: { name: string; project?: string | null; description?: string; parameters?: DashboardParam[] }) =>
+  createDashboard: (body: {
+    name: string;
+    project?: string | null;
+    description?: string;
+    parameters?: DashboardParam[];
+    widgets?: WidgetIn[];
+  }) =>
     request<Dashboard>("/dashboards", { method: "POST", body }),
   updateDashboard: (
     id: string,

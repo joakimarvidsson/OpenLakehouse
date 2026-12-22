@@ -948,7 +948,8 @@ export type AgentProposal =
   | { kind: "query"; title: string; sql: string }
   | { kind: "pipeline_run"; pipeline: string; params: Record<string, unknown>; reason: string }
   | { kind: "memory"; note: string }
-  | { kind: "model"; project: string; name: string; sql: string; description: string };
+  | { kind: "model"; project: string; name: string; sql: string; description: string }
+  | { kind: "dashboard"; name: string; description: string; widgets: (WidgetIn & { sql: string })[] };
 
 /** A note the user saved for the workspace agent (ADR-0057). */
 export interface AgentMemory {
