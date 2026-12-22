@@ -31,6 +31,9 @@ evaluation on them, and the vendors' scores are not comparable with each other:
 | `mimo-v2.6:9b` | 6.6 GB | MIT | tuned for agents; twice the size of the small tier |
 | `mistral-5-nano:95b-a7b` | 53 GB | modified MIT | the licence restricts very large companies and hosted services |
 
+The assistant needs a context of at least 16,384 tokens. The bundled Ollama has that (`OLH_ASSISTANT_CONTEXT_LENGTH`). If you
+use your own server, start it with `OLLAMA_CONTEXT_LENGTH=16384`: with Ollama's default of 4,096, answers are cut off.
+
 Reasoning is off for the local model (`OLH_ASSISTANT_REASONING_EFFORT=none`): thinking models on CPU take minutes
 per answer otherwise. On a GPU set it to `low`, `medium` or `high`.
 

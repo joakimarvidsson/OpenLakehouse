@@ -429,6 +429,24 @@ describe("Assistant (workspace agent)", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("warns about numbers the assistant did not look up", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === "/api/assistant/status"
+          ? json(STATUS)
+          : url === "/api/assistant/agent/stream"
+            ? sse(["turn", { ...TURN, answer: "bob: 20.0", steps: [], proposals: [], unverified: ["20.0"] }])
+            : json([]),
+      ),
+    );
+    renderPage();
+    const user = userEvent.setup();
+    await user.type(await screen.findByTestId("agent-input"), "and bob?");
+    await user.click(screen.getByTestId("agent-send"));
+    expect(await screen.findByTestId("agent-unverified")).toHaveTextContent("Check before you use: 20.0.");
+  });
+
   it("shows a failed turn reported by the stream", async () => {
     vi.stubGlobal(
       "fetch",

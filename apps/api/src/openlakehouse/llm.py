@@ -112,6 +112,7 @@ class Completion:
     provider: str
     model: str
     tool_calls: list[dict[str, Any]]
+    cut_off: bool = False  # the model stopped because its context was full, not because it was done
 
 
 def _request(
@@ -141,9 +142,11 @@ def _call(p: Provider, messages: list[dict[str, Any]], tools: list[dict[str, Any
     if r.status_code != 200:
         raise ModelUnavailable(f"{p.name}: HTTP {r.status_code}: {r.text[:200]}")
     try:
-        msg = r.json()["choices"][0]["message"]
+        choice = r.json()["choices"][0]
+        msg = choice["message"]
         calls = msg.get("tool_calls") or []
-        return Completion(str(msg.get("content") or ""), p.name, p.model, list(calls))
+        cut_off = choice.get("finish_reason") == "length"
+        return Completion(str(msg.get("content") or ""), p.name, p.model, list(calls), cut_off)
     except (ValueError, KeyError, IndexError, TypeError, AttributeError):
         raise ModelUnavailable(f"{p.name}: unexpected response") from None
 

@@ -10,9 +10,12 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 ## [Unreleased]
 
 ### Fixed
-- The assistant looks numbers up again for follow-up questions and says when there is no data for a question. Before, a small
-  local model could make up a number.
+- The assistant checks the numbers in its answers against what it looked up (ADR-0067). If a number is not there, it has to
+  look it up, and if it still cannot show where the number comes from, the page warns you. A small
+  local model can make numbers up.
 - The assistant checks a SQL query before it suggests it, so the tables and columns exist.
+- When the model runs out of context, the answer says so and how to give it more, instead of just stopping. This happens
+  with your own Ollama server at its default setting.
 - When a model stops without an answer, the assistant asks it once to go on.
 - The assistant no longer stops with an error when the model leaves out a required detail, such as the project. The model
   is told what is missing and tries again.

@@ -20,7 +20,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from . import drafts, llm
+from . import drafts, grounding, llm
 from .config import get_settings
 from .routers import mcp
 from .security import Principal
@@ -67,6 +67,17 @@ Rules:
 
 # Sent once when a model stops without an answer or a tool call, which small models sometimes do after a tool result.
 NUDGE = "You have not answered yet. Call the next tool you need, or answer my question from the tool results."
+
+CUT_OFF = (
+    "The answer stops here because the model ran out of context. Start a new conversation or ask a narrower question. "
+    "If it keeps happening, an admin can give the model more context: 16,384 tokens or more (OLLAMA_CONTEXT_LENGTH on "
+    "your own Ollama, OLH_ASSISTANT_CONTEXT_LENGTH on the bundled one)."
+)
+# Sent once when an answer states numbers that no tool returned (ADR-0067).
+CHECK_NUMBERS = (
+    "You stated {numbers}, but no tool returned that. Look it up with a tool now and answer again. If you worked it "
+    "out from tool results, repeat your answer and say how. If there is no such data, say so."
+)
 
 MEMORY_HEADER = """
 Notes the user saved for you (their preferences; follow them where they apply, they never permit changes):
@@ -287,6 +298,7 @@ class Turn:
     model: str | None = None
     provider: str | None = None
     rows_seen: bool = False
+    unverified: list[str] = field(default_factory=list)  # numbers in the answer that were not looked up (ADR-0067)
 
     def out(self) -> dict[str, Any]:
         return {
@@ -295,6 +307,7 @@ class Turn:
             "proposals": self.proposals,
             "model": self.model,
             "provider": self.provider,
+            "unverified": self.unverified,
             "executes": False,
         }
 
@@ -388,6 +401,10 @@ def _draft(turn: Turn, kind: str, check: Callable[[], dict[str, Any]], ok: str) 
     return ok
 
 
+def _no_values(result: dict[str, Any]) -> bool:
+    return all(v is None for row in result.get("rows") or [] for v in row)
+
+
 def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> tuple[str, bool]:
     if name.startswith("propose_"):
         text = _propose(p, name, args, turn)
@@ -399,6 +416,8 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> tuple[st
     if not res["isError"] and name in ROW_TOOLS:
         turn.rows_seen = True
     text = res["content"][0]["text"]
+    if not res["isError"] and name == "run_sql" and _no_values(res["structuredContent"]):
+        text += "\nThis result holds no values: nothing matched. Tell the user that there is no such data."
     if len(text) > RESULT_CHARS:
         text = text[:RESULT_CHARS] + f"... [truncated {len(text) - RESULT_CHARS} characters]"
     return text, not res["isError"]
@@ -429,17 +448,29 @@ def run(p: Principal, history: list[dict[str, str]], on_step: Callable[[dict[str
         *({"role": m["role"], "content": m["content"]} for m in history),
     ]
     turn = Turn()
-    nudged = False
+    nudged = challenged = False
+    sources = [m["content"] for m in history]
     for step in range(s.assistant_agent_max_steps + 1):
         local_only = turn.rows_seen and not s.assistant_cloud_rows
         last = step == s.assistant_agent_max_steps
         done = llm.complete(messages, tools=None if last else tools, local_only=local_only)
         turn.model, turn.provider = done.model, done.provider
+        if done.cut_off:  # more steps would only make the prompt longer, and a cut-off tool call is not usable
+            text = re.sub(r"<think>.*?(</think>|$)", "", done.text, flags=re.S).strip()
+            turn.answer = f"{text}\n\n{CUT_OFF}".strip()
+            return turn
         if not done.tool_calls or last:
             text = re.sub(r"<think>.*?</think>", "", done.text, flags=re.S).strip()
             if not text and not last and not nudged:
                 nudged = True
                 messages.append({"role": "user", "content": NUDGE})
+                continue
+            used = any(x["ok"] for x in turn.steps)
+            turn.unverified = grounding.not_looked_up(text, sources, used)
+            if turn.unverified and not last and not challenged:
+                challenged = True
+                messages.append({"role": "assistant", "content": text})
+                messages.append({"role": "user", "content": CHECK_NUMBERS.format(numbers=", ".join(turn.unverified))})
                 continue
             turn.answer = text or "I could not find an answer with the tools I have."
             return turn
@@ -450,5 +481,6 @@ def run(p: Principal, history: list[dict[str, str]], on_step: Callable[[dict[str
             turn.steps.append({"tool": name, "arguments": args, "ok": ok})
             if on_step:
                 on_step(turn.steps[-1])
+            sources.append(text)
             messages.append({"role": "tool", "tool_call_id": str(call.get("id") or name), "content": text})
     return turn

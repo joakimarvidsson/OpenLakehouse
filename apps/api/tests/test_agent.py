@@ -28,7 +28,9 @@ class ScriptedModel:
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 model.requests.append(body)
                 msg = model.script.pop(0) if model.script else {"content": "done"}
-                data = json.dumps({"choices": [{"message": {"role": "assistant", **msg}}]}).encode()
+                msg = {"role": "assistant", **msg}
+                choice = {"finish_reason": msg.pop("finish_reason", "stop"), "message": msg}
+                data = json.dumps({"choices": [choice]}).encode()
                 self.send_response(model.status)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(data)))
@@ -183,6 +185,18 @@ def test_an_empty_reply_is_asked_once_to_continue(env):
     env["local"].script = [{"content": ""}, {"content": ""}, {"content": "too late"}]
     out = env["turn"]("viewer", "hi").json()
     assert "could not find an answer" in out["answer"] and len(env["local"].requests) == 2
+
+
+def test_an_answer_cut_off_by_a_full_context_says_so(env):
+    from openlakehouse.agent import CUT_OFF
+
+    env["local"].script = [{"content": "I found 99 tab", "finish_reason": "length"}, {"content": "never asked"}]
+    out = env["turn"]("viewer", "Which tables are there?").json()
+    assert out["answer"] == f"I found 99 tab\n\n{CUT_OFF}"
+    cut = {**call("list_tables", {"namespace": "gld_sales"}), "finish_reason": "length"}
+    env["local"].script = [cut, {"content": "never asked"}]
+    out = env["turn"]("viewer", "Which tables are there?").json()
+    assert out["answer"] == CUT_OFF and out["steps"] == []
 
 
 def test_a_proposed_query_must_be_a_query_that_the_engine_accepts(env):

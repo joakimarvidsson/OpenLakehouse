@@ -1012,6 +1012,8 @@ export interface AgentTurn {
   proposals: AgentProposal[];
   model: string | null;
   provider: string | null;
+  /** Numbers in the answer that no tool returned (ADR-0067). */
+  unverified?: string[];
   executes: false;
   conversation_id?: string | null;
 }
@@ -1031,7 +1033,7 @@ export interface Conversation {
   title: string;
   created_at: string;
   updated_at: string;
-  messages: (AgentMessage & Partial<Pick<AgentTurn, "steps" | "proposals" | "model" | "provider">>)[];
+  messages: (AgentMessage & Partial<Pick<AgentTurn, "steps" | "proposals" | "model" | "provider" | "unverified">>)[];
 }
 
 export interface TableDocsDraft {
