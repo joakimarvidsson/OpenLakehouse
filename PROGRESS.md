@@ -96,6 +96,7 @@ Version 1.4.0 is prepared: everything since 1.3.0 (ADR-0069 to 0072) and sqlpars
 Release 1.4.0 published 2026-12-22 (tag `v1.4.0`, release run 51163439244).
 Step 32 (ADR-0073, after 1.4.0): fixes for failed SQL models, `_check_plans` in `drafts.py`, eval case `fix_model` (28).
 Step 33 (ADR-0074): `request_model_edit` for connected apps, `ModelChange.tsx`. `test_actions.py`, `AppRequests.test.tsx`, e2e `test_13`.
+Step 34 (ADR-0075): workflow `model-eval` scores a local model on free runners in parallel parts; case `explain_failure`. `test_model_eval.py`, `test_evals.py`. Real-model results: pending the first run.
 Next (ROADMAP M9): see the list there.
 
 Release 1.2.0 published 2026-12-22 (tag `v1.2.0`, release run 51064567906).

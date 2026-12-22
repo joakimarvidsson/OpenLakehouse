@@ -139,6 +139,10 @@ GOOD = {
         ),
         {"content": "I proposed the fix."},
     ],
+    "explain_failure": [
+        call("get_run", {"run_id": "run-42"}),
+        {"content": "It selects amount_usd, which does not exist. Check the source table first."},
+    ],
     "broken": [
         call("list_failing_pipelines", {}),
         {"content": "daily_orders and daily_customers failed in their last run."},
@@ -412,6 +416,36 @@ def test_all_questions_asks_every_wording_and_scores_per_case(model):
     assert [r["question"] for r in report["results"]] == list(case.prompts)
     assert (report["passed"], report["total"]) == (2, 3)
     assert report["by_case"] == {"order_count": 0.667}
+
+
+def test_parts_of_a_suite_ask_every_question_once_and_merge_into_one_report(model, monkeypatch):
+    from openlakehouse import evals
+
+    def answer(c, w):
+        return evals.CaseResult(c.id, c.category, w != 1, "a|b", 1.0, question=c.prompts[w], model="m", provider="p")
+
+    monkeypatch.setattr(evals, "run_case", answer)
+    whole = evals.run_suite(all_questions=True)
+    parts = [evals.run_suite(all_questions=True, shard=(i, 4)) for i in (1, 2, 3, 4)]
+    assert max(p["total"] for p in parts) - min(p["total"] for p in parts) <= 1
+    merged = evals.merge([json.loads(evals.dumps(p)) for p in reversed(parts)])
+    assert sorted(r["question"] for r in merged["results"]) == sorted(r["question"] for r in whole["results"])
+    assert {k: merged[k] for k in ("score", "total", "by_case")} == {k: whole[k] for k in ("score", "total", "by_case")}
+    text = evals.format_markdown(merged)
+    assert "**67%**" in text and "a\\|b" in text and text.count("**fail**") == len(evals.CASES)
+    with pytest.raises(ValueError, match="no part 5 of 4"):
+        evals.run_suite(shard=(5, 4))
+
+
+def test_the_failure_explanation_is_scored_as_it_runs_unattended(model):
+    """The first wording is the prompt of ADR-0071, and the model is offered nothing to propose."""
+    from openlakehouse import evals
+
+    model.script.extend(GOOD["explain_failure"])
+    (r,) = evals.run_suite(["explain_failure"])["results"]
+    assert r["passed"], r
+    assert r["question"].startswith("Run run-42 of the pipeline daily_orders failed.")
+    assert not [t for t in model.requests[0]["tools"] if t["function"]["name"].startswith("propose_")]
 
 
 def test_every_case_has_three_distinct_wordings():

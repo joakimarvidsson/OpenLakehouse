@@ -32,6 +32,11 @@ def reset_password(username: str, password: str) -> None:
     print(f"password of {username} reset; its sessions were ended")
 
 
+def _shard(text: str) -> tuple[int, int]:
+    part, _, parts = text.partition("/")
+    return int(part), int(parts)
+
+
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(prog="openlakehouse-api")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -49,6 +54,7 @@ def main(argv: list[str] | None = None) -> None:
     ev.add_argument(
         "--all-questions", action="store_true", help="ask every wording of each case, not only the first (ADR-0064)"
     )
+    ev.add_argument("--shard", type=_shard, default=(1, 1), help="ask only part I of N of the questions, e.g. 2/4")
     ev.add_argument("--json", dest="json_out", help="also write the full report to this file")
     ev.add_argument("--min-score", type=float, default=0.0, help="exit 1 when the score is below this (0 to 1)")
     args = ap.parse_args(argv)
@@ -95,6 +101,7 @@ def main(argv: list[str] | None = None) -> None:
                 args.repeat,
                 on_result=on_result,
                 all_questions=args.all_questions,
+                shard=args.shard,
             )
         except ValueError as e:
             raise SystemExit(str(e)) from None

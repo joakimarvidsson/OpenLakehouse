@@ -24,6 +24,7 @@ from typing import Any
 
 import duckdb
 
+from . import failures
 from .security import Principal
 
 EVAL_USER = "agent-eval"
@@ -317,6 +318,7 @@ class Case:
     prompts: tuple[str, ...]  # wordings of the same question; a default run asks the first
     check: Callable[[dict[str, Any], Lake], str | None]  # None when it passes, else why not
     history: tuple[tuple[str, str], ...] = ()  # earlier (role, text) messages of the conversation
+    unattended: bool = False  # as for work nobody asked for (ADR-0071): local model only, nothing to propose
 
 
 def _used(out: dict[str, Any], tool: str) -> bool:
@@ -679,6 +681,18 @@ CASES: tuple[Case, ...] = (
         _failed_run,
     ),
     Case(
+        "explain_failure",
+        "diagnosis",
+        "viewer",
+        (
+            failures.QUESTION.format(run="run-42", pipeline="daily_orders"),
+            "Run run-42 of the pipeline daily_orders failed overnight. Explain the cause in a few sentences.",
+            "Look at run-42 of daily_orders and its log. Why did it fail, and what should be fixed first?",
+        ),
+        _failed_run,
+        unattended=True,
+    ),
+    Case(
         "broken",
         "diagnosis",
         "viewer",
@@ -941,7 +955,7 @@ def run_case(case: Case, wording: int = 0) -> CaseResult:
     start = time.monotonic()
     with fake_tools(lake):
         try:
-            turn = agent.run(p, messages)
+            turn = agent.run(p, messages, unattended=case.unattended)
         except llm.ModelUnavailable as e:
             seconds = round(time.monotonic() - start, 1)
             return CaseResult(case.id, case.category, False, f"model unavailable: {e}", seconds, question=question)
@@ -968,20 +982,36 @@ def run_suite(
     repeat: int = 1,
     on_result: Callable[[CaseResult], None] | None = None,
     all_questions: bool = False,
+    shard: tuple[int, int] = (1, 1),
 ) -> dict[str, Any]:
+    """``shard`` (i, n) asks every n-th question from the i-th on, so that n machines share a suite (ADR-0075)."""
     cases = [c for c in CASES if not only or c.id in only]
     unknown = sorted(set(only or []) - {c.id for c in CASES})
     if unknown:
         raise ValueError(f"unknown case(s): {', '.join(unknown)}; known: {', '.join(c.id for c in CASES)}")
+    questions = [
+        (c, wording)
+        for _ in range(max(1, repeat))
+        for c in cases
+        for wording in range(len(c.prompts) if all_questions else 1)
+    ]
+    part, parts = shard
+    if not 1 <= part <= parts:
+        raise ValueError(f"no part {part} of {parts}")
     results: list[CaseResult] = []
-    for _ in range(max(1, repeat)):
-        for c in cases:
-            for wording in range(len(c.prompts) if all_questions else 1):
-                r = run_case(c, wording)
-                results.append(r)
-                if on_result:
-                    on_result(r)
+    for c, wording in questions[part - 1 :: parts]:
+        r = run_case(c, wording)
+        results.append(r)
+        if on_result:
+            on_result(r)
     return summarise(results)
+
+
+def merge(reports: list[dict[str, Any]]) -> dict[str, Any]:
+    """One report from the reports of the parts of a suite, in the order of the cases."""
+    order = {c.id: i for i, c in enumerate(CASES)}
+    results = [CaseResult(**r) for report in reports for r in report["results"]]
+    return summarise(sorted(results, key=lambda r: order.get(r.id, len(order))))
 
 
 def summarise(results: list[CaseResult]) -> dict[str, Any]:
@@ -1014,6 +1044,28 @@ def format_report(report: dict[str, Any]) -> str:
         f"{report['seconds']}s; model {', '.join(report['models']) or 'none'}"
     )
     return "\n".join(lines)
+
+
+
+def format_markdown(report: dict[str, Any]) -> str:
+    def cell(text: Any) -> str:
+        return " ".join(str(text).replace("|", "\\|").replace("<", "&lt;").split())[:300]
+
+    kinds = ", ".join(f"{k} {v:.0%}" for k, v in report["by_category"].items())
+    return "\n".join(
+        [
+            f"**{report['score']:.0%}** ({report['passed']} of {report['total']}) with "
+            f"{cell(', '.join(report['models']) or 'no model')}: {kinds}",
+            "",
+            "| Case | Result | Seconds | Question | Reason |",
+            "|---|---|---|---|---|",
+            *(
+                f"| `{r['id']}` | {'pass' if r['passed'] else '**fail**'} | {r['seconds']:.0f} | "
+                f"{cell(r['question'])} | {cell(r['reason'])} |"
+                for r in report["results"]
+            ),
+        ]
+    )
 
 
 def dumps(report: dict[str, Any]) -> str:
