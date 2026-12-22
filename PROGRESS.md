@@ -53,7 +53,8 @@ e2e `test_13_mcp.py`.
 Versions set to 1.2.0 (CHANGELOG `[1.2.0]`); publish by dispatching release.yml with version 1.2.0 after the merge.
 Step 19 (ADR-0063, after 1.2.0): the local model is warmed when the Assistant page opens. `test_agent_warm.py` (5),
 `Agent.test.tsx`.
-Next (ROADMAP M9): more eval cases.
+Step 20 (ADR-0064): 20 eval cases with three wordings each; `--all-questions` asks all 60. `test_evals.py`.
+Next (ROADMAP M9): agent proposals for schedules, model tests and table descriptions.
 
 Release 1.1.0 published 2026-12-18 (tag `v1.1.0`, release run 50332761489). 1.0.0 and 1.0.1 were never published; 1.0.1's arm64 web image failed the scan on Alpine
 busybox CVEs whose arm64 fix lagged): web image moved to Debian trixie (ADR-0050; local amd64 build, smoke test and

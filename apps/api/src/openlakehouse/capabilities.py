@@ -376,8 +376,9 @@ CAPABILITIES: list[dict[str, Any]] = [
         "Agent evaluations: score a model on the agent's tasks",
         "implemented",
         "M9",
-        "ADR-0055: ./olh assistant eval runs the agent with the configured model on 12 cases (answers, diagnosis, "
-        "proposal, prompt injection, write refusal) over an in-memory lake; JSON report and score gate",
+        "ADR-0055, ADR-0064: ./olh assistant eval runs the agent with the configured model on 20 cases with 3 wordings "
+        "each (answers, diagnosis, proposals, prompt injection, refusals) over an in-memory lake; JSON report and "
+        "score gate",
     ),
     _c(
         "ai",

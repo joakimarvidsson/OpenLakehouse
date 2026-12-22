@@ -144,4 +144,5 @@ Done (ADR-0061): the agent proposes edits to SQL models as a diff. Tests: `test_
 Done (ADR-0062): the agent proposes adding and changing dashboard widgets. Tests: `test_agent_dashboards.py`,
 `Agent.test.tsx`.
 Done (ADR-0063): the local model is warmed when the Assistant page opens. Tests: `test_agent_warm.py`, `Agent.test.tsx`.
-1. More eval cases, and a larger set of questions per case.
+Done (ADR-0064): 20 agent eval cases with three wordings each. Tests: `test_evals.py`.
+1. The agent proposes schedules, data tests and table descriptions, as connected AI tools already can (ADR-0052, 0054).

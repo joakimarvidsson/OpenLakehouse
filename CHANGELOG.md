@@ -9,6 +9,10 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Added
+- `./olh assistant eval` has 20 cases instead of 12 (ADR-0064). New ones cover follow-up questions, missing data, finding
+  a table, instructions hidden in logs and role limits. `--all-questions` asks each case in three wordings.
+
 ### Changed
 - The assistant answers the first question sooner on a local model (ADR-0063): the model reads its instructions as soon
   as you open the Assistant page, and people with the same role share that work.
