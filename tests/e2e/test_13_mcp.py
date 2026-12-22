@@ -338,6 +338,27 @@ def test_write_tools_only_request_and_the_user_approves(users):
     finally:
         if done.get("result", {}).get("schedule_id"):
             eng.ok("DELETE", f"/schedules/{done['result']['schedule_id']}")
+    # ADR-0073/0074: the engine plans a requested model or edit now; approving the edit changes the model's SQL.
+    project = f"e2e_agent_{uuid.uuid4().hex[:6]}"
+    eng.ok("POST", "/projects", json={"name": project, "description": "e2e"})
+    base = f"SELECT symbol, count(*) AS days FROM lakehouse.{GOLD_NS}.{GOLD_TABLE} GROUP BY symbol"
+    model = {"project": project, "name": "days", "reason": "e2e"}
+    path = f"/projects/{project}/models/days"
+    bad = m.call("request_sql_model", **model, sql=base.replace("symbol", "no_such_column"))
+    assert bad.get("isError") and "no_such_column" in bad["content"][0]["text"], bad
+    eng.ok("POST", f"/projects/{project}/models", json={"name": "days", "sql": base})
+    try:
+        edit = base.replace("count(*)", "count(DISTINCT trade_date)")
+        bad = m.call("request_model_edit", **model, sql=edit.replace("trade_date", "no_such_column"))
+        assert bad.get("isError") and "no_such_column" in bad["content"][0]["text"], bad
+        ereq = m.call("request_model_edit", **model, sql=edit)
+        assert not ereq.get("isError"), ereq
+        assert eng.ok("GET", path)["sql"] == base
+        done = eng.ok("POST", f"/actions/{ereq['structuredContent']['id']}/approve")
+        assert done["status"] == "approved", done
+        assert eng.ok("GET", path)["sql"] == edit
+    finally:
+        eng.ok("DELETE", path)
     # ADR-0060: a dashboard request runs its queries now, and approving it creates the dashboard as the engineer.
     widget = {
         "title": "Rows",

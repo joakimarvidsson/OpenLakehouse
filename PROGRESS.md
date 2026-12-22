@@ -93,8 +93,9 @@ Step 30 (ADR-0071): failed runs explained without asking (`failures.py`, `run_ex
 Step 31 (ADR-0072): failing pipelines on the home page and in `list_failing_pipelines`, eval case `broken` (27).
 `test_failing_pipelines.py` (2), `FailingPipelines.test.tsx`, e2e `test_04`.
 Version 1.4.0 is prepared: everything since 1.3.0 (ADR-0069 to 0072) and sqlparse 0.6.1.
-Release 1.4.0 dispatched 2026-12-22 (run 51163439244).
+Release 1.4.0 published 2026-12-22 (tag `v1.4.0`, release run 51163439244).
 Step 32 (ADR-0073, after 1.4.0): fixes for failed SQL models, `_check_plans` in `drafts.py`, eval case `fix_model` (28).
+Step 33 (ADR-0074): `request_model_edit` for connected apps, `ModelChange.tsx`. `test_actions.py`, `AppRequests.test.tsx`, e2e `test_13`.
 Next (ROADMAP M9): see the list there.
 
 Release 1.2.0 published 2026-12-22 (tag `v1.2.0`, release run 51064567906).

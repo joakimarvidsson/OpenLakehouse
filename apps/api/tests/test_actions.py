@@ -437,6 +437,34 @@ def test_a_model_name_taken_while_waiting_fails_the_approval(env, engine):
     assert [s["status"] for s in states] == ["approved", "failed"] and "already exists" in states[1]["result"]["error"]
 
 
+def test_a_model_is_changed_only_after_approval_and_only_if_nobody_else_did(env, engine):
+    from openlakehouse.db import SqlModel, session_scope
+
+    def sql_now():
+        with session_scope() as db:
+            return db.query(SqlModel).filter_by(name="daily_close").one().sql
+
+    _model()
+    base = sql_now()
+    tok = connect(env)
+    new = "SELECT symbol FROM lakehouse.slv_markets.prices"
+    args = {"project": "markets", "name": "daily_close", "sql": new, "reason": "the price is not used"}
+    for bad, msg in (
+        ({"name": "nope"}, "not found"),
+        ({"sql": base}, "same as the current SQL"),
+        ({"sql": "SELECT close_eur AS symbol FROM lakehouse.slv_markets.prices"}, "close_eur"),
+    ):
+        r = tool(env, tok, "request_model_edit", **{**args, **bad})["result"]
+        assert r["isError"] and msg in r["content"][0]["text"], r
+    first, second = (tool(env, tok, "request_model_edit", **args)["result"]["structuredContent"] for _ in range(2))
+    assert first["status"] == "pending" and first["payload"]["base_sql"] == base
+    assert first["payload"]["removed_columns"] == ["close_usd"] and sql_now() == base
+    states = [env["client"].post(f"/api/actions/{x['id']}/approve", headers=auth(env)).json() for x in (first, second)]
+    assert states[0]["status"] == "approved" and states[0]["result"] == {"model": "markets/daily_close"}
+    assert sql_now() == new
+    assert states[1]["status"] == "failed" and "was changed since" in states[1]["result"]["error"]
+
+
 def test_a_dashboard_is_created_only_after_approval(env, monkeypatch):
     from openlakehouse.lakehouse.query import QueryResult
     from openlakehouse.routers import mcp as mcp_routes

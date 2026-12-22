@@ -328,6 +328,15 @@ def _request_sql_model(p: Principal, a: dict[str, Any]) -> Any:
         return _request_view(actions.create(p, "sql_model", payload, str(a["reason"]), db))
 
 
+def _request_model_edit(p: Principal, a: dict[str, Any]) -> Any:
+    from .. import actions, drafts
+
+    payload = drafts.check_model_edit(p, a)
+    del payload["summary"]  # the request has a reason
+    with session_scope() as db:
+        return _request_view(actions.create(p, "model_edit", payload, str(a["reason"]), db))
+
+
 def _request_dashboard(p: Principal, a: dict[str, Any]) -> Any:
     from .. import actions, drafts
 
@@ -507,6 +516,25 @@ WRITE_TOOLS: tuple[Tool, ...] = (
             ["project", "name", "sql", "reason"],
         ),
         _request_sql_model,
+        write=True,
+    ),
+    Tool(
+        "request_model_edit",
+        "Request a change to a SQL model",
+        "Ask the user to replace the SQL of an existing SQL model, for example to fix a failed sql_models run. Read "
+        "the model with list_models first and give the complete new SQL. It is checked now; the user sees the "
+        "difference, and the model changes only when they approve.",
+        "engineer",
+        _obj(
+            {
+                "project": {"type": "string", "minLength": 1, "maxLength": 128},
+                "name": {"type": "string", "minLength": 1, "maxLength": 63},
+                "sql": {"type": "string", "minLength": 1, "maxLength": 20_000},
+                "reason": _REASON,
+            },
+            ["project", "name", "sql", "reason"],
+        ),
+        _request_model_edit,
         write=True,
     ),
     Tool(
