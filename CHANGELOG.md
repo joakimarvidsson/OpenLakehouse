@@ -9,6 +9,10 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Changed
+- The assistant answers the first question sooner on a local model (ADR-0063): the model reads its instructions as soon
+  as you open the Assistant page, and people with the same role share that work.
+
 ## [1.2.0] - 2026-12-22
 
 The assistant now drafts the work, and you confirm it: SQL models, dashboards and changes to both. AI tools you already

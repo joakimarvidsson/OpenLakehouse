@@ -1,0 +1,107 @@
+"""Warming the local model (ADR-0063): the Assistant page has the local model read the instructions and tools ahead of
+the first question; a question waits for its own warm-up; cloud providers are never warmed."""
+
+from __future__ import annotations
+
+import threading
+import time
+
+import httpx
+import pytest
+from test_agent import call, env  # noqa: F401 — the agent test fixture
+
+
+@pytest.fixture(autouse=True)
+def fresh(monkeypatch):
+    from openlakehouse import llm
+
+    monkeypatch.setattr(llm, "_warm_done", {})
+    monkeypatch.setattr(llm, "_warm_running", None)
+
+
+def _settle():
+    from openlakehouse import llm
+
+    for _ in range(500):
+        if llm._warm_running is None:
+            return
+        time.sleep(0.01)
+    raise AssertionError("the warm-up did not end")
+
+
+def _warm(env, role="analyst"):  # noqa: F811
+    r = env["req"]("POST", "/assistant/agent/warm", role)
+    assert r.status_code == 202, r.text
+    return r.json()["started"]
+
+
+def test_the_warmed_prompt_is_the_start_of_the_real_one(env):  # noqa: F811
+    assert _warm(env) is True
+    _settle()
+    env["local"].script = [{"content": "42"}]
+    env["turn"]("analyst", "How many orders?")
+    warmed, asked = env["local"].requests
+    assert warmed["max_tokens"] == 1 and "max_tokens" not in asked
+    assert warmed["tools"] == asked["tools"] and warmed["messages"][0] == asked["messages"][0]
+    assert {k: v for k, v in warmed.items() if k not in ("messages", "max_tokens")} == {
+        k: v for k, v in asked.items() if k != "messages"
+    }
+    assert _warm(env) is False  # done moments ago
+    assert _warm(env, "viewer") is True  # another role has other tools
+    _settle()
+
+
+def test_people_with_the_same_role_share_the_prompt(env):  # noqa: F811
+    from openlakehouse import agent
+    from openlakehouse.security import Principal
+
+    a, b = (Principal(id=i, username=f"user-{i}", role="analyst") for i in ("1", "2"))
+    assert agent._system(a) == agent._system(b) and "user-1" not in agent._system(a)
+
+
+def test_a_question_waits_for_its_own_warm_up_only(env, monkeypatch):  # noqa: F811
+    from openlakehouse import llm
+
+    release, order = threading.Event(), []
+    real = httpx.post
+
+    def post(url, json=None, **kw):
+        if json.get("max_tokens") == 1:
+            release.wait(10)
+            order.append("warm")
+        else:
+            order.append("ask")
+        return real(url, json=json, **kw)
+
+    monkeypatch.setattr(llm.httpx, "post", post)
+    assert _warm(env) is True
+    assert _warm(env, "viewer") is False  # one at a time
+    llm.complete([{"role": "user", "content": "draft SQL"}])  # another prompt does not wait
+    assert order == ["ask"]
+    t = threading.Thread(target=lambda: env["turn"]("analyst", "How many orders?"))
+    t.start()
+    time.sleep(0.3)
+    assert order == ["ask"]
+    release.set()
+    t.join(10)
+    assert order == ["ask", "warm", "ask"]
+
+
+def test_a_failed_warm_up_is_silent_and_retried(env):  # noqa: F811
+    env["local"].status = 500
+    assert _warm(env) is True
+    _settle()
+    env["local"].status = 200
+    assert _warm(env) is True
+    _settle()
+
+
+def test_cloud_providers_are_never_warmed(env, monkeypatch):  # noqa: F811
+    from openlakehouse.config import get_settings
+
+    monkeypatch.delenv("OLH_ASSISTANT_URL")
+    monkeypatch.setenv("OLH_ASSISTANT_FALLBACKS", "openrouter")
+    monkeypatch.setenv("OLH_ASSISTANT_OPENROUTER_API_KEY", "k")
+    get_settings.cache_clear()
+    assert _warm(env) is False
+    assert env["local"].requests == []

@@ -340,6 +340,25 @@ describe("Assistant (workspace agent)", () => {
     expect(posts).toEqual([{ name: "Sales", description: "Orders overview", widgets }]);
   });
 
+  it.each([
+    [true, 1],
+    [false, 0],
+  ])("warms the model on opening only when it is local (%s)", async (isLocal, times) => {
+    const providers = [{ name: "x", host: "h", model: "m", local: isLocal }];
+    const f = vi.fn(async (url: string) =>
+      url === "/api/assistant/status"
+        ? json({ ...STATUS, providers })
+        : url === "/api/assistant/agent/warm"
+          ? json({ detail: "down" }, 500) // a failure is not shown
+          : json([]),
+    );
+    vi.stubGlobal("fetch", f);
+    renderPage();
+    await screen.findByTestId("agent-input");
+    await waitFor(() => expect(f.mock.calls.filter(([u]) => u === "/api/assistant/agent/warm")).toHaveLength(times));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("shows a failed turn reported by the stream", async () => {
     vi.stubGlobal(
       "fetch",

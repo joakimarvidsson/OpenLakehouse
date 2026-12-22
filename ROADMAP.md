@@ -143,4 +143,5 @@ Done (ADR-0060): connected AI tools request SQL models and dashboards. Tests: `t
 Done (ADR-0061): the agent proposes edits to SQL models as a diff. Tests: `test_agent_models.py`, `Agent.test.tsx`.
 Done (ADR-0062): the agent proposes adding and changing dashboard widgets. Tests: `test_agent_dashboards.py`,
 `Agent.test.tsx`.
+Done (ADR-0063): the local model is warmed when the Assistant page opens. Tests: `test_agent_warm.py`, `Agent.test.tsx`.
 1. More eval cases, and a larger set of questions per case.

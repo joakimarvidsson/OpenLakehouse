@@ -12,6 +12,10 @@ would: the question and table schemas, never rows. The presets below use open-we
 
 from __future__ import annotations
 
+import hashlib
+import json
+import threading
+import time
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
@@ -110,7 +114,9 @@ class Completion:
     tool_calls: list[dict[str, Any]]
 
 
-def _call(p: Provider, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None) -> Completion:
+def _request(
+    p: Provider, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None
+) -> tuple[dict[str, str], dict[str, Any]]:
     s = get_settings()
     headers = {"Content-Type": "application/json"}
     if p.api_key:
@@ -120,6 +126,12 @@ def _call(p: Provider, messages: list[dict[str, Any]], tools: list[dict[str, Any
         body["tools"] = tools
     if p.local and s.assistant_reasoning_effort:
         body["reasoning_effort"] = s.assistant_reasoning_effort
+    return headers, body
+
+
+def _call(p: Provider, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None) -> Completion:
+    s = get_settings()
+    headers, body = _request(p, messages, tools)
     try:
         r = httpx.post(
             p.url.rstrip("/") + "/chat/completions", json=body, headers=headers, timeout=s.assistant_timeout_s
@@ -134,6 +146,63 @@ def _call(p: Provider, messages: list[dict[str, Any]], tools: list[dict[str, Any
         return Completion(str(msg.get("content") or ""), p.name, p.model, list(calls))
     except (ValueError, KeyError, IndexError, TypeError, AttributeError):
         raise ModelUnavailable(f"{p.name}: unexpected response") from None
+
+
+# --- warming the local model (ADR-0063) ---------------------------------------------------------------------------
+
+WARM_EVERY_S = 300.0  # per prompt prefix: opening the page again soon does not send it again
+WARM_TIMEOUT_S = 900.0  # a slow CPU needs minutes to read the prompt; nobody waits on this request itself
+_warm_lock = threading.Lock()
+_warm_running: tuple[threading.Event, Any] | None = None  # the running warm-up: set when it ends, and its tools
+_warm_done: dict[str, float] = {}
+
+
+def warm(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None) -> bool:
+    """Send the prompt to the local model for one token, in the background, so that its prompt cache already holds
+    the instructions and tools when a question comes. One at a time per process. False when there is nothing to do.
+    Cloud providers are never warmed: it would spend their quota for no gain."""
+    global _warm_running
+    local = next((p for p in providers() if p.local), None)
+    if local is None:
+        return False
+    headers, body = _request(local, messages, tools)
+    body["max_tokens"] = 1
+    key = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
+    with _warm_lock:
+        now = time.monotonic()
+        for k in [k for k, at in _warm_done.items() if now - at > WARM_EVERY_S]:
+            del _warm_done[k]
+        if _warm_running is not None or key in _warm_done:
+            return False
+        ended = threading.Event()
+        _warm_running = (ended, tools)
+
+    def work() -> None:
+        global _warm_running
+        try:
+            r = httpx.post(
+                local.url.rstrip("/") + "/chat/completions", json=body, headers=headers, timeout=WARM_TIMEOUT_S
+            )
+            ok = r.status_code == 200
+        except httpx.HTTPError:
+            ok = False  # best effort: the question itself reports a model that is down
+        with _warm_lock:
+            if ok:
+                _warm_done[key] = time.monotonic()
+            _warm_running = None
+        ended.set()
+
+    threading.Thread(target=work, daemon=True, name="llm-warm").start()
+    return True
+
+
+def _wait_for_warm(tools: list[dict[str, Any]] | None) -> None:
+    """A question that comes while its own prompt is being warmed waits for that: sending both at once makes a CPU
+    read the same prompt twice. Other prompts (SQL drafts, another role) do not wait."""
+    with _warm_lock:
+        running = _warm_running
+    if running is not None and tools and running[1] == tools:
+        running[0].wait(WARM_TIMEOUT_S)
 
 
 def complete(
@@ -152,6 +221,8 @@ def complete(
     errors = []
     for p in chain:
         try:
+            if p.local:
+                _wait_for_warm(tools)
             return _call(p, messages, tools)
         except ModelUnavailable as e:
             errors.append(str(e))

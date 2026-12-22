@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api } from "../api/endpoints";
 import type { AgentMessage, AgentProposal, AgentStep, AgentTurn, ChartSpec, Conversation } from "../api/types";
@@ -408,6 +408,11 @@ export default function AgentPage() {
   const user = useUser();
   const qc = useQueryClient();
   const status = useQuery({ queryKey: ["assistant-status"], queryFn: api.assistantStatus, staleTime: 60_000 });
+  // A local model starts reading its instructions while you type (ADR-0063). Best effort: errors show when you ask.
+  const local = Boolean(status.data?.configured && status.data.providers?.some((x) => x.local));
+  useEffect(() => {
+    if (local) api.warmAgent().catch(() => undefined);
+  }, [local]);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [live, setLive] = useState<AgentStep[]>([]);

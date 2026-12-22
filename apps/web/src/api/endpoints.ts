@@ -331,6 +331,7 @@ export const api = {
   actions: (status?: ActionRequest["status"]) => request<ActionRequest[]>("/actions", { query: { status } }),
   approveAction: (id: string, alwaysAllow = false) =>
     request<ActionRequest>(`/actions/${enc(id)}/approve`, { method: "POST", body: alwaysAllow ? { always_allow: true } : undefined }),
+  warmAgent: () => request<{ started: boolean }>("/assistant/agent/warm", { method: "POST" }),
   agentMemories: () => request<AgentMemory[]>("/assistant/memories"),
   saveAgentMemory: (note: string) => request<AgentMemory>("/assistant/memories", { method: "POST", body: { note } }),
   forgetAgentMemory: (id: string) => request<void>(`/assistant/memories/${enc(id)}`, { method: "DELETE" }),

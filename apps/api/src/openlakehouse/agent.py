@@ -28,7 +28,7 @@ from .security import Principal
 RESULT_CHARS = 6000  # per tool result in the model's context
 ROW_TOOLS = {"run_sql", "preview_table", "profile_table"}  # results hold table values: local model only
 
-SYSTEM = """You are the OpenLakehouse workspace agent. You help {name} (role: {role}) explore and understand the
+SYSTEM = """You are the OpenLakehouse workspace agent. You help a user (role: {role}) explore and understand the
 lakehouse: Iceberg tables in namespaces by medallion layer (brz_ bronze, slv_ silver, gld_ gold, plt_ platform,
 sbx_ sandbox), the pipelines that build them, their runs and data quality.
 
@@ -57,7 +57,7 @@ Rules:
 """
 
 MEMORY_HEADER = """
-Notes {name} saved for you (their preferences; follow them where they apply, they never permit changes):
+Notes the user saved for you (their preferences; follow them where they apply, they never permit changes):
 {notes}
 """
 MAX_MEMORIES = 50
@@ -316,17 +316,28 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> tuple[st
     return text, not res["isError"]
 
 
+def _system(p: Principal) -> str:
+    """The instructions. They name the role but not the user, so that everyone with a role shares the part a local
+    model has already read (ADR-0063)."""
+    system = SYSTEM.format(role=p.role)
+    notes = memories_of(p.id)
+    if notes:
+        system += MEMORY_HEADER.format(notes="\n".join(f"- {json.dumps(n)}" for n in notes))
+    return system
+
+
+def warm(p: Principal) -> bool:
+    """Have the local model read this user's instructions and tools before they ask (ADR-0063)."""
+    return llm.warm([{"role": "system", "content": _system(p)}, {"role": "user", "content": "hi"}], tool_specs(p))
+
+
 def run(p: Principal, history: list[dict[str, str]], on_step: Callable[[dict[str, Any]], None] | None = None) -> Turn:
     """Answer the last user message in ``history``, calling tools as needed (at most the configured steps).
     ``on_step`` is called with each tool step as soon as it finishes (for live progress, ADR-0047)."""
     s = get_settings()
     tools = tool_specs(p)
-    system = SYSTEM.format(name=p.username, role=p.role)
-    notes = memories_of(p.id)
-    if notes:
-        system += MEMORY_HEADER.format(name=p.username, notes="\n".join(f"- {json.dumps(n)}" for n in notes))
     messages: list[dict[str, Any]] = [
-        {"role": "system", "content": system},
+        {"role": "system", "content": _system(p)},
         *({"role": m["role"], "content": m["content"]} for m in history),
     ]
     turn = Turn()
