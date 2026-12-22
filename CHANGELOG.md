@@ -20,6 +20,7 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - When the model runs out of context, the answer says so and how to give it more, instead of just stopping. This happens
   with your own Ollama server at its default setting.
 - When a query uses a column that its table does not have, the assistant is told which tables have it, so it can join them.
+- The assistant is told when it repeats a call that it already made, and a repeated proposal shows one card, not two.
 - When a model stops without an answer, the assistant asks it to go on, and then to answer from what it has found.
 - The assistant no longer stops with an error when the model leaves out a required detail, such as the project. The model
   is told what is missing and tries again.

@@ -355,3 +355,18 @@ def test_stream_reports_a_model_failure_as_an_error_event(env):
     events = _events(r.text)
     assert [e for e, _ in events] == ["error"] and events[0][1]["status"] == 502
     assert env["req"]("GET", "/assistant/conversations", "analyst").json() == []
+
+
+def test_a_call_that_already_worked_is_not_worth_repeating(env):
+    from openlakehouse.agent import SAME_CALL
+
+    tables = call("list_tables", {"namespace": "gld_sales"})
+    query = call("propose_query", {"title": "One", "sql": "SELECT 1 AS n"})
+    env["local"].script = [tables, tables, query, query, {"content": "I proposed a query."}]
+    out = env["turn"]("viewer", "Write me a query").json()
+    first, second, proposed, again = [
+        m["content"] for m in env["local"].requests[-1]["messages"] if m["role"] == "tool"
+    ]
+    assert SAME_CALL not in first and second == f"{first}\n{SAME_CALL}"
+    assert proposed.startswith("Proposed.") and "already proposed" in again
+    assert [p["title"] for p in out["proposals"]] == ["One"]  # one card, not two
