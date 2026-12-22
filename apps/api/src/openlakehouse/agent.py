@@ -335,11 +335,8 @@ def _args(call: dict[str, Any]) -> tuple[str, dict[str, Any]]:
 
 def _propose(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> str:
     if name == "propose_query":
-        sql = str(args.get("sql") or "").strip()
-        if not sql:
-            return "Error: sql is required"
-        turn.proposals.append({"kind": "query", "title": str(args.get("title") or "Query")[:120], "sql": sql[:20000]})
-        return "Proposed. The user can open it in the SQL editor."
+        ok = "Proposed. The user can open it in the SQL editor."
+        return _draft(turn, "query", lambda: drafts.check_query(p, args), ok)
     if name == "propose_memory":
         note = " ".join(str(args.get("note") or "").split())
         if len(note) < 3:

@@ -164,7 +164,18 @@ def test_writes_are_refused_and_changes_are_only_proposed(env):
     ]
     tool_texts = [m["content"] for m in env["local"].requests[-1]["messages"] if m["role"] == "tool"]
     assert "rejected" in tool_texts[0].lower() and "unknown pipeline" in tool_texts[1]
-    assert env["sql"] == []  # the DROP never reached the engine; nothing was started
+    # The DROP never reached the engine; the proposed query was planned but not run.
+    assert [s for s, *_ in env["sql"]] == ["EXPLAIN SELECT * FROM lakehouse.gld_sales.fct_orders"]
+
+
+def test_a_proposed_query_must_be_a_query_that_the_engine_accepts(env):
+    ok = "SELECT 1 AS n"
+    bad = ["", "SELEC 1", "SELECT 1; SELECT 2", "DELETE FROM lakehouse.gld_sales.fct_orders"]
+    env["local"].script = [call("propose_query", {"title": "t", "sql": q}) for q in (*bad, ok)] + [{"content": "ok"}]
+    out = env["turn"]("viewer", "write a query").json()
+    assert [s["ok"] for s in out["steps"]] == [False] * len(bad) + [True]
+    assert out["proposals"] == [{"kind": "query", "title": "t", "sql": ok}]
+    assert env["sql"] == []  # viewers may not run SQL, so theirs is only parsed
 
 
 def test_rows_never_go_to_a_cloud_fallback_unless_allowed(env, monkeypatch):

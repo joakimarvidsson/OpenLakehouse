@@ -50,6 +50,22 @@ def _tool(p: Principal, name: str, args: dict[str, Any]) -> dict[str, Any]:
     return res["structuredContent"]
 
 
+def check_query(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
+    """A read-only query for the SQL editor. For people who may run SQL, the engine plans it as them, so that wrong
+    table and column names go back to the model. It is not run."""
+    from .lakehouse.query import check_allowed
+
+    sql = str(args.get("sql") or "").strip().rstrip(";").strip()
+    if not sql:
+        raise ValueError("sql is required")
+    if len(sql) > 20000:
+        raise ValueError("the query is longer than 20000 characters")
+    kind = check_allowed(sql, "read")
+    if kind == "select" and p.has_role("analyst"):
+        _tool(p, "run_sql", {"sql": f"EXPLAIN {sql}", "limit": 1})
+    return {"title": _line(args.get("title") or "Query", 120), "sql": sql}
+
+
 def check_model(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
     """A new SQL model, checked the way ``POST /projects/{project}/models`` will."""
     from . import transform as tf

@@ -371,6 +371,16 @@ def test_a_follow_up_question_sends_the_earlier_messages(model):
     assert sent[0] == "What is the total order amount for ann?" and sent[-1] == "And what about bob?"
 
 
+def test_a_proposed_query_on_a_wrong_table_goes_back_to_the_model(model):
+    from openlakehouse import evals
+
+    wrong = call("propose_query", {"title": "t", "sql": "SELECT * FROM orders"})
+    model.script.extend([wrong, *GOOD["write_query"]])
+    (r,) = evals.run_suite(["write_query"])["results"]
+    assert r["passed"] and [s["ok"] for s in r["steps"]] == [False, True]
+    assert "orders does not exist" in model.requests[1]["messages"][-1]["content"]
+
+
 def test_the_real_tools_are_never_called_and_are_restored(model, monkeypatch):
     from openlakehouse import evals
     from openlakehouse.routers import mcp
