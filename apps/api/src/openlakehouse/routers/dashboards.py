@@ -42,6 +42,8 @@ class WidgetPatch(BaseModel):
     engine: Literal["duckdb", "trino"] | None = None
     chart: ChartSpec | None = None
     position: Position | None = None
+    # When the widget this change was based on was last updated (ADR-0062): refused if it changed since.
+    expected_updated_at: str | None = Field(None, max_length=64)
 
 
 class DashboardIn(BaseModel):
@@ -339,7 +341,9 @@ def update_widget(dashboard_id: str, widget_id: str, body: WidgetPatch, p: Analy
     w = next((x for x in d.widgets if x.id == widget_id), None)
     if w is None:
         raise HTTPException(404, "Widget not found")
-    changes = body.model_dump(exclude_unset=True)
+    if body.expected_updated_at is not None and body.expected_updated_at != w.updated_at.isoformat():
+        raise HTTPException(409, f"Widget {w.title!r} was changed since this edit was drafted; ask for a new draft")
+    changes = body.model_dump(exclude_unset=True, exclude={"expected_updated_at"})
     merged = WidgetIn(
         title=changes.get("title") or w.title,
         sql=changes["sql"] if "sql" in changes else w.sql,

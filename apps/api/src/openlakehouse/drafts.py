@@ -113,8 +113,10 @@ def check_model_edit(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _widget(p: Principal, w: Any) -> dict[str, Any]:
-    """One checked widget. Raises ValueError with what to fix. No row values are returned to the model."""
+def _widget(p: Principal, w: Any, base: dict[str, Any] | None = None) -> dict[str, Any]:
+    """One checked widget. Raises ValueError with what to fix. No row values are returned to the model.
+
+    ``base``: the chart settings to start from when changing a widget, so its series, aggregation and stacking stay."""
     from pydantic import ValidationError
 
     from .dashboards import ChartSpec, check_widget_sql
@@ -127,12 +129,13 @@ def _widget(p: Principal, w: Any) -> dict[str, Any]:
         raise ValueError("title and sql are required")
     y = w.get("y") or []
     try:
-        chart = ChartSpec(type=w.get("chart") or "table", x=w.get("x"), y=[y] if isinstance(y, str) else y)
+        given = {"type": w.get("chart") or "table", "x": w.get("x"), "y": [y] if isinstance(y, str) else y}
+        chart = ChartSpec(**{**(base or {}), **given})
     except ValidationError as e:
         raise ValueError(e.errors()[0]["msg"]) from None
     check_widget_sql(sql, "duckdb", "read", set())
     columns = [c["name"] for c in _tool(p, "run_sql", {"sql": sql, "limit": 1})["columns"]]
-    missing = [f for f in [chart.x, *chart.y] if f and f not in columns]
+    missing = [f for f in [chart.x, *chart.y, chart.series] if f and f not in columns]
     if missing:
         raise ValueError(f"chart fields {missing} are not columns of its query; the columns are {columns}")
     return {"title": title, "sql": sql, "chart": chart.model_dump()}
@@ -168,3 +171,36 @@ def check_dashboard(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("the draft was not accepted. " + "; ".join(errors))
     _layout(widgets)
     return {"name": name, "description": _line(args.get("description"), 1000), "widgets": widgets}
+
+
+def check_dashboard_widget(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
+    """One widget to add to a dashboard or to change on it (ADR-0062). What a change leaves out stays as it is."""
+    found = _tool(p, "get_dashboard", {"dashboard_id": str(args.get("dashboard_id") or "")})
+    if not found["can_edit"]:
+        raise ValueError("the user may not change this dashboard; only its owner or an engineer can")
+    out: dict[str, Any] = {"dashboard_id": found["id"], "dashboard": found["name"]}
+    given = {k: args[k] for k in ("title", "sql", "chart", "x", "y") if args.get(k)}
+    if not args.get("widget_id"):
+        w = _widget(p, given)
+        kpi = w["chart"]["type"] == "kpi"
+        bottom = max((o["position"]["y"] + o["position"]["h"] for o in found["widgets"]), default=0)
+        position = {"x": 0, "y": min(bottom, 1000), "w": 3 if kpi else 6, "h": 2 if kpi else 4}
+        return {**out, "widget_id": None, **w, "position": position, "base": None}
+    old = next((o for o in found["widgets"] if o["id"] == args["widget_id"]), None)
+    if old is None:
+        known = [{"id": o["id"], "title": o["title"]} for o in found["widgets"]]
+        raise ValueError(f"no widget {args['widget_id']!r} on this dashboard; its widgets are {known}")
+    if old["sql"] is None or old["engine"] != "duckdb":
+        raise ValueError(
+            f"widget {old['title']!r} uses a saved query or Trino; the user can change it on the dashboard"
+        )
+    chart = old["chart"]
+    before = {"title": old["title"], "sql": old["sql"], "chart": chart["type"], "x": chart.get("x"), "y": chart["y"]}
+    merged = {**before, **given}
+    if merged["chart"] in ("kpi", "table"):
+        merged["x"] = None
+    w = _widget(p, merged, base=chart)
+    base = {"title": old["title"], "sql": old["sql"], "chart": chart, "updated_at": old["updated_at"]}
+    if (w["title"], w["sql"], w["chart"]) == (base["title"], base["sql"], {**w["chart"], **chart}):
+        raise ValueError("nothing would change")
+    return {**out, "widget_id": old["id"], **w, "position": None, "base": base}

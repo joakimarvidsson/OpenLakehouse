@@ -67,3 +67,74 @@ def test_a_good_draft_is_proposed_and_the_user_creates_it(env):  # noqa: F811
     r = env["req"]("POST", "/dashboards", "analyst", json=body)
     assert r.status_code == 201, r.text
     assert r.json()["widget_count"] == 3
+
+
+def _board(env, role="analyst"):  # noqa: F811
+    chart = {"type": "bar", "x": "n", "y": ["n"], "aggregation": "sum", "stacked": True}
+    body = {"name": "Sales", "widgets": [{"title": "Orders", "sql": SQL, "chart": chart}]}
+    r = env["req"]("POST", "/dashboards", role, json=body)
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def _widget(env, role="analyst", **args):  # noqa: F811
+    env["local"].script = [call("propose_dashboard_widget", args), {"content": "done"}]
+    out = env["turn"](role, "Change the dashboard").json()
+    return out["proposals"], _tool_texts(env)[0]
+
+
+def test_a_widget_is_added_only_when_the_user_applies_it(env):  # noqa: F811
+    d = _board(env)
+    (p,), text = _widget(env, dashboard_id=d["id"], title="Total", sql=SQL, chart="kpi", y=["n"])
+    assert "42" not in text
+    assert (p["kind"], p["dashboard"], p["widget_id"], p["base"]) == ("widget", "Sales", None, None)
+    assert p["position"] == {"x": 0, "y": 4, "w": 3, "h": 2}  # below the existing widget
+    path = f"/dashboards/{d['id']}"
+    assert env["req"]("GET", path, "analyst").json()["widget_count"] == 1
+    body = {k: p[k] for k in ("title", "sql", "chart", "position")}
+    assert env["req"]("POST", f"{path}/widgets", "analyst", json=body).status_code == 201
+
+
+def test_a_widget_change_keeps_the_rest_and_never_overwrites_a_newer_one(env):  # noqa: F811
+    d = _board(env)
+    wid = d["widgets"][0]["id"]
+    (p,), _ = _widget(env, dashboard_id=d["id"], widget_id=wid, chart="line")
+    assert (p["title"], p["sql"], p["base"]["chart"]["type"]) == ("Orders", SQL, "bar")
+    c = p["chart"]
+    assert (c["type"], c["x"], c["y"], c["aggregation"], c["stacked"]) == ("line", "n", ["n"], "sum", True)
+    path = f"/dashboards/{d['id']}/widgets/{wid}"
+    body = {**{k: p[k] for k in ("title", "sql", "chart")}, "expected_updated_at": p["base"]["updated_at"]}
+    r = env["req"]("PATCH", path, "analyst", json=body)
+    assert r.status_code == 200 and r.json()["widgets"][0]["chart"]["type"] == "line", r.text
+    assert env["req"]("PATCH", path, "analyst", json=body).status_code == 409  # it changed since the draft
+
+
+def test_widget_drafts_are_checked(env):  # noqa: F811
+    d = _board(env, "engineer")
+    wid = d["widgets"][0]["id"]
+    for role, args, msg in (
+        ("analyst", {"dashboard_id": d["id"], "title": "T", "sql": SQL, "chart": "table"}, "may not change"),
+        ("engineer", {"dashboard_id": "nope"}, "not found"),
+        ("engineer", {"dashboard_id": d["id"], "widget_id": "nope"}, "no widget"),
+        ("engineer", {"dashboard_id": d["id"], "widget_id": wid}, "nothing would change"),
+        ("engineer", {"dashboard_id": d["id"], "widget_id": wid, "y": ["m"]}, "not columns"),
+        ("engineer", {"dashboard_id": d["id"], "title": "T"}, "title and sql are required"),
+        ("engineer", {"dashboard_id": d["id"], "widget_id": wid, "sql": "DROP TABLE x"}, "read-only"),
+    ):
+        proposals, text = _widget(env, role, **args)
+        assert proposals == [] and text.startswith("Error") and msg in text, text
+
+
+def test_saved_query_widgets_are_left_to_the_user(env):  # noqa: F811
+    from openlakehouse.db import DashboardWidget, SavedQuery, session_scope
+
+    d = _board(env)
+    with session_scope() as db:
+        q = SavedQuery(name="Orders", sql=SQL, created_by="analyst")
+        db.add(q)
+        db.flush()
+        w = db.query(DashboardWidget).one()
+        w.sql, w.saved_query_id = None, q.id
+        db.commit()
+    proposals, text = _widget(env, dashboard_id=d["id"], widget_id=d["widgets"][0]["id"], chart="line")
+    assert proposals == [] and "saved query" in text

@@ -101,7 +101,7 @@ release workflow publishing versioned images to GHCR with SBOM and provenance, `
 (docs/releasing.md). Tests: `apps/api/tests/test_release.py`.
 Done (ADR-0041): multi-platform images (linux/amd64 + linux/arm64), each platform scanned; CI builds every image
 for arm64 and smoke-tests the api image (`arm64-images` job).
-1.0.0 prepared and verified on both profiles (2026-12-15), never tagged; 1.1.0 (with M9 so far) is published by the release
+1.0.0 prepared and verified on both profiles (2026-12-15), never tagged; 1.1.0 is published by the release
 workflow's manual dispatch (it creates the tag). The repository is public (ADR-0043). Remaining: an acceptance-test
 report attached to each release.
 
@@ -141,4 +141,6 @@ Done (ADR-0059): the agent drafts dashboards that the user creates. Tests: `test
 Done (ADR-0060): connected AI tools request SQL models and dashboards. Tests: `test_actions.py`, e2e `test_13_mcp.py`,
 `AppRequests.test.tsx`.
 Done (ADR-0061): the agent proposes edits to SQL models as a diff. Tests: `test_agent_models.py`, `Agent.test.tsx`.
-1. The agent proposes edits to existing dashboards; more eval cases.
+Done (ADR-0062): the agent proposes adding and changing dashboard widgets. Tests: `test_agent_dashboards.py`,
+`Agent.test.tsx`.
+1. More eval cases, and a larger set of questions per case.

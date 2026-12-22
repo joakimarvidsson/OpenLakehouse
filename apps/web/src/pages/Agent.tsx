@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api } from "../api/endpoints";
-import type { AgentMessage, AgentProposal, AgentStep, AgentTurn, Conversation } from "../api/types";
+import type { AgentMessage, AgentProposal, AgentStep, AgentTurn, ChartSpec, Conversation } from "../api/types";
 import { AppRequests } from "../components/AppRequests";
 import { EmptyState, ErrorState, PageHeader, QueryView, Spinner } from "../components/ui";
 import { hasRole, useUser } from "../lib/auth";
@@ -72,6 +72,19 @@ function ModelProposal({ p, canCreate }: { p: Extract<AgentProposal, { kind: "mo
 
 const SIGN = { same: "  ", add: "+ ", del: "- " };
 
+function SqlDiff({ before, after, testId }: { before: string; after: string; testId: string }) {
+  return (
+    <pre className="code small" data-testid={testId}>
+      {lineDiff(before, after).map((l, i) => (
+        <div key={i} className={`diff-${l.kind}`}>
+          {SIGN[l.kind]}
+          {l.text}
+        </div>
+      ))}
+    </pre>
+  );
+}
+
 /** New SQL for an existing model (ADR-0061), shown as a diff. Refused by the server if the model changed meanwhile. */
 function ModelEditProposal({ p, canEdit }: { p: Extract<AgentProposal, { kind: "model_edit" }>; canEdit: boolean }) {
   const qc = useQueryClient();
@@ -88,14 +101,7 @@ function ModelEditProposal({ p, canEdit }: { p: Extract<AgentProposal, { kind: "
         Change SQL model {p.name} in {p.project}
       </strong>
       {p.summary && <p className="small">{p.summary}</p>}
-      <pre className="code small" data-testid="agent-model-diff">
-        {lineDiff(p.base_sql, p.sql).map((l, i) => (
-          <div key={i} className={`diff-${l.kind}`}>
-            {SIGN[l.kind]}
-            {l.text}
-          </div>
-        ))}
-      </pre>
+      <SqlDiff before={p.base_sql} after={p.sql} testId="agent-model-diff" />
       {p.removed_columns.length > 0 && (
         <div className="banner banner-warn small" role="note" data-testid="agent-model-breaks">
           This removes {p.removed_columns.join(", ")} from the table.
@@ -118,6 +124,59 @@ function ModelEditProposal({ p, canEdit }: { p: Extract<AgentProposal, { kind: "
         </button>
       )}
       {apply.isError && <ErrorState error={apply.error} title="Could not change the model" />}
+    </div>
+  );
+}
+
+/** Chart settings in words, e.g. "bar of total by customer". */
+function chartText(c: ChartSpec): string {
+  return `${c.type}${c.y.length ? ` of ${c.y.join(", ")}` : ""}${c.x ? ` by ${c.x}` : ""}`;
+}
+
+/** One widget to add to a dashboard or change on it (ADR-0062). Refused if the widget changed meanwhile. */
+function WidgetProposal({ p, canEdit }: { p: Extract<AgentProposal, { kind: "widget" }>; canEdit: boolean }) {
+  const qc = useQueryClient();
+  const apply = useMutation({
+    mutationFn: () => {
+      const body = { title: p.title, sql: p.sql, chart: p.chart };
+      return p.widget_id && p.base
+        ? api.updateWidget(p.dashboard_id, p.widget_id, { ...body, expected_updated_at: p.base.updated_at })
+        : api.addWidget(p.dashboard_id, { ...body, position: p.position ?? undefined });
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["dashboard", p.dashboard_id] });
+      void qc.invalidateQueries({ queryKey: ["dashboards"] });
+    },
+  });
+  const [was, now] = [p.base ? `${p.base.title}: ${chartText(p.base.chart)}` : null, `${p.title}: ${chartText(p.chart)}`];
+  return (
+    <div className="card agent-proposal" data-testid="agent-proposal">
+      <strong>
+        {p.base ? `Change widget “${p.base.title}” on ${p.dashboard}` : `Add a widget to ${p.dashboard}`}
+      </strong>
+      <p className="small" data-testid="agent-widget-chart">
+        {was !== null && was !== now ? `${was} → ${now}` : now}
+      </p>
+      {p.base && p.base.sql !== p.sql ? (
+        <SqlDiff before={p.base.sql} after={p.sql} testId="agent-widget-diff" />
+      ) : (
+        !p.base && <pre className="code small">{p.sql}</pre>
+      )}
+      {apply.isSuccess ? (
+        <Link to={`/dashboards/${p.dashboard_id}`} data-testid="agent-widget-link">
+          Dashboard updated: open it
+        </Link>
+      ) : (
+        <button
+          className="btn btn-sm btn-primary"
+          disabled={!canEdit || apply.isPending}
+          onClick={() => apply.mutate()}
+          data-testid="agent-apply-widget"
+        >
+          {apply.isPending ? "Applying" : p.base ? "Apply change" : "Add widget"}
+        </button>
+      )}
+      {apply.isError && <ErrorState error={apply.error} title="Could not change the dashboard" />}
     </div>
   );
 }
@@ -206,6 +265,7 @@ function Proposal({ p, canRun, canDraft }: { p: AgentProposal; canRun: boolean; 
   if (p.kind === "memory") return <MemoryProposal note={p.note} />;
   if (p.kind === "model") return <ModelProposal p={p} canCreate={canRun} />;
   if (p.kind === "model_edit") return <ModelEditProposal p={p} canEdit={canRun} />;
+  if (p.kind === "widget") return <WidgetProposal p={p} canEdit={canDraft} />;
   if (p.kind === "dashboard") return <DashboardProposal p={p} canCreate={canDraft} />;
   if (p.kind === "query")
     return (

@@ -265,6 +265,49 @@ describe("Assistant (workspace agent)", () => {
     expect(puts[0]).toEqual({ sql: edit.sql, expected_sql: edit.base_sql });
   });
 
+  it("adds a drafted widget and changes an existing one only when confirmed", async () => {
+    role.current = "analyst";
+    const sent: { method: string; url: string; body: unknown }[] = [];
+    const chart = { type: "kpi", y: ["n"], aggregation: "none" };
+    const board = { kind: "widget", dashboard_id: "d1", dashboard: "Sales" };
+    const position = { x: 0, y: 4, w: 3, h: 2 };
+    const add = { ...board, widget_id: null, title: "Total", sql: "SELECT 1 AS n", chart, position, base: null };
+    const line = { type: "line", x: "day", y: ["n"], aggregation: "none" };
+    const base = { title: "Orders", sql: "SELECT 2", chart: { ...line, type: "bar" }, updated_at: "2026-12-22T10:00:00+00:00" };
+    const change = { ...board, widget_id: "w1", title: "Orders", sql: "SELECT 2", chart: line, position: null, base };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === "/api/assistant/status") return json(STATUS);
+        if (url === "/api/assistant/conversations") return json([]);
+        if (url === "/api/assistant/agent/stream") return sse(["turn", { ...TURN, steps: [], proposals: [add, change] }]);
+        if (url.startsWith("/api/dashboards/d1/widgets")) {
+          sent.push({ method: String(init?.method), url, body: JSON.parse(String(init?.body)) });
+          return json({ id: "d1" });
+        }
+        return json([]);
+      }),
+    );
+    renderPage();
+    const user = userEvent.setup();
+    await user.type(await screen.findByTestId("agent-input"), "Improve Sales");
+    await user.click(screen.getByTestId("agent-send"));
+    expect(await screen.findByText("Add a widget to Sales")).toBeInTheDocument();
+    expect(screen.getByText("Change widget “Orders” on Sales")).toBeInTheDocument();
+    expect(screen.getByText("Orders: bar of n by day → Orders: line of n by day")).toBeInTheDocument();
+    expect(sent).toEqual([]);
+    for (const b of screen.getAllByTestId("agent-apply-widget")) await user.click(b);
+    expect(await screen.findAllByTestId("agent-widget-link")).toHaveLength(2);
+    expect(sent).toEqual([
+      { method: "POST", url: "/api/dashboards/d1/widgets", body: { title: "Total", sql: "SELECT 1 AS n", chart, position } },
+      {
+        method: "PATCH",
+        url: "/api/dashboards/d1/widgets/w1",
+        body: { title: "Orders", sql: "SELECT 2", chart: line, expected_updated_at: base.updated_at },
+      },
+    ]);
+  });
+
   it("creates a drafted dashboard with its widgets only when an analyst confirms it", async () => {
     role.current = "analyst";
     const posts: unknown[] = [];

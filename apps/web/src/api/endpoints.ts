@@ -194,7 +194,7 @@ export const api = {
   ) => request<Dashboard>(`/dashboards/${enc(id)}`, { method: "PATCH", body }),
   deleteDashboard: (id: string) => request<void>(`/dashboards/${enc(id)}`, { method: "DELETE" }),
   addWidget: (id: string, body: WidgetIn) => request<Dashboard>(`/dashboards/${enc(id)}/widgets`, { method: "POST", body }),
-  updateWidget: (id: string, widgetId: string, body: Partial<WidgetIn>) =>
+  updateWidget: (id: string, widgetId: string, body: Partial<WidgetIn> & { expected_updated_at?: string }) =>
     request<Dashboard>(`/dashboards/${enc(id)}/widgets/${enc(widgetId)}`, { method: "PATCH", body }),
   deleteWidget: (id: string, widgetId: string) =>
     request<void>(`/dashboards/${enc(id)}/widgets/${enc(widgetId)}`, { method: "DELETE" }),

@@ -959,6 +959,17 @@ export type AgentProposal =
       removed_columns: string[];
       broken_tests: SqlModelTest[];
     }
+  | {
+      kind: "widget";
+      dashboard_id: string;
+      dashboard: string;
+      widget_id: string | null;
+      title: string;
+      sql: string;
+      chart: ChartSpec;
+      position: WidgetPosition | null;
+      base: { title: string; sql: string; chart: ChartSpec; updated_at: string } | null;
+    }
   | { kind: "dashboard"; name: string; description: string; widgets: (WidgetIn & { sql: string })[] };
 
 /** A note the user saved for the workspace agent (ADR-0057). */

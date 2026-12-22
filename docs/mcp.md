@@ -89,6 +89,8 @@ async with httpx.AsyncClient(headers={"Authorization": "Bearer olh_…"}, verify
 | `list_runs` | viewer | Recent pipeline runs |
 | `find_tables` | viewer | Tables ranked by meaning (needs the local embedding model) |
 | `get_run` | viewer | One run: steps, error and its last log lines |
+| `list_dashboards` | viewer | Dashboards with id, name, project, and whether you may change them (ADR-0062) |
+| `get_dashboard` | viewer | One dashboard: each widget's title, SQL and chart settings, no results (ADR-0062) |
 | `list_models` | viewer | SQL models by project: table, output columns, data tests, SQL |
 | `profile_table` | analyst | Column statistics (nulls, distinct, min, max, mean) |
 | `preview_table` | analyst | First rows of a table |

@@ -46,6 +46,8 @@ Rules:
 - To draft a dashboard when the user asks for one, find the tables and columns first, then call propose_dashboard
   once with a query per widget. Chart fields must be column names of that widget's query. The user decides whether
   to create it.
+- To add a widget to an existing dashboard or change one, read it with list_dashboards and get_dashboard, then call
+  propose_dashboard_widget. Give widget_id and only what changes, or no widget_id to add a widget.
 - To explain a pipeline run, especially a failed one, call get_run and read its step errors and last log lines;
   say what failed, the likely cause, and what to check or change.
 - Be brief and concrete: answer in a few sentences or a small table, and say which tables you used.
@@ -158,6 +160,24 @@ PROPOSE_DASHBOARD = {
         },
     },
 }
+PROPOSE_WIDGET = {
+    "type": "function",
+    "function": {
+        "name": "propose_dashboard_widget",
+        "description": "Propose one widget to add to an existing dashboard (title, sql and chart are required), or a "
+        "change to one of its widgets (widget_id and only the fields that change). The query is checked by running it. "
+        "The user must apply it; this call changes nothing.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "dashboard_id": {"type": "string", "minLength": 1, "maxLength": 64},
+                "widget_id": {"type": "string", "maxLength": 64, "description": "Only to change an existing widget"},
+                **drafts.WIDGETS_SCHEMA["items"]["properties"],
+            },
+            "required": ["dashboard_id"],
+        },
+    },
+}
 
 
 @dataclass
@@ -200,6 +220,7 @@ def tool_specs(p: Principal) -> list[dict[str, Any]]:
     specs.append(PROPOSE_MEMORY)
     if p.has_role("analyst"):
         specs.append(PROPOSE_DASHBOARD)
+        specs.append(PROPOSE_WIDGET)
     if p.has_role("engineer"):
         specs.append(PROPOSE_RUN)
         specs.append(PROPOSE_MODEL)
@@ -259,6 +280,13 @@ def _propose(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> str:
             "dashboard",
             lambda: drafts.check_dashboard(p, args),
             "Proposed. The dashboard is created only if the user confirms it.",
+        )
+    if name == "propose_dashboard_widget" and p.has_role("analyst"):
+        return _draft(
+            turn,
+            "widget",
+            lambda: drafts.check_dashboard_widget(p, args),
+            "Proposed. The dashboard changes only if the user applies it.",
         )
     return f"Error: unknown tool {name!r}"
 
