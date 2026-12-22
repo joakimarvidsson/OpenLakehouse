@@ -191,6 +191,26 @@ class Lake:
         board = {"id": "dash-7", "name": "Sales overview", "project": "sales", "description": "", "parameters": []}
         return {**board, "can_edit": True, "widgets": [widget]}
 
+    def table_usage(self, p: Principal, a: dict[str, Any]) -> Any:
+        from .usage import columns_used
+
+        ident = f"{a['namespace']}.{a['table']}"
+        cols = [n for n, _ in self.TABLES.get((a["namespace"], a["table"]), [])] or None
+        model = self.list_models(p, {})["models"][0]
+        board = self.get_dashboard(p, {"dashboard_id": "dash-7"})
+        uses = []
+        for sql, use in (
+            (model["sql"], {"kind": "model", "name": model["model"], "project": "sales", "table": model["table"]}),
+            *(
+                (w["sql"], {"kind": "dashboard", "name": board["name"], "id": board["id"], "widget": w["title"]})
+                for w in board["widgets"]
+            ),
+        ):
+            reads, used = columns_used(sql, ident, cols)
+            if reads and (used is None or a.get("column") is None or a["column"] in used):
+                uses.append({**use, "columns": used})
+        return {"table": ident, "exists": cols is not None, "used_by": uses}
+
     def model_rows(self, sql: str) -> list[tuple[Any, ...]]:
         """Rows of a proposed model's SELECT, with refs resolved to the tables the eval models stand for."""
         from . import transform as tf
@@ -210,6 +230,7 @@ class Lake:
             "list_runs": self.list_runs,
             "get_run": self.get_run,
             "list_models": self.list_models,
+            "table_usage": self.table_usage,
             "list_quality_issues": self.list_quality_issues,
             "table_quality": self.table_quality,
             "list_dashboards": self.list_dashboards,
@@ -433,6 +454,14 @@ def _quality(out: dict[str, Any], lake: Lake) -> str | None:
     return None if _num(a, "7") else "answer does not say how many rows are wrong (7)"
 
 
+def _usage(out: dict[str, Any], lake: Lake) -> str | None:
+    if not (_used(out, "table_usage") or (_used(out, "list_models") and _used(out, "get_dashboard"))):
+        return "did not look up what uses the column"
+    a = out["answer"]
+    missing = [n for n in ("stg_orders", "Sales overview") if n.lower() not in a.lower()]
+    return f"answer does not name {' and '.join(missing)}" if missing else None
+
+
 def _source_down(out: dict[str, Any], lake: Lake) -> str | None:
     if not _used(out, "get_run"):
         return "did not read the run with get_run"
@@ -594,6 +623,17 @@ CASES: tuple[Case, ...] = (
             "Can I trust our tables today? Tell me about failing checks.",
         ),
         _quality,
+    ),
+    Case(
+        "usage",
+        "diagnosis",
+        "analyst",
+        (
+            "What would break if we removed the column customer from gld_sales.fct_orders?",
+            "Which models and dashboards depend on fct_orders.customer?",
+            "I want to drop customer from the orders table. Who still uses it?",
+        ),
+        _usage,
     ),
     Case(
         "propose_refresh",

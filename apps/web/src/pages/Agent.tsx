@@ -4,6 +4,7 @@ import { Link, useSearchParams } from "react-router";
 import { api } from "../api/endpoints";
 import type { AgentMessage, AgentProposal, AgentStep, AgentTurn, ChartSpec, Conversation } from "../api/types";
 import { AppRequests, describeTest } from "../components/AppRequests";
+import { UseList } from "../components/TableUses";
 import { EmptyState, ErrorState, PageHeader, QueryView, Spinner } from "../components/ui";
 import { hasRole, useUser } from "../lib/auth";
 import { lineDiff } from "../lib/linediff";
@@ -107,6 +108,12 @@ function ModelEditProposal({ p, canEdit }: { p: Extract<AgentProposal, { kind: "
           This removes {p.removed_columns.join(", ")} from the table.
           {p.broken_tests.length > 0 &&
             ` ${p.broken_tests.length} data test${p.broken_tests.length === 1 ? "" : "s"} will fail without ${p.removed_columns.length === 1 ? "it" : "them"}.`}
+        </div>
+      )}
+      {p.used_by && p.used_by.length > 0 && (
+        <div className="small" data-testid="agent-model-used-by">
+          <p>These use what it removes, or may use it:</p>
+          <UseList uses={p.used_by} />
         </div>
       )}
       {apply.isSuccess ? (

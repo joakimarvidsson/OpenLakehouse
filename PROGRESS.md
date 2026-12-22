@@ -68,6 +68,8 @@ Valid run 2026-12-22, bonsai-2:9b, 16k context, 4-core CPU: 6 of 8 passed (`foll
 Step 24: a schedule's name defaults to its pipeline's, a repeated failing call is pointed out to the model, the instructions
 say to join when a column is missing, and the evaluation report is written after every case.
 Both cases passed when run again with these changes (`schedule` 278 s, `write_query` 322 s; one run each).
+Step 25 (ADR-0068): what uses a table or column (route, MCP tool `table_usage`, "Used by" card, warning on model edits), eval
+case `usage` (25). `test_usage.py` (27), `test_agent_models.py`, `TableUses.test.tsx`.
 Next (ROADMAP M9): see the list there.
 
 Release 1.2.0 published 2026-12-22 (tag `v1.2.0`, release run 51064567906).

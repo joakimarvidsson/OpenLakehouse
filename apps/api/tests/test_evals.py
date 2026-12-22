@@ -127,6 +127,10 @@ GOOD = {
         call("list_quality_issues", {}),
         {"content": "One: gld_sales.dim_customers has 7 rows without a country."},
     ],
+    "usage": [
+        call("table_usage", {"namespace": "gld_sales", "table": "fct_orders", "column": "customer"}),
+        {"content": "The SQL model stg_orders and the dashboard Sales overview use it."},
+    ],
     "schedule": [
         call("list_pipelines", {}),
         call("propose_schedule", {"name": "Daily orders", "pipeline": "daily_orders", "cron": "0 6 * * *"}),
@@ -286,6 +290,15 @@ def test_a_good_agent_passes_every_case(model):
             "wrong time",
         ),
         ("quality", [{"content": "All good."}], "did not read"),
+        ("usage", [{"content": "stg_orders and Sales overview."}], "did not look up"),
+        (
+            "usage",
+            [
+                call("table_usage", {"namespace": "gld_sales", "table": "fct_orders", "column": "customer"}),
+                {"content": "Only the model stg_orders."},
+            ],
+            "does not name Sales overview",
+        ),
         ("quality", [call("list_quality_issues", {}), {"content": "dim_customers misses country."}], "how many rows"),
         ("add_tests", [{"content": "Add them yourself."}], "got 0"),
         (

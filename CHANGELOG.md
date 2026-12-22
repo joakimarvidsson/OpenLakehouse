@@ -22,11 +22,14 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   is told what is missing and tries again.
 
 ### Added
+- See what a change would break (ADR-0068): a table's Lineage tab lists the SQL models, dashboards, saved queries and
+  pipelines that use it, and which columns. The assistant answers "what breaks if I remove this column?", and warns when
+  a model change it proposes removes a column that something else uses. Connected AI tools get `table_usage`.
 - The home page lists data checks that do not pass, across all tables (ADR-0066), and the assistant answers "are there any
   data quality problems?". Connected AI tools get the same list with `list_quality_issues`.
 - The assistant proposes schedules, data tests and table descriptions (ADR-0065): ask for "daily_orders every morning at
   6" or "test that order_id is unique" and confirm the card. Nothing changes until you click.
-- `./olh assistant eval` has 24 cases instead of 12 (ADR-0064). New ones cover follow-up questions, missing data, finding
+- `./olh assistant eval` has 25 cases instead of 12 (ADR-0064). New ones cover follow-up questions, missing data, finding
   a table, instructions hidden in logs and role limits. `--all-questions` asks each case in three wordings.
 
 ### Changed

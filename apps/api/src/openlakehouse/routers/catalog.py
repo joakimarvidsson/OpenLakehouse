@@ -23,6 +23,7 @@ from ..lakehouse.polaris import PolarisAdmin
 from ..lakehouse.query import CATALOG_ALIAS, query_service
 from ..schemas import LineageGraph, ResultSet
 from ..security import Admin, Analyst, Engineer, Viewer, audit
+from ..usage import table_usage as usage_of
 from .lineage import build_graph
 
 router = APIRouter(prefix="/catalog", tags=["catalog"])
@@ -364,6 +365,27 @@ def table_lineage(ns: str, table: str, p: Viewer, env: Env, db: Annotated[Sessio
                         nxt.add(b)
             frontier = nxt
     return build_graph([e for e in edges if e.id in keep])
+
+
+@router.get("/tables/{ns}/{table}/usage")
+def table_usage(
+    ns: str,
+    table: str,
+    p: Viewer,
+    db: Annotated[Session, Depends(get_db)],
+    column: str | None = Query(None, max_length=255, description="Only what uses this column, or may use it"),
+) -> dict[str, Any]:
+    """The SQL models, dashboards, saved queries and pipelines that read a table, with the columns they name
+    (ADR-0068). ``columns`` is null when all of them are read or it is not known. A table that is not there (not
+    built yet, or dropped) can still have uses."""
+    ident = _ident(ns, table)
+    try:
+        columns = [f.name for f in principal_catalog(p, PROD).load_table(ident).schema().fields]
+    except (NoSuchTableError, NoSuchNamespaceError):
+        columns = None
+    if columns is not None and column and column.lower() not in {c.lower() for c in columns}:
+        raise HTTPException(404, f"Column {column} not found in {ident}")
+    return {"table": ident, "exists": columns is not None, "used_by": usage_of(db, p, ident, columns, column)}
 
 
 @router.get("/tables/{ns}/{table}/access")

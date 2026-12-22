@@ -219,6 +219,9 @@ def test_lineage_and_quality(users):
     issues = v.ok("GET", "/catalog/quality-issues")
     assert all(i["status"] != "passed" and i["since"] for i in issues)
     assert not any(i["table"] == "ohlcv_daily" and i["check"].startswith("pandera: ") for i in issues)
+    # What reads a table (ADR-0068), from stored SQL and recorded lineage.
+    usage = v.ok("GET", "/catalog/tables/slv_markets/ohlcv_daily/usage")
+    assert usage["exists"] and any(u["kind"] == "pipeline" for u in usage["used_by"])
     ol = v.ok("GET", "/lineage/openlineage")
     assert ol and ol[0]["eventType"] == "COMPLETE" and ol[0]["job"]["namespace"] == "openlakehouse"
 
