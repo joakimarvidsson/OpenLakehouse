@@ -326,6 +326,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "ai",
+        "Agent memory of your preferences (notes you confirm)",
+        "implemented",
+        "M9",
+        "ADR-0057: the agent proposes notes, you click Remember (session only), notes reach later conversations; "
+        "list and forget them on the Assistant page",
+    ),
+    _c(
+        "ai",
         "Agent evaluations: score a model on the agent's tasks",
         "implemented",
         "M9",

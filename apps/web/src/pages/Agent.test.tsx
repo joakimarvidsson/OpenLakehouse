@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -157,6 +157,43 @@ describe("Assistant (workspace agent)", () => {
     expect(await screen.findByText(/visible only to you/)).toBeInTheDocument();
     expect(calls).toContain("DELETE /api/assistant/conversations/c9");
     expect(screen.queryByText(TURN.answer)).not.toBeInTheDocument();
+  });
+
+  it("saves a proposed note only when the user confirms, then lists and forgets it", async () => {
+    let memories: { id: string; note: string; created_at: string }[] = [];
+    const posts: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === "/api/assistant/status") return json(STATUS);
+        if (url === "/api/assistant/conversations") return json([]);
+        if (url === "/api/assistant/agent/stream")
+          return sse(["turn", { ...TURN, steps: [], proposals: [{ kind: "memory", note: "Report amounts in EUR" }] }]);
+        if (url === "/api/assistant/memories" && init?.method === "POST") {
+          posts.push(JSON.parse(String(init.body)));
+          memories = [{ id: "m1", note: "Report amounts in EUR", created_at: "2026-12-18T10:00:00Z" }];
+          return json(memories[0], 201);
+        }
+        if (url === "/api/assistant/memories/m1" && init?.method === "DELETE") {
+          memories = [];
+          return new Response(null, { status: 204 });
+        }
+        if (url === "/api/assistant/memories") return json(memories);
+        return json([]);
+      }),
+    );
+    renderPage();
+    const user = userEvent.setup();
+    await user.type(await screen.findByTestId("agent-input"), "Always use EUR");
+    await user.click(screen.getByTestId("agent-send"));
+    expect(await screen.findByText("Report amounts in EUR")).toBeInTheDocument();
+    expect(posts).toEqual([]); // nothing saved until confirmed
+    await user.click(screen.getByTestId("agent-save-memory"));
+    expect(await screen.findByTestId("agent-memory-saved")).toBeInTheDocument();
+    expect(posts).toEqual([{ note: "Report amounts in EUR" }]);
+    expect(await screen.findByTestId("agent-memories")).toHaveTextContent("remembers 1 note");
+    await user.click(screen.getByTestId("agent-forget-m1"));
+    await waitFor(() => expect(screen.queryByTestId("agent-memories")).not.toBeInTheDocument());
   });
 
   it("shows a failed turn reported by the stream", async () => {
