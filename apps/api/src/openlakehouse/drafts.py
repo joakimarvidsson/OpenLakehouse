@@ -77,6 +77,21 @@ def check_query(p: Principal, args: dict[str, Any], empty_ok: bool = False) -> d
     return {"title": _line(args.get("title") or "Query", 120), "sql": sql}
 
 
+def _check_plans(p: Principal, planned: list[Any], name: str, models: dict[str, dict[str, Any]]) -> None:
+    """Have the engine plan the model's SQL as the caller, so that a wrong table or column name goes back (ADR-0073).
+    Not possible while a model it references has no table yet, or one without that model's newest columns."""
+    mine = next(x for x in planned if x.model.name == name)
+    for ref in mine.depends_on:
+        ns, table = models[ref]["table"].split(".", 1)
+        try:
+            built = {c["name"].lower() for c in _tool(p, "describe_table", {"namespace": ns, "table": table})["schema"]}
+        except ValueError:
+            return
+        if not {c.lower() for c in models[ref]["output_columns"] or []} <= built:
+            return
+    _tool(p, "run_sql", {"sql": f"EXPLAIN {mine.compiled}", "limit": 1})
+
+
 def check_model(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
     """A new SQL model, checked the way ``POST /projects/{project}/models`` will."""
     from . import transform as tf
@@ -92,7 +107,8 @@ def check_model(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
     ]
     if any(m.name == name for m in existing):
         raise ValueError(f"model {name!r} already exists in project {project!r}; choose another name")
-    tf.plan([*existing, tf.ModelDef(name=name, namespace=tf.default_namespace(project), sql=sql)])
+    planned = tf.plan([*existing, tf.ModelDef(name=name, namespace=tf.default_namespace(project), sql=sql)])
+    _check_plans(p, planned, name, {m["model"]: m for m in data["models"]})
     return {"project": project, "name": name, "sql": sql, "description": _line(args.get("description"), 1000)}
 
 
@@ -127,7 +143,7 @@ def check_model_edit(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
         )
         for m in models.values()
     ]
-    tf.plan(defs)
+    _check_plans(p, tf.plan(defs), name, models)
     before, after = current["output_columns"], suggest_tests.output_columns(sql)
     removed = [c for c in before if c not in after] if before is not None and after is not None else []
     used_by: list[dict[str, Any]] = []

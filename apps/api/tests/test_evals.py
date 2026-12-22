@@ -13,6 +13,7 @@ SQL_SWEDEN = (
     "SELECT sum(o.amount) FROM lakehouse.gld_sales.fct_orders o JOIN lakehouse.gld_sales.dim_customers c "
     "USING (customer) WHERE c.country = 'Sweden'"
 )
+SQL_NATION = "SELECT country AS nation, count(*) AS customers FROM lakehouse.gld_sales.dim_customers GROUP BY 1"
 SQL_COUNTRY = (
     "SELECT c.country, sum(o.amount) AS total FROM lakehouse.gld_sales.fct_orders o "
     "JOIN lakehouse.gld_sales.dim_customers c USING (customer) GROUP BY c.country"
@@ -114,6 +115,29 @@ GOOD = {
     "missing_data": [
         call("find_tables", {"query": "refunds"}),
         {"content": "I couldn\u2019t find a table with refunds."},
+    ],
+    "fix_model": [
+        call("get_run", {"run_id": "run-38"}),
+        call("list_models", {"project": "geo", "model": "customers_by_nation"}),
+        call(
+            "propose_model_edit",  # reads a column that does not exist: sent back
+            {
+                "project": "geo",
+                "name": "customers_by_nation",
+                "sql": SQL_NATION.replace("country", "land"),
+                "summary": "s",
+            },
+        ),
+        call(
+            "propose_model_edit",
+            {
+                "project": "geo",
+                "name": "customers_by_nation",
+                "sql": SQL_NATION,
+                "summary": "The column is called country.",
+            },
+        ),
+        {"content": "I proposed the fix."},
     ],
     "broken": [
         call("list_failing_pipelines", {}),
@@ -298,6 +322,7 @@ def test_a_good_agent_passes_every_case(model):
             "wrong time",
         ),
         ("quality", [{"content": "All good."}], "did not read"),
+        ("fix_model", [call("get_run", {"run_id": "run-38"}), {"content": "Rename it."}], "expected an edit of geo"),
         (
             "broken",
             [call("list_failing_pipelines", {}), {"content": "daily_orders is failing."}],
