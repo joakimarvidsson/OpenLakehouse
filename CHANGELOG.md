@@ -9,6 +9,15 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Added
+- Ask the assistant a question on a schedule (ADR-0069), for example "are any data checks failing?" every morning at 7. The
+  answers wait in one conversation that only you can read. It only looks things up; what it suggests waits for your approval.
+
+### Changed
+- The assistant tries a query before it suggests it, and checks it again when it finds no rows, which is how a join on the
+  wrong column shows.
+- The assistant may take 12 steps for an answer instead of 8 (`OLH_ASSISTANT_AGENT_MAX_STEPS`), so that it can correct itself.
+
 ## [1.3.0] - 2026-12-22
 
 ### Fixed

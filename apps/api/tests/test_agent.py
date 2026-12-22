@@ -166,8 +166,11 @@ def test_writes_are_refused_and_changes_are_only_proposed(env):
     ]
     tool_texts = [m["content"] for m in env["local"].requests[-1]["messages"] if m["role"] == "tool"]
     assert "rejected" in tool_texts[0].lower() and "unknown pipeline" in tool_texts[1]
-    # The DROP never reached the engine; the proposed query was planned but not run.
-    assert [s for s, *_ in env["sql"]] == ["EXPLAIN SELECT * FROM lakehouse.gld_sales.fct_orders"]
+    # The DROP never reached the engine; the proposed query was planned, then run for one row.
+    assert [s for s, *_ in env["sql"]] == [
+        "EXPLAIN SELECT * FROM lakehouse.gld_sales.fct_orders",
+        "SELECT * FROM lakehouse.gld_sales.fct_orders",
+    ]
 
 
 def test_a_model_that_replies_with_nothing_is_asked_to_go_on(env):

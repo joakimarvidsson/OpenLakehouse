@@ -490,3 +490,21 @@ def test_a_query_on_the_wrong_table_is_told_where_the_column_is():
         assert not ok and "Tables that have" not in text
         text, ok = said("run_sql", "SELECT customer FROM lakehouse.gld_sales.fct_orders")
         assert ok and "Tables that have" not in text
+
+
+def test_a_proposed_query_that_finds_nothing_is_sent_back_once():
+    from openlakehouse import agent, evals
+    from openlakehouse.security import Principal
+
+    orders, customers = "lakehouse.gld_sales.fct_orders o", "lakehouse.gld_sales.dim_customers c"
+    wrong = f"SELECT c.country, sum(amount) FROM {orders} JOIN {customers} ON o.customer = c.country GROUP BY 1"
+    args = {"title": "Per country", "sql": wrong}
+    turn = agent.Turn()
+    with evals.fake_tools(evals.Lake()):
+        p = Principal(id="u", username="u", role="analyst")
+        text, ok = agent._call(p, "propose_query", args, turn)
+        assert not ok and "returns no rows" in text and turn.proposals == []
+        turn.steps.append({"tool": "propose_query", "arguments": args, "ok": False})
+        assert agent._call(p, "propose_query", args, turn)[1] and len(turn.proposals) == 1  # it is meant that way
+        good = {**args, "sql": wrong.replace("= c.country", "= c.customer")}
+        assert agent._call(p, "propose_query", good, turn)[1] and len(turn.proposals) == 2

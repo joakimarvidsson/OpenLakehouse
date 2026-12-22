@@ -5,6 +5,7 @@ import type {
   ActionRequest,
   ActionRule,
   AgentMemory,
+  AgentTask,
   OAuthAuthorizeCheck,
   OAuthGrant,
   AgentMessage,
@@ -340,6 +341,12 @@ export const api = {
   agentMemories: () => request<AgentMemory[]>("/assistant/memories"),
   saveAgentMemory: (note: string) => request<AgentMemory>("/assistant/memories", { method: "POST", body: { note } }),
   forgetAgentMemory: (id: string) => request<void>(`/assistant/memories/${enc(id)}`, { method: "DELETE" }),
+  agentTasks: () => request<AgentTask[]>("/assistant/tasks"),
+  createAgentTask: (body: { question: string; cron: string; timezone: string }) =>
+    request<AgentTask>("/assistant/tasks", { method: "POST", body }),
+  setAgentTask: (id: string, enabled: boolean) =>
+    request<AgentTask>(`/assistant/tasks/${enc(id)}`, { method: "PATCH", body: { enabled } }),
+  deleteAgentTask: (id: string) => request<void>(`/assistant/tasks/${enc(id)}`, { method: "DELETE" }),
   actionRules: () => request<ActionRule[]>("/actions/rules"),
   deleteActionRule: (id: string) => request<void>(`/actions/rules/${enc(id)}`, { method: "DELETE" }),
   rejectAction: (id: string) => request<ActionRequest>(`/actions/${enc(id)}/reject`, { method: "POST" }),

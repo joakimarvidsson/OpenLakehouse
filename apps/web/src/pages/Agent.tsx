@@ -4,6 +4,7 @@ import { Link, useSearchParams } from "react-router";
 import { api } from "../api/endpoints";
 import type { AgentMessage, AgentProposal, AgentStep, AgentTurn, ChartSpec, Conversation } from "../api/types";
 import { AppRequests, describeTest } from "../components/AppRequests";
+import { ScheduledQuestions } from "../components/ScheduledQuestions";
 import { UseList } from "../components/TableUses";
 import { EmptyState, ErrorState, PageHeader, QueryView, Spinner } from "../components/ui";
 import { hasRole, useUser } from "../lib/auth";
@@ -619,77 +620,80 @@ export default function AgentPage() {
               An admin can turn it on with a local open model: <code>./olh assistant enable</code>.
             </EmptyState>
           ) : (
-            <div className="agent-layout">
-              <History
-                active={conversationId}
-                onOpen={(id) => open.mutate(id)}
-                onDeleted={(id) => id === conversationId && reset()}
-                disabled={ask.isPending}
-              />
-              <div className="agent stack" data-testid="agent">
-                {open.isError && <ErrorState error={open.error} title="Could not open the conversation" />}
-                <div className="agent-log stack" aria-live="polite">
-                  {entries.map((x, i) => (
-                    <div key={i} className={`agent-msg agent-${x.message.role}`} data-testid={`agent-${x.message.role}`}>
-                      <p style={{ whiteSpace: "pre-wrap" }}>{x.message.content}</p>
-                      {(x.turn?.unverified?.length ?? 0) > 0 && (
-                        <div className="banner banner-warn small" role="note" data-testid="agent-unverified">
-                          Check before you use: {x.turn?.unverified?.join(", ")}. This was not in anything the assistant looked up, so
-                          it may be calculated or wrong.
-                        </div>
-                      )}
-                      {x.turn && <Steps turn={x.turn} />}
-                      {x.turn?.proposals.map((p, j) => (
-                        <Proposal key={j} p={p} canRun={hasRole(user, "engineer")} canDraft={hasRole(user, "analyst")} />
-                      ))}
-                      {x.turn?.model && (
-                        <p className="muted small">
-                          {x.turn.model}
-                          {x.turn.provider && x.turn.provider !== "local" ? ` via ${x.turn.provider}` : ""}
-                        </p>
-                      )}
-                    </div>
-                  ))}
-                  {ask.isPending && (
-                    <div className="agent-live small muted" data-testid="agent-live">
-                      <Spinner label={live.length ? `Working (${live.length} step${live.length === 1 ? "" : "s"})` : "Thinking"} />
-                      <ul>
-                        {live.map((s, i) => (
-                          <li key={i} data-testid="agent-live-step">
-                            {s.ok ? "✓" : "✗"} <code>{s.tool}</code>
-                          </li>
+            <>
+              <ScheduledQuestions onOpen={(id) => open.mutate(id)} disabled={ask.isPending} />
+              <div className="agent-layout">
+                <History
+                  active={conversationId}
+                  onOpen={(id) => open.mutate(id)}
+                  onDeleted={(id) => id === conversationId && reset()}
+                  disabled={ask.isPending}
+                />
+                <div className="agent stack" data-testid="agent">
+                  {open.isError && <ErrorState error={open.error} title="Could not open the conversation" />}
+                  <div className="agent-log stack" aria-live="polite">
+                    {entries.map((x, i) => (
+                      <div key={i} className={`agent-msg agent-${x.message.role}`} data-testid={`agent-${x.message.role}`}>
+                        <p style={{ whiteSpace: "pre-wrap" }}>{x.message.content}</p>
+                        {(x.turn?.unverified?.length ?? 0) > 0 && (
+                          <div className="banner banner-warn small" role="note" data-testid="agent-unverified">
+                            Check before you use: {x.turn?.unverified?.join(", ")}. This was not in anything the assistant looked up, so
+                            it may be calculated or wrong.
+                          </div>
+                        )}
+                        {x.turn && <Steps turn={x.turn} />}
+                        {x.turn?.proposals.map((p, j) => (
+                          <Proposal key={j} p={p} canRun={hasRole(user, "engineer")} canDraft={hasRole(user, "analyst")} />
                         ))}
-                      </ul>
-                    </div>
-                  )}
-                  {ask.isError && <ErrorState error={ask.error} title="No answer" />}
-                </div>
-                <form onSubmit={submit} className="stack">
-                  <label className="field">
-                    <span>Message</span>
-                    <textarea
-                      rows={3}
-                      maxLength={20000}
-                      value={text}
-                      onChange={(e) => setText(e.target.value)}
-                      placeholder="e.g. Which gold tables changed today, and did their quality checks pass?"
-                      data-testid="agent-input"
-                    />
-                  </label>
-                  <div className="row">
-                    <button className="btn btn-primary" type="submit" disabled={ask.isPending || !text.trim()} data-testid="agent-send">
-                      Send
-                    </button>
-                    {entries.length > 0 && (
-                      <button className="btn btn-ghost" type="button" onClick={reset} disabled={ask.isPending} data-testid="agent-new">
-                        New conversation
-                      </button>
+                        {x.turn?.model && (
+                          <p className="muted small">
+                            {x.turn.model}
+                            {x.turn.provider && x.turn.provider !== "local" ? ` via ${x.turn.provider}` : ""}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                    {ask.isPending && (
+                      <div className="agent-live small muted" data-testid="agent-live">
+                        <Spinner label={live.length ? `Working (${live.length} step${live.length === 1 ? "" : "s"})` : "Thinking"} />
+                        <ul>
+                          {live.map((s, i) => (
+                            <li key={i} data-testid="agent-live-step">
+                              {s.ok ? "✓" : "✗"} <code>{s.tool}</code>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
                     )}
+                    {ask.isError && <ErrorState error={ask.error} title="No answer" />}
                   </div>
-                  <p className="muted small">Sends {st.sends}.</p>
-                </form>
+                  <form onSubmit={submit} className="stack">
+                    <label className="field">
+                      <span>Message</span>
+                      <textarea
+                        rows={3}
+                        maxLength={20000}
+                        value={text}
+                        onChange={(e) => setText(e.target.value)}
+                        placeholder="e.g. Which gold tables changed today, and did their quality checks pass?"
+                        data-testid="agent-input"
+                      />
+                    </label>
+                    <div className="row">
+                      <button className="btn btn-primary" type="submit" disabled={ask.isPending || !text.trim()} data-testid="agent-send">
+                        Send
+                      </button>
+                      {entries.length > 0 && (
+                        <button className="btn btn-ghost" type="button" onClick={reset} disabled={ask.isPending} data-testid="agent-new">
+                          New conversation
+                        </button>
+                      )}
+                    </div>
+                    <p className="muted small">Sends {st.sends}.</p>
+                  </form>
+                </div>
               </div>
-            </div>
+            </>
           )
         }
       </QueryView>

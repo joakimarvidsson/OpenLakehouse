@@ -1025,6 +1025,19 @@ export interface AgentMemory {
   created_at: string;
 }
 
+/** A question the assistant answers on a schedule (ADR-0069). Its answers go to one saved conversation. */
+export interface AgentTask {
+  id: string;
+  question: string;
+  cron: string;
+  timezone: string;
+  enabled: boolean;
+  next_run_at: string | null;
+  last_run_at: string | null;
+  last_error: string | null;
+  conversation_id: string | null;
+}
+
 export interface AgentTurn {
   answer: string;
   steps: { tool: string; arguments: Record<string, unknown>; ok: boolean }[];

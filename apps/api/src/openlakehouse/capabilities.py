@@ -373,6 +373,13 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "ai",
+        "Questions the assistant answers on a schedule",
+        "implemented",
+        "M9",
+        "ADR-0069: asked by the scheduler as their owner, read-only, into one private conversation; Assistant page",
+    ),
+    _c(
+        "ai",
         "What uses a table or column, for people and agents",
         "implemented",
         "M9",

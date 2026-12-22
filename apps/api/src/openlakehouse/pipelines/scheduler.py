@@ -239,6 +239,14 @@ class Scheduler:
         self._advance_backfills()
         self.runner.dispatch_due()
         self._refresh_dashboards()
+        self._ask_questions()
+
+    @staticmethod
+    def _ask_questions() -> None:
+        """Questions people have the assistant answer on a schedule (ADR-0069), on their own worker thread."""
+        from ..agent_tasks import fire_due_tasks
+
+        fire_due_tasks()
 
     @staticmethod
     def _refresh_dashboards() -> None:

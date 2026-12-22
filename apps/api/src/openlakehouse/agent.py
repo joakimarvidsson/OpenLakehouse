@@ -101,7 +101,8 @@ PROPOSE_QUERY = {
     "type": "function",
     "function": {
         "name": "propose_query",
-        "description": "Propose a read-only SQL query for the user to open in the SQL editor. Does not run it.",
+        "description": "Propose a read-only SQL query for the user to open in the SQL editor. It is "
+        "checked by running it for one row.",
         "parameters": {
             "type": "object",
             "properties": {
@@ -367,7 +368,8 @@ def _args(call: dict[str, Any]) -> tuple[str, dict[str, Any]]:
 def _propose(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> str:
     if name == "propose_query":
         ok = "Proposed. The user can open it in the SQL editor."
-        return _draft(turn, "query", lambda: drafts.check_query(p, args), ok)
+        again = {"tool": name, "arguments": args, "ok": False} in turn.steps  # it insists on a query without rows
+        return _draft(turn, "query", lambda: drafts.check_query(p, args, empty_ok=again), ok)
     if name == "propose_memory":
         note = " ".join(str(args.get("note") or "").split())
         if len(note) < 3:
