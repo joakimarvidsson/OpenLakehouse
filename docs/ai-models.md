@@ -1,7 +1,7 @@
 # AI models: free first, local first (ADR-0044)
 
 OpenLakehouse runs every AI feature on open-weight models. The local model is tried first; free cloud tiers are an
-opt-in fallback. Picks below were checked on 2026-12-18 against the Ollama library, the providers' model lists and
+opt-in fallback. Picks below were checked on 2026-12-22 against the Ollama library, the providers' model lists and
 the models' Hugging Face licences.
 
 ## Local (Ollama)
@@ -20,6 +20,16 @@ the models' Hugging Face licences.
 
 Semantic search (ADR-0049) uses the embedding model `qwen3-embedding:0.6b` (0.6 GB, Apache-2.0) on the same
 endpoint; `./olh assistant pull` downloads it too. `OLH_ASSISTANT_EMBEDDING_MODEL` picks another (empty: off).
+
+Newer models checked on 2026-12-22 that are not a tier, but work as `./olh assistant enable <tag>`. We have not run our
+evaluation on them, and the vendors' scores are not comparable with each other:
+
+| Ollama tag | Download | Licence | Why it is not a tier (yet) |
+|---|---|---|---|
+| `flint-1.1:40b-a2b` | 24 GB | Apache-2.0 | about 2.5B active, so likely faster than the medium tier on CPU; needs more memory |
+| `muse-glimmer-1.5:30b` | 19 GB | Apache-2.0 | the page lists no active-parameter count; probably dense, so meant for a GPU with 24 GB |
+| `mimo-v2.6:9b` | 6.6 GB | MIT | tuned for agents; twice the size of the small tier |
+| `mistral-5-nano:95b-a7b` | 53 GB | modified MIT | the licence restricts very large companies and hosted services |
 
 Reasoning is off for the local model (`OLH_ASSISTANT_REASONING_EFFORT=none`): thinking models on CPU take minutes
 per answer otherwise. On a GPU set it to `low`, `medium` or `high`.
