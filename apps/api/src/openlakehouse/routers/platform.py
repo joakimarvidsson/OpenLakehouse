@@ -22,6 +22,7 @@ from ..lakehouse.catalog import get_catalog, layer_of, principal_catalog, table_
 from ..pipelines.runner import runner
 from ..schemas import history_out, run_out
 from ..security import Viewer
+from .pipelines import failing_pipelines
 
 router = APIRouter(tags=["platform"])
 
@@ -206,6 +207,15 @@ def overview(p: Viewer, db: Annotated[Session, Depends(get_db)]) -> dict[str, An
     for svc in services:
         if svc["status"] != "up":
             alerts.append({"level": "error", "message": f"Service {svc['name']} is down: {svc['detail']}", "at": None})
+    for f in failing_pipelines(p, db, days=30)[:10]:
+        alerts.append(
+            {
+                "level": "warning",
+                "message": f"Pipeline {f.pipeline} run failed: {f.error}"[:300],
+                "at": f.failed_at,
+                "link": f"/pipelines/runs/{f.run_id}",
+            }
+        )
     return {
         "services": services,
         "recent_runs": [run_out(r) for r in runs],
