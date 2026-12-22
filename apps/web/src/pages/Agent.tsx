@@ -6,6 +6,7 @@ import type { AgentMessage, AgentProposal, AgentStep, AgentTurn, Conversation } 
 import { AppRequests } from "../components/AppRequests";
 import { EmptyState, ErrorState, PageHeader, QueryView, Spinner } from "../components/ui";
 import { hasRole, useUser } from "../lib/auth";
+import { lineDiff } from "../lib/linediff";
 
 interface Entry {
   message: AgentMessage;
@@ -65,6 +66,58 @@ function ModelProposal({ p, canCreate }: { p: Extract<AgentProposal, { kind: "mo
         </button>
       )}
       {create.isError && <ErrorState error={create.error} title="Could not create the model" />}
+    </div>
+  );
+}
+
+const SIGN = { same: "  ", add: "+ ", del: "- " };
+
+/** New SQL for an existing model (ADR-0061), shown as a diff. Refused by the server if the model changed meanwhile. */
+function ModelEditProposal({ p, canEdit }: { p: Extract<AgentProposal, { kind: "model_edit" }>; canEdit: boolean }) {
+  const qc = useQueryClient();
+  const apply = useMutation({
+    mutationFn: () => api.updateSqlModel(p.project, p.name, { sql: p.sql, expected_sql: p.base_sql }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["sql-models", p.project] });
+      void qc.invalidateQueries({ queryKey: ["sql-model-graph", p.project] });
+    },
+  });
+  return (
+    <div className="card agent-proposal" data-testid="agent-proposal">
+      <strong>
+        Change SQL model {p.name} in {p.project}
+      </strong>
+      {p.summary && <p className="small">{p.summary}</p>}
+      <pre className="code small" data-testid="agent-model-diff">
+        {lineDiff(p.base_sql, p.sql).map((l, i) => (
+          <div key={i} className={`diff-${l.kind}`}>
+            {SIGN[l.kind]}
+            {l.text}
+          </div>
+        ))}
+      </pre>
+      {p.removed_columns.length > 0 && (
+        <div className="banner banner-warn small" role="note" data-testid="agent-model-breaks">
+          This removes {p.removed_columns.join(", ")} from the table.
+          {p.broken_tests.length > 0 &&
+            ` ${p.broken_tests.length} data test${p.broken_tests.length === 1 ? "" : "s"} will fail without ${p.removed_columns.length === 1 ? "it" : "them"}.`}
+        </div>
+      )}
+      {apply.isSuccess ? (
+        <span className="small" data-testid="agent-model-applied">
+          Applied. The project's next build uses it: <Link to="/transforms">open Transforms</Link>.
+        </span>
+      ) : (
+        <button
+          className="btn btn-sm btn-primary"
+          disabled={!canEdit || apply.isPending}
+          onClick={() => apply.mutate()}
+          data-testid="agent-apply-model"
+        >
+          {apply.isPending ? "Applying" : "Apply change"}
+        </button>
+      )}
+      {apply.isError && <ErrorState error={apply.error} title="Could not change the model" />}
     </div>
   );
 }
@@ -152,6 +205,7 @@ function Proposal({ p, canRun, canDraft }: { p: AgentProposal; canRun: boolean; 
   });
   if (p.kind === "memory") return <MemoryProposal note={p.note} />;
   if (p.kind === "model") return <ModelProposal p={p} canCreate={canRun} />;
+  if (p.kind === "model_edit") return <ModelEditProposal p={p} canEdit={canRun} />;
   if (p.kind === "dashboard") return <DashboardProposal p={p} canCreate={canDraft} />;
   if (p.kind === "query")
     return (

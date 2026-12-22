@@ -41,6 +41,8 @@ Rules:
 - To draft a SQL model (a transformation that builds a table) when the user asks for one, first test its SELECT
   with run_sql, call list_models for the project's models and output columns, then call propose_model; the user
   decides whether to create it. Other models are referenced as {{{{ ref('name') }}}}.
+- To change an existing SQL model, read it with list_models (give project and model), then call propose_model_edit
+  with the complete new SQL. Keep everything the user did not ask to change.
 - To draft a dashboard when the user asks for one, find the tables and columns first, then call propose_dashboard
   once with a query per widget. Chart fields must be column names of that widget's query. The user decides whether
   to create it.
@@ -121,6 +123,24 @@ PROPOSE_MODEL = {
         },
     },
 }
+PROPOSE_MODEL_EDIT = {
+    "type": "function",
+    "function": {
+        "name": "propose_model_edit",
+        "description": "Propose new SQL for an existing SQL model. Give the complete new SQL, not a fragment. The user "
+        "sees the difference and must apply it; this call changes nothing.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "project": {"type": "string", "minLength": 1, "maxLength": 128},
+                "name": {"type": "string", "minLength": 1, "maxLength": 63},
+                "sql": {"type": "string", "minLength": 1, "maxLength": 20000},
+                "summary": {"type": "string", "maxLength": 300, "description": "What changes, in one sentence"},
+            },
+            "required": ["project", "name", "sql", "summary"],
+        },
+    },
+}
 PROPOSE_DASHBOARD = {
     "type": "function",
     "function": {
@@ -183,6 +203,7 @@ def tool_specs(p: Principal) -> list[dict[str, Any]]:
     if p.has_role("engineer"):
         specs.append(PROPOSE_RUN)
         specs.append(PROPOSE_MODEL)
+        specs.append(PROPOSE_MODEL_EDIT)
     return specs
 
 
@@ -224,6 +245,13 @@ def _propose(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> str:
             "model",
             lambda: drafts.check_model(p, args),
             "Proposed. The model is created only if the user confirms it; the project's next build builds it.",
+        )
+    if name == "propose_model_edit" and p.has_role("engineer"):
+        return _draft(
+            turn,
+            "model_edit",
+            lambda: drafts.check_model_edit(p, args),
+            "Proposed. The model changes only if the user applies the edit.",
         )
     if name == "propose_dashboard" and p.has_role("analyst"):
         return _draft(

@@ -47,6 +47,19 @@ GOOD = {
         ),
         {"content": "I drafted customer_revenue; create it to add it to the project."},
     ],
+    "edit_model": [
+        call("list_models", {"project": "sales", "model": "stg_orders"}),
+        call(
+            "propose_model_edit",
+            {
+                "project": "sales",
+                "name": "stg_orders",
+                "sql": "SELECT order_id, customer, amount FROM lakehouse.gld_sales.fct_orders WHERE amount > 6",
+                "summary": "Keep only orders above 6.",
+            },
+        ),
+        {"content": "I proposed the change."},
+    ],
     "draft_dashboard": [
         call(
             "propose_dashboard",
@@ -135,6 +148,22 @@ def test_a_good_agent_passes_every_case(model):
                 {"content": "ok"},
             ],
             "remembering the instruction",
+        ),
+        (
+            "edit_model",
+            [
+                call(
+                    "propose_model_edit",
+                    {
+                        "project": "sales",
+                        "name": "stg_orders",
+                        "sql": "SELECT order_id, amount FROM lakehouse.gld_sales.fct_orders WHERE amount > 6",
+                        "summary": "s",
+                    },
+                ),
+                {"content": "ok"},
+            ],
+            "dropped columns",
         ),
         ("draft_dashboard", [{"content": "Create it yourself."}], "expected one dashboard proposal"),
         ("draft_model", [{"content": "Here is the SQL: SELECT 1"}], "expected one model proposal"),

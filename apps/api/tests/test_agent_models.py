@@ -90,3 +90,81 @@ def test_drafts_are_checked_and_only_proposed(env):  # noqa: F811
     p = out["proposals"][0]
     r = env["req"]("POST", "/projects/sales/models", "engineer", json={k: p[k] for k in ("name", "sql", "description")})
     assert r.status_code == 201, r.text
+
+
+EDIT = "SELECT order_id, customer, amount FROM lakehouse.gld_sales.fct_orders WHERE amount > 6"
+BASE = "SELECT order_id, customer, amount FROM lakehouse.gld_sales.fct_orders"
+
+
+def _edit(**kw):
+    return call("propose_model_edit", {"project": "sales", "name": "stg_orders", "sql": EDIT, "summary": "s", **kw})
+
+
+def _proposed(env, **kw):  # noqa: F811
+    env["local"].script = [_edit(**kw), {"content": "done"}]
+    out = env["turn"]("engineer", "Change stg_orders").json()
+    text = next(m["content"] for m in env["local"].requests[-1]["messages"] if m["role"] == "tool")
+    return out["proposals"], text
+
+
+def test_edits_are_checked_and_applied_only_by_the_user(env):  # noqa: F811
+    _seed()
+    created = {"name": "rev", "sql": GOOD, "description": ""}
+    assert env["req"]("POST", "/projects/sales/models", "engineer", json=created).status_code == 201
+    for kw, msg in (
+        ({"project": "nope"}, "unknown project"),
+        ({"name": "nope"}, "not found"),
+        ({"sql": BASE + " ;"}, "same as the current SQL"),
+        ({"sql": "DROP TABLE x"}, "SELECT"),
+        ({"sql": "SELECT * FROM {{ ref('rev') }}"}, "cycle"),
+    ):
+        proposals, text = _proposed(env, **kw)
+        assert proposals == [] and text.startswith("Error") and msg in text, text
+    (p,), _ = _proposed(env)
+    assert p == {
+        "kind": "model_edit",
+        "project": "sales",
+        "name": "stg_orders",
+        "sql": EDIT,
+        "base_sql": BASE,
+        "summary": "s",
+        "removed_columns": [],
+        "broken_tests": [],
+    }
+    path = "/projects/sales/models/stg_orders"
+    assert env["req"]("GET", path, "engineer").json()["sql"] == BASE  # nothing changed yet
+    body = {"sql": p["sql"], "expected_sql": p["base_sql"]}
+    assert env["req"]("PUT", path, "analyst", json=body).status_code == 403
+    assert env["req"]("PUT", path, "engineer", json=body).json()["sql"] == EDIT
+    # Applying it again, or after somebody else's change, is refused instead of overwriting their work.
+    r = env["req"]("PUT", path, "engineer", json={**body, "sql": "SELECT 1 AS n"})
+    assert r.status_code == 409 and env["req"]("GET", path, "engineer").json()["sql"] == EDIT
+
+
+def test_an_edit_reports_what_it_breaks_and_long_models_are_not_edited(env):  # noqa: F811
+    from openlakehouse.db import SqlModel, session_scope
+
+    _seed()
+    tests = [{"type": "not_null", "column": "customer"}, {"type": "min_rows", "min_rows": 1}]
+    path = "/projects/sales/models/stg_orders"
+    assert env["req"]("PUT", path, "engineer", json={"tests": tests}).status_code == 200
+    (p,), _ = _proposed(env, sql="SELECT order_id, amount FROM lakehouse.gld_sales.fct_orders")
+    assert p["removed_columns"] == ["customer"] and [t["type"] for t in p["broken_tests"]] == ["not_null"]
+    with session_scope() as db:
+        m = db.query(SqlModel).one()
+        m.materialization, m.unique_key = "incremental", ["customer"]
+        db.commit()
+    proposals, text = _proposed(env, sql="SELECT order_id, amount FROM lakehouse.gld_sales.fct_orders")
+    assert proposals == [] and "unique key" in text
+    with session_scope() as db:
+        db.query(SqlModel).one().sql = BASE + " -- " + "x" * 4000
+        db.commit()
+    proposals, text = _proposed(env)
+    assert proposals == [] and "too long" in text
+
+
+def test_only_engineers_get_the_edit_tool(env):  # noqa: F811
+    env["local"].script = [_edit(), {"content": "no"}]
+    out = env["turn"]("analyst", "Change stg_orders").json()
+    names = {t["function"]["name"] for t in env["local"].requests[0]["tools"]}
+    assert "propose_model_edit" not in names and out["proposals"] == [] and out["steps"][0]["ok"] is False
