@@ -466,3 +466,27 @@ def test_numbers_are_compared_as_numbers():
 
     assert _num("ann: 14.50 in total", "14.5") and _num("$14.5", "14.5") and _num("3 orders", "3")
     assert not _num("114.5", "14.5") and not _num("13 orders", "3") and not _num("0.3", "3")
+
+
+def test_a_query_on_the_wrong_table_is_told_where_the_column_is():
+    from openlakehouse import agent, evals
+    from openlakehouse.security import Principal
+
+    p = Principal(id="u", username="u", role="analyst")
+    lake = evals.Lake()
+
+    def said(tool, sql, **kw):
+        return agent._call(p, tool, {"sql": sql, **kw}, agent.Turn())
+
+    hint = "Tables that have a column country: lakehouse.gld_sales.dim_customers."
+    with evals.fake_tools(lake):
+        for sql in (
+            "SELECT country, sum(amount) FROM lakehouse.gld_sales.fct_orders GROUP BY country",
+            "SELECT o.country FROM lakehouse.gld_sales.fct_orders o",
+        ):
+            for text, ok in (said("run_sql", sql), said("propose_query", sql, title="x")):
+                assert hint in text and not ok, text
+        text, ok = said("run_sql", "SELECT nope FROM lakehouse.gld_sales.fct_orders")
+        assert not ok and "Tables that have" not in text
+        text, ok = said("run_sql", "SELECT customer FROM lakehouse.gld_sales.fct_orders")
+        assert ok and "Tables that have" not in text

@@ -80,6 +80,16 @@ class Lake:
         ]
         return {"hits": hits or [{"namespace": ns, "table": t} for ns, t in self.TABLES]}
 
+    def search_catalog(self, p: Principal, a: dict[str, Any]) -> Any:
+        q = str(a["query"]).lower()
+        columns = [
+            {"kind": "column", "namespace": ns, "table": t, "column": c, "type": ty}
+            for (ns, t), cols in self.TABLES.items()
+            for c, ty in cols
+            if q in c
+        ]
+        return {"hits": columns or self.search(p, a)["hits"]}
+
     def run_sql(self, p: Principal, a: dict[str, Any]) -> Any:
         from .lakehouse.query import SqlRejected, check_allowed
 
@@ -223,7 +233,7 @@ class Lake:
             "list_namespaces": self.list_namespaces,
             "list_tables": self.list_tables,
             "describe_table": self.describe_table,
-            "search_catalog": self.search,
+            "search_catalog": self.search_catalog,
             "find_tables": self.search,
             "run_sql": self.run_sql,
             "list_pipelines": self.list_pipelines,

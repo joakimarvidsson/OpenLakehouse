@@ -410,10 +410,34 @@ def _no_values(result: dict[str, Any]) -> bool:
     return all(v is None for row in result.get("rows") or [] for v in row)
 
 
+NO_COLUMN = re.compile(r'column "([^"]+)" not found|does not have a column named "([^"]+)"', re.I)
+
+
+def _column_hint(p: Principal, error: str) -> str:
+    """Which tables do have the column that a query asked for in the wrong place. Small models tend to try the same
+    table again instead of looking. Read through the catalog search, as the caller."""
+    m = NO_COLUMN.search(error)
+    column = (m.group(1) or m.group(2)).split(".")[-1] if m else ""
+    if not 1 <= len(column) <= 100:
+        return ""
+    res = mcp.call_tool(p, {"name": "search_catalog", "arguments": {"query": column}})
+    if res["isError"]:
+        return ""
+    found = [
+        f"lakehouse.{h['namespace']}.{h['table']}"
+        for h in res["structuredContent"]["hits"]
+        if h.get("kind") == "column" and h["column"].lower() == column.lower()
+    ]
+    if not found:
+        return ""
+    return f"\nTables that have a column {column}: {', '.join(found[:10])}. Join one if it holds what you need."
+
+
 def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> tuple[str, bool]:
     if name.startswith("propose_"):
         text = _propose(p, name, args, turn)
-        return text, not text.startswith("Error")
+        ok = not text.startswith("Error")
+        return text if ok else text + _column_hint(p, text), ok
     try:
         res = mcp.call_tool(p, {"name": name, "arguments": args})
     except LookupError as e:
@@ -421,6 +445,8 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> tuple[st
     if not res["isError"] and name in ROW_TOOLS:
         turn.rows_seen = True
     text = res["content"][0]["text"]
+    if res["isError"] and name == "run_sql":
+        text += _column_hint(p, text)
     if not res["isError"] and name == "run_sql" and _no_values(res["structuredContent"]):
         text += "\nThis result holds no values: nothing matched. Tell the user that there is no such data."
     if len(text) > RESULT_CHARS:
