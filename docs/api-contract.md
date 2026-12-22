@@ -38,6 +38,7 @@ Tokens authenticate like a bearer session: `Authorization: Bearer olh_<id>_<secr
   (also probes the notebook server and MLflow, and in the full profile dagster, marquez, trino and spark, when configured)
   (full profile adds `dagster` and `marquez` entries; they are probed only when configured)
 - `GET /overview` → `{services, recent_runs:[Run], tables:[TableFreshness], recent_queries:[QueryHistory], alerts:[{level:"error"|"warning"|"info", message, at, link?}], resources:Compute}`
+- `GET /pipelines/failing?days=30` → `[{pipeline, environment, run_id, error, failed_at, since, failed_runs, explanation}]`: pipelines whose latest finished run failed
   - `TableFreshness = {namespace, table, layer:"bronze"|"silver"|"gold"|"platform"|"other", last_updated, current_snapshot_id, total_records}`
 - `GET /compute` → `{cpu_count, cpu_percent, load_avg:[1,5,15], mem_total, mem_used, disk_total, disk_used, gpus:[{index, name, memory_total, memory_used, utilization}], gpu_note, workers:[{name, kind, status, running}], queue:{running, queued}, limits:{max_concurrent_runs, query_timeout_s, max_result_rows}}`
 - `GET /capabilities` → `[{area, feature, status:"implemented"|"partial"|"planned"|"unsupported", milestone, note}]`

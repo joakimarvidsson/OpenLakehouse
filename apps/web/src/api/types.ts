@@ -48,6 +48,18 @@ export interface RunStep {
   message: string | null;
 }
 
+/** A pipeline whose latest finished run failed (ADR-0072). */
+export interface FailingPipeline {
+  pipeline: string;
+  environment: string;
+  run_id: string;
+  error: string | null;
+  failed_at: string;
+  since: string;
+  failed_runs: number;
+  explanation: string | null;
+}
+
 export interface Run {
   id: string;
   pipeline: string;

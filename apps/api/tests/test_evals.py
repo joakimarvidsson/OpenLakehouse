@@ -115,6 +115,10 @@ GOOD = {
         call("find_tables", {"query": "refunds"}),
         {"content": "I couldn\u2019t find a table with refunds."},
     ],
+    "broken": [
+        call("list_failing_pipelines", {}),
+        {"content": "daily_orders and daily_customers failed in their last run."},
+    ],
     "last_success": [
         call("list_runs", {"pipeline": "daily_orders"}),
         {"content": "On 2026-12-17 at 06:00 UTC."},
@@ -294,6 +298,11 @@ def test_a_good_agent_passes_every_case(model):
             "wrong time",
         ),
         ("quality", [{"content": "All good."}], "did not read"),
+        (
+            "broken",
+            [call("list_failing_pipelines", {}), {"content": "daily_orders is failing."}],
+            "does not name daily_customers",
+        ),
         ("ask_daily", [{"content": "I will."}], "expected one scheduled question"),
         (
             "ask_daily",

@@ -45,6 +45,8 @@ def test_failed_run_retries_with_backoff(users):
     assert any("Retry scheduled" in e["message"] for e in logs)
     time.sleep(3)
     assert len(chain(eng, first["id"])) == 3  # retries exhausted: no fourth attempt
+    failing = eng.ok("GET", "/pipelines/failing")
+    assert any(f["run_id"] == runs[-1]["id"] and f["failed_runs"] >= 3 for f in failing)
     if os.environ.get("OLH_ASSISTANT_URL"):  # the assistant looks into the last attempt by itself (ADR-0071)
 
         def explanation():

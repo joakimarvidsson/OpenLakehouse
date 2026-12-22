@@ -55,6 +55,19 @@ class ExplanationOut(BaseModel):
     created_at: datetime
 
 
+class FailingPipeline(BaseModel):
+    """A pipeline whose latest finished run failed (ADR-0072)."""
+
+    pipeline: str
+    environment: str
+    run_id: str
+    error: str | None
+    failed_at: datetime
+    since: datetime  # the first failure after the last success
+    failed_runs: int
+    explanation: str | None = None  # written by the assistant (ADR-0071)
+
+
 class RunOut(BaseModel):
     id: str
     pipeline: str
