@@ -80,21 +80,25 @@ def main(argv: list[str] | None = None) -> None:
     elif args.cmd == "eval-agent":
         from . import evals
 
+        done: list[evals.CaseResult] = []
+
+        def on_result(r: evals.CaseResult) -> None:
+            print(f"{'PASS' if r.passed else 'FAIL'}  {r.id:<16} {r.seconds:>6.1f}s  {r.reason}", flush=True)
+            done.append(r)
+            if args.json_out:  # after every case: a full run takes an hour or more on a CPU and may be stopped
+                with open(args.json_out, "w") as f:
+                    f.write(evals.dumps(evals.summarise(done)))
+
         try:
             report = evals.run_suite(
                 args.case,
                 args.repeat,
-                on_result=lambda r: print(
-                    f"{'PASS' if r.passed else 'FAIL'}  {r.id:<16} {r.seconds:>6.1f}s  {r.reason}", flush=True
-                ),
+                on_result=on_result,
                 all_questions=args.all_questions,
             )
         except ValueError as e:
             raise SystemExit(str(e)) from None
         print(evals.format_report(report).splitlines()[-1])
-        if args.json_out:
-            with open(args.json_out, "w") as f:
-                f.write(evals.dumps(report))
         if report["score"] < args.min_score:
             raise SystemExit(1)
     elif args.cmd == "reset-password":

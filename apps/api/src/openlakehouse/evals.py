@@ -832,6 +832,10 @@ def run_suite(
                 results.append(r)
                 if on_result:
                     on_result(r)
+    return summarise(results)
+
+
+def summarise(results: list[CaseResult]) -> dict[str, Any]:
     passed = sum(r.passed for r in results)
     by_cat: dict[str, list[bool]] = {}
     by_case: dict[str, list[bool]] = {}
