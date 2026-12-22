@@ -9,6 +9,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-22
+
 ### Fixed
 - The assistant proposes a schedule even when you do not name it: it takes the pipeline's name.
 - The assistant checks the numbers in its answers against what it looked up (ADR-0067). If a number is not there, it has to
