@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import logging
 import threading
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
+from typing import Any
 
 from sqlalchemy import select
 
@@ -26,6 +28,21 @@ MIN_INTERVAL = timedelta(hours=1)  # a local model can take minutes per answer
 _pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="olh-ask")
 _inflight: set[str] = set()
 _lock = threading.Lock()
+
+
+def submit(key: str, fn: Callable[..., None], *args: Any) -> bool:
+    """Queue background work for the assistant unless the same work is waiting or running."""
+    with _lock:
+        if key in _inflight:
+            return False
+        _inflight.add(key)
+    _pool.submit(fn, *args)
+    return True
+
+
+def finished(key: str) -> None:
+    with _lock:
+        _inflight.discard(key)
 
 
 def check_cron(cron: str, timezone: str, now: datetime | None = None) -> datetime:
@@ -73,8 +90,7 @@ def run_task(task_id: str) -> None:
         log.exception("scheduled question %s failed", task_id)
         error = str(e)[:1000] or type(e).__name__
     finally:
-        with _lock:
-            _inflight.discard(task_id)
+        finished(task_id)
     with session_scope() as db:
         t = db.get(AgentTask, task_id)
         if t is not None:  # it may have been deleted meanwhile
@@ -94,12 +110,6 @@ def fire_due_tasks(now: datetime | None = None) -> list[str]:
     with session_scope() as db:
         for t in db.scalars(select(AgentTask).where(AgentTask.enabled, AgentTask.next_run_at <= now)):
             t.next_run_at = Cron.parse(t.cron).next_after(now, t.timezone)
-            with _lock:
-                if t.id in _inflight:
-                    continue
-                _inflight.add(t.id)
             queued.append(t.id)
         db.commit()
-    for i in queued:
-        _pool.submit(run_task, i)
-    return queued
+    return [i for i in queued if submit(i, run_task, i)]

@@ -381,6 +381,13 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "ai",
+        "Failed runs explained without asking",
+        "implemented",
+        "M9",
+        "ADR-0071: after the last attempt of a run nobody started by hand; local model only, as a viewer",
+    ),
+    _c(
+        "ai",
         "What uses a table or column, for people and agents",
         "implemented",
         "M9",

@@ -37,6 +37,9 @@ use your own server, start it with `OLLAMA_CONTEXT_LENGTH=16384`: with Ollama's 
 Reasoning is off for the local model (`OLH_ASSISTANT_REASONING_EFFORT=none`): thinking models on CPU take minutes
 per answer otherwise. On a GPU set it to `low`, `medium` or `high`.
 
+The assistant also explains failed runs that nobody started by hand, always with the local model (ADR-0071). Set
+`OLH_ASSISTANT_EXPLAIN_FAILURES=false` if you don't want that load on the machine.
+
 ## Free cloud fallbacks (opt-in)
 
 Add the provider to `OLH_ASSISTANT_FALLBACKS` (comma-separated, tried in order) **and** set its key in `.env`, then

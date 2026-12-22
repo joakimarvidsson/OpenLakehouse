@@ -7,9 +7,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session, selectinload
 
-from ..db import PipelineRun, RunLog, get_db
+from ..db import PipelineRun, RunExplanation, RunLog, get_db
 from ..pipelines.runner import runner
-from ..schemas import RunOut, run_out
+from ..schemas import ExplanationOut, RunOut, run_out
 from ..security import Engineer, Viewer, audit
 
 router = APIRouter(prefix="/pipelines", tags=["pipelines"])
@@ -92,7 +92,11 @@ def get_run(run_id: str, p: Viewer, db: Annotated[Session, Depends(get_db)]) -> 
     run = db.scalar(select(PipelineRun).options(selectinload(PipelineRun.steps)).where(PipelineRun.id == run_id))
     if run is None:
         raise HTTPException(404, "Run not found")
-    return run_out(run)
+    out = run_out(run)
+    e = db.get(RunExplanation, run_id)
+    if e is not None and e.text:
+        out.explanation = ExplanationOut(text=e.text, model=e.model, same_as=e.same_as, created_at=e.created_at)
+    return out
 
 
 @router.get("/runs/{run_id}/logs")

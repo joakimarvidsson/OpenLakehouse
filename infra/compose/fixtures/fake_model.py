@@ -12,8 +12,10 @@ the platform built the prompt from the live catalog:
   table documentation      -> "The <column> column." for every column listed in the request (ADR-0046)
   agent requests (tools)   -> "how many feature rows": a run_sql tool call, then an answer quoting the row count
                               from the tool result; "refresh markets": a propose_pipeline_run tool call
+  failed runs (ADR-0071)   -> a get_run tool call, then "The run stopped with: <its error>"
 
 GET /last returns the most recent request body, so tests can check what the platform sent to the model.
+Requests about failed runs are left out: the platform sends those by itself, at any moment.
 """
 
 from __future__ import annotations
@@ -25,6 +27,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 TABLE = "lakehouse.gld_markets.fct_daily_features"
 LAST: dict = {}
+FAILED_RUN = re.compile(r"^Run (\w+) of the pipeline \S+ failed\.")
+
+
+def first_question(messages: list[dict]) -> str:
+    return next((m["content"] for m in messages if m["role"] == "user"), "")
 
 
 def agent_step(messages: list[dict], tools: list[dict]) -> dict:
@@ -37,9 +44,13 @@ def agent_step(messages: list[dict], tools: list[dict]) -> dict:
             data = json.loads(results[-1]["content"])
         except ValueError:
             return {"content": f"The tool failed: {results[-1]['content'][:200]}"}
+        if FAILED_RUN.match(first_question(messages)):
+            return {"content": f"The run stopped with: {data['run']['error']}"}
         if "rows" in data:
             return {"content": f"{TABLE} has {data['rows'][0][0]} rows."}
         return {"content": "Done: " + results[-1]["content"][:200]}
+    if (m := FAILED_RUN.match(first_question(messages))) and "get_run" in names:
+        return {"content": None, "tool_calls": [_call("get_run", {"run_id": m.group(1)})]}
     if "how many feature rows" in question and "run_sql" in names:
         args = {"sql": f"SELECT count(*) AS n FROM {TABLE}"}
         return {"content": None, "tool_calls": [_call("run_sql", args)]}
@@ -115,8 +126,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"data": data, "model": body.get("model")})
         if self.path != "/v1/chat/completions":
             return self._send(404, {"error": "not found"})
-        LAST.clear()
-        LAST.update(body)
+        if not FAILED_RUN.match(first_question(body.get("messages", []))):
+            LAST.clear()
+            LAST.update(body)
         if body.get("tools") or any(m.get("role") == "tool" for m in body.get("messages", [])):
             msg = agent_step(body.get("messages", []), body.get("tools") or [])
         else:

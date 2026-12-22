@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import time
 
 PIPELINE = "markets_medallion"
@@ -44,6 +45,14 @@ def test_failed_run_retries_with_backoff(users):
     assert any("Retry scheduled" in e["message"] for e in logs)
     time.sleep(3)
     assert len(chain(eng, first["id"])) == 3  # retries exhausted: no fourth attempt
+    if os.environ.get("OLH_ASSISTANT_URL"):  # the assistant looks into the last attempt by itself (ADR-0071)
+
+        def explanation():
+            return eng.ok("GET", f"/pipelines/runs/{runs[-1]['id']}")["explanation"]
+
+        e = wait_for(explanation, 90, "the assistant's explanation of the failed run")
+        assert e["text"].startswith("The run stopped with: ingest_bronze:")
+        assert all(eng.ok("GET", f"/pipelines/runs/{r['id']}")["explanation"] is None for r in runs[:2])
 
 
 def test_pending_retry_can_be_cancelled(users):

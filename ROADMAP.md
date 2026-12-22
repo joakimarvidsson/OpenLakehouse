@@ -155,5 +155,6 @@ Done (ADR-0068): what uses a table or column, for people and agents. Tests: `tes
 Done (ADR-0069): questions the assistant answers on a schedule. Tests: `test_agent_tasks.py`, `ScheduledQuestions.test.tsx`.
 Done (ADR-0070): scheduled answers on the home page, and schedules the assistant proposes. Tests: `test_agent_tasks.py`,
 `ScheduledAnswers.test.tsx`, `Agent.test.tsx`.
+Done (ADR-0071): failed runs explained without asking. Tests: `test_failures.py`, `RunDetail.test.tsx`, e2e `test_04`.
 1. Record eval scores per tier (needs a host with more memory for medium and large). `mimo-v2.6:9b` was compared with the
    small tier on 2026-12-22 and is no better, so the tier stays.

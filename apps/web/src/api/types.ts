@@ -59,6 +59,8 @@ export interface Run {
   finished_at: string | null;
   error: string | null;
   steps: RunStep[];
+  /** Why it failed, as the assistant found out without being asked (ADR-0071); only on a single run. */
+  explanation?: { text: string; model: string | null; same_as: string | null; created_at: string } | null;
   // Orchestration fields (optional so older payloads and fixtures still type-check).
   trigger?: RunTrigger;
   /** 1-based attempt number; a run with max_retries=N can have up to N+1 attempts. */
