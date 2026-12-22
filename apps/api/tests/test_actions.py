@@ -381,6 +381,84 @@ def test_model_test_requests_are_checked_when_made(env, args, msg):
     assert env["client"].get("/api/actions", headers=auth(env)).json() == []
 
 
+# ---- new SQL models and dashboards (ADR-0060) ------------------------------------------------------------------------
+
+REVENUE = "SELECT symbol, max(close_usd) AS top FROM {{ ref('daily_close') }} GROUP BY symbol"
+
+
+def test_a_sql_model_is_created_only_after_approval(env):
+    from openlakehouse.db import SqlModel, session_scope
+
+    _model()
+    tok = connect(env)
+    args = {"project": "markets", "name": "top_close", "sql": REVENUE + ";", "description": "Top close"}
+    for bad, msg in (
+        ({"project": "nope"}, "unknown project"),
+        ({"name": "daily_close"}, "already exists"),
+        ({"sql": "DROP TABLE x"}, "SELECT"),
+        ({"sql": "SELECT * FROM {{ ref('nope') }}"}, "unknown model"),
+    ):
+        r = tool(env, tok, "request_sql_model", **{**args, **bad}, reason="x")["result"]
+        assert r["isError"] and msg in r["content"][0]["text"], r
+    req = tool(env, tok, "request_sql_model", **args, reason="asked for it")["result"]["structuredContent"]
+    assert req["status"] == "pending"
+    with session_scope() as db:
+        assert [m.name for m in db.query(SqlModel)] == ["daily_close"]
+    r = env["client"].post(f"/api/actions/{req['id']}/approve", headers=auth(env))
+    assert r.json()["status"] == "approved" and r.json()["result"] == {"model": "markets/top_close"}, r.text
+    with session_scope() as db:
+        m = db.query(SqlModel).filter_by(name="top_close").one()
+        assert (m.sql, m.namespace, m.created_by) == (REVENUE, "mdl_markets", "ana")
+
+
+def test_a_model_name_taken_while_waiting_fails_the_approval(env):
+    _model()
+    tok = connect(env)
+    args = {"project": "markets", "name": "top_close", "sql": REVENUE, "reason": "x"}
+    ids = [tool(env, tok, "request_sql_model", **args)["result"]["structuredContent"]["id"] for _ in range(2)]
+    states = [env["client"].post(f"/api/actions/{i}/approve", headers=auth(env)).json() for i in ids]
+    assert [s["status"] for s in states] == ["approved", "failed"] and "already exists" in states[1]["result"]["error"]
+
+
+def test_a_dashboard_is_created_only_after_approval(env, monkeypatch):
+    from openlakehouse.lakehouse.query import QueryResult
+    from openlakehouse.routers import mcp as mcp_routes
+
+    ran = []
+
+    class FakeQueries:
+        def execute(self, sql, access, limit, query_id=None, timeout_s=None, params=None, principal=None):
+            ran.append((sql, access, limit, principal.username))
+            return QueryResult(
+                query_id=query_id or "q",
+                columns=[{"name": "n", "type": "BIGINT"}],
+                rows=[[42]],
+                row_count=1,
+                truncated=False,
+                elapsed_ms=3,
+                statement_type="select",
+            )
+
+    monkeypatch.setattr(mcp_routes, "query_service", lambda: FakeQueries())
+    tok = connect(env)
+    sql = "SELECT count(*) AS n FROM lakehouse.gld_markets.daily_close"
+    good = {"title": "Rows", "sql": sql, "chart": "kpi", "y": ["n"]}
+    for w, msg in (({**good, "y": ["m"]}, "not columns"), ({**good, "sql": "DROP TABLE x"}, "read-only")):
+        r = tool(env, tok, "request_dashboard", name="Prices", widgets=[w], reason="x")["result"]
+        assert r["isError"] and msg in r["content"][0]["text"], r
+    ran.clear()
+    req = tool(env, tok, "request_dashboard", name="Prices", widgets=[good], reason="overview")["result"]
+    assert "42" not in req["content"][0]["text"]
+    req = req["structuredContent"]
+    assert ran == [(sql, "read", 1, "ana")] and req["status"] == "pending"
+    c = env["client"]
+    assert c.get("/api/dashboards", headers=auth(env)).json() == []
+    r = c.post(f"/api/actions/{req['id']}/approve", headers=auth(env)).json()
+    assert r["status"] == "approved", r
+    d = c.get(f"/api/dashboards/{r['result']['dashboard_id']}", headers=auth(env)).json()
+    assert (d["name"], d["created_by"], [w["sql"] for w in d["widgets"]]) == ("Prices", "ana", [sql])
+
+
 # ---- "always allow" rules (ADR-0056) ---------------------------------------------------------------------------------
 
 

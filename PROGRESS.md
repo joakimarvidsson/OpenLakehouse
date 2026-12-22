@@ -43,7 +43,9 @@ the engineer clicks Create model. New eval case `draft_model`. Real run 2026-12-
 Step 15 (ADR-0059): the agent drafts dashboards (`propose_dashboard`, analysts and above, every widget query run and its
 chart fields checked); the user clicks Create dashboard. New eval case `draft_dashboard`. `test_agent_dashboards.py` (3),
 `test_evals.py`, `Agent.test.tsx`.
-Next (ROADMAP M9): MCP requests to create SQL models and dashboards; more eval cases.
+Step 16 (ADR-0060): MCP `request_sql_model` and `request_dashboard`; draft checks shared in `drafts.py`. `test_actions.py`
+(+3), e2e dashboard request in `test_13_mcp.py`, `AppRequests.test.tsx`.
+Next (ROADMAP M9): more eval cases; edits to existing SQL models and dashboards as proposals.
 
 Release 1.1.0 published 2026-12-18 (tag `v1.1.0`, release run 50332761489). 1.0.0 and 1.0.1 were never published; 1.0.1's arm64 web image failed the scan on Alpine
 busybox CVEs whose arm64 fix lagged): web image moved to Debian trixie (ADR-0050; local amd64 build, smoke test and

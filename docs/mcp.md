@@ -125,6 +125,8 @@ changes (scope `mcp:write`, shown on the consent page):
 | `request_table_docs` | engineer | Files a request to set a table description and/or column descriptions |
 | `request_schedule` | engineer | Files a request to schedule a pipeline on a cron expression (ADR-0054) |
 | `request_model_tests` | engineer | Files a request to add data tests to a SQL model (ADR-0054) |
+| `request_sql_model` | engineer | Files a request to create a SQL model in a project (ADR-0060) |
+| `request_dashboard` | engineer | Files a request to create a dashboard of 1 to 6 widgets; runs each query once to check it (ADR-0060) |
 | `get_request` | viewer | Status of a request: pending, approved (with the result, e.g. a run id), rejected, failed, expired |
 
 Nothing changes when the tool is called. The request appears on the **Assistant** page under **Requests from

@@ -35,6 +35,7 @@ from sqlalchemy import select
 from .. import __version__, oauth
 from ..config import PROD, get_settings
 from ..db import QueryHistory, RunLog, session_scope
+from ..drafts import WIDGETS_SCHEMA
 from ..lakehouse.query import SqlRejected, query_service
 from ..security import Principal, audit, current_principal
 from . import catalog as catalog_routes
@@ -303,6 +304,22 @@ def _request_model_tests(p: Principal, a: dict[str, Any]) -> Any:
         return _request_view(row)
 
 
+def _request_sql_model(p: Principal, a: dict[str, Any]) -> Any:
+    from .. import actions, drafts
+
+    payload = drafts.check_model(p, a)
+    with session_scope() as db:
+        return _request_view(actions.create(p, "sql_model", payload, str(a["reason"]), db))
+
+
+def _request_dashboard(p: Principal, a: dict[str, Any]) -> Any:
+    from .. import actions, drafts
+
+    payload = drafts.check_dashboard(p, a)
+    with session_scope() as db:
+        return _request_view(actions.create(p, "dashboard", payload, str(a["reason"]), db))
+
+
 def _list_models(p: Principal, a: dict[str, Any]) -> Any:
     from .. import suggest_tests
     from ..db import Project, SqlModel
@@ -422,6 +439,45 @@ WRITE_TOOLS: tuple[Tool, ...] = (
             ["project", "model", "tests", "reason"],
         ),
         _request_model_tests,
+        write=True,
+    ),
+    Tool(
+        "request_sql_model",
+        "Request a new SQL model",
+        "Ask the user to create a SQL model: one SELECT that the project's build materialises as a table. Use "
+        "list_models for projects and existing models, which the SQL references as {{ ref('name') }}. The draft is "
+        "checked now and the model is created only when the user approves.",
+        "engineer",
+        _obj(
+            {
+                "project": {"type": "string", "minLength": 1, "maxLength": 128},
+                "name": {"type": "string", "minLength": 1, "maxLength": 63},
+                "sql": {"type": "string", "minLength": 1, "maxLength": 20_000},
+                "description": {"type": "string", "maxLength": 1000},
+                "reason": _REASON,
+            },
+            ["project", "name", "sql", "reason"],
+        ),
+        _request_sql_model,
+        write=True,
+    ),
+    Tool(
+        "request_dashboard",
+        "Request a new dashboard",
+        "Ask the user to create a dashboard of 1 to 6 widgets, each a read-only DuckDB query and how to draw it. "
+        "Every query is run once now to check it, and chart fields must be columns of its result. The dashboard is "
+        "created only when the user approves.",
+        "engineer",
+        _obj(
+            {
+                "name": {"type": "string", "minLength": 1, "maxLength": 128},
+                "description": {"type": "string", "maxLength": 1000},
+                "widgets": WIDGETS_SCHEMA,
+                "reason": _REASON,
+            },
+            ["name", "widgets", "reason"],
+        ),
+        _request_dashboard,
         write=True,
     ),
     Tool(

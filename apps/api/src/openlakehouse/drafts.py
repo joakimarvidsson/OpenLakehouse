@@ -1,0 +1,123 @@
+"""Checks for SQL models and dashboards that a model drafted (ADR-0058, ADR-0059, ADR-0060).
+
+Used by the workspace agent's proposals and by the MCP request tools. A check returns the draft to show the user, or
+raises ``ValueError`` with what to fix. It reads the platform only through MCP tools, as the caller, so role checks
+and audit apply, and it never returns row values.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from .security import Principal
+
+MAX_WIDGETS = 6
+WIDGETS_SCHEMA: dict[str, Any] = {
+    "type": "array",
+    "minItems": 1,
+    "maxItems": MAX_WIDGETS,
+    "items": {
+        "type": "object",
+        "properties": {
+            "title": {"type": "string", "minLength": 1, "maxLength": 128},
+            "sql": {"type": "string", "minLength": 1, "maxLength": 20000},
+            "chart": {"type": "string", "enum": ["kpi", "bar", "line", "area", "scatter", "table"]},
+            "x": {"type": "string", "description": "Column on the x axis (not for kpi or table)"},
+            "y": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Value columns; for a kpi, the one value column",
+            },
+        },
+        "required": ["title", "sql", "chart"],
+    },
+}
+
+
+def _line(v: Any, limit: int) -> str:
+    return " ".join(str(v or "").split())[:limit]
+
+
+def _tool(p: Principal, name: str, args: dict[str, Any]) -> dict[str, Any]:
+    from .routers import mcp
+
+    res = mcp.call_tool(p, {"name": name, "arguments": args})
+    if res["isError"]:
+        raise ValueError(res["content"][0]["text"])
+    return res["structuredContent"]
+
+
+def check_model(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
+    """A new SQL model, checked the way ``POST /projects/{project}/models`` will."""
+    from . import transform as tf
+
+    project = str(args.get("project") or "").strip()
+    sql = str(args.get("sql") or "").strip().rstrip(";").strip()
+    data = _tool(p, "list_models", {"project": project})
+    if project not in data["projects"]:
+        raise ValueError(f"unknown project {project!r}; projects are {data['projects']}")
+    name = tf.validate_name(str(args.get("name") or ""))
+    existing = [
+        tf.ModelDef(name=m["model"], namespace=m["table"].split(".")[0], sql="SELECT 1") for m in data["models"]
+    ]
+    if any(m.name == name for m in existing):
+        raise ValueError(f"model {name!r} already exists in project {project!r}; choose another name")
+    tf.plan([*existing, tf.ModelDef(name=name, namespace=tf.default_namespace(project), sql=sql)])
+    return {"project": project, "name": name, "sql": sql, "description": _line(args.get("description"), 1000)}
+
+
+def _widget(p: Principal, w: Any) -> dict[str, Any]:
+    """One checked widget. Raises ValueError with what to fix. No row values are returned to the model."""
+    from pydantic import ValidationError
+
+    from .dashboards import ChartSpec, check_widget_sql
+
+    if not isinstance(w, dict):
+        raise ValueError("a widget is an object with title, sql and chart")
+    title = _line(w.get("title"), 128)
+    sql = str(w.get("sql") or "").strip().rstrip(";").strip()
+    if not title or not sql:
+        raise ValueError("title and sql are required")
+    y = w.get("y") or []
+    try:
+        chart = ChartSpec(type=w.get("chart") or "table", x=w.get("x"), y=[y] if isinstance(y, str) else y)
+    except ValidationError as e:
+        raise ValueError(e.errors()[0]["msg"]) from None
+    check_widget_sql(sql, "duckdb", "read", set())
+    columns = [c["name"] for c in _tool(p, "run_sql", {"sql": sql, "limit": 1})["columns"]]
+    missing = [f for f in [chart.x, *chart.y] if f and f not in columns]
+    if missing:
+        raise ValueError(f"chart fields {missing} are not columns of its query; the columns are {columns}")
+    return {"title": title, "sql": sql, "chart": chart.model_dump()}
+
+
+def _layout(widgets: list[dict[str, Any]]) -> None:
+    """Place widgets left to right on the 12-column grid: small KPI tiles first, then charts two to a row."""
+    widgets.sort(key=lambda w: w["chart"]["type"] != "kpi")  # stable: keeps the drafted order otherwise
+    x = y = row_h = 0
+    for w in widgets:
+        width, height = (3, 2) if w["chart"]["type"] == "kpi" else (6, 4)
+        if x + width > 12 or (row_h and row_h != height):
+            x, y = 0, y + row_h
+        w["position"] = {"x": x, "y": y, "w": width, "h": height}
+        x, row_h = x + width, height
+
+
+def check_dashboard(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
+    """A new dashboard. Every widget query is run as the caller, and all problems are reported together."""
+    name = _line(args.get("name"), 128)
+    drafts = args.get("widgets")
+    if not name:
+        raise ValueError("name is required")
+    if not isinstance(drafts, list) or not 1 <= len(drafts) <= MAX_WIDGETS:
+        raise ValueError(f"widgets is a list of 1 to {MAX_WIDGETS} widgets")
+    widgets, errors = [], []
+    for i, w in enumerate(drafts, 1):
+        try:
+            widgets.append(_widget(p, w))
+        except ValueError as e:
+            errors.append(f"widget {i}: {e}")
+    if errors:
+        raise ValueError("the draft was not accepted. " + "; ".join(errors))
+    _layout(widgets)
+    return {"name": name, "description": _line(args.get("description"), 1000), "widgets": widgets}

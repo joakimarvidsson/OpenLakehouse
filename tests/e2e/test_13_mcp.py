@@ -338,3 +338,24 @@ def test_write_tools_only_request_and_the_user_approves(users):
     finally:
         if done.get("result", {}).get("schedule_id"):
             eng.ok("DELETE", f"/schedules/{done['result']['schedule_id']}")
+    # ADR-0060: a dashboard request runs its queries now, and approving it creates the dashboard as the engineer.
+    widget = {
+        "title": "Rows",
+        "sql": f"SELECT count(*) AS n FROM lakehouse.{GOLD_NS}.{GOLD_TABLE}",
+        "chart": "kpi",
+        "y": ["n"],
+    }
+    board = f"e2e agent dashboard {uuid.uuid4().hex[:6]}"
+    bad = m.call("request_dashboard", name=board, widgets=[{**widget, "y": ["missing"]}], reason="e2e")
+    assert bad.get("isError") and "not columns" in bad["content"][0]["text"], bad
+    dreq = m.call("request_dashboard", name=board, widgets=[widget], reason="e2e")
+    assert not dreq.get("isError"), dreq
+    assert not any(d["name"] == board for d in eng.ok("GET", "/dashboards"))
+    done = eng.ok("POST", f"/actions/{dreq['structuredContent']['id']}/approve")
+    assert done["status"] == "approved", done
+    did = done["result"]["dashboard_id"]
+    try:
+        (res,) = eng.ok("POST", f"/dashboards/{did}/refresh", json={})["results"].values()
+        assert res["status"] == "ok" and res["rows"][0][0] > 0, res
+    finally:
+        eng.ok("DELETE", f"/dashboards/{did}")

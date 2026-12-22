@@ -1074,7 +1074,7 @@ export interface OAuthAuthorizeCheck {
 /** A change a connected app asked for through an MCP write tool (ADR-0052). */
 export interface ActionRequest {
   id: string;
-  kind: "pipeline_run" | "table_docs" | "schedule" | "model_tests";
+  kind: "pipeline_run" | "table_docs" | "schedule" | "model_tests" | "sql_model" | "dashboard";
   client: string;
   requester: string;
   payload: Record<string, unknown>;
