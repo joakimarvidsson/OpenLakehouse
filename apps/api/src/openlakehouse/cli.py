@@ -46,6 +46,9 @@ def main(argv: list[str] | None = None) -> None:
     ev = sub.add_parser("eval-agent", help="score the configured model on the workspace agent's tasks (ADR-0055)")
     ev.add_argument("--case", action="append", help="run only this case (repeatable)")
     ev.add_argument("--repeat", type=int, default=1, help="run each case N times")
+    ev.add_argument(
+        "--all-questions", action="store_true", help="ask every wording of each case, not only the first (ADR-0064)"
+    )
     ev.add_argument("--json", dest="json_out", help="also write the full report to this file")
     ev.add_argument("--min-score", type=float, default=0.0, help="exit 1 when the score is below this (0 to 1)")
     args = ap.parse_args(argv)
@@ -84,6 +87,7 @@ def main(argv: list[str] | None = None) -> None:
                 on_result=lambda r: print(
                     f"{'PASS' if r.passed else 'FAIL'}  {r.id:<16} {r.seconds:>6.1f}s  {r.reason}", flush=True
                 ),
+                all_questions=args.all_questions,
             )
         except ValueError as e:
             raise SystemExit(str(e)) from None

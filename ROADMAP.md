@@ -144,4 +144,9 @@ Done (ADR-0061): the agent proposes edits to SQL models as a diff. Tests: `test_
 Done (ADR-0062): the agent proposes adding and changing dashboard widgets. Tests: `test_agent_dashboards.py`,
 `Agent.test.tsx`.
 Done (ADR-0063): the local model is warmed when the Assistant page opens. Tests: `test_agent_warm.py`, `Agent.test.tsx`.
-1. More eval cases, and a larger set of questions per case.
+Done (ADR-0064): 20 agent eval cases with three wordings each. Tests: `test_evals.py`.
+Done (ADR-0065): the agent proposes schedules, data tests and table descriptions. Tests: `test_agent_changes.py`,
+`Agent.test.tsx`.
+Done (ADR-0066): data quality issues across tables, for people and agents. Tests: `test_quality_issues.py`,
+`QualityIssues.test.tsx`.
+1. Record eval scores per tier, and compare the small tier with `mimo-v2.6:9b` (model list re-checked 2026-12-22).

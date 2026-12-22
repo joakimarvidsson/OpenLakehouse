@@ -215,6 +215,10 @@ def test_lineage_and_quality(users):
     assert len(pandera) >= 20 and set(pandera.values()) == {"passed"}
     gq = v.ok("GET", "/catalog/tables/gld_markets/fct_daily_features/quality", params={"limit": 500})
     assert any(c["check"].startswith("pandera: ret_1d_xs_rank: in_range(min_value=0, max_value=1") for c in gq)
+    # Across all tables (ADR-0066), only checks whose latest result did not pass are listed.
+    issues = v.ok("GET", "/catalog/quality-issues")
+    assert all(i["status"] != "passed" and i["since"] for i in issues)
+    assert not any(i["table"] == "ohlcv_daily" and i["check"].startswith("pandera: ") for i in issues)
     ol = v.ok("GET", "/lineage/openlineage")
     assert ol and ol[0]["eventType"] == "COMPLETE" and ol[0]["job"]["namespace"] == "openlakehouse"
 

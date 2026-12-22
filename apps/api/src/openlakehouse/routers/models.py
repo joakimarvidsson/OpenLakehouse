@@ -50,6 +50,8 @@ class ModelPatch(BaseModel):
     unique_key: list[str] | None = Field(None, max_length=8)
     # The SQL this change was based on (ADR-0061): the update is refused if someone changed the model meanwhile.
     expected_sql: str | None = Field(None, max_length=200_000)
+    # Tests to add to the ones the model has now (ADR-0065); tests it already has are skipped.
+    add_tests: list[dict[str, Any]] | None = Field(None, max_length=50)
 
 
 class BuildIn(BaseModel):
@@ -178,6 +180,12 @@ def update_model(project: str, name: str, body: ModelPatch, p: Engineer, db: DB)
         row.description = body.description
     if body.tests is not None:
         row.tests = _tests(body.tests)
+    if body.add_tests:
+        have = _tests(row.tests or [])
+        row.tests = [*have, *(t for t in _tests(body.add_tests) if t not in have)]
+        if len(row.tests) > 50:
+            db.rollback()
+            raise HTTPException(422, "A model can have at most 50 tests")
     if body.materialization is not None or body.unique_key is not None:
         mat = body.materialization if body.materialization is not None else row.materialization
         keys = body.unique_key if body.unique_key is not None else (row.unique_key or [])

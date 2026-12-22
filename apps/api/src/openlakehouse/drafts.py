@@ -1,4 +1,4 @@
-"""Checks for SQL models and dashboards that a model drafted (ADR-0058, ADR-0059, ADR-0060).
+"""Checks for changes that a model drafted: SQL models, dashboards, schedules, tests, docs (ADR-0058 to 0065).
 
 Used by the workspace agent's proposals and by the MCP request tools. A check returns the draft to show the user, or
 raises ``ValueError`` with what to fix. It reads the platform only through MCP tools, as the caller, so role checks
@@ -41,10 +41,29 @@ def _line(v: Any, limit: int) -> str:
 def _tool(p: Principal, name: str, args: dict[str, Any]) -> dict[str, Any]:
     from .routers import mcp
 
-    res = mcp.call_tool(p, {"name": name, "arguments": args})
+    try:
+        res = mcp.call_tool(p, {"name": name, "arguments": args})
+    except LookupError as e:  # an argument the model left out or got wrong: tell it, do not fail the turn
+        raise ValueError(str(e)) from None
     if res["isError"]:
         raise ValueError(res["content"][0]["text"])
     return res["structuredContent"]
+
+
+def check_query(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
+    """A read-only query for the SQL editor. For people who may run SQL, the engine plans it as them, so that wrong
+    table and column names go back to the model. It is not run."""
+    from .lakehouse.query import check_allowed
+
+    sql = str(args.get("sql") or "").strip().rstrip(";").strip()
+    if not sql:
+        raise ValueError("sql is required")
+    if len(sql) > 20000:
+        raise ValueError("the query is longer than 20000 characters")
+    kind = check_allowed(sql, "read")
+    if kind == "select" and p.has_role("analyst"):
+        _tool(p, "run_sql", {"sql": f"EXPLAIN {sql}", "limit": 1})
+    return {"title": _line(args.get("title") or "Query", 120), "sql": sql}
 
 
 def check_model(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
@@ -204,3 +223,61 @@ def check_dashboard_widget(p: Principal, args: dict[str, Any]) -> dict[str, Any]
     if (w["title"], w["sql"], w["chart"]) == (base["title"], base["sql"], {**w["chart"], **chart}):
         raise ValueError("nothing would change")
     return {**out, "widget_id": old["id"], **w, "position": None, "base": base}
+
+
+def check_schedule(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
+    """A new cron schedule (ADR-0065), checked the way ``POST /schedules`` will."""
+    from . import actions
+    from .db import session_scope
+
+    pipeline = str(args.get("pipeline") or "")
+    if pipeline not in {x["name"] for x in _tool(p, "list_pipelines", {})["pipelines"]}:
+        raise ValueError(f"unknown pipeline {pipeline!r}; call list_pipelines")
+    params = args.get("params") if isinstance(args.get("params"), dict) else {}
+    name, cron = _line(args.get("name"), 128), _line(args.get("cron"), 128)
+    with session_scope() as db:
+        return actions.check_schedule(name, pipeline, cron, str(args.get("timezone") or "UTC"), params, db)
+
+
+def check_model_tests(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
+    """Data tests to add to a SQL model (ADR-0065). Tests the model already has are left out."""
+    from . import actions
+
+    project, name = str(args.get("project") or "").strip(), str(args.get("model") or "").strip()
+    data = _tool(p, "list_models", {"project": project})
+    if project not in data["projects"]:
+        raise ValueError(f"unknown project {project!r}; projects are {data['projects']}")
+    m = next((m for m in data["models"] if m["model"] == name), None)
+    if m is None:
+        known = sorted(x["model"] for x in data["models"])
+        raise ValueError(f"model {name!r} not found in project {project!r}; its models are {known}")
+    tests = args.get("tests")
+    new = actions.new_tests(name, m["output_columns"], m["tests"], tests if isinstance(tests, list) else [])
+    return {"project": project, "model": name, "tests": new}
+
+
+def check_table_docs(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
+    """New table and column descriptions (ADR-0065). ``base`` holds the current text of each one that changes, under
+    its column name, or under an empty name for the table."""
+    ns, table = str(args.get("namespace") or ""), str(args.get("table") or "")
+    detail = _tool(p, "describe_table", {"namespace": ns, "table": table})
+    now = {f["name"]: f["doc"] or "" for f in detail["schema"]}
+    given = args.get("columns") if isinstance(args.get("columns"), dict) else {}
+    unknown = sorted(set(given) - set(now))
+    if unknown:
+        raise ValueError(f"unknown columns {unknown[:5]}; the columns are {list(now)[:50]}")
+    columns = {k: _line(v, 500) for k, v in given.items()}
+    columns = {k: v for k, v in columns.items() if v and v != now[k]}
+    base = {k: now[k] for k in columns}
+    comment, was = _line(args.get("comment"), 1000), detail["properties"].get("comment", "")
+    if comment and comment != was:
+        base[""] = was
+    if not base:
+        raise ValueError("nothing would change; give a new comment or new column descriptions")
+    return {
+        "namespace": ns,
+        "table": table,
+        "comment": comment if "" in base else None,
+        "columns": columns,
+        "base": base,
+    }

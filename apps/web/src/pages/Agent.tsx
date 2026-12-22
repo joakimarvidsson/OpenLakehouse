@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api } from "../api/endpoints";
 import type { AgentMessage, AgentProposal, AgentStep, AgentTurn, ChartSpec, Conversation } from "../api/types";
-import { AppRequests } from "../components/AppRequests";
+import { AppRequests, describeTest } from "../components/AppRequests";
 import { EmptyState, ErrorState, PageHeader, QueryView, Spinner } from "../components/ui";
 import { hasRole, useUser } from "../lib/auth";
 import { lineDiff } from "../lib/linediff";
@@ -223,6 +223,133 @@ function DashboardProposal({ p, canCreate }: { p: Extract<AgentProposal, { kind:
   );
 }
 
+/** A proposal card with one button that carries it out as the user (ADR-0065). */
+function ConfirmProposal({
+  title,
+  children,
+  action,
+  busy,
+  done,
+  failed,
+  allowed,
+  apply,
+  refresh,
+}: {
+  title: string;
+  children: ReactNode;
+  action: string;
+  busy: string;
+  done: ReactNode;
+  failed: string;
+  allowed: boolean;
+  apply: () => Promise<unknown>;
+  refresh: string[];
+}) {
+  const qc = useQueryClient();
+  const m = useMutation({ mutationFn: apply, onSuccess: () => qc.invalidateQueries({ queryKey: refresh }) });
+  return (
+    <div className="card agent-proposal" data-testid="agent-proposal">
+      <strong>{title}</strong>
+      {children}
+      {m.isSuccess ? (
+        <span className="small" data-testid="agent-confirmed">
+          {done}
+        </span>
+      ) : (
+        <button
+          className="btn btn-sm btn-primary"
+          disabled={!allowed || m.isPending}
+          onClick={() => m.mutate()}
+          data-testid="agent-confirm"
+        >
+          {m.isPending ? busy : action}
+        </button>
+      )}
+      {m.isError && <ErrorState error={m.error} title={failed} />}
+    </div>
+  );
+}
+
+function ScheduleProposal({ p, allowed }: { p: Extract<AgentProposal, { kind: "schedule" }>; allowed: boolean }) {
+  const { name, pipeline, cron, timezone, params } = p;
+  return (
+    <ConfirmProposal
+      title={`Schedule pipeline ${pipeline}`}
+      action="Create schedule"
+      busy="Creating"
+      done={
+        <>
+          Schedule created: <Link to="/schedules">open Schedules</Link>.
+        </>
+      }
+      failed="Could not create the schedule"
+      allowed={allowed}
+      apply={() => api.createSchedule({ name, pipeline, cron, timezone, params })}
+      refresh={["schedules"]}
+    >
+      <p className="small">
+        “{name}”: <code>{cron}</code> ({timezone}). First run: {new Date(p.next_run_at).toLocaleString()}.
+      </p>
+      {Object.keys(params).length > 0 && <pre className="code small">{JSON.stringify(params, null, 2)}</pre>}
+    </ConfirmProposal>
+  );
+}
+
+function ModelTestsProposal({ p, allowed }: { p: Extract<AgentProposal, { kind: "model_tests" }>; allowed: boolean }) {
+  return (
+    <ConfirmProposal
+      title={`Add data tests to SQL model ${p.model} in ${p.project}`}
+      action={p.tests.length === 1 ? "Add test" : `Add ${p.tests.length} tests`}
+      busy="Adding"
+      done={
+        <>
+          Added. The project's next build runs them: <Link to="/transforms">open Transforms</Link>.
+        </>
+      }
+      failed="Could not add the tests"
+      allowed={allowed}
+      apply={() => api.updateSqlModel(p.project, p.model, { add_tests: p.tests })}
+      refresh={["sql-models", p.project]}
+    >
+      <ul className="small">
+        {p.tests.map((t, i) => (
+          <li key={i}>
+            <code>{describeTest({ ...t })}</code>
+          </li>
+        ))}
+      </ul>
+    </ConfirmProposal>
+  );
+}
+
+function TableDocsProposal({ p, allowed }: { p: Extract<AgentProposal, { kind: "table_docs" }>; allowed: boolean }) {
+  const rows: [string, string, string][] = Object.entries(p.columns).map(([c, text]) => [c, p.base[c] ?? "", text]);
+  if (p.comment !== null) rows.unshift(["Table", p.base[""] ?? "", p.comment]);
+  return (
+    <ConfirmProposal
+      title={`Describe ${p.namespace}.${p.table}`}
+      action="Save descriptions"
+      busy="Saving"
+      done="Descriptions saved."
+      failed="Could not save the descriptions"
+      allowed={allowed}
+      apply={() =>
+        api.setTableDocs(p.namespace, p.table, { comment: p.comment ?? undefined, columns: p.columns, expected: p.base })
+      }
+      refresh={["table", p.namespace, p.table]}
+    >
+      <ul className="small">
+        {rows.map(([what, was, now], i) => (
+          <li key={i}>
+            <code>{what}</code>: {now}
+            {was && <div className="muted">Replaces: {was}</div>}
+          </li>
+        ))}
+      </ul>
+    </ConfirmProposal>
+  );
+}
+
 /** Notes the assistant keeps about you (ADR-0057): you saved each one, and you can forget any of them. */
 export function AgentMemories() {
   const qc = useQueryClient();
@@ -267,6 +394,9 @@ function Proposal({ p, canRun, canDraft }: { p: AgentProposal; canRun: boolean; 
   if (p.kind === "model_edit") return <ModelEditProposal p={p} canEdit={canRun} />;
   if (p.kind === "widget") return <WidgetProposal p={p} canEdit={canDraft} />;
   if (p.kind === "dashboard") return <DashboardProposal p={p} canCreate={canDraft} />;
+  if (p.kind === "schedule") return <ScheduleProposal p={p} allowed={canRun} />;
+  if (p.kind === "model_tests") return <ModelTestsProposal p={p} allowed={canRun} />;
+  if (p.kind === "table_docs") return <TableDocsProposal p={p} allowed={canRun} />;
   if (p.kind === "query")
     return (
       <div className="card agent-proposal" data-testid="agent-proposal">

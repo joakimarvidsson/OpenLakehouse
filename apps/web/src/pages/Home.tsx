@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { api } from "../api/endpoints";
 import { ServiceList } from "../components/Health";
 import { Icon } from "../components/Icon";
+import { QualityIssues } from "../components/QualityIssues";
 import { ResourceMeters } from "../components/Resources";
 import { isActiveRun, RunsTable } from "../components/Runs";
 import { Card, EmptyState, LayerBadge, PageHeader, QueryView, StatusChip } from "../components/ui";
@@ -58,6 +59,8 @@ export default function HomePage() {
             }
           </QueryView>
         </Card>
+
+        <QualityIssues />
 
         <Card title="Resource usage" testId="home-resources" actions={<Link to="/compute">Details</Link>}>
           <QueryView q={overview} lines={3}>

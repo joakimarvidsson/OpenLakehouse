@@ -341,6 +341,76 @@ describe("Assistant (workspace agent)", () => {
   });
 
   it.each([
+    {
+      proposal: {
+        kind: "schedule",
+        name: "Daily orders",
+        pipeline: "daily_orders",
+        cron: "0 6 * * *",
+        timezone: "UTC",
+        params: {},
+        next_run_at: "2026-12-23T06:00:00+00:00",
+      },
+      shown: "Schedule pipeline daily_orders",
+      button: "Create schedule",
+      request: ["POST", "/api/schedules"],
+      body: { name: "Daily orders", pipeline: "daily_orders", cron: "0 6 * * *", timezone: "UTC", params: {} },
+    },
+    {
+      proposal: {
+        kind: "model_tests",
+        project: "sales",
+        model: "stg_orders",
+        tests: [{ type: "unique", column: "order_id" }, { type: "min_rows", min_rows: 1 }],
+      },
+      shown: "unique(order_id)",
+      button: "Add 2 tests",
+      request: ["PUT", "/api/projects/sales/models/stg_orders"],
+      body: { add_tests: [{ type: "unique", column: "order_id" }, { type: "min_rows", min_rows: 1 }] },
+    },
+    {
+      proposal: {
+        kind: "table_docs",
+        namespace: "gld_sales",
+        table: "fct_orders",
+        comment: null,
+        columns: { amount: "Order value in EUR" },
+        base: { amount: "Old text" },
+      },
+      shown: "Replaces: Old text",
+      button: "Save descriptions",
+      request: ["PUT", "/api/catalog/tables/gld_sales/fct_orders/docs"],
+      body: { columns: { amount: "Order value in EUR" }, expected: { amount: "Old text" } },
+    },
+  ])("carries out a $proposal.kind proposal only on the click", async ({ proposal, shown, button, request, body }) => {
+    const writes: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === "/api/assistant/status") return json(STATUS);
+        if (url === "/api/assistant/agent/stream") return sse(["turn", { ...TURN, steps: [], proposals: [proposal] }]);
+        if (init?.method && init.method !== "GET") {
+          writes.push([init.method, url.split("?")[0], JSON.parse(String(init.body))]);
+          return writes.length === 1 ? json({ detail: "changed since this draft" }, 409) : json({});
+        }
+        return json([]);
+      }),
+    );
+    renderPage();
+    const user = userEvent.setup();
+    await user.type(await screen.findByTestId("agent-input"), "please");
+    await user.click(screen.getByTestId("agent-send"));
+    expect(await screen.findByText(shown)).toBeInTheDocument();
+    expect(writes).toEqual([]);
+    await user.click(screen.getByRole("button", { name: button }));
+    expect(await screen.findByText(/changed since this draft/)).toBeInTheDocument();
+    expect(screen.queryByTestId("agent-confirmed")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: button }));
+    expect(await screen.findByTestId("agent-confirmed")).toBeInTheDocument();
+    expect(writes).toEqual([[...request, body], [...request, body]]);
+  });
+
+  it.each([
     [true, 1],
     [false, 0],
   ])("warms the model on opening only when it is local (%s)", async (isLocal, times) => {

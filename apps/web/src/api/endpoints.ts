@@ -66,6 +66,7 @@ import type {
   Project,
   ProjectTemplate,
   QualityCheck,
+  QualityIssue,
   QueryHistory,
   ResultSet,
   Role,
@@ -129,6 +130,7 @@ export const api = {
     }),
   profile: (ns: string, table: string, env?: string) =>
     request<TableProfile>(`${tablePath(ns, table)}/profile`, { query: { environment: envQuery(env) } }),
+  qualityIssues: () => request<QualityIssue[]>("/catalog/quality-issues"),
   quality: (ns: string, table: string, env?: string) =>
     request<QualityCheck[]>(`${tablePath(ns, table)}/quality`, { query: { environment: envQuery(env) } }),
   tableLineage: (ns: string, table: string, env?: string) =>
@@ -233,6 +235,7 @@ export const api = {
       materialization?: "table" | "incremental";
       unique_key?: string[];
       expected_sql?: string;
+      add_tests?: SqlModelTest[];
     },
   ) => request<SqlModel>(`/projects/${enc(project)}/models/${enc(name)}`, { method: "PUT", body }),
   deleteSqlModel: (project: string, name: string) =>

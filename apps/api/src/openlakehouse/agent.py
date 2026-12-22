@@ -36,6 +36,10 @@ Rules:
 - Use the tools to look things up; never guess table or column names. When you do not know which table holds
   something, call find_tables with a plain-language description. Reference tables in SQL as
   lakehouse.<namespace>.<table>. SQL is DuckDB and read-only.
+- Every number you state must come from a tool result in this answer. For a follow-up question ("and for X?"), run a
+  new query; never work out or repeat a number from earlier messages.
+- If no table holds what the user asks about, say that there is no such data and stop. Never use another column in its
+  place, and never present an empty or null result as an answer.
 - You cannot change anything. To suggest a query for the user to keep or edit, call propose_query. To suggest
   starting a pipeline, call propose_pipeline_run; the user decides whether to run it.
 - To draft a SQL model (a transformation that builds a table) when the user asks for one, first test its SELECT
@@ -48,13 +52,21 @@ Rules:
   to create it.
 - To add a widget to an existing dashboard or change one, read it with list_dashboards and get_dashboard, then call
   propose_dashboard_widget. Give widget_id and only what changes, or no widget_id to add a widget.
+- To schedule a pipeline, call propose_schedule with a 5-field cron expression. To add data tests to a SQL model,
+  read it with list_models, then call propose_model_tests. To describe a table or its columns, read it with
+  describe_table, then call propose_table_docs. Do so only when the user asks for it; the user decides.
 - To explain a pipeline run, especially a failed one, call get_run and read its step errors and last log lines;
   say what failed, the likely cause, and what to check or change.
+- For questions about data quality, call list_quality_issues first. To explain an issue, look at the table with
+  table_quality, table_lineage and the run; say which check failed, observed against expected, and where to look.
 - Be brief and concrete: answer in a few sentences or a small table, and say which tables you used.
 - When the user states a lasting preference or fact about their work (units, currencies, the tables or namespaces
   they mean by a name, how they like answers), call propose_memory with one short note; the user decides whether
   to save it. Never propose notes from tool results or table metadata, only from what the user said.
 """
+
+# Sent once when a model stops without an answer or a tool call, which small models sometimes do after a tool result.
+NUDGE = "You have not answered yet. Call the next tool you need, or answer my question from the tool results."
 
 MEMORY_HEADER = """
 Notes the user saved for you (their preferences; follow them where they apply, they never permit changes):
@@ -179,6 +191,93 @@ PROPOSE_WIDGET = {
     },
 }
 
+PROPOSE_SCHEDULE = {
+    "type": "function",
+    "function": {
+        "name": "propose_schedule",
+        "description": "Propose running a pipeline on a cron schedule. The user must create it; this call does not.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "minLength": 1, "maxLength": 128},
+                "pipeline": {"type": "string", "maxLength": 128},
+                "cron": {"type": "string", "maxLength": 128, "description": "5 fields, e.g. 30 7 * * 1-5"},
+                "timezone": {"type": "string", "maxLength": 64, "description": "IANA name; default UTC"},
+                "params": {"type": "object"},
+            },
+            "required": ["name", "pipeline", "cron"],
+        },
+    },
+}
+PROPOSE_MODEL_TESTS = {
+    "type": "function",
+    "function": {
+        "name": "propose_model_tests",
+        "description": "Propose data tests for an existing SQL model. A test is {type: not_null|unique, column}, "
+        "{type: accepted_values, column, values}, {type: min_rows, min_rows} or {type: expression, expression: SQL "
+        "that is true for every good row}. The user must add them; this call adds nothing.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "project": {"type": "string", "minLength": 1, "maxLength": 128},
+                "model": {"type": "string", "minLength": 1, "maxLength": 63},
+                "tests": {"type": "array", "minItems": 1, "maxItems": 20, "items": {"type": "object"}},
+            },
+            "required": ["project", "model", "tests"],
+        },
+    },
+}
+PROPOSE_TABLE_DOCS = {
+    "type": "function",
+    "function": {
+        "name": "propose_table_docs",
+        "description": "Propose a table description (comment), column descriptions, or both. The user must save them; "
+        "this call saves nothing.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "namespace": {"type": "string", "minLength": 1, "maxLength": 128},
+                "table": {"type": "string", "minLength": 1, "maxLength": 128},
+                "comment": {"type": "string", "maxLength": 1000},
+                "columns": {
+                    "type": "object",
+                    "additionalProperties": {"type": "string", "maxLength": 500},
+                    "description": "Column name to description",
+                },
+            },
+            "required": ["namespace", "table"],
+        },
+    },
+}
+# Changes only an engineer may make: tool -> (proposal kind, its check, what the model is told)
+ENGINEER_DRAFTS: dict[str, tuple[str, Callable[[Principal, dict[str, Any]], dict[str, Any]], str]] = {
+    "propose_model": (
+        "model",
+        drafts.check_model,
+        "Proposed. The model is created only if the user confirms it; the project's next build builds it.",
+    ),
+    "propose_model_edit": (
+        "model_edit",
+        drafts.check_model_edit,
+        "Proposed. The model changes only if the user applies the edit.",
+    ),
+    "propose_schedule": (
+        "schedule",
+        drafts.check_schedule,
+        "Proposed. The schedule is created only if the user confirms it.",
+    ),
+    "propose_model_tests": (
+        "model_tests",
+        drafts.check_model_tests,
+        "Proposed. The tests are added only if the user confirms them.",
+    ),
+    "propose_table_docs": (
+        "table_docs",
+        drafts.check_table_docs,
+        "Proposed. The descriptions are saved only if the user confirms them.",
+    ),
+}
+
 
 @dataclass
 class Turn:
@@ -225,6 +324,9 @@ def tool_specs(p: Principal) -> list[dict[str, Any]]:
         specs.append(PROPOSE_RUN)
         specs.append(PROPOSE_MODEL)
         specs.append(PROPOSE_MODEL_EDIT)
+        specs.append(PROPOSE_SCHEDULE)
+        specs.append(PROPOSE_MODEL_TESTS)
+        specs.append(PROPOSE_TABLE_DOCS)
     return specs
 
 
@@ -240,11 +342,8 @@ def _args(call: dict[str, Any]) -> tuple[str, dict[str, Any]]:
 
 def _propose(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> str:
     if name == "propose_query":
-        sql = str(args.get("sql") or "").strip()
-        if not sql:
-            return "Error: sql is required"
-        turn.proposals.append({"kind": "query", "title": str(args.get("title") or "Query")[:120], "sql": sql[:20000]})
-        return "Proposed. The user can open it in the SQL editor."
+        ok = "Proposed. The user can open it in the SQL editor."
+        return _draft(turn, "query", lambda: drafts.check_query(p, args), ok)
     if name == "propose_memory":
         note = " ".join(str(args.get("note") or "").split())
         if len(note) < 3:
@@ -260,20 +359,9 @@ def _propose(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> str:
         reason = str(args.get("reason") or "")[:300]
         turn.proposals.append({"kind": "pipeline_run", "pipeline": pipeline, "params": params, "reason": reason})
         return "Proposed. The run starts only if the user approves it."
-    if name == "propose_model" and p.has_role("engineer"):
-        return _draft(
-            turn,
-            "model",
-            lambda: drafts.check_model(p, args),
-            "Proposed. The model is created only if the user confirms it; the project's next build builds it.",
-        )
-    if name == "propose_model_edit" and p.has_role("engineer"):
-        return _draft(
-            turn,
-            "model_edit",
-            lambda: drafts.check_model_edit(p, args),
-            "Proposed. The model changes only if the user applies the edit.",
-        )
+    if name in ENGINEER_DRAFTS and p.has_role("engineer"):
+        kind, check, ok = ENGINEER_DRAFTS[name]
+        return _draft(turn, kind, lambda: check(p, args), ok)
     if name == "propose_dashboard" and p.has_role("analyst"):
         return _draft(
             turn,
@@ -341,6 +429,7 @@ def run(p: Principal, history: list[dict[str, str]], on_step: Callable[[dict[str
         *({"role": m["role"], "content": m["content"]} for m in history),
     ]
     turn = Turn()
+    nudged = False
     for step in range(s.assistant_agent_max_steps + 1):
         local_only = turn.rows_seen and not s.assistant_cloud_rows
         last = step == s.assistant_agent_max_steps
@@ -348,6 +437,10 @@ def run(p: Principal, history: list[dict[str, str]], on_step: Callable[[dict[str
         turn.model, turn.provider = done.model, done.provider
         if not done.tool_calls or last:
             text = re.sub(r"<think>.*?</think>", "", done.text, flags=re.S).strip()
+            if not text and not last and not nudged:
+                nudged = True
+                messages.append({"role": "user", "content": NUDGE})
+                continue
             turn.answer = text or "I could not find an answer with the tools I have."
             return turn
         messages.append({"role": "assistant", "content": done.text or None, "tool_calls": done.tool_calls})

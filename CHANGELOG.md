@@ -9,6 +9,22 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Fixed
+- The assistant looks numbers up again for follow-up questions and says when there is no data for a question. Before, a small
+  local model could make up a number.
+- The assistant checks a SQL query before it suggests it, so the tables and columns exist.
+- When a model stops without an answer, the assistant asks it once to go on.
+- The assistant no longer stops with an error when the model leaves out a required detail, such as the project. The model
+  is told what is missing and tries again.
+
+### Added
+- The home page lists data checks that do not pass, across all tables (ADR-0066), and the assistant answers "are there any
+  data quality problems?". Connected AI tools get the same list with `list_quality_issues`.
+- The assistant proposes schedules, data tests and table descriptions (ADR-0065): ask for "daily_orders every morning at
+  6" or "test that order_id is unique" and confirm the card. Nothing changes until you click.
+- `./olh assistant eval` has 24 cases instead of 12 (ADR-0064). New ones cover follow-up questions, missing data, finding
+  a table, instructions hidden in logs and role limits. `--all-questions` asks each case in three wordings.
+
 ### Changed
 - The assistant answers the first question sooner on a local model (ADR-0063): the model reads its instructions as soon
   as you open the Assistant page, and people with the same role share that work.

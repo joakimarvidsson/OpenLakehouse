@@ -84,6 +84,7 @@ async with httpx.AsyncClient(headers={"Authorization": "Bearer olh_…"}, verify
 | `describe_table` | viewer | Schema, partitioning, properties, snapshots |
 | `search_catalog` | viewer | Find namespaces, tables and columns by name |
 | `table_quality` | viewer | Latest data-quality results |
+| `list_quality_issues` | viewer | Checks whose latest result did not pass, across all tables (ADR-0066) |
 | `table_lineage` | viewer | Upstream and downstream lineage |
 | `list_pipelines` | viewer | Pipelines, steps, parameters, last run |
 | `list_runs` | viewer | Recent pipeline runs |
