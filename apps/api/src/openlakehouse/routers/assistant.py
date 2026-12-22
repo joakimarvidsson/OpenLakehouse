@@ -333,6 +333,9 @@ def forget_memory(
 Person = Annotated[Principal, Depends(require_session("viewer"))]  # an app or a token cannot plant questions
 
 
+ANSWER_CHARS = 600
+
+
 class TaskIn(BaseModel):
     question: str = Field(min_length=3, max_length=2000)
     cron: str = Field(min_length=9, max_length=128, description="5 fields, at most once an hour")
@@ -346,6 +349,18 @@ class TaskPatch(BaseModel):
 def _task_out(t: AgentTask) -> dict[str, Any]:
     keys = ("id", "question", "cron", "timezone", "enabled", "last_run_at", "last_error", "conversation_id")
     return {**{k: getattr(t, k) for k in keys}, "next_run_at": t.next_run_at if t.enabled else None}
+
+
+def _last_answer(db: Session, t: AgentTask) -> str | None:
+    """The start of the newest answer to the question, for the home page (ADR-0070)."""
+    c = db.get(AgentConversation, t.conversation_id) if t.conversation_id else None
+    if c is None or c.owner_id != t.owner_id:
+        return None
+    ms = c.messages or []
+    for q, a in reversed(list(zip(ms, ms[1:], strict=False))):  # later messages can be the user's own follow-ups
+        if q["role"] == "user" and q["content"] == t.question and a["role"] == "assistant":
+            return a["content"][:ANSWER_CHARS]
+    return None
 
 
 def _task(db: Session, p: Principal, task_id: str) -> AgentTask:
@@ -364,9 +379,9 @@ def _first_run(cron: str, timezone: str) -> datetime:
 
 @router.get("/tasks")
 def list_tasks(p: Viewer, db: Annotated[Session, Depends(get_db)]) -> list[dict[str, Any]]:
-    """The caller's scheduled questions, oldest first."""
+    """The caller's scheduled questions with the start of the newest answer, oldest first."""
     rows = db.scalars(select(AgentTask).where(AgentTask.owner_id == p.id).order_by(AgentTask.created_at)).all()
-    return [_task_out(t) for t in rows]
+    return [{**_task_out(t), "last_answer": _last_answer(db, t)} for t in rows]
 
 
 @router.post("/tasks", status_code=201)

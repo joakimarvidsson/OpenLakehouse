@@ -376,7 +376,8 @@ CAPABILITIES: list[dict[str, Any]] = [
         "Questions the assistant answers on a schedule",
         "implemented",
         "M9",
-        "ADR-0069: asked by the scheduler as their owner, read-only, into one private conversation; Assistant page",
+        "ADR-0069: asked by the scheduler as their owner, read-only, into one private conversation; "
+        "ADR-0070: newest answers on the home page, and the assistant proposes a schedule",
     ),
     _c(
         "ai",
@@ -414,7 +415,7 @@ CAPABILITIES: list[dict[str, Any]] = [
         "Agent evaluations: score a model on the agent's tasks",
         "implemented",
         "M9",
-        "ADR-0055, ADR-0064: ./olh assistant eval runs the agent with the configured model on 25 cases with 3 wordings "
+        "ADR-0055, ADR-0064: ./olh assistant eval runs the agent with the configured model on 26 cases with 3 wordings "
         "each (answers, diagnosis, proposals, prompt injection, refusals) over an in-memory lake; JSON report and "
         "score gate",
     ),

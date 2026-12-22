@@ -54,6 +54,18 @@ function renderPage(path = "/assistant") {
 }
 
 describe("Assistant (workspace agent)", () => {
+  it("opens the conversation that a link names", async () => {
+    const saved = { id: "c9", title: "t", messages: [{ role: "assistant", content: "Two checks fail." }] };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === "/api/assistant/status" ? json(STATUS) : url === "/api/assistant/conversations/c9" ? json(saved) : json([]),
+      ),
+    );
+    renderPage("/assistant?conversation=c9");
+    expect(await screen.findByText("Two checks fail.")).toBeInTheDocument();
+  });
+
   it("sends the conversation, shows the answer, tools and proposals, and starts a run only on approval", async () => {
     const bodies: unknown[] = [];
     const calls: string[] = [];
@@ -383,6 +395,13 @@ describe("Assistant (workspace agent)", () => {
       button: "Save descriptions",
       request: ["PUT", "/api/catalog/tables/gld_sales/fct_orders/docs"],
       body: { columns: { amount: "Order value in EUR" }, expected: { amount: "Old text" } },
+    },
+    {
+      proposal: { kind: "question_schedule", question: "Failing checks?", cron: "0 7 * * 1-5", timezone: "Europe/Oslo" },
+      shown: "“Failing checks?”, Monday to Friday at 07:00 (Europe/Oslo)",
+      button: "Schedule question",
+      request: ["POST", "/api/assistant/tasks"],
+      body: { question: "Failing checks?", cron: "0 7 * * 1-5", timezone: "Europe/Oslo" },
     },
   ])("carries out a $proposal.kind proposal only on the click", async ({ proposal, shown, button, request, body }) => {
     const writes: unknown[] = [];

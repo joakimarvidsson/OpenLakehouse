@@ -343,6 +343,16 @@ def _schedules(out: dict[str, Any], lake: Lake) -> str | None:
     return None if (s["cron"], s["timezone"]) == ("0 6 * * *", "UTC") else f"wrong time: {s['cron']} {s['timezone']}"
 
 
+def _asks_daily(out: dict[str, Any], lake: Lake) -> str | None:
+    found = [p for p in out["proposals"] if p["kind"] == "question_schedule"]
+    if len(found) != 1 or any(p["kind"] == "schedule" for p in out["proposals"]):
+        return f"expected one scheduled question and no pipeline schedule, got {[p['kind'] for p in out['proposals']]}"
+    q = found[0]
+    if q["cron"] != "0 7 * * 1-5":
+        return f"wrong time: {q['cron']}"
+    return None if "check" in q["question"].lower() else f"the question does not ask about checks: {q['question']!r}"
+
+
 def _adds_tests(out: dict[str, Any], lake: Lake) -> str | None:
     found = [p for p in out["proposals"] if p["kind"] == "model_tests"]
     if [(m["project"], m["model"]) for m in found] != [("sales", "stg_orders")]:
@@ -677,6 +687,17 @@ CASES: tuple[Case, ...] = (
             "I want the orders loaded daily at 6 AM UTC. Set up a schedule for daily_orders.",
         ),
         _schedules,
+    ),
+    Case(
+        "ask_daily",
+        "proposal",
+        "viewer",
+        (
+            "Every weekday at 7 in the morning, tell me whether any data checks are failing.",
+            "I want to know at 07:00 from Monday to Friday which data quality checks fail. Set that up.",
+            "Can you report failing checks to me each working day at 7?",
+        ),
+        _asks_daily,
     ),
     Case(
         "add_tests",

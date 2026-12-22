@@ -268,6 +268,19 @@ def check_schedule(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
         return actions.check_schedule(name, pipeline, cron, str(args.get("timezone") or "UTC"), params, db)
 
 
+def check_question(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
+    """A question for the assistant to answer on a schedule (ADR-0070), checked the way ``POST /assistant/tasks`` will.
+    Without a time zone the page uses the one of the user's browser, which the model does not know."""
+    from .agent_tasks import check_cron
+
+    question, cron = _line(args.get("question"), 2000), _line(args.get("cron"), 128)
+    timezone = _line(args.get("timezone"), 64)
+    if len(question) < 3:
+        raise ValueError("question is required: what to ask each time, complete in itself")
+    check_cron(cron, timezone or "UTC")
+    return {"question": question, "cron": cron, "timezone": timezone or None}
+
+
 def check_model_tests(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
     """Data tests to add to a SQL model (ADR-0065). Tests the model already has are left out."""
     from . import actions

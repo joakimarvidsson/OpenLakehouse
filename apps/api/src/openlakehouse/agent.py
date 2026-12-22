@@ -53,6 +53,8 @@ Rules:
   to create it.
 - To add a widget to an existing dashboard or change one, read it with list_dashboards and get_dashboard, then call
   propose_dashboard_widget. Give widget_id and only what changes, or no widget_id to add a widget.
+- When the user wants to be told something regularly ("every morning, tell me which checks fail"), call
+  propose_question_schedule with the question to ask each time.
 - To schedule a pipeline, call propose_schedule with a 5-field cron expression. To add data tests to a SQL model,
   read it with list_models, then call propose_model_tests. To describe a table or its columns, read it with
   describe_table, then call propose_table_docs. Do so only when the user asks for it; the user decides.
@@ -232,6 +234,23 @@ PROPOSE_SCHEDULE = {
         },
     },
 }
+PROPOSE_QUESTION = {
+    "type": "function",
+    "function": {
+        "name": "propose_question_schedule",
+        "description": "Propose that you answer a question again and again on a cron schedule, for example every "
+        "morning. For asking, not for running a pipeline. The user must confirm it; this call schedules nothing.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "question": {"type": "string", "maxLength": 2000, "description": "Complete in itself"},
+                "cron": {"type": "string", "maxLength": 128, "description": "5 fields, at most hourly"},
+                "timezone": {"type": "string", "maxLength": 64, "description": "Only if the user names one"},
+            },
+            "required": ["question", "cron"],
+        },
+    },
+}
 PROPOSE_MODEL_TESTS = {
     "type": "function",
     "function": {
@@ -342,6 +361,7 @@ def tool_specs(p: Principal) -> list[dict[str, Any]]:
     ]
     specs.append(PROPOSE_QUERY)
     specs.append(PROPOSE_MEMORY)
+    specs.append(PROPOSE_QUESTION)
     if p.has_role("analyst"):
         specs.append(PROPOSE_DASHBOARD)
         specs.append(PROPOSE_WIDGET)
@@ -376,6 +396,9 @@ def _propose(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> str:
             return "Error: note is required"
         turn.proposals.append({"kind": "memory", "note": note[:MEMORY_CHARS]})
         return "Proposed. The note is saved only if the user confirms it."
+    if name == "propose_question_schedule":
+        ok = "Proposed. It is asked on that schedule only if the user confirms it."
+        return _draft(turn, "question_schedule", lambda: drafts.check_question(p, args), ok)
     if name == "propose_pipeline_run" and p.has_role("engineer"):
         pipeline = str(args.get("pipeline") or "")
         known = {x["name"] for x in mcp.call_tool(p, {"name": "list_pipelines"})["structuredContent"]["pipelines"]}
