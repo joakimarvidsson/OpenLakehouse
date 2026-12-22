@@ -360,6 +360,20 @@ def test_stream_reports_a_model_failure_as_an_error_event(env):
     assert env["req"]("GET", "/assistant/conversations", "analyst").json() == []
 
 
+def test_a_model_that_keeps_making_the_same_call_has_to_answer(env):  # ADR-0076
+    from openlakehouse.agent import ANSWER_NOW, MAX_SAME_CALL
+
+    tables = call("list_tables", {"namespace": "gld_sales"})
+    env["local"].script = [*[tables] * MAX_SAME_CALL, {"content": "There is one table."}]
+    out = env["turn"]("viewer", "Which tables are there?").json()
+    assert out["answer"] == "There is one table." and len(out["steps"]) == MAX_SAME_CALL
+    *_, before, last = env["local"].requests
+    assert before["tools"] and not last.get("tools")
+    assert last["messages"][-1] == {"role": "user", "content": ANSWER_NOW}
+    results = [m["content"] for m in last["messages"] if m["role"] == "tool"]
+    assert [r.startswith("You made exactly this call") for r in results] == [False, False, True, True]
+
+
 def test_a_call_that_already_worked_is_not_worth_repeating(env):
     from openlakehouse.agent import SAME_CALL
 

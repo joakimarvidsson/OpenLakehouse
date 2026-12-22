@@ -44,7 +44,8 @@ Rules:
 - You cannot change anything yourself, and you never say that you did. If the user asks for something that none of your
   tools can do, say so.
 - To suggest a query for the user to keep or edit, call propose_query.
-- To suggest starting a pipeline, call propose_pipeline_run; the user decides whether to run it.
+- To suggest starting a pipeline, look at its last run with list_runs, then call propose_pipeline_run; the user decides
+  whether to run it. If the last run failed for a reason that is still there, say what must be fixed first.
 - To draft a SQL model (a transformation that builds a table) when the user asks for one, first test its SELECT
   with run_sql, call list_models for the project's models and output columns, then call propose_model; the user
   decides whether to create it. Other models are referenced as {{{{ ref('name') }}}}.
@@ -85,6 +86,10 @@ SAME_CALL = (
     "You already made exactly this call; do not make it again. If something you need is not in these tables, call "
     "search_catalog with its name (for example the column) and join the table that has it. Otherwise finish now."
 )
+
+# In place of the result of a call made for the third time (ADR-0076): seeing it again keeps a small model repeating it.
+STUCK = "You made exactly this call {n} times before; its result is above. Do something else."
+MAX_SAME_CALL = 4  # then the model has to answer from what it has
 
 CUT_OFF = (
     "The answer stops here because the model ran out of context. Start a new conversation or ask a narrower question. "
@@ -558,13 +563,17 @@ def run(
             turn.answer = text or "I could not find an answer with the tools I have."
             return turn
         messages.append({"role": "assistant", "content": done.text or None, "tool_calls": done.tool_calls})
+        stuck = False
         for call in done.tool_calls:
             name, args = _args(call)
             before = [x["ok"] for x in turn.steps if (x["tool"], x["arguments"]) == (name, args)]
+            stuck = stuck or len(before) + 1 >= MAX_SAME_CALL
             if unattended and name.startswith("propose_"):
                 text, ok = f"Error: unknown tool {name!r}", False
             elif any(before) and name.startswith("propose_"):
                 text, ok = "You already proposed exactly this. Tell the user about it.", True
+            elif len(before) > 1:
+                text, ok = STUCK.format(n=len(before)), before[-1]
             else:
                 text, ok = _call(p, name, args, turn)
                 if before and ok:
@@ -576,4 +585,7 @@ def run(
                 on_step(turn.steps[-1])
             sources.append(text)
             messages.append({"role": "tool", "tool_call_id": str(call.get("id") or name), "content": text})
+        if stuck:
+            empty = 2
+            messages.append({"role": "user", "content": ANSWER_NOW})
     return turn
