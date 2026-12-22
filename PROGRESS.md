@@ -63,6 +63,7 @@ empty result taken as an answer, a proposed query on a table that does not exist
 for the first two, plans a query before proposing it, and nudges the model once after an empty reply (`test_agent.py`, +2).
 Next (ROADMAP M9): see the list there.
 
+Release 1.2.0 published 2026-12-22 (tag `v1.2.0`, release run 51064567906).
 Release 1.1.0 published 2026-12-18 (tag `v1.1.0`, release run 50332761489). 1.0.0 and 1.0.1 were never published; 1.0.1's arm64 web image failed the scan on Alpine
 busybox CVEs whose arm64 fix lagged): web image moved to Debian trixie (ADR-0050; local amd64 build, smoke test and
 Grype gate pass), versions 1.1.0, CHANGELOG `[1.1.0]`, published by dispatching release.yml with version 1.1.0.

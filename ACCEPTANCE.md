@@ -214,7 +214,7 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | The released image list equals the compose file's own images, and every compose reference honours `OLH_IMAGE_PREFIX` and `OLH_VERSION` | ✅ | `test_release.py::test_compose_images_are_prefixable_and_released` |
 | Release workflow: triggered only by version tags, verifies before publishing, pushes images with SBOM and provenance, least-privilege permissions | ✅ | `test_release.py::test_release_workflow_gates_and_permissions` |
 | arm64 (ADR-0041): every released image builds for linux/arm64 in CI; the arm64 api image runs as aarch64, loads its DuckDB extensions and trains LightGBM/XGBoost/CatBoost/PyTorch; releases push and scan both platforms | ✅ | CI job `arm64-images` (green on PR #20: all images built for arm64; smoke test "arm64 ok", torch 2.15.0+cpu, DuckDB 1.5.6); `test_release.py::test_ci_builds_every_image_for_arm64`, `::test_release_workflow_gates_and_permissions` |
-| A release dispatch publishes images and a GitHub release | ✅ | Release 1.1.0 published 2026-12-18 by `release.yml` (run 50332761489: verify, images for amd64 and arm64 with scans, tag `v1.1.0` and the GitHub release) |
+| A release dispatch publishes images and a GitHub release | ✅ | Release 1.2.0 published 2026-12-22 by `release.yml` (run 51064567906: verify, images for amd64 and arm64 with scans, tag `v1.2.0` and the GitHub release; all five images pull without signing in); 1.1.0 on 2026-12-18 (run 50332761489) |
 
 ## Financial safety gates (apply from M5)
 No real-money trading, transfers, staking or live submissions by default; separate paper/live
