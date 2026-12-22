@@ -75,7 +75,11 @@ to 346 s per case. `quality` failed on two empty replies and `write_query` becau
 first run, at half the download, so the small tier stays.
 Step 26: after two empty replies the model answers without tools (`test_agent.py`), and a query with a missing column is told which
 tables have it (`test_evals.py`). `quality` then passed on mimo (194 s), and so did the new `usage` (189 s); one run each.
-`write_query` still failed on mimo without the column hint; not yet run with it.
+Bonsai-2 passed `quality` (422 s), `usage` (504 s) and `join` (235 s) with these changes, one run each.
+`write_query` failed on both models, and `join` on mimo: they ran the same successful query again and again instead of looking for
+the table that has the country. Step 27: a repeated call that already worked is pointed out, and a repeated proposal is not
+proposed twice (`test_agent.py`). Those cases still have to be run with step 27.
+Version 1.3.0 is prepared: everything since 1.2.0 (ADR-0063 to 0068).
 Next (ROADMAP M9): see the list there.
 
 Release 1.2.0 published 2026-12-22 (tag `v1.2.0`, release run 51064567906).
