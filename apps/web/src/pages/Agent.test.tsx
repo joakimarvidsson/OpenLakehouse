@@ -236,6 +236,7 @@ describe("Assistant (workspace agent)", () => {
       summary: "Drop customer",
       removed_columns: ["customer"],
       broken_tests: [{ type: "not_null", column: "customer" }],
+      used_by: [{ kind: "dashboard", name: "Overview", id: "d1", widget: "Top", columns: ["customer"] }],
     };
     vi.stubGlobal(
       "fetch",
@@ -257,6 +258,7 @@ describe("Assistant (workspace agent)", () => {
     const lines = Array.from((await screen.findByTestId("agent-model-diff")).children).map((c) => c.textContent);
     expect(lines).toEqual(["- SELECT id, customer", "+ SELECT id", "  FROM t"]);
     expect(screen.getByTestId("agent-model-breaks")).toHaveTextContent("removes customer from the table. 1 data test will fail");
+    expect(screen.getByTestId("agent-model-used-by")).toHaveTextContent("OverviewDashboard, widget Top: customer");
     expect(puts).toEqual([]);
     await user.click(screen.getByTestId("agent-apply-model"));
     expect(await screen.findByText("Model stg_orders was changed")).toBeInTheDocument();

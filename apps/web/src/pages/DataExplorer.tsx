@@ -8,6 +8,7 @@ import { CapabilityGate } from "../components/Capability";
 import { FlowGraph } from "../components/FlowGraph";
 import { Icon } from "../components/Icon";
 import { ResultTable } from "../components/ResultTable";
+import { TableUses } from "../components/TableUses";
 import {
   Card,
   Dialog,
@@ -946,7 +947,10 @@ function TableView({ ns, table }: { ns: string; table: string }) {
         )}
         {tab === "lineage" && (
           <CapabilityGate keys={["explorer:lineage", "lineage"]} title="Lineage" fallback="available">
-            <LineageTab t={t} />
+            <div className="stack">
+              <LineageTab t={t} />
+              {env === PROD && <TableUses ns={t.namespace} table={t.name} />}
+            </div>
           </CapabilityGate>
         )}
         {tab === "maintenance" && <MaintenanceTab t={t} />}

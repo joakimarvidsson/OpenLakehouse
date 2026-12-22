@@ -60,14 +60,18 @@ Rules:
   say what failed, the likely cause, and what to check or change.
 - For questions about data quality, call list_quality_issues first. To explain an issue, look at the table with
   table_quality, table_lineage and the run; say which check failed, observed against expected, and where to look.
+- Before you say what a change to a table or column would break, or who uses it, call table_usage; name every model,
+  dashboard and saved query it returns.
 - Be brief and concrete: answer in a few sentences or a small table, and say which tables you used.
 - When the user states a lasting preference or fact about their work (units, currencies, the tables or namespaces
   they mean by a name, how they like answers), call propose_memory with one short note; the user decides whether
   to save it. Never propose notes from tool results or table metadata, only from what the user said.
 """
 
-# Sent once when a model stops without an answer or a tool call, which small models sometimes do after a tool result.
+# Sent when a model stops without an answer or a tool call, which small models sometimes do after a tool result.
 NUDGE = "You have not answered yet. Call the next tool you need, or answer my question from the tool results."
+# Sent, without offering any tools, when it does so a second time.
+ANSWER_NOW = "Answer my question now from the tool results above. If they do not answer it, say what is missing."
 
 CUT_OFF = (
     "The answer stops here because the model ran out of context. Start a new conversation or ask a narrower question. "
@@ -406,10 +410,34 @@ def _no_values(result: dict[str, Any]) -> bool:
     return all(v is None for row in result.get("rows") or [] for v in row)
 
 
+NO_COLUMN = re.compile(r'column "([^"]+)" not found|does not have a column named "([^"]+)"', re.I)
+
+
+def _column_hint(p: Principal, error: str) -> str:
+    """Which tables do have the column that a query asked for in the wrong place. Small models tend to try the same
+    table again instead of looking. Read through the catalog search, as the caller."""
+    m = NO_COLUMN.search(error)
+    column = (m.group(1) or m.group(2)).split(".")[-1] if m else ""
+    if not 1 <= len(column) <= 100:
+        return ""
+    res = mcp.call_tool(p, {"name": "search_catalog", "arguments": {"query": column}})
+    if res["isError"]:
+        return ""
+    found = [
+        f"lakehouse.{h['namespace']}.{h['table']}"
+        for h in res["structuredContent"]["hits"]
+        if h.get("kind") == "column" and h["column"].lower() == column.lower()
+    ]
+    if not found:
+        return ""
+    return f"\nTables that have a column {column}: {', '.join(found[:10])}. Join one if it holds what you need."
+
+
 def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> tuple[str, bool]:
     if name.startswith("propose_"):
         text = _propose(p, name, args, turn)
-        return text, not text.startswith("Error")
+        ok = not text.startswith("Error")
+        return text if ok else text + _column_hint(p, text), ok
     try:
         res = mcp.call_tool(p, {"name": name, "arguments": args})
     except LookupError as e:
@@ -417,6 +445,8 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> tuple[st
     if not res["isError"] and name in ROW_TOOLS:
         turn.rows_seen = True
     text = res["content"][0]["text"]
+    if res["isError"] and name == "run_sql":
+        text += _column_hint(p, text)
     if not res["isError"] and name == "run_sql" and _no_values(res["structuredContent"]):
         text += "\nThis result holds no values: nothing matched. Tell the user that there is no such data."
     if len(text) > RESULT_CHARS:
@@ -449,12 +479,14 @@ def run(p: Principal, history: list[dict[str, str]], on_step: Callable[[dict[str
         *({"role": m["role"], "content": m["content"]} for m in history),
     ]
     turn = Turn()
-    nudged = challenged = False
+    challenged = False
+    empty = 0  # replies without text or a tool call
     sources = [m["content"] for m in history]
     for step in range(s.assistant_agent_max_steps + 1):
         local_only = turn.rows_seen and not s.assistant_cloud_rows
         last = step == s.assistant_agent_max_steps
-        done = llm.complete(messages, tools=None if last else tools, local_only=local_only)
+        # After a second empty reply the model gets no tools, so that all it can do is answer from what it has.
+        done = llm.complete(messages, tools=None if last or empty > 1 else tools, local_only=local_only)
         turn.model, turn.provider = done.model, done.provider
         if done.cut_off:  # more steps would only make the prompt longer, and a cut-off tool call is not usable
             text = re.sub(r"<think>.*?(</think>|$)", "", done.text, flags=re.S).strip()
@@ -462,13 +494,13 @@ def run(p: Principal, history: list[dict[str, str]], on_step: Callable[[dict[str
             return turn
         if not done.tool_calls or last:
             text = re.sub(r"<think>.*?</think>", "", done.text, flags=re.S).strip()
-            if not text and not last and not nudged:
-                nudged = True
-                messages.append({"role": "user", "content": NUDGE})
+            if not text and not last and empty < 2:
+                empty += 1
+                messages.append({"role": "user", "content": NUDGE if empty == 1 else ANSWER_NOW})
                 continue
             used = any(x["ok"] for x in turn.steps)
             turn.unverified = grounding.not_looked_up(text, sources, used)
-            if turn.unverified and not last and not challenged:
+            if turn.unverified and not last and not challenged and empty < 2:
                 challenged = True
                 messages.append({"role": "assistant", "content": text})
                 messages.append({"role": "user", "content": CHECK_NUMBERS.format(numbers=", ".join(turn.unverified))})

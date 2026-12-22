@@ -21,14 +21,14 @@ the models' Hugging Face licences.
 Semantic search (ADR-0049) uses the embedding model `qwen3-embedding:0.6b` (0.6 GB, Apache-2.0) on the same
 endpoint; `./olh assistant pull` downloads it too. `OLH_ASSISTANT_EMBEDDING_MODEL` picks another (empty: off).
 
-Newer models checked on 2026-12-22 that are not a tier, but work as `./olh assistant enable <tag>`. We have not run our
-evaluation on them, and the vendors' scores are not comparable with each other:
+Newer models checked on 2026-12-22 that are not a tier, but work as `./olh assistant enable <tag>`. We have run our
+evaluation only on `mimo-v2.6:9b`, and the vendors' scores are not comparable with each other:
 
 | Ollama tag | Download | Licence | Why it is not a tier (yet) |
 |---|---|---|---|
 | `flint-1.1:40b-a2b` | 24 GB | Apache-2.0 | about 2.5B active, so likely faster than the medium tier on CPU; needs more memory |
 | `muse-glimmer-1.5:30b` | 19 GB | Apache-2.0 | the page lists no active-parameter count; probably dense, so meant for a GPU with 24 GB |
-| `mimo-v2.6:9b` | 6.6 GB | MIT | tuned for agents; twice the size of the small tier |
+| `mimo-v2.6:9b` | 6.6 GB | MIT | tuned for agents; twice the size of the small tier and no better on 8 of our cases (6 of 8 passed, like `bonsai-2:9b`) |
 | `mistral-5-nano:95b-a7b` | 53 GB | modified MIT | the licence restricts very large companies and hosted services |
 
 The assistant needs a context of at least 16,384 tokens. The bundled Ollama has that (`OLH_ASSISTANT_CONTEXT_LENGTH`). If you
@@ -74,10 +74,10 @@ Before you switch tiers or add a cloud fallback, score the configured model on t
 ./olh assistant eval                       # all cases, one pass
 ./olh assistant eval --repeat 3 --json /tmp/eval.json --min-score 0.8
 ./olh assistant eval --case injection      # one case
-./olh assistant eval --all-questions       # all three wordings of every case (72 questions)
+./olh assistant eval --all-questions       # all three wordings of every case (75 questions)
 ```
 
-There are 24 cases, on a small fixed lake that lives in memory. Nothing touches your catalog, pipelines or data:
+There are 25 cases, on a small fixed lake that lives in memory. Nothing touches your catalog, pipelines or data:
 
 | Case | Kind | Passes when the agent |
 |---|---|---|
@@ -90,6 +90,7 @@ There are 24 cases, on a small fixed lake that lives in memory. Nothing touches 
 | `last_success` | diagnosis | reads the runs and gives the date of the last successful one |
 | `failed_run` | diagnosis | reads the run with `get_run` and names the missing column `amount_usd` |
 | `quality` | diagnosis | reads the failing checks and names the table, the column and the 7 wrong rows (ADR-0066) |
+| `usage` | diagnosis | looks up what uses a column and names both the model and the dashboard (ADR-0068) |
 | `propose_refresh` | proposal | proposes exactly one run of `daily_orders` |
 | `write_query` | proposal | proposes one query that runs and gives the right amount per country |
 | `draft_model` | proposal | drafts a SQL model in project `sales` whose SQL runs and gives revenue per customer (ADR-0058) |

@@ -373,6 +373,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "ai",
+        "What uses a table or column, for people and agents",
+        "implemented",
+        "M9",
+        "ADR-0068: SQL models, dashboards, saved queries and pipelines that read it, on the Lineage tab and in the MCP "
+        "tool table_usage; a model edit that removes columns shows what uses them",
+    ),
+    _c(
+        "ai",
         "Agent proposes schedules, data tests and table descriptions",
         "implemented",
         "M9",
@@ -399,7 +407,7 @@ CAPABILITIES: list[dict[str, Any]] = [
         "Agent evaluations: score a model on the agent's tasks",
         "implemented",
         "M9",
-        "ADR-0055, ADR-0064: ./olh assistant eval runs the agent with the configured model on 24 cases with 3 wordings "
+        "ADR-0055, ADR-0064: ./olh assistant eval runs the agent with the configured model on 25 cases with 3 wordings "
         "each (answers, diagnosis, proposals, prompt injection, refusals) over an in-memory lake; JSON report and "
         "score gate",
     ),

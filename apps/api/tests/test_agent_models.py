@@ -130,6 +130,7 @@ def test_edits_are_checked_and_applied_only_by_the_user(env):  # noqa: F811
         "summary": "s",
         "removed_columns": [],
         "broken_tests": [],
+        "used_by": [],
     }
     path = "/projects/sales/models/stg_orders"
     assert env["req"]("GET", path, "engineer").json()["sql"] == BASE  # nothing changed yet
@@ -141,23 +142,41 @@ def test_edits_are_checked_and_applied_only_by_the_user(env):  # noqa: F811
     assert r.status_code == 409 and env["req"]("GET", path, "engineer").json()["sql"] == EDIT
 
 
-def test_an_edit_reports_what_it_breaks_and_long_models_are_not_edited(env):  # noqa: F811
-    from openlakehouse.db import SqlModel, session_scope
+def test_an_edit_reports_what_it_breaks_and_long_models_are_not_edited(env, monkeypatch):  # noqa: F811
+    from openlakehouse.db import Dashboard, DashboardWidget, Project, SqlModel, session_scope
+    from openlakehouse.routers import catalog
+    from pyiceberg.exceptions import NoSuchTableError
 
+    class NotBuilt:
+        def load_table(self, ident):
+            raise NoSuchTableError(ident)
+
+    monkeypatch.setattr(catalog, "principal_catalog", lambda p, env="prod", access=None: NotBuilt())
     _seed()
+    with session_scope() as db:
+        proj = db.query(Project).filter_by(name="sales").one()
+        rows = {"rev": GOOD, "ids": "SELECT order_id FROM {{ ref('stg_orders') }}"}
+        for name, sql in rows.items():
+            db.add(SqlModel(project_id=proj.id, name=name, namespace="mdl_sales", sql=sql, created_by="x"))
+        d = Dashboard(name="Board", created_by="x")
+        d.widgets = [DashboardWidget(title="All", sql="SELECT * FROM lakehouse.mdl_sales.stg_orders")]
+        db.add(d)
+        db.commit()
     tests = [{"type": "not_null", "column": "customer"}, {"type": "min_rows", "min_rows": 1}]
     path = "/projects/sales/models/stg_orders"
     assert env["req"]("PUT", path, "engineer", json={"tests": tests}).status_code == 200
     (p,), _ = _proposed(env, sql="SELECT order_id, amount FROM lakehouse.gld_sales.fct_orders")
     assert p["removed_columns"] == ["customer"] and [t["type"] for t in p["broken_tests"]] == ["not_null"]
+    # "ids" does not use the column; "All" selects every column, so it may be affected
+    assert [(u["name"], u["columns"]) for u in p["used_by"]] == [("rev", ["customer"]), ("Board", None)]
     with session_scope() as db:
-        m = db.query(SqlModel).one()
+        m = db.query(SqlModel).filter_by(name="stg_orders").one()
         m.materialization, m.unique_key = "incremental", ["customer"]
         db.commit()
     proposals, text = _proposed(env, sql="SELECT order_id, amount FROM lakehouse.gld_sales.fct_orders")
     assert proposals == [] and "unique key" in text
     with session_scope() as db:
-        db.query(SqlModel).one().sql = BASE + " -- " + "x" * 4000
+        db.query(SqlModel).filter_by(name="stg_orders").one().sql = BASE + " -- " + "x" * 4000
         db.commit()
     proposals, text = _proposed(env)
     assert proposals == [] and "too long" in text

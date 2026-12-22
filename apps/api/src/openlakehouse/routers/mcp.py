@@ -170,6 +170,11 @@ def _table_lineage(p: Principal, a: dict[str, Any]) -> Any:
         return _dump(catalog_routes.table_lineage(a["namespace"], a["table"], reader(p), PROD, db))
 
 
+def _table_usage(p: Principal, a: dict[str, Any]) -> Any:
+    with session_scope() as db:
+        return catalog_routes.table_usage(a["namespace"], a["table"], reader(p), db, a.get("column"))
+
+
 def _list_pipelines(p: Principal, a: dict[str, Any]) -> Any:
     with session_scope() as db:
         out = pipeline_routes.list_pipelines(reader(p), db)
@@ -594,6 +599,18 @@ TOOLS: dict[str, Tool] = {
             "viewer",
             _obj({"namespace": _IDENT, "table": _IDENT}, ["namespace", "table"]),
             _table_lineage,
+        ),
+        Tool(
+            "table_usage",
+            "What uses a table or column",
+            "SQL models, dashboards, saved queries and pipelines that read a table, and the columns each one uses "
+            "(null: all of them, or not known). Name a column to get only what would break without it.",
+            "viewer",
+            _obj(
+                {"namespace": _IDENT, "table": _IDENT, "column": {"type": "string", "minLength": 1, "maxLength": 255}},
+                ["namespace", "table"],
+            ),
+            _table_usage,
         ),
         Tool(
             "list_pipelines",

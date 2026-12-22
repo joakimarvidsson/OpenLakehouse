@@ -296,6 +296,23 @@ export interface QualityIssue extends QualityCheck {
   pipeline: string | null;
 }
 
+/** Something that reads a table (ADR-0068). `columns` is null when it reads all of them or it is not known. */
+export interface TableUse {
+  kind: "model" | "dashboard" | "saved_query" | "pipeline";
+  name: string;
+  columns: string[] | null;
+  id?: string;
+  project?: string | null;
+  widget?: string;
+  table?: string;
+}
+
+export interface TableUsage {
+  table: string;
+  exists: boolean;
+  used_by: TableUse[];
+}
+
 export interface LineageNode {
   id: string;
   label: string;
@@ -966,6 +983,8 @@ export type AgentProposal =
       summary: string;
       removed_columns: string[];
       broken_tests: SqlModelTest[];
+      /** Missing in conversations saved before ADR-0068. */
+      used_by?: TableUse[];
     }
   | {
       kind: "widget";

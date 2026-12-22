@@ -86,6 +86,7 @@ async with httpx.AsyncClient(headers={"Authorization": "Bearer olh_…"}, verify
 | `table_quality` | viewer | Latest data-quality results |
 | `list_quality_issues` | viewer | Checks whose latest result did not pass, across all tables (ADR-0066) |
 | `table_lineage` | viewer | Upstream and downstream lineage |
+| `table_usage` | viewer | SQL models, dashboards, saved queries (analysts) and pipelines that read a table or column |
 | `list_pipelines` | viewer | Pipelines, steps, parameters, last run |
 | `list_runs` | viewer | Recent pipeline runs |
 | `find_tables` | viewer | Tables ranked by meaning (needs the local embedding model) |

@@ -88,7 +88,8 @@ def check_model(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
 def check_model_edit(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
     """New SQL for an existing model (ADR-0061), checked the way ``PUT /projects/{project}/models/{name}`` will.
 
-    The result carries the current SQL for the diff, and the columns and data tests the edit would break."""
+    The result carries the current SQL for the diff, the columns and data tests the edit would break, and what else uses
+    those columns (ADR-0068)."""
     from . import suggest_tests
     from . import transform as tf
 
@@ -118,6 +119,14 @@ def check_model_edit(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
     tf.plan(defs)
     before, after = current["output_columns"], suggest_tests.output_columns(sql)
     removed = [c for c in before if c not in after] if before is not None and after is not None else []
+    used_by: list[dict[str, Any]] = []
+    if removed:
+        ns, table = current["table"].split(".", 1)
+        gone = {c.lower() for c in removed}
+        for u in _tool(p, "table_usage", {"namespace": ns, "table": table})["used_by"]:
+            hit = None if u["columns"] is None else [c for c in u["columns"] if c.lower() in gone]
+            if hit is None or hit:
+                used_by.append({**u, "columns": hit})
     lost = [c for c in current["unique_key"] if c in removed]
     if lost:
         raise ValueError(f"the model is incremental and its unique key needs the column(s) {lost}")
@@ -129,6 +138,7 @@ def check_model_edit(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
         "summary": _line(args.get("summary"), 300),
         "removed_columns": removed,
         "broken_tests": [t for t in current["tests"] if t.get("column") in removed],
+        "used_by": used_by,
     }
 
 
