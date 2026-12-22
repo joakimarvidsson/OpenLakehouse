@@ -61,3 +61,18 @@ def test_the_latest_finished_run_decides(env):  # noqa: F811
 
 def test_it_needs_a_sign_in(env):  # noqa: F811
     assert env["client"].get("/api/pipelines/failing").status_code == 401
+
+
+def test_the_overview_names_each_failing_pipeline_once(env, monkeypatch):  # noqa: F811
+    from openlakehouse.routers import platform
+
+    monkeypatch.setattr(platform, "service_health", lambda: [])
+    monkeypatch.setattr(platform, "principal_catalog", lambda p: type("C", (), {"list_namespaces": lambda s: []})())
+    _run("fixed", "failed", 3)
+    _run("fixed", "succeeded", 2)
+    _run("orders", "failed", 2, error="first")
+    last = _run("orders", "failed", 1, error="boom")
+    alerts = env["req"]("GET", "/overview", "viewer").json()["alerts"]
+    assert [(a["level"], a["message"], a["link"]) for a in alerts] == [
+        ("warning", "Pipeline orders run failed: boom", f"/pipelines/runs/{last}")
+    ]

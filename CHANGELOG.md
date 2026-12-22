@@ -9,6 +9,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-22
+
 ### Added
 - Ask the assistant a question on a schedule (ADR-0069), for example "are any data checks failing?" every morning at 7. The
   answers wait in one conversation that only you can read. It only looks things up; what it suggests waits for your approval.
@@ -20,7 +22,7 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   the MCP tool `list_failing_pipelines`.
 
 ### Changed
-- `GET /overview` no longer puts failed runs in `alerts`; use `GET /pipelines/failing`.
+- The `alerts` of `GET /overview` name each failing pipeline once, and no longer one that has succeeded since.
 - The assistant tries a query before it suggests it, and checks it again when it finds no rows, which is how a join on the
   wrong column shows.
 - The assistant may take 12 steps for an answer instead of 8 (`OLH_ASSISTANT_AGENT_MAX_STEPS`), so that it can correct itself.

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { api } from "../api/endpoints";
 import { FailingPipelines } from "../components/FailingPipelines";
+import type { Overview } from "../api/types";
 import { ServiceList } from "../components/Health";
 import { Icon } from "../components/Icon";
 import { QualityIssues } from "../components/QualityIssues";
@@ -18,6 +19,9 @@ const SHORTCUTS = [
   { to: "/pipelines", label: "Run a pipeline", icon: "flow", desc: "Ingest and transform data" },
   { to: "/workspace", label: "Projects", icon: "folder", desc: "Create and manage projects" },
 ];
+
+/** Failed runs have their own card (ADR-0072). */
+const otherAlerts = (alerts: Overview["alerts"]) => alerts.filter((a) => !a.link?.startsWith("/pipelines/runs/"));
 
 export default function HomePage() {
   const user = useUser();
@@ -43,11 +47,11 @@ export default function HomePage() {
         <Card title="Alerts" testId="home-alerts">
           <QueryView q={overview} lines={2}>
             {(o) =>
-              o.alerts.length === 0 ? (
+              otherAlerts(o.alerts).length === 0 ? (
                 <EmptyState title="No active alerts" />
               ) : (
                 <ul className="alerts">
-                  {o.alerts.map((a, i) => (
+                  {otherAlerts(o.alerts).map((a, i) => (
                     <li key={i} className={`alert alert-${a.level}`}>
                       <span className={`chip chip-${a.level === "error" ? "err" : a.level === "warning" ? "warn" : "info"}`}>{a.level}</span>
                       <span className="alert-msg">{a.link ? <Link to={a.link}>{a.message}</Link> : a.message}</span>

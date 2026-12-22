@@ -12,11 +12,11 @@ failed yesterday could already be gone, and the explanations of ADR-0071 were on
 - `GET /pipelines/failing` lists the pipelines whose latest finished run failed, per environment, newest first: the run, its error,
   since when, how many runs failed in a row, and the explanation if there is one. Cancelled runs do not count.
 - Pipelines that have not finished a run for 30 days are left out (`days` changes this). At most 100 are returned.
-- The home page has a Failing pipelines card. Failed runs are no longer in the `alerts` of `GET /overview`, which keep services and
-  the catalog.
+- The home page has a Failing pipelines card. The `alerts` of `GET /overview` keep their format, and their failed runs now
+  come from this list (at most ten); the home page shows those only in the card.
 - The MCP tool `list_failing_pipelines` returns the same for viewers and above, and the workspace agent uses it when asked what is
   broken. New eval case `broken`, which makes 27.
 
 ## Consequences
 - A run that failed only because someone typed wrong parameters keeps the pipeline listed until its next success.
-- API clients that read failed runs from `alerts` have to use the new endpoint.
+- API clients that read `alerts` see one entry per failing pipeline instead of one per failed run among the last ten runs.
