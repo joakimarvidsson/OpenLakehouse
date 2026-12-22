@@ -358,10 +358,18 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "ai",
+        "Agent adds and changes dashboard widgets as proposals",
+        "implemented",
+        "M9",
+        "ADR-0062: one widget at a time, unnamed settings stay, the query is run first; you click to apply; refused if "
+        "the widget changed meanwhile",
+    ),
+    _c(
+        "ai",
         "Agent evaluations: score a model on the agent's tasks",
         "implemented",
         "M9",
-        "ADR-0055: ./olh assistant eval runs the agent with the configured model on 11 cases (answers, diagnosis, "
+        "ADR-0055: ./olh assistant eval runs the agent with the configured model on 12 cases (answers, diagnosis, "
         "proposal, prompt injection, write refusal) over an in-memory lake; JSON report and score gate",
     ),
     _c(

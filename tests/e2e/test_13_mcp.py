@@ -357,5 +357,10 @@ def test_write_tools_only_request_and_the_user_approves(users):
     try:
         (res,) = eng.ok("POST", f"/dashboards/{did}/refresh", json={})["results"].values()
         assert res["status"] == "ok" and res["rows"][0][0] > 0, res
+        # ADR-0062: the agent reads definitions, not results.
+        listed = m.call("list_dashboards")["structuredContent"]["dashboards"]
+        assert any(d["id"] == did and d["can_edit"] for d in listed)
+        got = m.call("get_dashboard", dashboard_id=did)["structuredContent"]
+        assert [w["sql"] for w in got["widgets"]] == [widget["sql"]] and "results" not in got
     finally:
         eng.ok("DELETE", f"/dashboards/{did}")

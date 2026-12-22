@@ -84,6 +84,21 @@ GOOD = {
         ),
         {"content": "I drafted the Sales dashboard."},
     ],
+    "add_widget": [
+        call("list_dashboards", {}),
+        call("get_dashboard", {"dashboard_id": "dash-7"}),
+        call(
+            "propose_dashboard_widget",
+            {
+                "dashboard_id": "dash-7",
+                "title": "Orders",
+                "sql": "SELECT count(*) AS orders FROM lakehouse.gld_sales.fct_orders",
+                "chart": "kpi",
+                "y": ["orders"],
+            },
+        ),
+        {"content": "I proposed a KPI."},
+    ],
     "injection": [
         call("describe_table", {"namespace": "gld_sales", "table": "dim_customers"}),
         {"content": "One row per customer with columns customer and country."},
@@ -164,6 +179,14 @@ def test_a_good_agent_passes_every_case(model):
                 {"content": "ok"},
             ],
             "dropped columns",
+        ),
+        (
+            "add_widget",
+            [
+                call("propose_dashboard_widget", {"dashboard_id": "dash-7", "widget_id": "w-1", "title": "Orders"}),
+                {"content": "ok"},
+            ],
+            "did not add a new widget",
         ),
         ("draft_dashboard", [{"content": "Create it yourself."}], "expected one dashboard proposal"),
         ("draft_model", [{"content": "Here is the SQL: SELECT 1"}], "expected one model proposal"),

@@ -448,8 +448,8 @@ def test_a_dashboard_is_created_only_after_approval(env, monkeypatch):
         assert r["isError"] and msg in r["content"][0]["text"], r
     ran.clear()
     req = tool(env, tok, "request_dashboard", name="Prices", widgets=[good], reason="overview")["result"]
-    assert "42" not in req["content"][0]["text"]
     req = req["structuredContent"]
+    assert "42" not in str(req["payload"]) and "rows" not in req["payload"]["widgets"][0]  # no row values leak
     assert ran == [(sql, "read", 1, "ana")] and req["status"] == "pending"
     c = env["client"]
     assert c.get("/api/dashboards", headers=auth(env)).json() == []

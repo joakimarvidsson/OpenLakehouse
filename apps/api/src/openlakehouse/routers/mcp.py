@@ -355,6 +355,30 @@ def _list_models(p: Principal, a: dict[str, Any]) -> Any:
         }
 
 
+def _list_dashboards(p: Principal, a: dict[str, Any]) -> Any:
+    from . import dashboards as dashboard_routes
+
+    with session_scope() as db:
+        rows = dashboard_routes.list_dashboards(p, db, a.get("project"))[:200]
+    keys = ("id", "name", "project", "description", "widget_count", "created_by", "can_edit")
+    return {"dashboards": [{k: d[k] for k in keys} for d in rows]}
+
+
+def _get_dashboard(p: Principal, a: dict[str, Any]) -> Any:
+    from . import dashboards as dashboard_routes
+
+    with session_scope() as db:
+        d = dashboard_routes.get_dashboard(str(a["dashboard_id"]), p, db)
+    keys = ("id", "name", "project", "description", "parameters", "can_edit")
+    widget_keys = ("id", "title", "sql", "saved_query_name", "engine", "chart", "position")
+    return {
+        **{k: d[k] for k in keys},
+        "widgets": [
+            {**{k: w[k] for k in widget_keys}, "updated_at": w["updated_at"].isoformat()} for w in d["widgets"]
+        ],
+    }
+
+
 def _get_request(p: Principal, a: dict[str, Any]) -> Any:
     from .. import actions
 
@@ -572,6 +596,22 @@ TOOLS: dict[str, Tool] = {
             "viewer",
             _obj({"project": {"type": "string", "minLength": 1, "maxLength": 128}, "model": _IDENT}),
             _list_models,
+        ),
+        Tool(
+            "list_dashboards",
+            "List dashboards",
+            "Dashboards with their id, name, project, number of widgets, and whether you may change them.",
+            "viewer",
+            _obj({"project": {"type": "string", "minLength": 1, "maxLength": 128}}),
+            _list_dashboards,
+        ),
+        Tool(
+            "get_dashboard",
+            "Get a dashboard",
+            "One dashboard (id from list_dashboards) with each widget's id, title, SQL and chart settings. No results.",
+            "viewer",
+            _obj({"dashboard_id": {"type": "string", "minLength": 1, "maxLength": 64}}, ["dashboard_id"]),
+            _get_dashboard,
         ),
         Tool(
             "list_runs",
