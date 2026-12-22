@@ -1006,6 +1006,8 @@ export type AgentProposal =
       params: Record<string, unknown>;
       next_run_at: string;
     }
+  /** Without a time zone the user did not name one: use the browser's. */
+  | { kind: "question_schedule"; question: string; cron: string; timezone: string | null }
   | { kind: "model_tests"; project: string; model: string; tests: SqlModelTest[] }
   | {
       kind: "table_docs";
@@ -1036,6 +1038,8 @@ export interface AgentTask {
   last_run_at: string | null;
   last_error: string | null;
   conversation_id: string | null;
+  /** The start of the newest answer; only in the list. */
+  last_answer?: string | null;
 }
 
 export interface AgentTurn {

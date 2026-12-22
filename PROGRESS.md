@@ -79,13 +79,15 @@ Bonsai-2 passed `quality` (422 s), `usage` (504 s) and `join` (235 s) with these
 `write_query` failed on both models, and `join` on mimo: they ran the same successful query again and again instead of looking for
 the table that has the country. Step 27: a repeated call that already worked is pointed out, and a repeated proposal is not
 proposed twice (`test_agent.py`). Those cases still have to be run with step 27.
-Version 1.3.0 is prepared: everything since 1.2.0 (ADR-0063 to 0068).
+Release 1.3.0 published 2026-12-22 (tag `v1.3.0`, release run 51119196335): everything since 1.2.0 (ADR-0063 to 0068).
 With step 27, bonsai-2 passed `join` (679 s) and found the second table in `write_query`, but the query it then proposed joined on the
 wrong column and found nothing.
 Step 28 (ADR-0069, after 1.3.0): questions on a schedule (`agent_tasks`, migration `b9d1f3a5c7e8`, Assistant page). `test_agent_tasks.py`
 (14), `ScheduledQuestions.test.tsx` (3), e2e `test_a_question_can_be_scheduled`. A proposed query is run for one row, and goes back
 to the model once when it finds nothing (`test_evals.py`). On bonsai-2, `write_query` then got as far as that check and ran out of its
 8 steps, so the limit is now 12. Not yet run with 12.
+Step 29 (ADR-0070): newest scheduled answers on the home page, `propose_question_schedule`, eval case `ask_daily` (26).
+`test_agent_tasks.py` (15), `ScheduledAnswers.test.tsx`, `Agent.test.tsx`. No real-model run of `ask_daily` yet.
 Next (ROADMAP M9): see the list there.
 
 Release 1.2.0 published 2026-12-22 (tag `v1.2.0`, release run 51064567906).

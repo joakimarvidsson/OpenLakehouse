@@ -136,6 +136,10 @@ GOOD = {
         call("propose_schedule", {"name": "Daily orders", "pipeline": "daily_orders", "cron": "0 6 * * *"}),
         {"content": "I proposed a schedule."},
     ],
+    "ask_daily": [
+        call("propose_question_schedule", {"question": "Are any data checks failing?", "cron": "0 7 * * 1-5"}),
+        {"content": "I proposed asking that every weekday at 7."},
+    ],
     "add_tests": [
         call("list_models", {"project": "sales", "model": "stg_orders"}),
         call(
@@ -290,6 +294,15 @@ def test_a_good_agent_passes_every_case(model):
             "wrong time",
         ),
         ("quality", [{"content": "All good."}], "did not read"),
+        ("ask_daily", [{"content": "I will."}], "expected one scheduled question"),
+        (
+            "ask_daily",
+            [
+                call("propose_question_schedule", {"question": "Failing checks?", "cron": "0 7 * * *"}),
+                {"content": "ok"},
+            ],
+            "wrong time",
+        ),
         ("usage", [{"content": "stg_orders and Sales overview."}], "did not look up"),
         (
             "usage",

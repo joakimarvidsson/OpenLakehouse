@@ -14,7 +14,10 @@ export function toCron(time: string, every: Every): string {
   return `${m} ${h} * * ${EVERY[every][1]}`;
 }
 
-function when(t: AgentTask): string {
+export const browserTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+
+/** "Monday to Friday at 07:30 (Europe/Stockholm)", or the cron expression when it is not that simple. */
+export function when(t: { cron: string; timezone: string }): string {
   const [m, h, dom, month, dow] = t.cron.split(" ");
   const every = Object.values(EVERY).find((e) => e[1] === dow);
   const simple = every && dom === "*" && month === "*" && /^\d+$/.test(`${m}${h}`);
@@ -29,7 +32,7 @@ export function ScheduledQuestions({ onOpen, disabled }: { onOpen: (conversation
   const [question, setQuestion] = useState("");
   const [time, setTime] = useState("07:00");
   const [every, setEvery] = useState<Every>("day");
-  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  const timezone = browserTimezone();
   const create = useMutation({
     mutationFn: () => api.createAgentTask({ question: question.trim(), cron: toCron(time, every), timezone }),
     onSuccess: () => {

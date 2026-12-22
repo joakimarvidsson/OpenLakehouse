@@ -63,6 +63,12 @@ def test_a_due_question_is_answered_as_its_owner_into_one_conversation(env, queu
         "Answer 2: 42.",
     ]
     assert env["req"]("GET", f"/assistant/conversations/{now['conversation_id']}", "viewer").status_code == 404
+    # The list carries the newest answer to the question, not to what the owner asked in the same conversation later.
+    assert now["last_answer"] == "Answer 2: 42."
+    env["local"].script = [{"content": "Because."}]
+    body = {"messages": [{"role": "user", "content": "Why?"}], "conversation_id": now["conversation_id"]}
+    assert env["req"]("POST", "/assistant/agent", "analyst", json=body).status_code == 200
+    assert _list(env)[0]["last_answer"] == "Answer 2: 42."
 
 
 def test_a_deleted_conversation_is_replaced_and_a_failure_is_shown(env, queued):  # noqa: F811
@@ -187,3 +193,31 @@ def test_the_scheduler_tick_asks_due_questions(env, queued, monkeypatch):  # noq
     monkeypatch.setattr(agent_tasks, "fire_due_tasks", lambda: seen.append(1))
     Scheduler._ask_questions()
     assert seen == [1]
+
+
+def test_the_agent_proposes_a_schedule_and_only_the_user_creates_it(env):  # noqa: F811
+    def propose(**kw):
+        args = {"question": "Which checks fail?", "cron": "0 7 * * 1-5", **kw}
+        env["local"].script = [call("propose_question_schedule", args), {"content": "done"}]
+        out = env["turn"]("viewer", "Tell me every weekday at 7 which checks fail").json()
+        return out["proposals"], next(
+            m["content"] for m in env["local"].requests[-1]["messages"] if m["role"] == "tool"
+        )
+
+    (p,), text = propose()
+    assert p == {
+        "kind": "question_schedule",
+        "question": "Which checks fail?",
+        "cron": "0 7 * * 1-5",
+        "timezone": None,
+    }
+    assert text.startswith("Proposed.") and _list(env, "viewer") == []
+    assert propose(timezone="Europe/Oslo")[0][0]["timezone"] == "Europe/Oslo"
+    for kw, msg in (
+        ({"cron": "*/5 * * * *"}, "once an hour"),
+        ({"cron": ""}, "5 fields"),
+        ({"question": ""}, "question is required"),
+        ({"timezone": "Mars/Base"}, "time zone"),
+    ):
+        proposals, text = propose(**kw)
+        assert proposals == [] and text.startswith("Error") and msg in text, text

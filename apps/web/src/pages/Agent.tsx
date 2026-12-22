@@ -4,7 +4,7 @@ import { Link, useSearchParams } from "react-router";
 import { api } from "../api/endpoints";
 import type { AgentMessage, AgentProposal, AgentStep, AgentTurn, ChartSpec, Conversation } from "../api/types";
 import { AppRequests, describeTest } from "../components/AppRequests";
-import { ScheduledQuestions } from "../components/ScheduledQuestions";
+import { browserTimezone, ScheduledQuestions, when } from "../components/ScheduledQuestions";
 import { UseList } from "../components/TableUses";
 import { EmptyState, ErrorState, PageHeader, QueryView, Spinner } from "../components/ui";
 import { hasRole, useUser } from "../lib/auth";
@@ -303,6 +303,26 @@ function ScheduleProposal({ p, allowed }: { p: Extract<AgentProposal, { kind: "s
   );
 }
 
+function QuestionScheduleProposal({ p }: { p: Extract<AgentProposal, { kind: "question_schedule" }> }) {
+  const timezone = p.timezone ?? browserTimezone();
+  return (
+    <ConfirmProposal
+      title="Ask this on a schedule"
+      action="Schedule question"
+      busy="Saving"
+      done="Scheduled. The answers will be under Scheduled questions, and on the home page."
+      failed="Could not schedule the question"
+      allowed
+      apply={() => api.createAgentTask({ question: p.question, cron: p.cron, timezone })}
+      refresh={["agent-tasks"]}
+    >
+      <p className="small">
+        “{p.question}”, {when({ cron: p.cron, timezone })}
+      </p>
+    </ConfirmProposal>
+  );
+}
+
 function ModelTestsProposal({ p, allowed }: { p: Extract<AgentProposal, { kind: "model_tests" }>; allowed: boolean }) {
   return (
     <ConfirmProposal
@@ -403,6 +423,7 @@ function Proposal({ p, canRun, canDraft }: { p: AgentProposal; canRun: boolean; 
   if (p.kind === "widget") return <WidgetProposal p={p} canEdit={canDraft} />;
   if (p.kind === "dashboard") return <DashboardProposal p={p} canCreate={canDraft} />;
   if (p.kind === "schedule") return <ScheduleProposal p={p} allowed={canRun} />;
+  if (p.kind === "question_schedule") return <QuestionScheduleProposal p={p} />;
   if (p.kind === "model_tests") return <ModelTestsProposal p={p} allowed={canRun} />;
   if (p.kind === "table_docs") return <TableDocsProposal p={p} allowed={canRun} />;
   if (p.kind === "query")
@@ -589,6 +610,11 @@ export default function AgentPage() {
       ask.reset();
     },
   });
+  const linked = params.get("conversation"); // from the home page
+  const { mutate: openLinked } = open;
+  useEffect(() => {
+    if (linked) openLinked(linked);
+  }, [linked, openLinked]);
   const reset = () => {
     setEntries([]);
     setConversationId(null);
