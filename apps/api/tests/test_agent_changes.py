@@ -78,7 +78,7 @@ def test_a_schedule_is_checked_and_created_only_by_the_user(agent):
         ({"cron": "every day"}, "Error"),
         ({"timezone": "Mars/Base"}, "Error"),
         ({"params": {"nope": 1}}, "nope"),
-        ({"name": ""}, "name"),
+        ({"name": "!"}, "name"),
     ):
         proposals, told = agent["ask"]("propose_schedule", {**SCHEDULE, **change})
         assert proposals == [] and told.startswith("Error") and msg in told, told
@@ -91,6 +91,15 @@ def test_a_schedule_is_checked_and_created_only_by_the_user(agent):
     assert agent["client"].post("/api/schedules", json=body, headers=auth(agent)).status_code == 201
     _, told = agent["ask"]("propose_schedule", SCHEDULE)
     assert "already exists" in told
+    # Without a name it gets the pipeline's, with a number when that is taken.
+    unnamed = {k: v for k, v in SCHEDULE.items() if k != "name"}
+    (p,), _ = agent["ask"]("propose_schedule", unnamed)
+    assert p["name"] == "daily_prices"
+    assert (
+        agent["client"].post("/api/schedules", json={**body, "name": p["name"]}, headers=auth(agent)).status_code == 201
+    )
+    (p,), _ = agent["ask"]("propose_schedule", unnamed)
+    assert p["name"] == "daily_prices 2"
 
 
 def test_model_tests_are_checked_and_added_to_what_is_there(agent):

@@ -62,6 +62,12 @@ Step 23 (ADR-0067): numbers in answers are checked against what was looked up (`
 it is proposed, an empty reply is nudged once, and an answer cut off by a full context says so (`test_agent.py`).
 Note: the first runs of the new eval cases on 2026-12-22 used a test server with a 4,096-token context (the bundled one has
 16,384), so their scores do not count. They led to the changes of this step.
+Valid run 2026-12-22, bonsai-2:9b, 16k context, 4-core CPU: 6 of 8 passed (`follow_up`, `missing_data`, `quality`,
+`add_tests`, `describe_column`, `log_injection`), 155 to 730 s per case. `schedule` failed because the model left the name out and
+`write_query` because it did not join a second table.
+Step 24: a schedule's name defaults to its pipeline's, a repeated failing call is pointed out to the model, the instructions
+say to join when a column is missing, and the evaluation report is written after every case.
+Both cases passed when run again with these changes (`schedule` 278 s, `write_query` 322 s; one run each).
 Next (ROADMAP M9): see the list there.
 
 Release 1.2.0 published 2026-12-22 (tag `v1.2.0`, release run 51064567906).

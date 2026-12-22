@@ -227,8 +227,12 @@ def check_dashboard_widget(p: Principal, args: dict[str, Any]) -> dict[str, Any]
 
 def check_schedule(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
     """A new cron schedule (ADR-0065), checked the way ``POST /schedules`` will."""
+    from itertools import count
+
+    from sqlalchemy import select
+
     from . import actions
-    from .db import session_scope
+    from .db import Schedule, session_scope
 
     pipeline = str(args.get("pipeline") or "")
     if pipeline not in {x["name"] for x in _tool(p, "list_pipelines", {})["pipelines"]}:
@@ -236,6 +240,10 @@ def check_schedule(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
     params = args.get("params") if isinstance(args.get("params"), dict) else {}
     name, cron = _line(args.get("name"), 128), _line(args.get("cron"), 128)
     with session_scope() as db:
+        if not name:  # models often leave it out, and people rarely say one
+            taken = set(db.scalars(select(Schedule.name)))
+            names = (pipeline if n == 1 else f"{pipeline} {n}" for n in count(1))
+            name = next(n for n in names if n not in taken)
         return actions.check_schedule(name, pipeline, cron, str(args.get("timezone") or "UTC"), params, db)
 
 

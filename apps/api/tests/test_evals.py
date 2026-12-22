@@ -430,6 +430,24 @@ def test_cli_prints_results_writes_json_and_gates_on_the_score(model, tmp_path, 
     assert "(3/3)" in capsys.readouterr().out
 
 
+def test_the_json_report_is_written_after_every_case(model, tmp_path, monkeypatch):
+    from openlakehouse import cli, evals
+
+    out, real = tmp_path / "r.json", evals.run_case
+
+    def stopped_at_the_second(case, wording=0):
+        if case.id == "order_count":
+            raise KeyboardInterrupt
+        return real(case, wording)
+
+    monkeypatch.setattr(evals, "run_case", stopped_at_the_second)
+    model.script.extend(GOOD["top_customer"])
+    with pytest.raises(KeyboardInterrupt):
+        cli.main(["eval-agent", "--case", "top_customer", "--case", "order_count", "--json", str(out)])
+    report = json.loads(out.read_text())
+    assert report["total"] == 1 and report["results"][0]["id"] == "top_customer"
+
+
 def test_numbers_are_compared_as_numbers():
     from openlakehouse.evals import _num
 

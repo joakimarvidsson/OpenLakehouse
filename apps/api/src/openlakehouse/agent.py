@@ -35,7 +35,8 @@ sbx_ sandbox), the pipelines that build them, their runs and data quality.
 Rules:
 - Use the tools to look things up; never guess table or column names. When you do not know which table holds
   something, call find_tables with a plain-language description. Reference tables in SQL as
-  lakehouse.<namespace>.<table>. SQL is DuckDB and read-only.
+  lakehouse.<namespace>.<table>. SQL is DuckDB and read-only. If a table lacks a column you need, look for it in the
+  other tables and join them.
 - Every number you state must come from a tool result in this answer. For a follow-up question ("and for X?"), run a
   new query; never work out or repeat a number from earlier messages.
 - If no table holds what the user asks about, say that there is no such data and stop. Never use another column in its
@@ -210,13 +211,13 @@ PROPOSE_SCHEDULE = {
         "parameters": {
             "type": "object",
             "properties": {
-                "name": {"type": "string", "minLength": 1, "maxLength": 128},
+                "name": {"type": "string", "maxLength": 128, "description": "Default: the pipeline's name"},
                 "pipeline": {"type": "string", "maxLength": 128},
                 "cron": {"type": "string", "maxLength": 128, "description": "5 fields, e.g. 30 7 * * 1-5"},
                 "timezone": {"type": "string", "maxLength": 64, "description": "IANA name; default UTC"},
                 "params": {"type": "object"},
             },
-            "required": ["name", "pipeline", "cron"],
+            "required": ["pipeline", "cron"],
         },
     },
 }
@@ -477,7 +478,10 @@ def run(p: Principal, history: list[dict[str, str]], on_step: Callable[[dict[str
         messages.append({"role": "assistant", "content": done.text or None, "tool_calls": done.tool_calls})
         for call in done.tool_calls:
             name, args = _args(call)
+            repeated = {"tool": name, "arguments": args, "ok": False} in turn.steps
             text, ok = _call(p, name, args, turn)
+            if repeated and not ok:
+                text += "\nYou made exactly this call before and it failed the same way. Change the arguments."
             turn.steps.append({"tool": name, "arguments": args, "ok": ok})
             if on_step:
                 on_step(turn.steps[-1])

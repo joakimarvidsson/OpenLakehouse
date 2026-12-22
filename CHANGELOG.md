@@ -10,6 +10,7 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 ## [Unreleased]
 
 ### Fixed
+- The assistant proposes a schedule even when you do not name it: it takes the pipeline's name.
 - The assistant checks the numbers in its answers against what it looked up (ADR-0067). If a number is not there, it has to
   look it up, and if it still cannot show where the number comes from, the page warns you. A small
   local model can make numbers up.
