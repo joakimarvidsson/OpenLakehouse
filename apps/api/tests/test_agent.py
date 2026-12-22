@@ -170,8 +170,8 @@ def test_writes_are_refused_and_changes_are_only_proposed(env):
     assert [s for s, *_ in env["sql"]] == ["EXPLAIN SELECT * FROM lakehouse.gld_sales.fct_orders"]
 
 
-def test_an_empty_reply_is_asked_once_to_continue(env):
-    from openlakehouse.agent import NUDGE
+def test_a_model_that_replies_with_nothing_is_asked_to_go_on(env):
+    from openlakehouse.agent import ANSWER_NOW, NUDGE
 
     env["local"].script = [
         call("list_tables", {"namespace": "gld_sales"}),
@@ -181,10 +181,17 @@ def test_an_empty_reply_is_asked_once_to_continue(env):
     out = env["turn"]("viewer", "Which tables are there?").json()
     assert out["answer"] == "There is one table."
     assert env["local"].requests[-1]["messages"][-1] == {"role": "user", "content": NUDGE}
+    # The second time it gets no tools, so that it answers from what it has.
     env["local"].requests.clear()
-    env["local"].script = [{"content": ""}, {"content": ""}, {"content": "too late"}]
+    env["local"].script = [{"content": ""}, {"content": ""}, {"content": "There is one table."}]
+    out = env["turn"]("viewer", "Which tables are there?").json()
+    first, second, third = env["local"].requests
+    assert out["answer"] == "There is one table." and first["tools"] and second["tools"] and not third.get("tools")
+    assert third["messages"][-1] == {"role": "user", "content": ANSWER_NOW}
+    env["local"].requests.clear()
+    env["local"].script = [{"content": ""}, {"content": ""}, {"content": ""}, {"content": "too late"}]
     out = env["turn"]("viewer", "hi").json()
-    assert "could not find an answer" in out["answer"] and len(env["local"].requests) == 2
+    assert "could not find an answer" in out["answer"] and len(env["local"].requests) == 3
 
 
 def test_an_answer_cut_off_by_a_full_context_says_so(env):

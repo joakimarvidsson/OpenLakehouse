@@ -17,7 +17,7 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - The assistant checks a SQL query before it suggests it, so the tables and columns exist.
 - When the model runs out of context, the answer says so and how to give it more, instead of just stopping. This happens
   with your own Ollama server at its default setting.
-- When a model stops without an answer, the assistant asks it once to go on.
+- When a model stops without an answer, the assistant asks it to go on, and then to answer from what it has found.
 - The assistant no longer stops with an error when the model leaves out a required detail, such as the project. The model
   is told what is missing and tries again.
 

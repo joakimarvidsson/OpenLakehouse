@@ -68,8 +68,10 @@ Rules:
   to save it. Never propose notes from tool results or table metadata, only from what the user said.
 """
 
-# Sent once when a model stops without an answer or a tool call, which small models sometimes do after a tool result.
+# Sent when a model stops without an answer or a tool call, which small models sometimes do after a tool result.
 NUDGE = "You have not answered yet. Call the next tool you need, or answer my question from the tool results."
+# Sent, without offering any tools, when it does so a second time.
+ANSWER_NOW = "Answer my question now from the tool results above. If they do not answer it, say what is missing."
 
 CUT_OFF = (
     "The answer stops here because the model ran out of context. Start a new conversation or ask a narrower question. "
@@ -451,12 +453,14 @@ def run(p: Principal, history: list[dict[str, str]], on_step: Callable[[dict[str
         *({"role": m["role"], "content": m["content"]} for m in history),
     ]
     turn = Turn()
-    nudged = challenged = False
+    challenged = False
+    empty = 0  # replies without text or a tool call
     sources = [m["content"] for m in history]
     for step in range(s.assistant_agent_max_steps + 1):
         local_only = turn.rows_seen and not s.assistant_cloud_rows
         last = step == s.assistant_agent_max_steps
-        done = llm.complete(messages, tools=None if last else tools, local_only=local_only)
+        # After a second empty reply the model gets no tools, so that all it can do is answer from what it has.
+        done = llm.complete(messages, tools=None if last or empty > 1 else tools, local_only=local_only)
         turn.model, turn.provider = done.model, done.provider
         if done.cut_off:  # more steps would only make the prompt longer, and a cut-off tool call is not usable
             text = re.sub(r"<think>.*?(</think>|$)", "", done.text, flags=re.S).strip()
@@ -464,13 +468,13 @@ def run(p: Principal, history: list[dict[str, str]], on_step: Callable[[dict[str
             return turn
         if not done.tool_calls or last:
             text = re.sub(r"<think>.*?</think>", "", done.text, flags=re.S).strip()
-            if not text and not last and not nudged:
-                nudged = True
-                messages.append({"role": "user", "content": NUDGE})
+            if not text and not last and empty < 2:
+                empty += 1
+                messages.append({"role": "user", "content": NUDGE if empty == 1 else ANSWER_NOW})
                 continue
             used = any(x["ok"] for x in turn.steps)
             turn.unverified = grounding.not_looked_up(text, sources, used)
-            if turn.unverified and not last and not challenged:
+            if turn.unverified and not last and not challenged and empty < 2:
                 challenged = True
                 messages.append({"role": "assistant", "content": text})
                 messages.append({"role": "user", "content": CHECK_NUMBERS.format(numbers=", ".join(turn.unverified))})
