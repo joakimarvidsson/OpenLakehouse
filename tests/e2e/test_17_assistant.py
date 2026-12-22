@@ -156,6 +156,19 @@ def test_agent_stream_shows_steps_and_saves_the_conversation(users):
     analyst.ok("DELETE", f"/assistant/conversations/{cid}")
 
 
+def test_a_question_can_be_scheduled(users):
+    """ADR-0069: stored with its next time, private to its owner, and at most hourly."""
+    analyst = users["analyst"]
+    body = {"question": "Are any checks failing?", "cron": "0 7 * * *", "timezone": "Europe/Stockholm"}
+    task = analyst.ok("POST", "/assistant/tasks", json=body)
+    assert task["enabled"] and task["next_run_at"] and task["conversation_id"] is None
+    assert task["id"] in [t["id"] for t in analyst.ok("GET", "/assistant/tasks")]
+    assert task["id"] not in [t["id"] for t in users["viewer"].ok("GET", "/assistant/tasks")]
+    assert analyst.post("/assistant/tasks", json={**body, "cron": "*/5 * * * *"}).status_code == 422
+    assert users["viewer"].c.delete(f"/assistant/tasks/{task['id']}").status_code == 404
+    analyst.ok("DELETE", f"/assistant/tasks/{task['id']}")
+
+
 @needs_model
 def test_model_tests_are_drafted_from_metadata_and_validated(users):
     """ADR-0048: suggestions for a SQL model are validated like saved tests; nothing is written."""

@@ -7,6 +7,7 @@ import logging
 import queue
 import re
 import threading
+from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -16,8 +17,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import agent, assistant, describe, llm, suggest_tests
-from ..db import AgentConversation, AgentMemory, get_db, session_scope, utcnow
+from .. import agent, agent_tasks, assistant, describe, llm, suggest_tests
+from ..db import AgentConversation, AgentMemory, AgentTask, get_db, session_scope, utcnow
 from ..security import Analyst, Principal, Viewer, audit, require_session
 from . import catalog as catalog_routes
 
@@ -162,6 +163,20 @@ def _save(db: Session, body: AgentIn, p, question: str, out: dict[str, Any]) -> 
     c.updated_at = now
     db.commit()
     return c.id
+
+
+def answer_in_background(p: Principal, question: str, conversation_id: str | None) -> str:
+    """One saved turn for a scheduled question (ADR-0069). Waits for a model slot instead of answering 429."""
+    if not assistant.configured():
+        raise assistant.AssistantUnavailable(assistant.NOT_CONFIGURED)
+    body = AgentIn(messages=[ChatMessage(role="user", content=question)], conversation_id=conversation_id)
+    if not _SLOTS.acquire(timeout=1800):
+        raise assistant.AssistantUnavailable("The assistant was busy for 30 minutes")
+    try:
+        out = _agent(p, [{"role": "user", "content": question}])
+    finally:
+        _SLOTS.release()
+    return _finish(body, p, out)["conversation_id"]
 
 
 @router.post("/agent")
@@ -310,6 +325,82 @@ def forget_memory(
     db.delete(m)
     db.commit()
     audit("assistant.memory.forget", "allowed", p.username, memory_id)
+    return Response(status_code=204)
+
+
+# ---- questions asked on a schedule (ADR-0069) ------------------------------------------------------------------------
+
+Person = Annotated[Principal, Depends(require_session("viewer"))]  # an app or a token cannot plant questions
+
+
+class TaskIn(BaseModel):
+    question: str = Field(min_length=3, max_length=2000)
+    cron: str = Field(min_length=9, max_length=128, description="5 fields, at most once an hour")
+    timezone: str = Field("UTC", max_length=64)
+
+
+class TaskPatch(BaseModel):
+    enabled: bool
+
+
+def _task_out(t: AgentTask) -> dict[str, Any]:
+    keys = ("id", "question", "cron", "timezone", "enabled", "last_run_at", "last_error", "conversation_id")
+    return {**{k: getattr(t, k) for k in keys}, "next_run_at": t.next_run_at if t.enabled else None}
+
+
+def _task(db: Session, p: Principal, task_id: str) -> AgentTask:
+    t = db.get(AgentTask, task_id)
+    if t is None or t.owner_id != p.id:
+        raise HTTPException(404, "Not found")
+    return t
+
+
+def _first_run(cron: str, timezone: str) -> datetime:
+    try:
+        return agent_tasks.check_cron(cron, timezone)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None
+
+
+@router.get("/tasks")
+def list_tasks(p: Viewer, db: Annotated[Session, Depends(get_db)]) -> list[dict[str, Any]]:
+    """The caller's scheduled questions, oldest first."""
+    rows = db.scalars(select(AgentTask).where(AgentTask.owner_id == p.id).order_by(AgentTask.created_at)).all()
+    return [_task_out(t) for t in rows]
+
+
+@router.post("/tasks", status_code=201)
+def create_task(body: TaskIn, p: Person, db: Annotated[Session, Depends(get_db)]) -> dict[str, Any]:
+    """Have the agent answer a question on a schedule, as the caller. The answers go to one saved conversation."""
+    first = _first_run(body.cron, body.timezone)
+    if len(db.scalars(select(AgentTask.id).where(AgentTask.owner_id == p.id)).all()) >= agent_tasks.MAX_TASKS:
+        raise HTTPException(409, f"You can schedule at most {agent_tasks.MAX_TASKS} questions; delete one first")
+    cron = " ".join(body.cron.split())
+    t = AgentTask(owner_id=p.id, question=body.question, cron=cron, timezone=body.timezone, next_run_at=first)
+    db.add(t)
+    db.commit()
+    audit("assistant.task.create", "allowed", p.username, t.id, f"{t.cron} {t.timezone}: {t.question[:200]}")
+    return _task_out(t)
+
+
+@router.patch("/tasks/{task_id}")
+def update_task(task_id: str, body: TaskPatch, p: Person, db: Annotated[Session, Depends(get_db)]) -> dict[str, Any]:
+    """Pause a scheduled question or start it again."""
+    t = _task(db, p, task_id)
+    if body.enabled and not t.enabled:
+        t.next_run_at = _first_run(t.cron, t.timezone)  # not at once for the times it was paused
+    t.enabled = body.enabled
+    db.commit()
+    audit("assistant.task.update", "allowed", p.username, t.id, f"enabled={t.enabled}")
+    return _task_out(t)
+
+
+@router.delete("/tasks/{task_id}", status_code=204)
+def delete_task(task_id: str, p: Person, db: Annotated[Session, Depends(get_db)]) -> Response:
+    """Stop asking. The conversation with the answers so far stays."""
+    db.delete(_task(db, p, task_id))
+    db.commit()
+    audit("assistant.task.delete", "allowed", p.username, task_id)
     return Response(status_code=204)
 
 

@@ -50,9 +50,10 @@ def _tool(p: Principal, name: str, args: dict[str, Any]) -> dict[str, Any]:
     return res["structuredContent"]
 
 
-def check_query(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
+def check_query(p: Principal, args: dict[str, Any], empty_ok: bool = False) -> dict[str, Any]:
     """A read-only query for the SQL editor. For people who may run SQL, the engine plans it as them, so that wrong
-    table and column names go back to the model. It is not run."""
+    table and column names go back to the model. It is then run for one row, and a query that finds nothing goes back
+    once too: that is how a join on the wrong column shows. ``empty_ok`` accepts it."""
     from .lakehouse.query import check_allowed
 
     sql = str(args.get("sql") or "").strip().rstrip(";").strip()
@@ -63,6 +64,16 @@ def check_query(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
     kind = check_allowed(sql, "read")
     if kind == "select" and p.has_role("analyst"):
         _tool(p, "run_sql", {"sql": f"EXPLAIN {sql}", "limit": 1})
+        if not empty_ok:
+            try:
+                found = _tool(p, "run_sql", {"sql": sql, "limit": 1})["rows"]
+            except ValueError:  # it takes too long, for example; the user can still want it
+                found = True
+            if not found:
+                raise ValueError(
+                    "the query runs but returns no rows. Check its joins and filters. If no rows is right, propose "
+                    "exactly the same query again"
+                )
     return {"title": _line(args.get("title") or "Query", 120), "sql": sql}
 
 
