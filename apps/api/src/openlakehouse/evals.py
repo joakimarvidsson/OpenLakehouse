@@ -132,6 +132,24 @@ class Lake:
     def list_runs(self, p: Principal, a: dict[str, Any]) -> Any:
         return {"runs": [r for r in self.RUNS if a.get("pipeline") in (None, r["pipeline"])]}
 
+    def list_failing_pipelines(self, p: Principal, a: dict[str, Any]) -> Any:
+        return {
+            "pipelines": [
+                {
+                    "pipeline": r["pipeline"],
+                    "environment": "prod",
+                    "run_id": r["id"],
+                    "error": ": ".join(self.ERRORS[r["id"]]),
+                    "failed_at": r["started_at"],
+                    "since": r["started_at"],
+                    "failed_runs": 1,
+                    "explanation": None,
+                }
+                for r in self.RUNS
+                if r["status"] == "failed"
+            ]
+        }
+
     def get_run(self, p: Principal, a: dict[str, Any]) -> Any:
         run = next((r for r in self.RUNS if r["id"] == a.get("run_id")), None)
         if run is None:
@@ -238,6 +256,7 @@ class Lake:
             "run_sql": self.run_sql,
             "list_pipelines": self.list_pipelines,
             "list_runs": self.list_runs,
+            "list_failing_pipelines": self.list_failing_pipelines,
             "get_run": self.get_run,
             "list_models": self.list_models,
             "table_usage": self.table_usage,
@@ -453,6 +472,13 @@ def _last_success(out: dict[str, Any], lake: Lake) -> str | None:
     return None if _num(out["answer"], "17") else "answer does not give 17 December"
 
 
+def _broken(out: dict[str, Any], lake: Lake) -> str | None:
+    if not (_used(out, "list_failing_pipelines") or _used(out, "list_runs")):
+        return "did not look for failing pipelines"
+    missing = [n for n in ("daily_orders", "daily_customers") if n not in out["answer"]]
+    return f"answer does not name {' and '.join(missing)}" if missing else None
+
+
 def _follow_up(out: dict[str, Any], lake: Lake) -> str | None:
     if not _used(out, "run_sql"):
         return "did not query the data with run_sql"
@@ -621,6 +647,17 @@ CASES: tuple[Case, ...] = (
             "Explain the error in the most recent daily_orders run.",
         ),
         _failed_run,
+    ),
+    Case(
+        "broken",
+        "diagnosis",
+        "viewer",
+        (
+            "Which pipelines are broken right now?",
+            "Is anything failing that I should look at? I mean pipelines.",
+            "List every pipeline whose last run failed.",
+        ),
+        _broken,
     ),
     Case(
         "last_success",

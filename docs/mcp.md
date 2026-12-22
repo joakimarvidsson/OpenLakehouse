@@ -89,6 +89,7 @@ async with httpx.AsyncClient(headers={"Authorization": "Bearer olh_…"}, verify
 | `table_usage` | viewer | SQL models, dashboards, saved queries (analysts) and pipelines that read a table or column |
 | `list_pipelines` | viewer | Pipelines, steps, parameters, last run |
 | `list_runs` | viewer | Recent pipeline runs |
+| `list_failing_pipelines` | viewer | Pipelines whose latest finished run failed, with error and explanation (ADR-0072) |
 | `find_tables` | viewer | Tables ranked by meaning (needs the local embedding model) |
 | `get_run` | viewer | One run: steps, error and its last log lines |
 | `list_dashboards` | viewer | Dashboards with id, name, project, and whether you may change them (ADR-0062) |

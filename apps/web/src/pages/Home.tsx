@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { api } from "../api/endpoints";
+import { FailingPipelines } from "../components/FailingPipelines";
 import { ServiceList } from "../components/Health";
 import { Icon } from "../components/Icon";
 import { QualityIssues } from "../components/QualityIssues";
@@ -61,6 +62,8 @@ export default function HomePage() {
           </QueryView>
         </Card>
 
+        <FailingPipelines />
+
         <QualityIssues />
 
         <ScheduledAnswers />
@@ -69,10 +72,6 @@ export default function HomePage() {
           <QueryView q={overview} lines={3}>
             {(o) => <ResourceMeters c={o.resources} />}
           </QueryView>
-        </Card>
-
-        <Card title="Recent pipeline runs" className="span-2" testId="home-runs" actions={<Link to="/pipelines">All pipelines</Link>}>
-          <QueryView q={overview}>{(o) => <RunsTable runs={o.recent_runs.slice(0, 8)} compact />}</QueryView>
         </Card>
 
         <Card title="Shortcuts" testId="home-shortcuts">
@@ -87,6 +86,10 @@ export default function HomePage() {
               </Link>
             ))}
           </div>
+        </Card>
+
+        <Card title="Recent pipeline runs" className="span-2" testId="home-runs" actions={<Link to="/pipelines">All pipelines</Link>}>
+          <QueryView q={overview}>{(o) => <RunsTable runs={o.recent_runs.slice(0, 8)} compact />}</QueryView>
         </Card>
 
         <Card title="Dataset freshness" className="span-2" testId="home-freshness" actions={<Link to="/data">Data Explorer</Link>}>

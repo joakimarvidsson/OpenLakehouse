@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -7,9 +8,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session, selectinload
 
-from ..db import PipelineRun, RunExplanation, RunLog, get_db
+from ..db import PipelineRun, RunExplanation, RunLog, get_db, utcnow
 from ..pipelines.runner import runner
-from ..schemas import ExplanationOut, RunOut, run_out
+from ..schemas import ExplanationOut, FailingPipeline, RunOut, run_out
 from ..security import Engineer, Viewer, audit
 
 router = APIRouter(prefix="/pipelines", tags=["pipelines"])
@@ -85,6 +86,45 @@ def list_runs(
     if pipeline:
         q = q.where(PipelineRun.pipeline == pipeline)
     return [run_out(r) for r in db.scalars(q.limit(limit))]
+
+
+@router.get("/failing", response_model=list[FailingPipeline])
+def failing_pipelines(
+    p: Viewer, db: Annotated[Session, Depends(get_db)], days: int = Query(30, ge=1, le=365)
+) -> list[FailingPipeline]:
+    """Pipelines whose latest finished run failed, newest failure first (ADR-0072)."""
+    rows = db.execute(
+        select(PipelineRun.id, PipelineRun.pipeline, PipelineRun.environment, PipelineRun.status)
+        .add_columns(PipelineRun.finished_at)
+        .where(
+            PipelineRun.status.in_(("succeeded", "failed")), PipelineRun.finished_at >= utcnow() - timedelta(days=days)
+        )
+        .order_by(desc(PipelineRun.finished_at))
+    )
+    streaks: dict[tuple[str, str], list[Any]] = {}  # failures since the last success, newest first
+    ended = set()
+    for r in rows:
+        key = (r.pipeline, r.environment or "prod")
+        if r.status == "succeeded":
+            ended.add(key)
+        elif key not in ended:
+            streaks.setdefault(key, []).append(r)
+    out = []
+    for (pipeline, environment), runs in list(streaks.items())[:100]:
+        run, e = db.get(PipelineRun, runs[0].id), db.get(RunExplanation, runs[0].id)
+        out.append(
+            FailingPipeline(
+                pipeline=pipeline,
+                environment=environment,
+                run_id=runs[0].id,
+                error=run.error if run else None,
+                failed_at=runs[0].finished_at,
+                since=runs[-1].finished_at,
+                failed_runs=len(runs),
+                explanation=e.text if e else None,
+            )
+        )
+    return out
 
 
 @router.get("/runs/{run_id}", response_model=RunOut)

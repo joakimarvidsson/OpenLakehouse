@@ -68,6 +68,7 @@ import type {
   Project,
   ProjectTemplate,
   QualityCheck,
+  FailingPipeline,
   QualityIssue,
   QueryHistory,
   ResultSet,
@@ -256,6 +257,7 @@ export const api = {
   pipelines: () => request<Pipeline[]>("/pipelines"),
   startRun: (name: string, params: Record<string, unknown>, opts: StartRunOptions = {}) =>
     request<Run>(`/pipelines/${enc(name)}/runs`, { method: "POST", body: { params, ...opts } }),
+  failingPipelines: () => request<FailingPipeline[]>("/pipelines/failing"),
   runs: (pipeline?: string, limit = 50) => request<Run[]>("/pipelines/runs", { query: { pipeline, limit } }),
   run: (id: string) => request<Run>(`/pipelines/runs/${enc(id)}`),
   runLogs: (id: string, after: number) => request<RunLog[]>(`/pipelines/runs/${enc(id)}/logs`, { query: { after } }),

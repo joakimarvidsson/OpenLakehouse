@@ -165,6 +165,11 @@ def _list_quality_issues(p: Principal, a: dict[str, Any]) -> Any:
     return {"issues": json.loads(json.dumps(rows, default=str))}
 
 
+def _list_failing_pipelines(p: Principal, a: dict[str, Any]) -> Any:
+    with session_scope() as db:
+        return {"pipelines": _dump(pipeline_routes.failing_pipelines(reader(p), db, int(a.get("days", 30))))}
+
+
 def _table_lineage(p: Principal, a: dict[str, Any]) -> Any:
     with session_scope() as db:
         return _dump(catalog_routes.table_lineage(a["namespace"], a["table"], reader(p), PROD, db))
@@ -591,6 +596,15 @@ TOOLS: dict[str, Tool] = {
             "viewer",
             _obj({"days": {"type": "integer", "minimum": 1, "maximum": 365, "description": "Default 30"}}),
             _list_quality_issues,
+        ),
+        Tool(
+            "list_failing_pipelines",
+            "List failing pipelines",
+            "Pipelines whose latest finished run failed: the run, its error, since when, how many runs failed in a "
+            "row, and an explanation if there is one. Empty when nothing is failing.",
+            "viewer",
+            _obj({"days": {"type": "integer", "minimum": 1, "maximum": 365, "description": "Default 30"}}),
+            _list_failing_pipelines,
         ),
         Tool(
             "table_lineage",

@@ -16,8 +16,11 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   something like "tell me every weekday at 7 which checks fail".
 - When a scheduled run fails for good, the assistant reads its log and writes on the run page why it failed (ADR-0071). It uses only
   the local model. `OLH_ASSISTANT_EXPLAIN_FAILURES=false` turns it off.
+- The home page lists the pipelines whose latest run failed, with the assistant's explanation (ADR-0072). Agents get the same from
+  the MCP tool `list_failing_pipelines`.
 
 ### Changed
+- `GET /overview` no longer puts failed runs in `alerts`; use `GET /pipelines/failing`.
 - The assistant tries a query before it suggests it, and checks it again when it finds no rows, which is how a join on the
   wrong column shows.
 - The assistant may take 12 steps for an answer instead of 8 (`OLH_ASSISTANT_AGENT_MAX_STEPS`), so that it can correct itself.
