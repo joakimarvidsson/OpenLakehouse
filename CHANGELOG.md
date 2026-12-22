@@ -16,6 +16,7 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 ### Changed
 - The assistant tries a query before it suggests it, and checks it again when it finds no rows, which is how a join on the
   wrong column shows.
+- The assistant may take 12 steps for an answer instead of 8 (`OLH_ASSISTANT_AGENT_MAX_STEPS`), so that it can correct itself.
 
 ## [1.3.0] - 2026-12-22
 

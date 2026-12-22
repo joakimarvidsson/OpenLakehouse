@@ -84,7 +84,8 @@ With step 27, bonsai-2 passed `join` (679 s) and found the second table in `writ
 wrong column and found nothing.
 Step 28 (ADR-0069, after 1.3.0): questions on a schedule (`agent_tasks`, migration `b9d1f3a5c7e8`, Assistant page). `test_agent_tasks.py`
 (14), `ScheduledQuestions.test.tsx` (3), e2e `test_a_question_can_be_scheduled`. A proposed query is run for one row, and goes back
-to the model once when it finds nothing (`test_evals.py`).
+to the model once when it finds nothing (`test_evals.py`). On bonsai-2, `write_query` then got as far as that check and ran out of its
+8 steps, so the limit is now 12. Not yet run with 12.
 Next (ROADMAP M9): see the list there.
 
 Release 1.2.0 published 2026-12-22 (tag `v1.2.0`, release run 51064567906).

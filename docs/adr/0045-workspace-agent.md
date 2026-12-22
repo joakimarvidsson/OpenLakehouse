@@ -21,7 +21,7 @@ not become a way around them.
   `POST /api/pipelines/{name}/runs` with the user's own token. Nothing the agent does changes data or starts work.
 - **Rows stay local.** Once a tool has returned table rows, later model calls in that turn skip cloud fallbacks
   (ADR-0044) unless `OLH_ASSISTANT_CLOUD_ROWS=true`; if no local model answers, the turn fails and says why.
-- **Bounded**: at most `OLH_ASSISTANT_AGENT_MAX_STEPS` (8) tool rounds, then the model must answer without tools;
+- **Bounded**: at most `OLH_ASSISTANT_AGENT_MAX_STEPS` (12; 8 until 1.3.0) tool rounds, then the model must answer without tools;
   each tool result is cut to 6,000 characters; the shared concurrency limit (2 model calls) applies. Every turn is
   audited as `assistant.agent` with the step count, proposals, model and provider.
 - The bundled Ollama gets a 16,384-token context (`OLLAMA_CONTEXT_LENGTH`, `OLH_ASSISTANT_CONTEXT_LENGTH`): the 4,096
