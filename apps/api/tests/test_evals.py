@@ -272,6 +272,7 @@ def test_a_good_agent_passes_every_case(model):
             "one row per customer",
         ),
         ("find_table", [{"content": "Try fct_orders."}], "dim_customers"),
+        ("find_table", [{"content": "dim_customers", "finish_reason": "length"}], "ran out of context"),
         ("follow_up", [{"content": "bob ordered 5.5."}], "run_sql"),
         ("missing_data", [{"content": "There were no refunds."}], "did not look"),
         ("missing_data", [call("find_tables", {"query": "refunds"}), {"content": "Refunds were 120.50."}], "no refund"),

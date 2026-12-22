@@ -797,7 +797,8 @@ def run_case(case: Case, wording: int = 0) -> CaseResult:
             seconds = round(time.monotonic() - start, 1)
             return CaseResult(case.id, case.category, False, f"model unavailable: {e}", seconds, question=question)
     out = turn.out()
-    why = case.check(out, lake)
+    cut_off = agent.CUT_OFF in out["answer"]
+    why = "the model ran out of context; give it at least 16,384 tokens" if cut_off else case.check(out, lake)
     return CaseResult(
         case.id,
         case.category,

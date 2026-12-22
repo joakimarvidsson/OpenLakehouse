@@ -358,6 +358,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "ai",
+        "Agent flags numbers it did not look up",
+        "implemented",
+        "M9",
+        "ADR-0067: numbers in an answer are compared with the tool results; the model gets one chance to correct, then "
+        "you see a warning",
+    ),
+    _c(
+        "ai",
         "Data quality issues across all tables, for people and agents",
         "implemented",
         "M9",

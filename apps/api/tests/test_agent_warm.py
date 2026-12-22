@@ -38,7 +38,7 @@ def _warm(env, role="analyst"):  # noqa: F811
 def test_the_warmed_prompt_is_the_start_of_the_real_one(env):  # noqa: F811
     assert _warm(env) is True
     _settle()
-    env["local"].script = [{"content": "42"}]
+    env["local"].script = [{"content": "Which orders do you mean?"}]
     env["turn"]("analyst", "How many orders?")
     warmed, asked = env["local"].requests
     assert warmed["max_tokens"] == 1 and "max_tokens" not in asked

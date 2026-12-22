@@ -58,9 +58,10 @@ Step 21 (ADR-0065): the agent proposes schedules, data tests and table descripti
 arguments no longer fail the turn. `test_agent_changes.py` (11), `Agent.test.tsx`, `test_evals.py`.
 Step 22 (ADR-0066): data quality issues across all tables (route, MCP tool `list_quality_issues`, home page card), eval case
 `quality` (24). `test_quality_issues.py` (3), `QualityIssues.test.tsx`.
-Real run of 8 new eval cases 2026-12-22, bonsai-2:9b on CPU: 4 of 8 passed. Failures: a made-up number for a follow-up, an
-empty result taken as an answer, a proposed query on a table that does not exist, and an empty reply. The agent now has rules
-for the first two, plans a query before proposing it, and nudges the model once after an empty reply (`test_agent.py`, +2).
+Step 23 (ADR-0067): numbers in answers are checked against what was looked up (`test_grounding.py`), a query is planned before
+it is proposed, an empty reply is nudged once, and an answer cut off by a full context says so (`test_agent.py`).
+Note: the first runs of the new eval cases on 2026-12-22 used a test server with a 4,096-token context (the bundled one has
+16,384), so their scores do not count. They led to the changes of this step.
 Next (ROADMAP M9): see the list there.
 
 Release 1.2.0 published 2026-12-22 (tag `v1.2.0`, release run 51064567906).

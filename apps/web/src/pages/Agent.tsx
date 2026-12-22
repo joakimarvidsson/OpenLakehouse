@@ -460,6 +460,7 @@ function toEntries(c: Conversation): Entry[] {
             proposals: m.proposals ?? [],
             model: m.model ?? null,
             provider: m.provider ?? null,
+            unverified: m.unverified ?? [],
             executes: false,
           },
         }
@@ -624,6 +625,12 @@ export default function AgentPage() {
                   {entries.map((x, i) => (
                     <div key={i} className={`agent-msg agent-${x.message.role}`} data-testid={`agent-${x.message.role}`}>
                       <p style={{ whiteSpace: "pre-wrap" }}>{x.message.content}</p>
+                      {(x.turn?.unverified?.length ?? 0) > 0 && (
+                        <div className="banner banner-warn small" role="note" data-testid="agent-unverified">
+                          Check before you use: {x.turn?.unverified?.join(", ")}. This was not in anything the assistant looked up, so
+                          it may be calculated or wrong.
+                        </div>
+                      )}
                       {x.turn && <Steps turn={x.turn} />}
                       {x.turn?.proposals.map((p, j) => (
                         <Proposal key={j} p={p} canRun={hasRole(user, "engineer")} canDraft={hasRole(user, "analyst")} />
