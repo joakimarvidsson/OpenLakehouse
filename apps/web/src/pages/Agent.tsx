@@ -36,6 +36,81 @@ function MemoryProposal({ note }: { note: string }) {
   );
 }
 
+/** A SQL model the assistant drafted (ADR-0058): created only when an engineer confirms it. */
+function ModelProposal({ p, canCreate }: { p: Extract<AgentProposal, { kind: "model" }>; canCreate: boolean }) {
+  const qc = useQueryClient();
+  const create = useMutation({
+    mutationFn: () => api.createSqlModel(p.project, { name: p.name, sql: p.sql, description: p.description }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["sql-models", p.project] }),
+  });
+  return (
+    <div className="card agent-proposal" data-testid="agent-proposal">
+      <strong>
+        New SQL model {p.name} in {p.project}
+      </strong>
+      {p.description && <p className="small">{p.description}</p>}
+      <pre className="code small">{p.sql}</pre>
+      {create.isSuccess ? (
+        <span className="small" data-testid="agent-model-created">
+          Created. It is built by the project's next build: <Link to="/transforms">open Transforms</Link>.
+        </span>
+      ) : (
+        <button
+          className="btn btn-sm btn-primary"
+          disabled={!canCreate || create.isPending}
+          onClick={() => create.mutate()}
+          data-testid="agent-create-model"
+        >
+          {create.isPending ? "Creating" : "Create model"}
+        </button>
+      )}
+      {create.isError && <ErrorState error={create.error} title="Could not create the model" />}
+    </div>
+  );
+}
+
+/** A dashboard the assistant drafted (ADR-0059): created only when the user confirms it. */
+function DashboardProposal({ p, canCreate }: { p: Extract<AgentProposal, { kind: "dashboard" }>; canCreate: boolean }) {
+  const qc = useQueryClient();
+  const create = useMutation({
+    mutationFn: () => api.createDashboard({ name: p.name, description: p.description, widgets: p.widgets }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["dashboards"] }),
+  });
+  return (
+    <div className="card agent-proposal" data-testid="agent-proposal">
+      <strong>New dashboard: {p.name}</strong>
+      {p.description && <p className="small">{p.description}</p>}
+      <ul className="small">
+        {p.widgets.map((w, i) => (
+          <li key={i}>
+            <details>
+              <summary>
+                {w.title} ({w.chart.type})
+              </summary>
+              <pre className="code small">{w.sql}</pre>
+            </details>
+          </li>
+        ))}
+      </ul>
+      {create.data ? (
+        <Link to={`/dashboards/${create.data.id}`} data-testid="agent-dashboard-link">
+          Dashboard created: open it
+        </Link>
+      ) : (
+        <button
+          className="btn btn-sm btn-primary"
+          disabled={!canCreate || create.isPending}
+          onClick={() => create.mutate()}
+          data-testid="agent-create-dashboard"
+        >
+          {create.isPending ? "Creating" : "Create dashboard"}
+        </button>
+      )}
+      {create.isError && <ErrorState error={create.error} title="Could not create the dashboard" />}
+    </div>
+  );
+}
+
 /** Notes the assistant keeps about you (ADR-0057): you saved each one, and you can forget any of them. */
 export function AgentMemories() {
   const qc = useQueryClient();
@@ -71,11 +146,13 @@ export function AgentMemories() {
   );
 }
 
-function Proposal({ p, canRun }: { p: AgentProposal; canRun: boolean }) {
+function Proposal({ p, canRun, canDraft }: { p: AgentProposal; canRun: boolean; canDraft: boolean }) {
   const start = useMutation({
     mutationFn: () => (p.kind === "pipeline_run" ? api.startRun(p.pipeline, p.params) : Promise.reject()),
   });
   if (p.kind === "memory") return <MemoryProposal note={p.note} />;
+  if (p.kind === "model") return <ModelProposal p={p} canCreate={canRun} />;
+  if (p.kind === "dashboard") return <DashboardProposal p={p} canCreate={canDraft} />;
   if (p.kind === "query")
     return (
       <div className="card agent-proposal" data-testid="agent-proposal">
@@ -300,7 +377,7 @@ export default function AgentPage() {
                       <p style={{ whiteSpace: "pre-wrap" }}>{x.message.content}</p>
                       {x.turn && <Steps turn={x.turn} />}
                       {x.turn?.proposals.map((p, j) => (
-                        <Proposal key={j} p={p} canRun={hasRole(user, "engineer")} />
+                        <Proposal key={j} p={p} canRun={hasRole(user, "engineer")} canDraft={hasRole(user, "analyst")} />
                       ))}
                       {x.turn?.model && (
                         <p className="muted small">
