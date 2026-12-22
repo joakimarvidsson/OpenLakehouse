@@ -199,6 +199,14 @@ def test_an_answer_cut_off_by_a_full_context_says_so(env):
     assert out["answer"] == CUT_OFF and out["steps"] == []
 
 
+def test_a_repeated_failing_call_is_pointed_out(env):
+    bad = call("propose_query", {"title": "t", "sql": "SELEC 1"})
+    env["local"].script = [bad, bad, {"content": "I give up."}]
+    env["turn"]("viewer", "write a query")
+    first, second = [m["content"] for m in env["local"].requests[-1]["messages"] if m["role"] == "tool"]
+    assert "exactly this call before" in second and "exactly this call before" not in first
+
+
 def test_a_proposed_query_must_be_a_query_that_the_engine_accepts(env):
     ok = "SELECT 1 AS n"
     bad = ["", "SELEC 1", "SELECT 1; SELECT 2", "DELETE FROM lakehouse.gld_sales.fct_orders"]

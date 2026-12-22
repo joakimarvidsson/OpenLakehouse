@@ -114,4 +114,6 @@ models. `--all-questions` (ADR-0064) also shows whether a model depends on the w
 case under `by_case`.
 
 Reference run: `bonsai-2:9b` (small tier) passed all 7 original cases on a 4-core CPU with no GPU, in about 15 minutes
-(90 to 160 s per case). `PROGRESS.md` records the latest result for each tier.
+(90 to 160 s per case). On 2026-12-22 it passed 8 of the newer cases
+(one run each, two of them only after fixes to the agent), in 155 to 520 s per case. The medium and large tiers have not been
+scored yet. `PROGRESS.md` records the latest result for each tier.
