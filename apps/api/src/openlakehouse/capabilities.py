@@ -366,6 +366,13 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "ai",
+        "Faster first answers on a local model",
+        "implemented",
+        "M9",
+        "ADR-0063: opening the Assistant page has the local model read its instructions and tools ahead of time",
+    ),
+    _c(
+        "ai",
         "Agent evaluations: score a model on the agent's tasks",
         "implemented",
         "M9",

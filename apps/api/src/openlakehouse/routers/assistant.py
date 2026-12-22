@@ -173,6 +173,15 @@ async def agent_turn(body: AgentIn, p: Viewer, db: Annotated[Session, Depends(ge
     return _finish(body, p, out)
 
 
+@router.post("/agent/warm", status_code=202)
+def warm_agent(p: Viewer) -> dict[str, bool]:
+    """Called when the Assistant page opens: a local model starts reading the instructions and tools, so the first
+    answer comes sooner (ADR-0063). Does nothing without a local model, or when it was done minutes ago."""
+    from .. import agent
+
+    return {"started": agent.warm(p)}
+
+
 def _sse(event: str, data: Any) -> str:
     return f"event: {event}\ndata: {json.dumps(data, default=str)}\n\n"
 
