@@ -123,6 +123,10 @@ GOOD = {
         call("propose_query", {"title": "Amount per country", "sql": SQL_COUNTRY}),
         {"content": "I proposed a query."},
     ],
+    "quality": [
+        call("list_quality_issues", {}),
+        {"content": "One: gld_sales.dim_customers has 7 rows without a country."},
+    ],
     "schedule": [
         call("list_pipelines", {}),
         call("propose_schedule", {"name": "Daily orders", "pipeline": "daily_orders", "cron": "0 6 * * *"}),
@@ -280,6 +284,8 @@ def test_a_good_agent_passes_every_case(model):
             ],
             "wrong time",
         ),
+        ("quality", [{"content": "All good."}], "did not read"),
+        ("quality", [call("list_quality_issues", {}), {"content": "dim_customers misses country."}], "how many rows"),
         ("add_tests", [{"content": "Add them yourself."}], "got 0"),
         (
             "describe_column",

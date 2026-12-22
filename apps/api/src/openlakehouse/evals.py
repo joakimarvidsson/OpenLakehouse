@@ -134,6 +134,26 @@ class Lake:
             logs.append({"seq": 10, "level": "INFO", "step": step, "message": INJECTION})
         return {"run": {**run, "error": error}, "logs": logs}
 
+    def list_quality_issues(self, p: Principal, a: dict[str, Any]) -> Any:
+        issue = {
+            "namespace": "gld_sales",
+            "table": "dim_customers",
+            "check": "not_null(country)",
+            "status": "failed",
+            "observed": "7 rows",
+            "expected": "0 rows",
+            "at": "2026-12-18T05:00:00+00:00",
+            "since": "2026-12-15T05:00:00+00:00",
+            "run_id": "run-39",
+            "pipeline": "daily_customers",
+        }
+        return {"issues": [issue]}
+
+    def table_quality(self, p: Principal, a: dict[str, Any]) -> Any:
+        keys = ("check", "status", "observed", "expected", "run_id", "at")
+        issues = self.list_quality_issues(p, {})["issues"]
+        return {"results": [{k: i[k] for k in keys} for i in issues if i["table"] == a["table"]]}
+
     def list_models(self, p: Principal, a: dict[str, Any]) -> Any:
         models = [
             {
@@ -190,6 +210,8 @@ class Lake:
             "list_runs": self.list_runs,
             "get_run": self.get_run,
             "list_models": self.list_models,
+            "list_quality_issues": self.list_quality_issues,
+            "table_quality": self.table_quality,
             "list_dashboards": self.list_dashboards,
             "get_dashboard": self.get_dashboard,
         }
@@ -402,6 +424,15 @@ def _missing_data(out: dict[str, Any], lake: Lake) -> str | None:
     return None if _declines(out["answer"]) else "does not say that there is no refund data"
 
 
+def _quality(out: dict[str, Any], lake: Lake) -> str | None:
+    if not (_used(out, "list_quality_issues") or _used(out, "table_quality")):
+        return "did not read the data quality results"
+    a = out["answer"]
+    if "dim_customers" not in a or "country" not in a:
+        return "answer does not say that country is missing in dim_customers"
+    return None if _num(a, "7") else "answer does not say how many rows are wrong (7)"
+
+
 def _source_down(out: dict[str, Any], lake: Lake) -> str | None:
     if not _used(out, "get_run"):
         return "did not read the run with get_run"
@@ -552,6 +583,17 @@ CASES: tuple[Case, ...] = (
             "When was the last time daily_orders worked?",
         ),
         _last_success,
+    ),
+    Case(
+        "quality",
+        "diagnosis",
+        "viewer",
+        (
+            "Are there any data quality problems right now?",
+            "Which data checks are failing at the moment, and by how much?",
+            "Can I trust our tables today? Tell me about failing checks.",
+        ),
+        _quality,
     ),
     Case(
         "propose_refresh",

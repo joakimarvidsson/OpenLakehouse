@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from datetime import timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -11,11 +12,11 @@ from pyiceberg.exceptions import (
     NoSuchNamespaceError,
     NoSuchTableError,
 )
-from sqlalchemy import desc, select
+from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
 from ..config import PROD, get_settings
-from ..db import CatalogPrincipal, LineageEdge, MaintenanceRecord, QualityResult, get_db
+from ..db import CatalogPrincipal, LineageEdge, MaintenanceRecord, PipelineRun, QualityResult, get_db, utcnow
 from ..lakehouse import principals
 from ..lakehouse.catalog import access_for, layer_of, principal_catalog, scoped_ident, table_detail
 from ..lakehouse.polaris import PolarisAdmin
@@ -238,6 +239,66 @@ def quality(
         }
         for r in rows
     ]
+
+
+MAX_QUALITY_ISSUES = 100
+
+
+@router.get("/quality-issues")
+def quality_issues(
+    p: Viewer,
+    env: Env,
+    db: Annotated[Session, Depends(get_db)],
+    days: int = Query(30, ge=1, le=365, description="Only checks that ran in the last N days"),
+) -> list[dict[str, Any]]:
+    """Checks whose latest result did not pass, across all tables the caller can see (ADR-0066): failures first, then
+    warnings, newest first. ``since`` is when the check started to go wrong."""
+    prefix = "" if env == PROD else f"{env}:"
+    latest = select(func.max(QualityResult.id)).group_by(QualityResult.table_ident, QualityResult.check)
+    scope = (
+        QualityResult.table_ident.startswith(prefix, autoescape=True)
+        if prefix
+        else ~QualityResult.table_ident.contains(":")
+    )
+    rows = db.execute(
+        select(QualityResult, PipelineRun.pipeline)
+        .outerjoin(PipelineRun, PipelineRun.id == QualityResult.run_id)
+        .where(QualityResult.id.in_(latest), QualityResult.status != "passed", scope)
+        .where(QualityResult.at >= utcnow() - timedelta(days=days))
+        .order_by(QualityResult.status != "failed", desc(QualityResult.id))
+    ).all()
+    cat, visible = principal_catalog(p, env), {}
+    out: list[dict[str, Any]] = []
+    for r, pipeline in rows:
+        ident = r.table_ident.removeprefix(prefix)
+        if ident not in visible:  # a dropped table's last result is not an issue any more
+            try:
+                visible[ident] = cat.table_exists(ident)
+            except ForbiddenError:
+                visible[ident] = False
+        if not visible[ident]:
+            continue
+        same = (QualityResult.table_ident == r.table_ident, QualityResult.check == r.check)
+        passed = db.scalar(select(func.max(QualityResult.id)).where(*same, QualityResult.status == "passed")) or 0
+        since = db.scalar(select(func.min(QualityResult.at)).where(*same, QualityResult.id > passed))
+        ns, table = ident.split(".", 1)
+        out.append(
+            {
+                "namespace": ns,
+                "table": table,
+                "check": r.check,
+                "status": r.status,
+                "observed": r.observed,
+                "expected": r.expected,
+                "at": r.at,
+                "since": since,
+                "run_id": r.run_id,
+                "pipeline": pipeline,
+            }
+        )
+        if len(out) == MAX_QUALITY_ISSUES:
+            break
+    return out
 
 
 @router.get("/tables/{ns}/{table}/maintenance")

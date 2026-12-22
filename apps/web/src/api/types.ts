@@ -288,6 +288,14 @@ export interface QualityCheck {
   at: string | null;
 }
 
+/** A check whose latest result did not pass (ADR-0066). */
+export interface QualityIssue extends QualityCheck {
+  namespace: string;
+  table: string;
+  since: string | null;
+  pipeline: string | null;
+}
+
 export interface LineageNode {
   id: string;
   label: string;

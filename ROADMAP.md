@@ -147,4 +147,6 @@ Done (ADR-0063): the local model is warmed when the Assistant page opens. Tests:
 Done (ADR-0064): 20 agent eval cases with three wordings each. Tests: `test_evals.py`.
 Done (ADR-0065): the agent proposes schedules, data tests and table descriptions. Tests: `test_agent_changes.py`,
 `Agent.test.tsx`.
-1. The agent finds and explains data quality problems across tables, with eval cases.
+Done (ADR-0066): data quality issues across tables, for people and agents. Tests: `test_quality_issues.py`,
+`QualityIssues.test.tsx`.
+1. Re-check the model tiers and free cloud presets against the newest open models, and record eval scores per tier.

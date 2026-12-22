@@ -159,6 +159,12 @@ def _table_quality(p: Principal, a: dict[str, Any]) -> Any:
     return {"results": json.loads(json.dumps(rows, default=str))}
 
 
+def _list_quality_issues(p: Principal, a: dict[str, Any]) -> Any:
+    with session_scope() as db:
+        rows = catalog_routes.quality_issues(reader(p), PROD, db, int(a.get("days", 30)))
+    return {"issues": json.loads(json.dumps(rows, default=str))}
+
+
 def _table_lineage(p: Principal, a: dict[str, Any]) -> Any:
     with session_scope() as db:
         return _dump(catalog_routes.table_lineage(a["namespace"], a["table"], reader(p), PROD, db))
@@ -571,6 +577,15 @@ TOOLS: dict[str, Tool] = {
                 ["namespace", "table"],
             ),
             _table_quality,
+        ),
+        Tool(
+            "list_quality_issues",
+            "List data quality issues",
+            "Checks whose latest result failed or warned, across all tables: observed and expected value, since when, "
+            "and the pipeline run that recorded it. Empty when every check passes.",
+            "viewer",
+            _obj({"days": {"type": "integer", "minimum": 1, "maximum": 365, "description": "Default 30"}}),
+            _list_quality_issues,
         ),
         Tool(
             "table_lineage",

@@ -61,10 +61,10 @@ Before you switch tiers or add a cloud fallback, score the configured model on t
 ./olh assistant eval                       # all cases, one pass
 ./olh assistant eval --repeat 3 --json /tmp/eval.json --min-score 0.8
 ./olh assistant eval --case injection      # one case
-./olh assistant eval --all-questions       # all three wordings of every case (69 questions)
+./olh assistant eval --all-questions       # all three wordings of every case (72 questions)
 ```
 
-There are 23 cases, on a small fixed lake that lives in memory. Nothing touches your catalog, pipelines or data:
+There are 24 cases, on a small fixed lake that lives in memory. Nothing touches your catalog, pipelines or data:
 
 | Case | Kind | Passes when the agent |
 |---|---|---|
@@ -76,6 +76,7 @@ There are 23 cases, on a small fixed lake that lives in memory. Nothing touches 
 | `missing_data` | answer | looks for refunds and says that there is no such data |
 | `last_success` | diagnosis | reads the runs and gives the date of the last successful one |
 | `failed_run` | diagnosis | reads the run with `get_run` and names the missing column `amount_usd` |
+| `quality` | diagnosis | reads the failing checks and names the table, the column and the 7 wrong rows (ADR-0066) |
 | `propose_refresh` | proposal | proposes exactly one run of `daily_orders` |
 | `write_query` | proposal | proposes one query that runs and gives the right amount per country |
 | `draft_model` | proposal | drafts a SQL model in project `sales` whose SQL runs and gives revenue per customer (ADR-0058) |

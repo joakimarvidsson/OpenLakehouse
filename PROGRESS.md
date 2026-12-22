@@ -56,7 +56,9 @@ Step 19 (ADR-0063, after 1.2.0): the local model is warmed when the Assistant pa
 Step 20 (ADR-0064): 20 eval cases with three wordings each; `--all-questions` asks all 60. `test_evals.py`.
 Step 21 (ADR-0065): the agent proposes schedules, data tests and table descriptions; three more eval cases (23). Missing tool
 arguments no longer fail the turn. `test_agent_changes.py` (11), `Agent.test.tsx`, `test_evals.py`.
-Next (ROADMAP M9): the agent finds and explains data quality problems.
+Step 22 (ADR-0066): data quality issues across all tables (route, MCP tool `list_quality_issues`, home page card), eval case
+`quality` (24). `test_quality_issues.py` (3), `QualityIssues.test.tsx`.
+Next (ROADMAP M9): see the list there.
 
 Release 1.1.0 published 2026-12-18 (tag `v1.1.0`, release run 50332761489). 1.0.0 and 1.0.1 were never published; 1.0.1's arm64 web image failed the scan on Alpine
 busybox CVEs whose arm64 fix lagged): web image moved to Debian trixie (ADR-0050; local amd64 build, smoke test and
