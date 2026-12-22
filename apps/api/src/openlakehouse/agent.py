@@ -73,6 +73,12 @@ NUDGE = "You have not answered yet. Call the next tool you need, or answer my qu
 # Sent, without offering any tools, when it does so a second time.
 ANSWER_NOW = "Answer my question now from the tool results above. If they do not answer it, say what is missing."
 
+# Added to the result of a call the model already made; small models can repeat one until they run out of steps.
+SAME_CALL = (
+    "You already made exactly this call; do not make it again. If something you need is not in these tables, call "
+    "search_catalog with its name (for example the column) and join the table that has it. Otherwise finish now."
+)
+
 CUT_OFF = (
     "The answer stops here because the model ran out of context. Start a new conversation or ask a narrower question. "
     "If it keeps happening, an admin can give the model more context: 16,384 tokens or more (OLLAMA_CONTEXT_LENGTH on "
@@ -510,10 +516,15 @@ def run(p: Principal, history: list[dict[str, str]], on_step: Callable[[dict[str
         messages.append({"role": "assistant", "content": done.text or None, "tool_calls": done.tool_calls})
         for call in done.tool_calls:
             name, args = _args(call)
-            repeated = {"tool": name, "arguments": args, "ok": False} in turn.steps
-            text, ok = _call(p, name, args, turn)
-            if repeated and not ok:
-                text += "\nYou made exactly this call before and it failed the same way. Change the arguments."
+            before = [x["ok"] for x in turn.steps if (x["tool"], x["arguments"]) == (name, args)]
+            if any(before) and name.startswith("propose_"):
+                text, ok = "You already proposed exactly this. Tell the user about it.", True
+            else:
+                text, ok = _call(p, name, args, turn)
+                if before and ok:
+                    text += f"\n{SAME_CALL}"
+                elif before:
+                    text += "\nYou made exactly this call before and it failed the same way. Change the arguments."
             turn.steps.append({"tool": name, "arguments": args, "ok": ok})
             if on_step:
                 on_step(turn.steps[-1])
