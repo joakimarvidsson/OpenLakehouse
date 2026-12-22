@@ -25,6 +25,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   wrong column shows.
 - The assistant may take 12 steps for an answer instead of 8 (`OLH_ASSISTANT_AGENT_MAX_STEPS`), so that it can correct itself.
 
+### Security
+- sqlparse 0.6.1, which fixes CVE-2026-112307 (in the API and MLflow images).
+
 ## [1.3.0] - 2026-12-22
 
 ### Fixed
