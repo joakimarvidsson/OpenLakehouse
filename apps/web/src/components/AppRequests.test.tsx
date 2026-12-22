@@ -86,7 +86,31 @@ function renderIt() {
   );
 }
 
+const EDIT: ActionRequest = {
+  ...RUN,
+  id: "r7",
+  kind: "model_edit",
+  payload: {
+    project: "geo",
+    name: "by_nation",
+    base_sql: "SELECT nation\nFROM t",
+    sql: "SELECT country\nFROM t",
+    removed_columns: ["nation"],
+    broken_tests: [],
+    used_by: [],
+  },
+};
+
 describe("Requests from connected apps", () => {
+  it("shows a change to a SQL model as a diff with what it breaks", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json([EDIT])));
+    renderIt();
+    expect(await screen.findByText("Change SQL model by_nation in project geo")).toBeInTheDocument();
+    expect(screen.getByText(/^\+ SELECT country/)).toHaveClass("diff-add");
+    expect(screen.getByText(/^- SELECT nation/)).toHaveClass("diff-del");
+    expect(screen.getByText(/This removes nation from the table/)).toBeInTheDocument();
+  });
+
   it("describes requests", () => {
     expect(describeRequest(RUN)).toBe('Start pipeline daily_prices with {"days":3}');
     expect(describeRequest(DOCS)).toBe("Update the table description and 1 column description of gld_markets.daily_close");

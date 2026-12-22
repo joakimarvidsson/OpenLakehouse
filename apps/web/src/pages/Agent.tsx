@@ -4,11 +4,10 @@ import { Link, useSearchParams } from "react-router";
 import { api } from "../api/endpoints";
 import type { AgentMessage, AgentProposal, AgentStep, AgentTurn, ChartSpec, Conversation } from "../api/types";
 import { AppRequests, describeTest } from "../components/AppRequests";
+import { ModelChange, SqlDiff } from "../components/ModelChange";
 import { browserTimezone, ScheduledQuestions, when } from "../components/ScheduledQuestions";
-import { UseList } from "../components/TableUses";
 import { EmptyState, ErrorState, PageHeader, QueryView, Spinner } from "../components/ui";
 import { hasRole, useUser } from "../lib/auth";
-import { lineDiff } from "../lib/linediff";
 
 interface Entry {
   message: AgentMessage;
@@ -72,21 +71,6 @@ function ModelProposal({ p, canCreate }: { p: Extract<AgentProposal, { kind: "mo
   );
 }
 
-const SIGN = { same: "  ", add: "+ ", del: "- " };
-
-function SqlDiff({ before, after, testId }: { before: string; after: string; testId: string }) {
-  return (
-    <pre className="code small" data-testid={testId}>
-      {lineDiff(before, after).map((l, i) => (
-        <div key={i} className={`diff-${l.kind}`}>
-          {SIGN[l.kind]}
-          {l.text}
-        </div>
-      ))}
-    </pre>
-  );
-}
-
 /** New SQL for an existing model (ADR-0061), shown as a diff. Refused by the server if the model changed meanwhile. */
 function ModelEditProposal({ p, canEdit }: { p: Extract<AgentProposal, { kind: "model_edit" }>; canEdit: boolean }) {
   const qc = useQueryClient();
@@ -103,20 +87,7 @@ function ModelEditProposal({ p, canEdit }: { p: Extract<AgentProposal, { kind: "
         Change SQL model {p.name} in {p.project}
       </strong>
       {p.summary && <p className="small">{p.summary}</p>}
-      <SqlDiff before={p.base_sql} after={p.sql} testId="agent-model-diff" />
-      {p.removed_columns.length > 0 && (
-        <div className="banner banner-warn small" role="note" data-testid="agent-model-breaks">
-          This removes {p.removed_columns.join(", ")} from the table.
-          {p.broken_tests.length > 0 &&
-            ` ${p.broken_tests.length} data test${p.broken_tests.length === 1 ? "" : "s"} will fail without ${p.removed_columns.length === 1 ? "it" : "them"}.`}
-        </div>
-      )}
-      {p.used_by && p.used_by.length > 0 && (
-        <div className="small" data-testid="agent-model-used-by">
-          <p>These use what it removes, or may use it:</p>
-          <UseList uses={p.used_by} />
-        </div>
-      )}
+      <ModelChange p={p} />
       {apply.isSuccess ? (
         <span className="small" data-testid="agent-model-applied">
           Applied. The project's next build uses it: <Link to="/transforms">open Transforms</Link>.

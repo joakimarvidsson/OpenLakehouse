@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { Link } from "react-router";
 import { errorMessage } from "../api/client";
 import { api } from "../api/endpoints";
 import type { ActionRequest } from "../api/types";
 import { hasRole, useUser } from "../lib/auth";
 import { fmtRelative } from "../lib/format";
+import { ModelChange } from "./ModelChange";
 import { Card } from "./ui";
 
 /** One line saying what a request would do. */
@@ -23,6 +24,7 @@ export function describeRequest(r: ActionRequest): string {
     return `Add ${n} data test${n === 1 ? "" : "s"} to model ${String(r.payload.project)}/${String(r.payload.model)}`;
   }
   if (r.kind === "sql_model") return `Create SQL model ${String(r.payload.name)} in project ${String(r.payload.project)}`;
+  if (r.kind === "model_edit") return `Change SQL model ${String(r.payload.name)} in project ${String(r.payload.project)}`;
   if (r.kind === "dashboard") {
     const n = ((r.payload.widgets as unknown[] | undefined) ?? []).length;
     return `Create dashboard “${String(r.payload.name)}” with ${n} widget${n === 1 ? "" : "s"}`;
@@ -71,6 +73,7 @@ function Details({ r }: { r: ActionRequest }) {
       </>
     );
   }
+  if (r.kind === "model_edit") return <ModelChange p={r.payload as unknown as ComponentProps<typeof ModelChange>["p"]} />;
   if (r.kind === "dashboard") {
     const widgets = (r.payload.widgets as { title: string; sql: string; chart: { type: string } }[] | undefined) ?? [];
     return (
@@ -131,9 +134,9 @@ export function AppRequests() {
               <>
                 Created. <Link to={`/dashboards/${String(last.result.dashboard_id)}`}>Open the dashboard</Link>
               </>
-            ) : last.status === "approved" && last.kind === "sql_model" ? (
+            ) : last.status === "approved" && (last.kind === "sql_model" || last.kind === "model_edit") ? (
               <>
-                Created. <Link to="/transforms">Open Transforms</Link>
+                {last.kind === "sql_model" ? "Created." : "Changed. The next build uses it."} <Link to="/transforms">Open Transforms</Link>
               </>
             ) : last.status === "approved" ? (
               "Done."
