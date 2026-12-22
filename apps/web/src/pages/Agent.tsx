@@ -36,6 +36,39 @@ function MemoryProposal({ note }: { note: string }) {
   );
 }
 
+/** A SQL model the assistant drafted (ADR-0058): created only when an engineer confirms it. */
+function ModelProposal({ p, canCreate }: { p: Extract<AgentProposal, { kind: "model" }>; canCreate: boolean }) {
+  const qc = useQueryClient();
+  const create = useMutation({
+    mutationFn: () => api.createSqlModel(p.project, { name: p.name, sql: p.sql, description: p.description }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["sql-models", p.project] }),
+  });
+  return (
+    <div className="card agent-proposal" data-testid="agent-proposal">
+      <strong>
+        New SQL model {p.name} in {p.project}
+      </strong>
+      {p.description && <p className="small">{p.description}</p>}
+      <pre className="code small">{p.sql}</pre>
+      {create.isSuccess ? (
+        <span className="small" data-testid="agent-model-created">
+          Created. It is built by the project's next build: <Link to="/transforms">open Transforms</Link>.
+        </span>
+      ) : (
+        <button
+          className="btn btn-sm btn-primary"
+          disabled={!canCreate || create.isPending}
+          onClick={() => create.mutate()}
+          data-testid="agent-create-model"
+        >
+          {create.isPending ? "Creating" : "Create model"}
+        </button>
+      )}
+      {create.isError && <ErrorState error={create.error} title="Could not create the model" />}
+    </div>
+  );
+}
+
 /** Notes the assistant keeps about you (ADR-0057): you saved each one, and you can forget any of them. */
 export function AgentMemories() {
   const qc = useQueryClient();
@@ -76,6 +109,7 @@ function Proposal({ p, canRun }: { p: AgentProposal; canRun: boolean }) {
     mutationFn: () => (p.kind === "pipeline_run" ? api.startRun(p.pipeline, p.params) : Promise.reject()),
   });
   if (p.kind === "memory") return <MemoryProposal note={p.note} />;
+  if (p.kind === "model") return <ModelProposal p={p} canCreate={canRun} />;
   if (p.kind === "query")
     return (
       <div className="card agent-proposal" data-testid="agent-proposal">

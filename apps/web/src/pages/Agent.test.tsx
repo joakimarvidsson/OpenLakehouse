@@ -196,6 +196,35 @@ describe("Assistant (workspace agent)", () => {
     await waitFor(() => expect(screen.queryByTestId("agent-memories")).not.toBeInTheDocument());
   });
 
+  it("creates a drafted SQL model only when the engineer confirms it", async () => {
+    const posts: { url: string; body: unknown }[] = [];
+    const model = { kind: "model", project: "sales", name: "customer_revenue", sql: "SELECT 1", description: "Revenue" };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === "/api/assistant/status") return json(STATUS);
+        if (url === "/api/assistant/conversations") return json([]);
+        if (url === "/api/assistant/agent/stream") return sse(["turn", { ...TURN, steps: [], proposals: [model] }]);
+        if (url === "/api/projects/sales/models" && init?.method === "POST") {
+          posts.push({ url, body: JSON.parse(String(init.body)) });
+          return json({ name: "customer_revenue" }, 201);
+        }
+        return json([]);
+      }),
+    );
+    renderPage();
+    const user = userEvent.setup();
+    await user.type(await screen.findByTestId("agent-input"), "Draft revenue per customer");
+    await user.click(screen.getByTestId("agent-send"));
+    expect(await screen.findByText("New SQL model customer_revenue in sales")).toBeInTheDocument();
+    expect(posts).toEqual([]);
+    await user.click(screen.getByTestId("agent-create-model"));
+    expect(await screen.findByTestId("agent-model-created")).toBeInTheDocument();
+    expect(posts).toEqual([
+      { url: "/api/projects/sales/models", body: { name: "customer_revenue", sql: "SELECT 1", description: "Revenue" } },
+    ]);
+  });
+
   it("shows a failed turn reported by the stream", async () => {
     vi.stubGlobal(
       "fetch",

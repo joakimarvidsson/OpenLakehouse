@@ -312,7 +312,9 @@ def _list_models(p: Principal, a: dict[str, Any]) -> Any:
         if a.get("project"):
             q = q.where(Project.name == a["project"])
         rows = db.execute(q.order_by(Project.name, SqlModel.name).limit(200)).all()
+        projects = db.scalars(select(Project.name).order_by(Project.name).limit(200)).all()
         return {
+            "projects": list(projects),
             "models": [
                 {
                     "project": proj,
@@ -324,7 +326,7 @@ def _list_models(p: Principal, a: dict[str, Any]) -> Any:
                     "sql": m.sql[:4000],
                 }
                 for m, proj in rows
-            ]
+            ],
         }
 
 
@@ -501,7 +503,7 @@ TOOLS: dict[str, Tool] = {
         Tool(
             "list_models",
             "List SQL models",
-            "SQL models (transformations) by project, with their table, output columns, data tests and SQL.",
+            "Projects, and their SQL models (transformations) with table, output columns, data tests and SQL.",
             "viewer",
             _obj({"project": {"type": "string", "minLength": 1, "maxLength": 128}}),
             _list_models,

@@ -37,7 +37,10 @@ Step 12 (ADR-0056): "always allow" rules for exact pipeline runs from one app co
 Step 13 (ADR-0057): agent memory, with notes the user confirms (`propose_memory`, migration `a7c9e1b3d5f7`) and a new eval case
 `remember` (bonsai-2:9b on CPU passes `remember` and `injection`). `test_agent_memory.py` (3), `test_evals.py` (13),
 `Agent.test.tsx`.
-Next (ROADMAP M9): the agent drafts SQL models from a question; dashboards from a question.
+Step 14 (ADR-0058): the agent drafts SQL models (`propose_model`, engineers only, checked like the create route);
+the engineer clicks Create model. New eval case `draft_model`. Real run 2026-12-18, bonsai-2:9b on CPU: `draft_model` PASS
+(list_models, run_sql, propose_model; 426 s). `test_agent_models.py` (2), `test_evals.py` (+2), `Agent.test.tsx`.
+Next (ROADMAP M9): dashboards from a question; more eval cases.
 
 Release 1.1.0 published 2026-12-18 (tag `v1.1.0`, release run 50332761489). 1.0.0 and 1.0.1 were never published; 1.0.1's arm64 web image failed the scan on Alpine
 busybox CVEs whose arm64 fix lagged): web image moved to Debian trixie (ADR-0050; local amd64 build, smoke test and

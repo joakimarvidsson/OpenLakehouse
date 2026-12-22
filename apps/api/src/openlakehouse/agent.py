@@ -38,6 +38,9 @@ Rules:
   lakehouse.<namespace>.<table>. SQL is DuckDB and read-only.
 - You cannot change anything. To suggest a query for the user to keep or edit, call propose_query. To suggest
   starting a pipeline, call propose_pipeline_run; the user decides whether to run it.
+- To draft a SQL model (a transformation that builds a table) when the user asks for one, first test its SELECT
+  with run_sql, call list_models for the project's models and output columns, then call propose_model; the user
+  decides whether to create it. Other models are referenced as {{{{ ref('name') }}}}.
 - To explain a pipeline run, especially a failed one, call get_run and read its step errors and last log lines;
   say what failed, the likely cause, and what to check or change.
 - Be brief and concrete: answer in a few sentences or a small table, and say which tables you used.
@@ -97,6 +100,24 @@ PROPOSE_RUN = {
         },
     },
 }
+PROPOSE_MODEL = {
+    "type": "function",
+    "function": {
+        "name": "propose_model",
+        "description": "Propose a new SQL model (one SELECT that the project's build materialises as a table). "
+        "The user must create it; this call creates nothing. Use list_models to see the project and its models.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "project": {"type": "string", "minLength": 1, "maxLength": 128},
+                "name": {"type": "string", "minLength": 1, "maxLength": 63},
+                "sql": {"type": "string", "minLength": 1, "maxLength": 20000},
+                "description": {"type": "string", "maxLength": 1000},
+            },
+            "required": ["project", "name", "sql", "description"],
+        },
+    },
+}
 
 
 @dataclass
@@ -139,6 +160,7 @@ def tool_specs(p: Principal) -> list[dict[str, Any]]:
     specs.append(PROPOSE_MEMORY)
     if p.has_role("engineer"):
         specs.append(PROPOSE_RUN)
+        specs.append(PROPOSE_MODEL)
     return specs
 
 
@@ -174,7 +196,36 @@ def _propose(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> str:
         reason = str(args.get("reason") or "")[:300]
         turn.proposals.append({"kind": "pipeline_run", "pipeline": pipeline, "params": params, "reason": reason})
         return "Proposed. The run starts only if the user approves it."
+    if name == "propose_model" and p.has_role("engineer"):
+        return _propose_model(p, args, turn)
     return f"Error: unknown tool {name!r}"
+
+
+def _propose_model(p: Principal, args: dict[str, Any], turn: Turn) -> str:
+    """Check a drafted model the way POST /projects/{project}/models will (ADR-0058), so the model can fix it."""
+    from . import transform as tf
+
+    project = str(args.get("project") or "").strip()
+    sql = str(args.get("sql") or "").strip().rstrip(";").strip()
+    description = " ".join(str(args.get("description") or "").split())[:1000]
+    listed = mcp.call_tool(p, {"name": "list_models", "arguments": {"project": project}})
+    if listed["isError"]:
+        return f"Error: {listed['content'][0]['text']}"
+    data = listed["structuredContent"]
+    if project not in data.get("projects", []):
+        return f"Error: unknown project {project!r}; projects are {data.get('projects', [])}"
+    try:
+        name = tf.validate_name(str(args.get("name") or ""))
+        existing = [
+            tf.ModelDef(name=m["model"], namespace=m["table"].split(".")[0], sql="SELECT 1") for m in data["models"]
+        ]
+        if any(m.name == name for m in existing):
+            return f"Error: model {name!r} already exists in project {project!r}; choose another name"
+        tf.plan([*existing, tf.ModelDef(name=name, namespace=tf.default_namespace(project), sql=sql)])
+    except tf.ModelError as e:
+        return f"Error: {e}"
+    turn.proposals.append({"kind": "model", "project": project, "name": name, "sql": sql, "description": description})
+    return "Proposed. The model is created only if the user confirms it; it is built by the project's next build."
 
 
 def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> tuple[str, bool]:

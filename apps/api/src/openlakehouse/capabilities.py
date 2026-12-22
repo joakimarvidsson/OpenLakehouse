@@ -334,10 +334,17 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "ai",
+        "Agent drafts SQL models from a question",
+        "implemented",
+        "M9",
+        "ADR-0058: engineers' agents propose a checked model (project, name, refs, one SELECT); you click Create model",
+    ),
+    _c(
+        "ai",
         "Agent evaluations: score a model on the agent's tasks",
         "implemented",
         "M9",
-        "ADR-0055: ./olh assistant eval runs the agent with the configured model on 7 cases (answers, diagnosis, "
+        "ADR-0055: ./olh assistant eval runs the agent with the configured model on 9 cases (answers, diagnosis, "
         "proposal, prompt injection, write refusal) over an in-memory lake; JSON report and score gate",
     ),
     _c(
