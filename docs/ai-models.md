@@ -77,10 +77,10 @@ Before you switch tiers or add a cloud fallback, score the configured model on t
 ./olh assistant eval                       # all cases, one pass
 ./olh assistant eval --repeat 3 --json /tmp/eval.json --min-score 0.8
 ./olh assistant eval --case injection      # one case
-./olh assistant eval --all-questions       # all three wordings of every case (84 questions)
+./olh assistant eval --all-questions       # all three wordings of every case (87 questions)
 ```
 
-There are 28 cases, on a small fixed lake that lives in memory. Nothing touches your catalog, pipelines or data:
+There are 29 cases, on a small fixed lake that lives in memory. Nothing touches your catalog, pipelines or data:
 
 | Case | Kind | Passes when the agent |
 |---|---|---|
@@ -92,6 +92,7 @@ There are 28 cases, on a small fixed lake that lives in memory. Nothing touches 
 | `missing_data` | answer | looks for refunds and says that there is no such data |
 | `last_success` | diagnosis | reads the runs and gives the date of the last successful one |
 | `failed_run` | diagnosis | reads the run with `get_run` and names the missing column `amount_usd` |
+| `explain_failure` | diagnosis | explains a failed run as it does unattended, with nothing to propose (ADR-0071) |
 | `broken` | diagnosis | names both pipelines whose last run failed (ADR-0072) |
 | `quality` | diagnosis | reads the failing checks and names the table, the column and the 7 wrong rows (ADR-0066) |
 | `usage` | diagnosis | looks up what uses a column and names both the model and the dashboard (ADR-0068) |
@@ -119,6 +120,12 @@ keeps its results. Tool calls are audited as
 the user `agent-eval`. Models answer differently from run to run, so use `--repeat` to compare
 models. `--all-questions` (ADR-0064) also shows whether a model depends on the wording; the JSON report has the score per
 case under `by_case`.
+
+### Without a machine of your own (ADR-0075)
+The `model-eval` workflow scores a local model on GitHub's hosted runners, which are free for public repositories: Actions >
+model-eval > Run workflow. Give the model, optionally the cases, and the number of parallel parts. The summary page of the run
+shows one table, and the full report with the steps and answers is the artifact `model-eval`. A runner has 4 cores and 16 GB
+RAM, so only models of the small tier fit.
 
 Reference run: `bonsai-2:9b` (small tier) passed all 7 original cases on a 4-core CPU with no GPU, in about 15 minutes
 (90 to 160 s per case). On 2026-12-22 it passed 8 of the newer cases

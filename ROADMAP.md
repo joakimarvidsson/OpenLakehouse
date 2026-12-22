@@ -158,6 +158,7 @@ Done (ADR-0070): scheduled answers on the home page, and schedules the assistant
 Done (ADR-0071): failed runs explained without asking. Tests: `test_failures.py`, `RunDetail.test.tsx`, e2e `test_04`.
 Done (ADR-0072): failing pipelines in one list. Tests: `test_failing_pipelines.py`, `FailingPipelines.test.tsx`.
 Done (ADR-0073): fixes for failed SQL models. Tests: `test_agent_models.py`, `RunDetail.test.tsx`.
+Done (ADR-0075): agent evaluations on free GitHub runners. Tests: `test_model_eval.py`, `test_evals.py`.
 Done (ADR-0074): connected apps request edits to SQL models. Tests: `test_actions.py`, `AppRequests.test.tsx`, e2e `test_13`.
 1. Record eval scores per tier (needs a host with more memory for medium and large). `mimo-v2.6:9b` was compared with the
    small tier on 2026-12-22 and is no better, so the tier stays.

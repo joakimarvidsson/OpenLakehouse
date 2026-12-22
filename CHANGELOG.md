@@ -13,6 +13,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - On a failed build of SQL models, the assistant can propose the fix (ADR-0073). You see the change and decide whether to apply it.
 - AI tools you connected can request a change to an existing SQL model with `request_model_edit` (ADR-0074). You approve the diff.
 
+- The `model-eval` workflow scores a local model on GitHub's free runners (ADR-0075), and `./olh assistant eval --shard 1/4` asks
+  only a part of the questions. A new case scores the explanation of failed runs.
+
 ### Changed
 - The engine checks every SQL model that the assistant or a connected app proposes, so its tables and columns exist.
 

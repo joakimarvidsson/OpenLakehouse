@@ -1,0 +1,128 @@
+name: model-eval
+
+# Scores a local model on the workspace agent's cases (ADR-0075) on hosted runners, split over parallel jobs. Started by
+# hand; a pull request that changes this workflow or its script asks one question, to test the workflow itself. Not a
+# gate: a low score does not fail the run, only a run in which no model answered.
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "Ollama model; a runner has 16 GB RAM"
+        default: bonsai-2:9b
+        type: string
+      cases:
+        description: "Case ids, separated by spaces (empty: all)"
+        default: ""
+        type: string
+      all_questions:
+        description: "Ask all three wordings of every case"
+        default: false
+        type: boolean
+      parts:
+        description: "Parallel jobs"
+        default: "6"
+        type: choice
+        options: ["1", "2", "4", "6", "10"]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths: [.github/workflows/model-eval.yml, scripts/model_eval.py]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: model-eval-${{ github.ref }}-${{ inputs.model }}
+  cancel-in-progress: true
+
+env:
+  MODEL: ${{ inputs.model || 'bonsai-2:9b' }}
+  CASES: ${{ github.event_name == 'pull_request' && 'order_count' || inputs.cases }}
+  PARTS: ${{ inputs.parts || '1' }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      parts: ${{ steps.parts.outputs.parts }}
+    steps:
+      - id: parts
+        run: |
+          set -euo pipefail
+          [[ "$MODEL" =~ ^[A-Za-z0-9._:/-]+$ && "$CASES" =~ ^[a-z_\ ]*$ && "$PARTS" =~ ^[0-9]+$ ]] || {
+            echo "invalid model, cases or parts"; exit 1; }
+          echo "parts=$(seq "$PARTS" | jq -cs .)" >> "$GITHUB_OUTPUT"
+
+  eval:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.parts) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884  # v10.3.0
+        with:
+          version: "0.11.32"
+      - run: uv sync --frozen
+      - name: Start the model server
+        run: |
+          set -euo pipefail
+          docker run -d --name ollama -p 127.0.0.1:11434:11434 -e OLLAMA_CONTEXT_LENGTH=16384 \
+            -e OLLAMA_KEEP_ALIVE=24h ollama/ollama:0.40.24
+          curl -sf --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:11434/api/version
+          docker exec ollama ollama pull "$MODEL" 2>&1 | tail -1
+      - name: Ask the questions
+        env:
+          PART: ${{ matrix.part }}
+          ALL_QUESTIONS: ${{ inputs.all_questions }}
+          OLH_ASSISTANT_URL: http://127.0.0.1:11434/v1
+          OLH_ASSISTANT_MODEL: ${{ env.MODEL }}
+          OLH_ASSISTANT_TIMEOUT_S: "1200"
+        run: |
+          set -euo pipefail
+          args=(--shard "$PART/$PARTS" --json "part-$PART.json")
+          for c in $CASES; do args+=(--case "$c"); done
+          [ "$ALL_QUESTIONS" != true ] || args+=(--all-questions)
+          uv run python scripts/model_eval.py run "${args[@]}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()  # a part that ran out of time keeps the cases it finished
+        with:
+          name: part-${{ matrix.part }}
+          path: part-*.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  report:
+    needs: eval
+    if: ${{ !cancelled() && needs.eval.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884  # v10.3.0
+        with:
+          version: "0.11.32"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: part-*
+          path: parts
+          merge-multiple: true
+      - run: uv sync --frozen
+      - name: Merge the parts
+        run: |
+          set -euo pipefail
+          uv run python scripts/model_eval.py report --json model-eval.json parts/part-*.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: model-eval
+          path: model-eval.json
+          if-no-files-found: ignore
