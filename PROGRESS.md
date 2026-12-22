@@ -70,6 +70,12 @@ say to join when a column is missing, and the evaluation report is written after
 Both cases passed when run again with these changes (`schedule` 278 s, `write_query` 322 s; one run each).
 Step 25 (ADR-0068): what uses a table or column (route, MCP tool `table_usage`, "Used by" card, warning on model edits), eval
 case `usage` (25). `test_usage.py` (27), `test_agent_models.py`, `TableUses.test.tsx`.
+mimo-v2.6:9b on 2026-12-22, same 8 cases, 16k context and CPU (other tests ran beside it, so times are rough): 6 of 8 passed, 112
+to 346 s per case. `quality` failed on two empty replies and `write_query` because it did not join. Bonsai-2 also passed 6 of 8 in its
+first run, at half the download, so the small tier stays.
+Step 26: after two empty replies the model answers without tools (`test_agent.py`), and a query with a missing column is told which
+tables have it (`test_evals.py`). `quality` then passed on mimo (194 s), and so did the new `usage` (189 s); one run each.
+`write_query` still failed on mimo without the column hint; not yet run with it.
 Next (ROADMAP M9): see the list there.
 
 Release 1.2.0 published 2026-12-22 (tag `v1.2.0`, release run 51064567906).
