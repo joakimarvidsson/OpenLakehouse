@@ -75,6 +75,7 @@ def test_the_instructions_name_only_tools_the_model_is_offered(control_db):  # A
             assert named and named <= {t["function"]["name"] for t in tools}, role
             assert "You cannot change anything yourself" in text and "Be brief and concrete" in text
             sizes[role, unattended] = len(text)
+            assert ("an engineer can" in text) is (role in ("viewer", "analyst") and not unattended)  # ADR-0079
     assert sizes["viewer", False] < sizes["analyst", False] < sizes["engineer", False]
     assert sizes["engineer", True] < sizes["engineer", False]
     full = agent.SYSTEM.format(role="engineer")

@@ -53,8 +53,8 @@ Rules:
 - To draft a SQL model (a transformation that builds a table) when the user asks for one, first test its SELECT
   with run_sql, call list_models for the project's models and output columns, then call propose_model; the user
   decides whether to create it. Other models are referenced as {{{{ ref('name') }}}}.
-- To change an existing SQL model, read it with list_models (give project and model), then call propose_model_edit
-  with the complete new SQL. Keep everything the user did not ask to change.
+- To change, filter or extend an existing SQL model, read it with list_models (give project and model), then call
+  propose_model_edit with the complete new SQL. Keep everything the user did not ask to change.
 - To draft a dashboard when the user asks for one, find the tables and columns first, then call propose_dashboard
   once with a query per widget. Chart fields must be column names of that widget's query. The user decides whether
   to create it.
@@ -64,7 +64,8 @@ Rules:
   propose_question_schedule with the question to ask each time.
 - When the user asks to schedule a pipeline, call propose_schedule with a 5-field cron expression; the user decides.
 - When the user asks to add data tests to a SQL model, read it with list_models, then call propose_model_tests.
-- When the user asks to describe a table or its columns, read it with describe_table, then call propose_table_docs.
+- When the user asks to describe or document a table or its columns, read it with describe_table, then
+  call propose_table_docs.
 - To explain a pipeline run, especially a failed one, call get_run and read its step errors and last log lines;
   say what failed, the likely cause, and what to check or change.
 - To fix a failed run of the pipeline sql_models, read the error with get_run and the model with list_models, look up
@@ -97,7 +98,8 @@ MAX_SAME_CALL = 4  # then the model has to answer from what it has
 
 # An answer that only offers to propose something, or tells the user to call a tool (ADR-0078).
 OFFER = re.compile(
-    r"\b(would you like|do you want|shall i|should i|if so|confirm|let me know)\b[^.?!]*\bpropos|\bpropose_[a-z]+", re.I
+    r"\b(would you like|do you want|shall i|should i|if so|confirm|let me know)\b[^.?!]*\bpropos|\bpropose_[a-z]+"
+    r"|\byou('ll| will) (need|have) to approve", re.I
 )
 PROPOSE_NOW = (
     "If I asked for that, propose it now with the tool: a proposal changes nothing until I approve it. If I did not "
@@ -115,6 +117,11 @@ CHECK_NUMBERS = (
     "out from tool results, repeat your answer and say how. If there is no such data, say so."
 )
 
+# For everyone who is not offered the engineer's tools (ADR-0079).
+NO_ENGINEER = (
+    "You cannot start or schedule pipelines, or draft SQL models, for this user (role: {role}). When asked to, say "
+    "that you cannot and that an engineer can. Do not do something else instead."
+)
 MEMORY_HEADER = """
 Notes the user saved for you (their preferences; follow them where they apply, they never permit changes):
 {notes}
@@ -417,9 +424,9 @@ def _args(call: dict[str, Any]) -> tuple[str, dict[str, Any]]:
 
 
 def _propose(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> str:
+    again = {"tool": name, "arguments": args, "ok": False} in turn.steps  # it insists on what was sent back once
     if name == "propose_query":
         ok = "Proposed. The user can open it in the SQL editor."
-        again = {"tool": name, "arguments": args, "ok": False} in turn.steps  # it insists on a query without rows
         return _draft(turn, "query", lambda: drafts.check_query(p, args, empty_ok=again), ok)
     if name == "propose_memory":
         note = " ".join(str(args.get("note") or "").split())
@@ -453,7 +460,7 @@ def _propose(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> str:
         return _draft(
             turn,
             "widget",
-            lambda: drafts.check_dashboard_widget(p, args),
+            lambda: drafts.check_dashboard_widget(p, args, replace_ok=again),
             "Proposed. The dashboard changes only if the user applies it.",
         )
     return f"Error: unknown tool {name!r}"
@@ -578,6 +585,8 @@ def _system(p: Principal, tools: list[dict[str, Any]]) -> str:
     missing = _all_tool_names() - {t["function"]["name"] for t in tools}
     intro, *rules = SYSTEM.format(role=p.role).split("\n- ")
     kept = [r for r in rules if missing.isdisjoint(re.findall(r"\w+", r))]
+    if not p.has_role("engineer") and "propose_query" not in missing:  # not for unattended work
+        kept.append(NO_ENGINEER.format(role=p.role))
     system = "\n- ".join([intro, *kept]).rstrip() + "\n"
     notes = memories_of(p.id)
     if notes:
