@@ -20,6 +20,9 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+import sqlglot
+from sqlglot import exp
+
 from . import drafts, grounding, llm
 from .config import get_settings
 from .routers import mcp
@@ -91,6 +94,15 @@ SAME_CALL = (
 # In place of the result of a call made for the third time (ADR-0076): seeing it again keeps a small model repeating it.
 STUCK = "You made exactly this call {n} times before; its result is above. Do something else."
 MAX_SAME_CALL = 4  # then the model has to answer from what it has
+
+# An answer that only offers to propose something, or tells the user to call a tool (ADR-0078).
+OFFER = re.compile(
+    r"\b(would you like|do you want|shall i|should i|if so|confirm|let me know)\b[^.?!]*\bpropos|\bpropose_[a-z]+", re.I
+)
+PROPOSE_NOW = (
+    "If I asked for that, propose it now with the tool: a proposal changes nothing until I approve it. If I did not "
+    "ask for it, repeat your answer without the offer."
+)
 
 CUT_OFF = (
     "The answer stops here because the model ran out of context. Start a new conversation or ask a narrower question. "
@@ -255,7 +267,11 @@ PROPOSE_QUESTION = {
             "type": "object",
             "properties": {
                 "question": {"type": "string", "maxLength": 2000, "description": "Complete in itself"},
-                "cron": {"type": "string", "maxLength": 128, "description": "5 fields, at most hourly"},
+                "cron": {
+                    "type": "string",
+                    "maxLength": 128,
+                    "description": "5 fields, at most hourly; working days are 1-5, as in 0 7 * * 1-5",
+                },
                 "timezone": {"type": "string", "maxLength": 64, "description": "Only if the user names one"},
             },
             "required": ["question", "cron"],
@@ -481,10 +497,35 @@ def _queries_in_answer(p: Principal, text: str, turn: Turn, said: list[str]) -> 
         turn.proposals.append({"kind": "query", **draft})
 
 
-def _query_hint(p: Principal, error: str) -> str:
+def _with_alias(sql: str, table: str) -> str | None:
+    """The query with ``table.column`` written as ``alias.column``, when the table is there once and has an alias."""
+    try:
+        tree = sqlglot.parse_one(sql, read="duckdb")
+    except sqlglot.errors.SqlglotError:
+        return None
+    found = [t for t in tree.find_all(exp.Table) if t.name.lower() == table.lower()]
+    if len(found) != 1 or not found[0].alias:
+        return None
+    for c in tree.find_all(exp.Column):
+        if c.table.lower() == table.lower():
+            c.replace(exp.column(c.this.copy(), table=found[0].alias))
+    return tree.sql(dialect="duckdb")
+
+
+def _one_row(result: dict[str, Any]) -> str:
+    """A single row in words: small models otherwise read ``row_count`` as the answer to "how many" (ADR-0078)."""
+    rows, columns = result.get("rows") or [], result.get("columns") or []
+    if len(rows) != 1 or not 1 <= len(columns) <= 6:
+        return ""
+    return "\nThe result: " + ", ".join(f"{c['name']} = {v}" for c, v in zip(columns, rows[0], strict=False)) + "."
+
+
+def _query_hint(p: Principal, error: str, sql: str) -> str:
     """What a failed query should do instead. For a column asked for in the wrong place: which tables do have it. Small
     models tend to try the same query again instead of looking. Read through the catalog search, as the caller."""
     if m := ALIASED.search(error):
+        if fixed := _with_alias(sql, m.group(1)):
+            return f"\nThe table has an alias, and columns need it. Use exactly this query: {fixed}"
         return (
             f"\nIf the FROM clause gives {m.group(1)} an alias, columns need that alias: with FROM {m.group(1)} t, "
             f"write t.column, not {m.group(1)}.column."
@@ -510,7 +551,7 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> tuple[st
     if name.startswith("propose_"):
         text = _propose(p, name, args, turn)
         ok = not text.startswith("Error")
-        return text if ok else text + _query_hint(p, text), ok
+        return text if ok else text + _query_hint(p, text, str(args.get("sql") or "")), ok
     try:
         res = mcp.call_tool(p, {"name": name, "arguments": args})
     except LookupError as e:
@@ -519,9 +560,13 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> tuple[st
         turn.rows_seen = True
     text = res["content"][0]["text"]
     if res["isError"] and name == "run_sql":
-        text += _query_hint(p, text)
+        text += _query_hint(p, text, str(args.get("sql") or ""))
     if not res["isError"] and name == "run_sql" and _no_values(res["structuredContent"]):
         text += "\nThis result holds no values: nothing matched. Tell the user that there is no such data."
+    elif not res["isError"] and name == "run_sql":
+        text += _one_row(res["structuredContent"])
+    if not res["isError"] and name == "table_usage" and not res["structuredContent"].get("exists", True):
+        text += "\nThere is no such table. Find its namespace and name with find_tables, then call table_usage again."
     if len(text) > RESULT_CHARS:
         text = text[:RESULT_CHARS] + f"... [truncated {len(text) - RESULT_CHARS} characters]"
     return text, not res["isError"]
@@ -562,7 +607,7 @@ def run(
         *({"role": m["role"], "content": m["content"]} for m in history),
     ]
     turn = Turn()
-    challenged = False
+    challenged = offered = False
     empty = 0  # replies without text or a tool call
     sources = [m["content"] for m in history]
     for step in range(s.assistant_agent_max_steps + 1):
@@ -587,6 +632,12 @@ def run(
                 challenged = True
                 messages.append({"role": "assistant", "content": text})
                 messages.append({"role": "user", "content": CHECK_NUMBERS.format(numbers=", ".join(turn.unverified))})
+                continue
+            may_propose = any(t["function"]["name"].startswith("propose_") for t in tools)
+            if OFFER.search(text) and may_propose and not (turn.proposals or last or offered or empty > 1):
+                offered = True
+                messages.append({"role": "assistant", "content": text})
+                messages.append({"role": "user", "content": PROPOSE_NOW})
                 continue
             turn.answer = text or "I could not find an answer with the tools I have."
             if not unattended:

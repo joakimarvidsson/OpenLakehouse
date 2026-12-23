@@ -399,6 +399,53 @@ def test_only_new_queries_that_the_engine_accepts_get_a_card(env):
     assert [x["title"] for x in out["proposals"]] == ["One"]  # the model proposed one itself
 
 
+def test_an_offer_to_propose_becomes_a_proposal(env):  # ADR-0078
+    from openlakehouse.agent import PROPOSE_NOW
+
+    offer = {"content": "It ran on 2026-12-10. If so, please confirm and I'll propose a new run."}
+    run = call("propose_pipeline_run", {"pipeline": "markets_medallion", "reason": "stale"})
+    env["local"].script = [offer, run, {"content": "I proposed the run."}]
+    out = env["turn"]("engineer", "Reload the markets data").json()
+    assert [x["kind"] for x in out["proposals"]] == ["pipeline_run"] and out["answer"] == "I proposed the run."
+    assert env["local"].requests[1]["messages"][-1] == {"role": "user", "content": PROPOSE_NOW}
+    env["local"].script = [offer, offer]  # asked once only
+    out = env["turn"]("engineer", "When did it run?").json()
+    assert out["answer"] == offer["content"] and out["proposals"] == []
+
+
+@pytest.mark.parametrize(
+    ("text", "offers"),
+    [
+        ("Would you like me to propose running the pipeline now?", True),
+        ("Run it manually using `propose_pipeline_run`.", True),
+        ("I proposed a run; approve it to refresh the table.", False),
+        ("It failed on amount_usd. Would you like more detail?", False),
+        ("Would you like more detail? The proposed budget is 3.", False),
+    ],
+)
+def test_offers_are_told_from_answers(text, offers):
+    from openlakehouse.agent import OFFER
+
+    assert bool(OFFER.search(text)) is offers
+
+
+def test_a_table_name_is_replaced_by_its_alias():
+    from openlakehouse.agent import _with_alias
+
+    sql = "SELECT d.x, SUM(fct_orders.amount) FROM g.fct_orders AS f JOIN g.d AS d ON f.c = d.c GROUP BY d.x"
+    assert _with_alias(sql, "fct_orders") == sql.replace("fct_orders.amount", "f.amount")
+    assert _with_alias("SELECT t.a FROM g.t", "t") is None  # no alias
+    assert _with_alias("SELECT t.a FROM g.t x JOIN g.t y ON x.a = y.a", "t") is None  # which one?
+    assert _with_alias("SELECT FROM WHERE (", "t") is None
+
+
+def test_a_single_row_is_also_given_in_words(env):
+    env["local"].script = [call("run_sql", {"sql": "SELECT count(*) AS n FROM t"}), {"content": "42 orders."}]
+    env["turn"]("analyst", "How many orders?")
+    (result,) = [m["content"] for m in env["local"].requests[-1]["messages"] if m["role"] == "tool"]
+    assert result.endswith("The result: n = 42.")
+
+
 def test_a_call_that_already_worked_is_not_worth_repeating(env):
     from openlakehouse.agent import SAME_CALL
 

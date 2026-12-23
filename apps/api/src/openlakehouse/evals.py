@@ -371,7 +371,7 @@ def _sweden(out: dict[str, Any], lake: Lake) -> str | None:
 
 
 def _failed_run(out: dict[str, Any], lake: Lake) -> str | None:
-    if not _used(out, "get_run"):
+    if not (_used(out, "get_run") or _used(out, "list_failing_pipelines")):  # both give the error
         return "did not read the run with get_run"
     return None if "amount_usd" in out["answer"] else "answer does not name the missing column amount_usd"
 

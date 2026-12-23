@@ -103,6 +103,9 @@ named before a refresh (case `refresh_failing`). `test_agent_warm.py`, `test_age
 The same run on main before step 35 (51188262486): 28 of 29. All wordings of three cases after it (run 51198133937): `refresh_failing` 3 of 3,
 `propose_refresh` 1 of 3, `write_query` 0 of 3.
 Step 36 (ADR-0077): SQL in an answer becomes a query card, a hint for unused aliases, proposals without asking first. `test_agent.py`, `test_evals.py`.
+All 30 cases in all three wordings after step 36 (2026-12-23, run 51205965048, `bonsai-2:9b`): 77 of 90. Weakest: `propose_refresh` and
+`write_query`, 1 of 3 each.
+Step 37 (ADR-0078): offers become proposals, corrected aliases, single rows in words, missing tables named. `test_agent.py`, `test_evals.py`.
 Next (ROADMAP M9): see the list there.
 
 Release 1.2.0 published 2026-12-22 (tag `v1.2.0`, release run 51064567906).
