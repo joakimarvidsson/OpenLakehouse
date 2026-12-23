@@ -20,6 +20,7 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any
 
 import duckdb
@@ -305,18 +306,19 @@ def fake_tools(lake: Lake) -> Iterator[None]:
     """Swap every MCP tool for the lake's fake (or an error) and restore them afterwards."""
     from dataclasses import replace
 
-    from . import actions
+    from . import actions, agent
     from .routers import mcp
 
-    saved, check_params = dict(mcp.TOOLS), actions.check_params
+    saved, check_params, today = dict(mcp.TOOLS), actions.check_params, agent._today
     fakes = lake.tools()
     try:
         for name, t in saved.items():
             mcp.TOOLS[name] = replace(t, fn=fakes.get(name, _unavailable))
         actions.check_params = lake.check_params
+        agent._today = lambda: date(2026, 12, 18)  # the day of the lake's last runs, so that a report does not age
         yield
     finally:
-        actions.check_params = check_params
+        actions.check_params, agent._today = check_params, today
         mcp.TOOLS.clear()
         mcp.TOOLS.update(saved)
 

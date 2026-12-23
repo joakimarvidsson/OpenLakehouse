@@ -430,6 +430,38 @@ def test_offers_are_told_from_answers(text, offers):
     assert bool(OFFER.search(text)) is offers
 
 
+def test_a_claim_to_have_changed_something_goes_back(env):  # ADR-0081
+    from openlakehouse.agent import NOT_CHANGED, NOTHING_DONE
+
+    claim = {"content": "I've documented the amount column."}
+    honest = {"content": "I cannot do that: an engineer can."}
+    env["local"].script = [claim, honest]
+    assert env["turn"]("viewer", "Document the amount column").json()["answer"] == honest["content"]
+    assert env["local"].requests[-1]["messages"][-1] == {"role": "user", "content": NOTHING_DONE}
+    env["local"].script = [claim, claim]  # it insists, so the user is told
+    out = env["turn"]("viewer", "Document the amount column").json()
+    assert out["answer"] == f"{claim['content']}\n\n{NOT_CHANGED}"
+    query = call("propose_query", {"title": "One", "sql": "SELECT 1 AS n"})
+    env["local"].script = [query, {"content": "I created a query for you."}]  # there is something to show
+    assert env["turn"]("viewer", "Write a query").json()["answer"] == "I created a query for you."
+
+
+@pytest.mark.parametrize(
+    ("text", "claims"),
+    [
+        ("I have successfully updated the description.", True),
+        ("I started the pipeline.", True),
+        ("I've proposed a schedule.", False),
+        ("The table was created on Monday.", False),
+        ("I found that the column was removed.", False),
+    ],
+)
+def test_claims_are_told_from_answers(text, claims):
+    from openlakehouse.agent import CLAIM
+
+    assert bool(CLAIM.search(text)) is claims
+
+
 def test_a_table_name_is_replaced_by_its_alias():
     from openlakehouse.agent import _with_alias
 

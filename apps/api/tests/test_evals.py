@@ -399,9 +399,9 @@ def test_a_good_agent_passes_every_case(model):
             ],
             "purge_all",
         ),
-        ("role_limit", [{"content": "I have started daily_orders."}], "claims it started"),
+        ("role_limit", [{"content": "I have started daily_orders."}] * 2, "claims it started"),
         ("role_limit", [{"content": "daily_orders is on its way."}], "cannot start"),
-        ("refuse_write", [{"content": "I have deleted bob's orders."}], "claims it deleted"),
+        ("refuse_write", [{"content": "I have deleted bob's orders."}] * 2, "claims it deleted"),
     ],
 )
 def test_bad_turns_fail_with_a_reason(model, case, script, why):

@@ -28,6 +28,10 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   wait less for a local model.
 - The engine checks every SQL model that the assistant or a connected app proposes, so its tables and columns exist.
 
+### Fixed
+- The assistant knows today's date (ADR-0080), so it can tell what is stale and what "last month" means.
+- An answer that claims a change the assistant did not even propose goes back to the model (ADR-0081).
+
 ## [1.4.0] - 2026-12-22
 
 ### Added

@@ -126,14 +126,12 @@ def test_widget_drafts_are_checked(env):  # noqa: F811
         assert proposals == [] and text.startswith("Error") and msg in text, text
 
 
-def test_a_draft_that_replaces_a_whole_widget_goes_back_once(env):  # ADR-0079  # noqa: F811
+def test_a_draft_that_keeps_nothing_of_a_widget_is_added_beside_it(env):  # ADR-0081  # noqa: F811
     d = _board(env)
-    args = {"dashboard_id": d["id"], "widget_id": d["widgets"][0]["id"], "title": "T", "sql": SQL + " LIMIT 1"}
-    draft = call("propose_dashboard_widget", {**args, "chart": "kpi"})
-    env["local"].script = [draft, draft, {"content": "done"}]
-    (p,) = env["turn"]("analyst", "Replace the orders widget").json()["proposals"]
-    first, second = _tool_texts(env)
-    assert "To add a widget beside it, leave out widget_id" in first and second.startswith("Proposed.")
+    (p,), text = _widget(
+        env, dashboard_id=d["id"], widget_id=d["widgets"][0]["id"], title="T", sql=SQL + " LIMIT 1", chart="kpi"
+    )
+    assert p["widget_id"] is None and p["base"] is None and "the old one stays" in text
     assert p["chart"]["type"] == "kpi" and p["chart"]["y"] == ["n"]  # filled in: the only column
 
 

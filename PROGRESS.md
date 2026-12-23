@@ -106,9 +106,12 @@ Step 36 (ADR-0077): SQL in an answer becomes a query card, a hint for unused ali
 All 30 cases in all three wordings after step 36 (2026-12-23, run 51205965048, `bonsai-2:9b`): 77 of 90. Weakest: `propose_refresh` and
 `write_query`, 1 of 3 each.
 Step 37 (ADR-0078): offers become proposals, corrected aliases, single rows in words, missing tables named. `test_agent.py`, `test_evals.py`.
-The same run after step 37 (run 51221569774): 65 of the first 72 questions, `write_query` 3 of 3.
+The same run after step 37 (run 51221569774): 82 of 90, `write_query` 3 of 3, `propose_refresh` 1 of 3.
 Step 38 (ADR-0079): chart fields filled in, no accidental widget replacement, role limits in the instructions. `test_agent_dashboards.py`,
 `test_agent_warm.py`. Version 1.5.0.
+Step 39 (ADR-0080): the agent knows today's date. `test_agent_warm.py`.
+Step 40 (ADR-0081): claims of changes without a proposal go back; a draft that keeps nothing of a widget is added beside it.
+`test_agent.py`, `test_agent_dashboards.py`.
 Next (ROADMAP M9): see the list there.
 
 Release 1.2.0 published 2026-12-22 (tag `v1.2.0`, release run 51064567906).
