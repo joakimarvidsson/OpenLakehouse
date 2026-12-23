@@ -113,7 +113,8 @@ class Lake:
             rows = r.fetchmany(int(a.get("limit", 200)))
         except duckdb.Error as e:
             raise ValueError(str(e).split("\n")[0]) from None
-        return {"columns": [{"name": d[0]} for d in r.description], "rows": rows, "row_count": len(rows)}
+        columns = [{"name": d[0], "type": str(d[1])} for d in r.description]
+        return {"columns": columns, "rows": rows, "row_count": len(rows)}
 
     def list_pipelines(self, p: Principal, a: dict[str, Any]) -> Any:
         return {

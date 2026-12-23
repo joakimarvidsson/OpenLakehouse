@@ -9,15 +9,18 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-23
+
 ### Added
 - A query that the assistant writes into its answer gets the same "Open in SQL editor" card as a proposed one (ADR-0077).
 - On a failed build of SQL models, the assistant can propose the fix (ADR-0073). You see the change and decide whether to apply it.
 - AI tools you connected can request a change to an existing SQL model with `request_model_edit` (ADR-0074). You approve the diff.
-
 - The `model-eval` workflow scores a local model on GitHub's free runners (ADR-0075), and `./olh assistant eval --shard 1/4` asks
   only a part of the questions. A new case scores the explanation of failed runs.
 
 ### Changed
+- The assistant fills in obvious chart fields when it drafts a widget, no longer overwrites a widget when it should add one, and tells
+  viewers and analysts what only an engineer can do (ADR-0079).
 - The assistant proposes what you asked for instead of asking whether it should, and makes fewer mistakes with aliases, counts and
   tables that do not exist (ADR-0078).
 - Asked to start a pipeline whose last run failed, the assistant first says what must be fixed. It also stops repeating the same lookup.

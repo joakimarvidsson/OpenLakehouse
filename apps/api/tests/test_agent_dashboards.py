@@ -3,6 +3,7 @@ as the caller; row values never reach the model; the user creates the dashboard 
 
 from __future__ import annotations
 
+import pytest
 from test_agent import call, env  # noqa: F401 — the agent test fixture
 
 SQL = "SELECT count(*) AS n FROM lakehouse.gld_sales.fct_orders"  # the fake engine returns one column, n
@@ -123,6 +124,35 @@ def test_widget_drafts_are_checked(env):  # noqa: F811
     ):
         proposals, text = _widget(env, role, **args)
         assert proposals == [] and text.startswith("Error") and msg in text, text
+
+
+def test_a_draft_that_replaces_a_whole_widget_goes_back_once(env):  # ADR-0079  # noqa: F811
+    d = _board(env)
+    args = {"dashboard_id": d["id"], "widget_id": d["widgets"][0]["id"], "title": "T", "sql": SQL + " LIMIT 1"}
+    draft = call("propose_dashboard_widget", {**args, "chart": "kpi"})
+    env["local"].script = [draft, draft, {"content": "done"}]
+    (p,) = env["turn"]("analyst", "Replace the orders widget").json()["proposals"]
+    first, second = _tool_texts(env)
+    assert "To add a widget beside it, leave out widget_id" in first and second.startswith("Proposed.")
+    assert p["chart"]["type"] == "kpi" and p["chart"]["y"] == ["n"]  # filled in: the only column
+
+
+@pytest.mark.parametrize(
+    ("chart", "x", "y", "types", "expected"),
+    [
+        ("kpi", None, [], {"n": "BIGINT"}, (None, ["n"])),
+        ("kpi", None, [], {"a": "BIGINT", "b": "BIGINT"}, (None, [])),
+        ("bar", None, [], {"customer": "VARCHAR", "total": "DOUBLE"}, ("customer", ["total"])),
+        ("bar", None, ["total"], {"customer": "VARCHAR", "total": "DECIMAL(38,2)"}, ("customer", ["total"])),
+        ("bar", "customer", ["revenue"], {"customer": "VARCHAR", "total": "DOUBLE"}, ("customer", ["revenue"])),
+        ("bar", None, [], {"year": "INTEGER", "total": "DOUBLE"}, (None, [])),
+        ("scatter", None, [], {"a": "VARCHAR", "b": "DOUBLE"}, (None, [])),
+    ],
+)
+def test_chart_fields_are_filled_in_only_when_there_is_one_reading(chart, x, y, types, expected):  # ADR-0079
+    from openlakehouse.drafts import _chart_fields
+
+    assert _chart_fields(chart, x, y, [{"name": k, "type": v} for k, v in types.items()]) == expected
 
 
 def test_saved_query_widgets_are_left_to_the_user(env):  # noqa: F811

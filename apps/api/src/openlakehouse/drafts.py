@@ -7,6 +7,7 @@ and audit apply, and it never returns row values.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from .security import Principal
@@ -169,10 +170,28 @@ def check_model_edit(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _widget(p: Principal, w: Any, base: dict[str, Any] | None = None) -> dict[str, Any]:
+NUMERIC = re.compile(r"INT|DOUBLE|FLOAT|REAL|DECIMAL", re.I)
+
+
+def _chart_fields(chart: str, x: Any, y: Any, columns: list[dict[str, Any]]) -> tuple[Any, Any]:
+    """Fill in the chart fields that a draft leaves out, when the query's columns allow only one reading (ADR-0079): the
+    only column of a KPI, or the text column and the number of a two-column chart."""
+    names = [c["name"] for c in columns]
+    numbers = [c["name"] for c in columns if NUMERIC.search(str(c.get("type") or ""))]
+    if chart == "kpi" and not y and len(names) == 1:
+        return None, names
+    if chart in ("bar", "line", "area") and len(names) == 2 and len(numbers) == 1:
+        label = next(n for n in names if n not in numbers)
+        if x in (None, "", label) and y in ([], numbers):
+            return label, numbers
+    return x, y
+
+
+def _widget(p: Principal, w: Any, base: dict[str, Any] | None = None, own_y: bool = True) -> dict[str, Any]:
     """One checked widget. Raises ValueError with what to fix. No row values are returned to the model.
 
-    ``base``: the chart settings to start from when changing a widget, so its series, aggregation and stacking stay."""
+    ``base``: the chart settings to start from when changing a widget, so its series, aggregation and stacking stay.
+    ``own_y``: the draft names its value fields, so a wrong one goes back instead of being filled in."""
     from pydantic import ValidationError
 
     from .dashboards import ChartSpec, check_widget_sql
@@ -183,14 +202,19 @@ def _widget(p: Principal, w: Any, base: dict[str, Any] | None = None) -> dict[st
     sql = str(w.get("sql") or "").strip().rstrip(";").strip()
     if not title or not sql:
         raise ValueError("title and sql are required")
-    y = w.get("y") or []
-    try:
-        given = {"type": w.get("chart") or "table", "x": w.get("x"), "y": [y] if isinstance(y, str) else y}
-        chart = ChartSpec(**{**(base or {}), **given})
-    except ValidationError as e:
-        raise ValueError(e.errors()[0]["msg"]) from None
     check_widget_sql(sql, "duckdb", "read", set())
-    columns = [c["name"] for c in _tool(p, "run_sql", {"sql": sql, "limit": 1})["columns"]]
+    found = _tool(p, "run_sql", {"sql": sql, "limit": 1})["columns"]
+    columns = [c["name"] for c in found]
+    kind, x, y = w.get("chart") or "table", w.get("x"), w.get("y") or []
+    x = x[0] if isinstance(x, list) and len(x) == 1 else x  # y is a list, so models make x one too
+    y = [y] if isinstance(y, str) else y
+    if not own_y and not set(y) & set(columns):  # the changed query has other columns
+        x, y = (x if x in columns else None), []
+    x, y = _chart_fields(str(kind), x, y, found)
+    try:
+        chart = ChartSpec(**{**(base or {}), "type": kind, "x": x, "y": y})
+    except ValidationError as e:
+        raise ValueError(f"{e.errors()[0]['msg']}; the columns of its query are {columns}") from None
     missing = [f for f in [chart.x, *chart.y, chart.series] if f and f not in columns]
     if missing:
         raise ValueError(f"chart fields {missing} are not columns of its query; the columns are {columns}")
@@ -229,8 +253,10 @@ def check_dashboard(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
     return {"name": name, "description": _line(args.get("description"), 1000), "widgets": widgets}
 
 
-def check_dashboard_widget(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
-    """One widget to add to a dashboard or to change on it (ADR-0062). What a change leaves out stays as it is."""
+def check_dashboard_widget(p: Principal, args: dict[str, Any], replace_ok: bool = False) -> dict[str, Any]:
+    """One widget to add to a dashboard or to change on it (ADR-0062). What a change leaves out stays as it is. A change
+    that leaves nothing of the old widget goes back once, since it is mostly meant to be a new one (ADR-0079);
+    ``replace_ok`` accepts it."""
     found = _tool(p, "get_dashboard", {"dashboard_id": str(args.get("dashboard_id") or "")})
     if not found["can_edit"]:
         raise ValueError("the user may not change this dashboard; only its owner or an engineer can")
@@ -252,10 +278,15 @@ def check_dashboard_widget(p: Principal, args: dict[str, Any]) -> dict[str, Any]
         )
     chart = old["chart"]
     before = {"title": old["title"], "sql": old["sql"], "chart": chart["type"], "x": chart.get("x"), "y": chart["y"]}
+    if not replace_ok and all(given.get(k) not in (None, before[k]) for k in ("title", "sql", "chart")):
+        raise ValueError(
+            f"this would replace the widget {old['title']!r}. To add a widget beside it, leave out widget_id. If the "
+            "user asked to replace it, propose exactly the same again"
+        )
     merged = {**before, **given}
     if merged["chart"] in ("kpi", "table"):
         merged["x"] = None
-    w = _widget(p, merged, base=chart)
+    w = _widget(p, merged, base=chart, own_y="y" in given)
     base = {"title": old["title"], "sql": old["sql"], "chart": chart, "updated_at": old["updated_at"]}
     if (w["title"], w["sql"], w["chart"]) == (base["title"], base["sql"], {**w["chart"], **chart}):
         raise ValueError("nothing would change")

@@ -158,6 +158,7 @@ Done (ADR-0070): scheduled answers on the home page, and schedules the assistant
 Done (ADR-0071): failed runs explained without asking. Tests: `test_failures.py`, `RunDetail.test.tsx`, e2e `test_04`.
 Done (ADR-0072): failing pipelines in one list. Tests: `test_failing_pipelines.py`, `FailingPipelines.test.tsx`.
 Done (ADR-0073): fixes for failed SQL models. Tests: `test_agent_models.py`, `RunDetail.test.tsx`.
+Done (ADR-0079): simpler widget drafts, role limits in the instructions. Tests: `test_agent_dashboards.py`, `test_agent_warm.py`.
 Done (ADR-0078): common slips of small models are caught. Tests: `test_agent.py`, `test_evals.py`.
 Done (ADR-0077): queries in answers get a card. Tests: `test_agent.py`, `test_evals.py`.
 Done (ADR-0076): instructions only for the tools offered. Tests: `test_agent_warm.py`.
