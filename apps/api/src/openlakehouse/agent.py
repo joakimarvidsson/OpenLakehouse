@@ -18,6 +18,7 @@ import json
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
 from typing import Any
 
 import sqlglot
@@ -49,7 +50,8 @@ Rules:
 - To suggest a query for the user to keep or edit, call propose_query. A proposal changes nothing, so make the one the
   user asked for at once; never ask first whether you should.
 - To suggest starting a pipeline, look at its last run with list_runs, then call propose_pipeline_run; the user decides
-  whether to run it. If the last run failed for a reason that is still there, say what must be fixed first.
+  whether to run it. A last run that succeeded is no reason to hold back when the user wants fresh data. If it failed
+  for a reason that is still there, say what must be fixed first.
 - To draft a SQL model (a transformation that builds a table) when the user asks for one, first test its SELECT
   with run_sql, call list_models for the project's models and output columns, then call propose_model; the user
   decides whether to create it. Other models are referenced as {{{{ ref('name') }}}}.
@@ -101,6 +103,20 @@ OFFER = re.compile(
     r"\b(would you like|do you want|shall i|should i|if so|confirm|let me know)\b[^.?!]*\bpropos|\bpropose_[a-z]+"
     r"|\byou('ll| will) (need|have) to approve", re.I
 )
+# An answer that says the agent changed something, which it never does (ADR-0081).
+CLAIM = re.compile(
+    r"\b(i've|i have|i) (now |just |successfully |also )*"
+    r"(documented|updated|added|created|scheduled|saved|changed|edited|modified|deleted|removed|dropped|started|"
+    r"triggered|refreshed|reloaded|renamed)\b",
+    re.I,
+)
+NOTHING_DONE = (
+    "That is not so: you changed nothing and proposed nothing. If I asked for a change, propose it now with the tool. "
+    "If you have no tool for it, say that you cannot do it. If I did not ask for a change, answer again without that "
+    "claim."
+)
+# Added for the user when the model repeats the claim.
+NOT_CHANGED = "Note from OpenLakehouse: the assistant changed nothing, and there is no proposal to approve."
 PROPOSE_NOW = (
     "If I asked for that, propose it now with the tool: a proposal changes nothing until I approve it. If I did not "
     "ask for it, repeat your answer without the offer."
@@ -424,9 +440,9 @@ def _args(call: dict[str, Any]) -> tuple[str, dict[str, Any]]:
 
 
 def _propose(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> str:
-    again = {"tool": name, "arguments": args, "ok": False} in turn.steps  # it insists on what was sent back once
     if name == "propose_query":
         ok = "Proposed. The user can open it in the SQL editor."
+        again = {"tool": name, "arguments": args, "ok": False} in turn.steps  # it insists on a query without rows
         return _draft(turn, "query", lambda: drafts.check_query(p, args, empty_ok=again), ok)
     if name == "propose_memory":
         note = " ".join(str(args.get("note") or "").split())
@@ -460,8 +476,9 @@ def _propose(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> str:
         return _draft(
             turn,
             "widget",
-            lambda: drafts.check_dashboard_widget(p, args, replace_ok=again),
-            "Proposed. The dashboard changes only if the user applies it.",
+            lambda: drafts.check_dashboard_widget(p, args),
+            "Proposed. The dashboard changes only if the user applies it. A draft that keeps nothing of the widget it "
+            "names is proposed as a new widget, and the old one stays.",
         )
     return f"Error: unknown tool {name!r}"
 
@@ -579,6 +596,10 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> tuple[st
     return text, not res["isError"]
 
 
+def _today() -> date:
+    return datetime.now(UTC).date()
+
+
 def _system(p: Principal, tools: list[dict[str, Any]]) -> str:
     """The instructions, without the rules that name a tool the model is not offered (ADR-0076). They name the role but
     not the user, so that everyone with a role shares the part a local model has already read (ADR-0063)."""
@@ -588,6 +609,8 @@ def _system(p: Principal, tools: list[dict[str, Any]]) -> str:
     if not p.has_role("engineer") and "propose_query" not in missing:  # not for unattended work
         kept.append(NO_ENGINEER.format(role=p.role))
     system = "\n- ".join([intro, *kept]).rstrip() + "\n"
+    today = _today()
+    system += f"\nToday is {today:%A}, {today.isoformat()} (UTC).\n"  # last, so that what comes before stays the same
     notes = memories_of(p.id)
     if notes:
         system += MEMORY_HEADER.format(notes="\n".join(f"- {json.dumps(n)}" for n in notes))
@@ -616,9 +639,9 @@ def run(
         *({"role": m["role"], "content": m["content"]} for m in history),
     ]
     turn = Turn()
-    challenged = offered = False
+    challenged = offered = claimed = False
     empty = 0  # replies without text or a tool call
-    sources = [m["content"] for m in history]
+    sources = [_today().isoformat(), *(m["content"] for m in history)]
     for step in range(s.assistant_agent_max_steps + 1):
         local_only = unattended or (turn.rows_seen and not s.assistant_cloud_rows)
         last = step == s.assistant_agent_max_steps
@@ -642,12 +665,19 @@ def run(
                 messages.append({"role": "assistant", "content": text})
                 messages.append({"role": "user", "content": CHECK_NUMBERS.format(numbers=", ".join(turn.unverified))})
                 continue
+            if CLAIM.search(text) and not (turn.proposals or last or claimed or empty > 1):
+                claimed = True
+                messages.append({"role": "assistant", "content": text})
+                messages.append({"role": "user", "content": NOTHING_DONE})
+                continue
             may_propose = any(t["function"]["name"].startswith("propose_") for t in tools)
             if OFFER.search(text) and may_propose and not (turn.proposals or last or offered or empty > 1):
                 offered = True
                 messages.append({"role": "assistant", "content": text})
                 messages.append({"role": "user", "content": PROPOSE_NOW})
                 continue
+            if CLAIM.search(text) and not turn.proposals:
+                text += f"\n\n{NOT_CHANGED}"
             turn.answer = text or "I could not find an answer with the tools I have."
             if not unattended:
                 _queries_in_answer(p, text, turn, [m["content"] for m in history])

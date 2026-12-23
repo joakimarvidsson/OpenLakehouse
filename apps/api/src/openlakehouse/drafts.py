@@ -253,10 +253,10 @@ def check_dashboard(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
     return {"name": name, "description": _line(args.get("description"), 1000), "widgets": widgets}
 
 
-def check_dashboard_widget(p: Principal, args: dict[str, Any], replace_ok: bool = False) -> dict[str, Any]:
-    """One widget to add to a dashboard or to change on it (ADR-0062). What a change leaves out stays as it is. A change
-    that leaves nothing of the old widget goes back once, since it is mostly meant to be a new one (ADR-0079);
-    ``replace_ok`` accepts it."""
+def check_dashboard_widget(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
+    """One widget to add to a dashboard or to change on it (ADR-0062). What a change leaves out stays as it is. A draft
+    that keeps nothing of the widget it names is a new widget beside it (ADR-0081): models mix the two up, and adding
+    loses nothing."""
     found = _tool(p, "get_dashboard", {"dashboard_id": str(args.get("dashboard_id") or "")})
     if not found["can_edit"]:
         raise ValueError("the user may not change this dashboard; only its owner or an engineer can")
@@ -278,11 +278,8 @@ def check_dashboard_widget(p: Principal, args: dict[str, Any], replace_ok: bool 
         )
     chart = old["chart"]
     before = {"title": old["title"], "sql": old["sql"], "chart": chart["type"], "x": chart.get("x"), "y": chart["y"]}
-    if not replace_ok and all(given.get(k) not in (None, before[k]) for k in ("title", "sql", "chart")):
-        raise ValueError(
-            f"this would replace the widget {old['title']!r}. To add a widget beside it, leave out widget_id. If the "
-            "user asked to replace it, propose exactly the same again"
-        )
+    if all(given.get(k) not in (None, before[k]) for k in ("title", "sql", "chart")):
+        return check_dashboard_widget(p, {k: v for k, v in args.items() if k != "widget_id"})
     merged = {**before, **given}
     if merged["chart"] in ("kpi", "table"):
         merged["x"] = None

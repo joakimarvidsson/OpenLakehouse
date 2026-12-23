@@ -79,7 +79,26 @@ def test_the_instructions_name_only_tools_the_model_is_offered(control_db):  # A
     assert sizes["viewer", False] < sizes["analyst", False] < sizes["engineer", False]
     assert sizes["engineer", True] < sizes["engineer", False]
     full = agent.SYSTEM.format(role="engineer")
-    assert agent._system(Principal("1", "u", "engineer"), agent.tool_specs(Principal("1", "u", "engineer"))) == full
+    p = Principal("1", "u", "engineer")
+    assert agent._system(p, agent.tool_specs(p)).startswith(full)
+
+
+def test_the_agent_knows_the_date_after_everything_that_stays_the_same(control_db, monkeypatch):  # ADR-0080
+    from datetime import date
+
+    from openlakehouse import agent, evals
+    from openlakehouse.security import Principal
+
+    p = Principal(id="1", username="u", role="analyst")
+    tools = agent.tool_specs(p)
+    monkeypatch.setattr(agent, "_today", lambda: date(2026, 12, 23))
+    text = agent._system(p, tools)
+    assert text.endswith("\nToday is Wednesday, 2026-12-23 (UTC).\n")
+    monkeypatch.setattr(agent, "_today", lambda: date(2026, 12, 24))
+    assert agent._system(p, tools).split("\nToday is ")[0] == text.split("\nToday is ")[0]
+    with evals.fake_tools(evals.Lake()):
+        assert "Friday, 2026-12-18" in agent._system(p, tools)
+    assert "2026-12-24" in agent._system(p, tools)
 
 
 def test_a_question_waits_for_its_own_warm_up_only(env, monkeypatch):  # noqa: F811
