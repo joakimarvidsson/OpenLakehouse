@@ -100,6 +100,9 @@ Step 34 (ADR-0075): workflow `model-eval` scores a local model on free runners i
 (`bonsai-2:9b`, one wording, run 51188862415, branch of step 35): 27 of 29, 194 to 1,161 s per case. Failed: `propose_refresh`, `write_query`.
 Step 35 (ADR-0076): the agent's instructions leave out rules for tools it is not offered; repeated calls end; a failing pipeline is
 named before a refresh (case `refresh_failing`). `test_agent_warm.py`, `test_agent.py`, `test_evals.py`.
+The same run on main before step 35 (51188262486): 28 of 29. All wordings of three cases after it (run 51198133937): `refresh_failing` 3 of 3,
+`propose_refresh` 1 of 3, `write_query` 0 of 3.
+Step 36 (ADR-0077): SQL in an answer becomes a query card, a hint for unused aliases, proposals without asking first. `test_agent.py`, `test_evals.py`.
 Next (ROADMAP M9): see the list there.
 
 Release 1.2.0 published 2026-12-22 (tag `v1.2.0`, release run 51064567906).

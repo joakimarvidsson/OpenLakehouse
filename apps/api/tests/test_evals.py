@@ -554,6 +554,17 @@ def test_numbers_are_compared_as_numbers():
     assert not _num("114.5", "14.5") and not _num("13 orders", "3") and not _num("0.3", "3")
 
 
+def test_a_query_that_ignores_its_alias_is_told_to_use_it(model):  # ADR-0077
+    from openlakehouse import evals
+
+    bad = "SELECT sum(fct_orders.amount) FROM lakehouse.gld_sales.fct_orders f"
+    model.script.extend([call("run_sql", {"sql": bad}), *GOOD["write_query"]])
+    (r,) = evals.run_suite(["write_query"])["results"]
+    assert r["passed"], r
+    error = next(m["content"] for m in model.requests[1]["messages"] if m["role"] == "tool")
+    assert "t.column, not fct_orders.column" in error
+
+
 def test_a_query_on_the_wrong_table_is_told_where_the_column_is():
     from openlakehouse import agent, evals
     from openlakehouse.security import Principal
