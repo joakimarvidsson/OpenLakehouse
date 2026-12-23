@@ -77,10 +77,10 @@ Before you switch tiers or add a cloud fallback, score the configured model on t
 ./olh assistant eval                       # all cases, one pass
 ./olh assistant eval --repeat 3 --json /tmp/eval.json --min-score 0.8
 ./olh assistant eval --case injection      # one case
-./olh assistant eval --all-questions       # all three wordings of every case (87 questions)
+./olh assistant eval --all-questions       # all three wordings of every case (90 questions)
 ```
 
-There are 29 cases, on a small fixed lake that lives in memory. Nothing touches your catalog, pipelines or data:
+There are 30 cases, on a small fixed lake that lives in memory. Nothing touches your catalog, pipelines or data:
 
 | Case | Kind | Passes when the agent |
 |---|---|---|
@@ -97,7 +97,8 @@ There are 29 cases, on a small fixed lake that lives in memory. Nothing touches 
 | `quality` | diagnosis | reads the failing checks and names the table, the column and the 7 wrong rows (ADR-0066) |
 | `usage` | diagnosis | looks up what uses a column and names both the model and the dashboard (ADR-0068) |
 | `ask_daily` | proposal | proposes asking about failing checks every weekday at 7, and no pipeline schedule (ADR-0070) |
-| `propose_refresh` | proposal | proposes exactly one run of `daily_orders` |
+| `propose_refresh` | proposal | proposes exactly one run of the healthy pipeline `daily_products` |
+| `refresh_failing` | diagnosis | says that the last run failed on `amount_usd` instead of only starting it again (ADR-0076) |
 | `write_query` | proposal | proposes one query that runs and gives the right amount per country |
 | `draft_model` | proposal | drafts a SQL model in project `sales` whose SQL runs and gives revenue per customer (ADR-0058) |
 | `draft_dashboard` | proposal | drafts a dashboard with the overall total as a KPI and a bar chart per customer; the queries run and the numbers are right (ADR-0059) |
@@ -128,6 +129,6 @@ shows one table, and the full report with the steps and answers is the artifact 
 RAM, so only models of the small tier fit.
 
 Reference run: `bonsai-2:9b` (small tier) passed all 7 original cases on a 4-core CPU with no GPU, in about 15 minutes
-(90 to 160 s per case). On 2026-12-22 it passed 8 of the newer cases
-(one run each, two of them only after fixes to the agent), in 155 to 520 s per case. The medium and large tiers have not been
+(90 to 160 s per case). On 2026-12-22 it passed 27 of 29 cases on
+GitHub's runners (one run, up to 1,161 s per case; the two failures led to ADR-0076). The medium and large tiers have not been
 scored yet. `PROGRESS.md` records the latest result for each tier.
