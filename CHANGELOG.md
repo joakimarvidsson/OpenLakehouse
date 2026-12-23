@@ -9,6 +9,10 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Fixed
+- Asked who uses a column, the assistant no longer mistakes it for a table, and it no longer calls something safe to drop because
+  nothing in OpenLakehouse uses it (ADR-0082).
+
 ## [1.5.0] - 2026-12-23
 
 ### Added

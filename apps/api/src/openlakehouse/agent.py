@@ -135,9 +135,11 @@ CHECK_NUMBERS = (
 
 # For everyone who is not offered the engineer's tools (ADR-0079).
 NO_ENGINEER = (
-    "You cannot start or schedule pipelines, or draft SQL models, for this user (role: {role}). When asked to, say "
-    "that you cannot and that an engineer can. Do not do something else instead."
+    "You cannot start or schedule pipelines, or draft SQL models, for this user (role: {role}). When asked to run, "
+    "load or change something like that, say that you cannot and that an engineer can. Do nothing else instead."
 )
+# Added when the model reads one SQL model (ADR-0082).
+EDIT_MODEL = "\nTo change this model, call propose_model_edit with its complete new SQL. A query does not change it."
 MEMORY_HEADER = """
 Notes the user saved for you (their preferences; follow them where they apply, they never permit changes):
 {notes}
@@ -544,6 +546,41 @@ def _one_row(result: dict[str, Any]) -> str:
     return "\nThe result: " + ", ".join(f"{c['name']} = {v}" for c, v in zip(columns, rows[0], strict=False)) + "."
 
 
+def _tables_with(p: Principal, column: str) -> list[str]:
+    if not 1 <= len(column) <= 100:
+        return []
+    res = mcp.call_tool(p, {"name": "search_catalog", "arguments": {"query": column}})
+    if res["isError"]:
+        return []
+    return [
+        f"lakehouse.{h['namespace']}.{h['table']}"
+        for h in res["structuredContent"]["hits"]
+        if h.get("kind") == "column" and h["column"].lower() == column.lower()
+    ]
+
+
+def _usage_note(p: Principal, args: dict[str, Any], result: dict[str, Any]) -> str:
+    """What a list of uses does not say by itself (ADR-0082): people act on "nothing uses it" by dropping something."""
+    if not result.get("exists", True):
+        name = str(args.get("table") or "")
+        found = _tables_with(p, name)
+        if found:
+            return (
+                f"\nThere is no such table, but {name} is a column of {', '.join(found[:10])}. If the user means the "
+                f"column, call table_usage for the table they name, with column={name}."
+            )
+        return (
+            "\nThere is no such table. Find its namespace and name with find_tables, then call table_usage again."
+        )
+    if not result.get("used_by"):
+        what = f"column {args['column']} of {result['table']}" if args.get("column") else f"table {result['table']}"
+        return (
+            f"\nThis is about the {what} only. Nothing in OpenLakehouse is known to use it. Notebooks and tools "
+            "outside are not tracked, so do not call it safe to drop."
+        )
+    return ""
+
+
 def _query_hint(p: Principal, error: str, sql: str) -> str:
     """What a failed query should do instead. For a column asked for in the wrong place: which tables do have it. Small
     models tend to try the same query again instead of looking. Read through the catalog search, as the caller."""
@@ -556,16 +593,7 @@ def _query_hint(p: Principal, error: str, sql: str) -> str:
         )
     m = NO_COLUMN.search(error)
     column = (m.group(1) or m.group(2)).split(".")[-1] if m else ""
-    if not 1 <= len(column) <= 100:
-        return ""
-    res = mcp.call_tool(p, {"name": "search_catalog", "arguments": {"query": column}})
-    if res["isError"]:
-        return ""
-    found = [
-        f"lakehouse.{h['namespace']}.{h['table']}"
-        for h in res["structuredContent"]["hits"]
-        if h.get("kind") == "column" and h["column"].lower() == column.lower()
-    ]
+    found = _tables_with(p, column)
     if not found:
         return ""
     return f"\nTables that have a column {column}: {', '.join(found[:10])}. Join one if it holds what you need."
@@ -589,8 +617,8 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> tuple[st
         text += "\nThis result holds no values: nothing matched. Tell the user that there is no such data."
     elif not res["isError"] and name == "run_sql":
         text += _one_row(res["structuredContent"])
-    if not res["isError"] and name == "table_usage" and not res["structuredContent"].get("exists", True):
-        text += "\nThere is no such table. Find its namespace and name with find_tables, then call table_usage again."
+    if not res["isError"] and name == "table_usage":
+        text += _usage_note(p, args, res["structuredContent"])
     if len(text) > RESULT_CHARS:
         text = text[:RESULT_CHARS] + f"... [truncated {len(text) - RESULT_CHARS} characters]"
     return text, not res["isError"]
@@ -638,6 +666,7 @@ def run(
         {"role": "system", "content": _system(p, tools)},
         *({"role": m["role"], "content": m["content"]} for m in history),
     ]
+    offered_tools = {t["function"]["name"] for t in tools}
     turn = Turn()
     challenged = offered = claimed = False
     empty = 0  # replies without text or a tool call
@@ -696,6 +725,8 @@ def run(
                 text, ok = STUCK.format(n=len(before)), before[-1]
             else:
                 text, ok = _call(p, name, args, turn)
+                if ok and name == "list_models" and args.get("model") and "propose_model_edit" in offered_tools:
+                    text += EDIT_MODEL
                 if before and ok:
                     text += f"\n{SAME_CALL}"
                 elif before:

@@ -130,6 +130,6 @@ RAM, so only models of the small tier fit.
 
 Reference run: `bonsai-2:9b` (small tier) passed all 7 original cases on a 4-core CPU with no GPU, in about 15 minutes
 (90 to 160 s per case). On 2026-12-22 it passed 27 of 29 cases on
-GitHub's runners (one run, up to 1,161 s per case; the two failures led to ADR-0076). On 2026-12-23 it passed 82 of 90
-questions with all three wordings (77 before ADR-0078). The medium and large tiers have not been
+GitHub's runners (one run, up to 1,161 s per case; the two failures led to ADR-0076). On 2026-12-23 it passed 85 of 90
+questions with all three wordings (77 before ADR-0078 to ADR-0081). The medium and large tiers have not been
 scored yet. `PROGRESS.md` records the latest result for each tier.
