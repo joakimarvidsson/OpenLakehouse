@@ -10,6 +10,7 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 ## [Unreleased]
 
 ### Added
+- A query that the assistant writes into its answer gets the same "Open in SQL editor" card as a proposed one (ADR-0077).
 - On a failed build of SQL models, the assistant can propose the fix (ADR-0073). You see the change and decide whether to apply it.
 - AI tools you connected can request a change to an existing SQL model with `request_model_edit` (ADR-0074). You approve the diff.
 

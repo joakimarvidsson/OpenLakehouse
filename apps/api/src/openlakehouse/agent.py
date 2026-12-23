@@ -43,7 +43,8 @@ Rules:
   place, and never present an empty or null result as an answer.
 - You cannot change anything yourself, and you never say that you did. If the user asks for something that none of your
   tools can do, say so.
-- To suggest a query for the user to keep or edit, call propose_query.
+- To suggest a query for the user to keep or edit, call propose_query. A proposal changes nothing, so make the one the
+  user asked for at once; never ask first whether you should.
 - To suggest starting a pipeline, look at its last run with list_runs, then call propose_pipeline_run; the user decides
   whether to run it. If the last run failed for a reason that is still there, say what must be fixed first.
 - To draft a SQL model (a transformation that builds a table) when the user asks for one, first test its SELECT
@@ -458,9 +459,36 @@ def _no_values(result: dict[str, Any]) -> bool:
 NO_COLUMN = re.compile(r'column "([^"]+)" not found|does not have a column named "([^"]+)"', re.I)
 
 
-def _column_hint(p: Principal, error: str) -> str:
-    """Which tables do have the column that a query asked for in the wrong place. Small models tend to try the same
-    table again instead of looking. Read through the catalog search, as the caller."""
+ALIASED = re.compile(r'Referenced table "([^"]+)" not found')
+SQL_BLOCK = re.compile(r"```sql\s*\n(.*?)```", re.I | re.S)
+MAX_ANSWER_QUERIES = 3
+
+
+def _queries_in_answer(p: Principal, text: str, turn: Turn, said: list[str]) -> None:
+    """Small models often write the query into the answer instead of calling propose_query. The user gets the same card
+    for it (ADR-0077), if the engine accepts the query and it is not one from the conversation."""
+    if turn.proposals:
+        return
+    known = {" ".join(x.split()) for x in said}
+    for sql in SQL_BLOCK.findall(text)[:MAX_ANSWER_QUERIES]:
+        plain = " ".join(sql.strip().rstrip(";").split())
+        if any(plain in x for x in known):
+            continue
+        try:
+            draft = drafts.check_query(p, {"title": "Query from the answer", "sql": sql}, empty_ok=True)
+        except ValueError:
+            continue
+        turn.proposals.append({"kind": "query", **draft})
+
+
+def _query_hint(p: Principal, error: str) -> str:
+    """What a failed query should do instead. For a column asked for in the wrong place: which tables do have it. Small
+    models tend to try the same query again instead of looking. Read through the catalog search, as the caller."""
+    if m := ALIASED.search(error):
+        return (
+            f"\nIf the FROM clause gives {m.group(1)} an alias, columns need that alias: with FROM {m.group(1)} t, "
+            f"write t.column, not {m.group(1)}.column."
+        )
     m = NO_COLUMN.search(error)
     column = (m.group(1) or m.group(2)).split(".")[-1] if m else ""
     if not 1 <= len(column) <= 100:
@@ -482,7 +510,7 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> tuple[st
     if name.startswith("propose_"):
         text = _propose(p, name, args, turn)
         ok = not text.startswith("Error")
-        return text if ok else text + _column_hint(p, text), ok
+        return text if ok else text + _query_hint(p, text), ok
     try:
         res = mcp.call_tool(p, {"name": name, "arguments": args})
     except LookupError as e:
@@ -491,7 +519,7 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> tuple[st
         turn.rows_seen = True
     text = res["content"][0]["text"]
     if res["isError"] and name == "run_sql":
-        text += _column_hint(p, text)
+        text += _query_hint(p, text)
     if not res["isError"] and name == "run_sql" and _no_values(res["structuredContent"]):
         text += "\nThis result holds no values: nothing matched. Tell the user that there is no such data."
     if len(text) > RESULT_CHARS:
@@ -561,6 +589,8 @@ def run(
                 messages.append({"role": "user", "content": CHECK_NUMBERS.format(numbers=", ".join(turn.unverified))})
                 continue
             turn.answer = text or "I could not find an answer with the tools I have."
+            if not unattended:
+                _queries_in_answer(p, text, turn, [m["content"] for m in history])
             return turn
         messages.append({"role": "assistant", "content": done.text or None, "tool_calls": done.tool_calls})
         stuck = False

@@ -374,6 +374,31 @@ def test_a_model_that_keeps_making_the_same_call_has_to_answer(env):  # ADR-0076
     assert [r.startswith("You made exactly this call") for r in results] == [False, False, True, True]
 
 
+def test_a_query_written_into_the_answer_gets_a_card(env):  # ADR-0077
+    text = "Here it is:\n```sql\nSELECT count(*) AS n\nFROM lakehouse.gld_sales.fct_orders;\n```"
+    env["local"].script = [{"content": text}]
+    out = env["turn"]("analyst", "Suggest a query that counts the orders").json()
+    assert out["answer"] == text
+    (card,) = out["proposals"]
+    assert card == {
+        "kind": "query",
+        "title": "Query from the answer",
+        "sql": "SELECT count(*) AS n\nFROM lakehouse.gld_sales.fct_orders",
+    }
+    assert env["sql"][-1][0].startswith("EXPLAIN ")  # planned as the user, not run
+
+
+def test_only_new_queries_that_the_engine_accepts_get_a_card(env):
+    mine = "SELECT 1 AS n"
+    blocks = [mine, "DELETE FROM lakehouse.gld_sales.fct_orders", "SELEC 2"]
+    env["local"].script = [{"content": "\n".join(f"```sql\n{b}\n```" for b in blocks)}]
+    assert env["turn"]("analyst", f"What does {mine} do?").json()["proposals"] == []
+    query = call("propose_query", {"title": "One", "sql": "SELECT 1 AS n"})
+    env["local"].script = [query, {"content": "```sql\nSELECT 2 AS n\n```"}]
+    out = env["turn"]("analyst", "Write me a query").json()
+    assert [x["title"] for x in out["proposals"]] == ["One"]  # the model proposed one itself
+
+
 def test_a_call_that_already_worked_is_not_worth_repeating(env):
     from openlakehouse.agent import SAME_CALL
 

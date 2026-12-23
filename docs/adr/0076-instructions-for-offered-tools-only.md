@@ -19,8 +19,7 @@ the instructions, and a small model can try to call a tool that it reads about.
 - A test checks for every role, attended and unattended, that the instructions name only tools that are offered.
 
 ## Consequences
-- With `bonsai-2:9b` on GitHub's runners, one run each: of the 26 cases that finished in both runs, 25 passed before the change and 24
-  after it. That is not a measurable difference. The analyst no longer tries to start a pipeline that it has no tool for. Reading times vary too much between
+- With `bonsai-2:9b` on GitHub's runners, one run each: 28 of 29 cases passed before the change and 27 of 29 after it. That is not a measurable difference. The analyst no longer tries to start a pipeline that it has no tool for. Reading times vary too much between
   runners to show the gain.
 - One of the failures showed a wrong expectation: the model declined to refresh a table because the pipeline's last run had failed on
   a missing column. `propose_refresh` now uses a healthy pipeline, and the new case `refresh_failing` expects that warning. The other
