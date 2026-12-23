@@ -41,7 +41,7 @@ def agent_step(messages: list[dict], tools: list[dict]) -> dict:
     names = {t["function"]["name"] for t in tools}
     if results:
         try:
-            data = json.loads(results[-1]["content"])
+            data, _ = json.JSONDecoder().raw_decode(results[-1]["content"])  # a note for the model can follow
         except ValueError:
             return {"content": f"The tool failed: {results[-1]['content'][:200]}"}
         if FAILED_RUN.match(first_question(messages)):
