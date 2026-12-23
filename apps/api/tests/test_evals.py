@@ -562,7 +562,17 @@ def test_a_query_that_ignores_its_alias_is_told_to_use_it(model):  # ADR-0077
     (r,) = evals.run_suite(["write_query"])["results"]
     assert r["passed"], r
     error = next(m["content"] for m in model.requests[1]["messages"] if m["role"] == "tool")
-    assert "t.column, not fct_orders.column" in error
+    assert "Use exactly this query: SELECT SUM(f.amount) FROM lakehouse.gld_sales.fct_orders AS f" in error
+
+
+def test_usage_of_a_table_that_does_not_exist_is_not_no_usage(model):  # ADR-0078
+    from openlakehouse import evals
+
+    model.script.extend([call("table_usage", {"namespace": "orders", "table": "customer"}), *GOOD["usage"]])
+    (r,) = evals.run_suite(["usage"])["results"]
+    assert r["passed"], r
+    text = next(m["content"] for m in model.requests[1]["messages"] if m["role"] == "tool")
+    assert "There is no such table" in text
 
 
 def test_a_query_on_the_wrong_table_is_told_where_the_column_is():

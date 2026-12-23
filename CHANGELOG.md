@@ -18,6 +18,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   only a part of the questions. A new case scores the explanation of failed runs.
 
 ### Changed
+- The assistant proposes what you asked for instead of asking whether it should, and makes fewer mistakes with aliases, counts and
+  tables that do not exist (ADR-0078).
 - Asked to start a pipeline whose last run failed, the assistant first says what must be fixed. It also stops repeating the same lookup.
 - The assistant's model reads only the instructions for the tools that your role has (ADR-0076), so viewers and unattended work
   wait less for a local model.
