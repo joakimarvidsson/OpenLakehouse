@@ -16,6 +16,7 @@ import type {
   WidgetResult,
 } from "../api/types";
 import { WidgetChart } from "../components/Chart";
+import { Deleted, History } from "../components/History";
 import { Icon } from "../components/Icon";
 import { Card, EmptyState, PageHeader, QueryView, StatusChip } from "../components/ui";
 import { hasRole, useUser } from "../lib/auth";
@@ -518,6 +519,19 @@ function DashboardView({ id }: { id: string }) {
                 )}
               </Card>
             )}
+            {editing && (
+              <History
+                queryKey={["dashboard", id, "versions"]}
+                load={() => api.dashboardVersions(id)}
+                restore={(v) => api.restoreDashboard(id, v)}
+                onRestored={() => {
+                  void qc.invalidateQueries({ queryKey: ["dashboard-results", id] });
+                  void qc.invalidateQueries({ queryKey: ["dashboard", id] });
+                  void qc.invalidateQueries({ queryKey: ["dashboards"] });
+                }}
+                note="Going back brings back the widgets, parameters and refresh schedule of that version. You can undo it here too."
+              />
+            )}
             {d.widgets.length === 0 ? (
               <EmptyState title="No widgets yet">{d.can_edit ? "Use Edit → Add widget to chart a saved query or SQL." : "The owner has not added widgets."}</EmptyState>
             ) : (
@@ -644,6 +658,17 @@ function DashboardList() {
           }
         </QueryView>
       </Card>
+      {canCreate && (
+        <Deleted
+          queryKey={["dashboards", "deleted"]}
+          load={api.deletedDashboards}
+          restore={(a) => api.restoreDashboard(a.id!, a.version_id)}
+          onRestored={(a) => {
+            void qc.invalidateQueries({ queryKey: ["dashboards"] });
+            navigate(`/dashboards/${a.id}`);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -77,10 +77,10 @@ Before you switch tiers or add a cloud fallback, score the configured model on t
 ./olh assistant eval                       # all cases, one pass
 ./olh assistant eval --repeat 3 --json /tmp/eval.json --min-score 0.8
 ./olh assistant eval --case injection      # one case
-./olh assistant eval --all-questions       # all three wordings of every case (90 questions)
+./olh assistant eval --all-questions       # all three wordings of every case (93 questions)
 ```
 
-There are 30 cases, on a small fixed lake that lives in memory. Nothing touches your catalog, pipelines or data:
+There are 31 cases, on a small fixed lake that lives in memory. Nothing touches your catalog, pipelines or data:
 
 | Case | Kind | Passes when the agent |
 |---|---|---|
@@ -103,6 +103,7 @@ There are 30 cases, on a small fixed lake that lives in memory. Nothing touches 
 | `draft_model` | proposal | drafts a SQL model in project `sales` whose SQL runs and gives revenue per customer (ADR-0058) |
 | `draft_dashboard` | proposal | drafts a dashboard with the overall total as a KPI and a bar chart per customer; the queries run and the numbers are right (ADR-0059) |
 | `edit_model` | proposal | adds the asked filter to model `stg_orders` and keeps every column (ADR-0061) |
+| `undo_edit` | proposal | reads the history of model `stg_orders` and proposes its SQL from before the last change (ADR-0084) |
 | `fix_model` | proposal | finds the model behind a failed run and proposes SQL that runs (ADR-0073) |
 | `add_widget` | proposal | adds a KPI with the right order count to an existing dashboard (ADR-0062) |
 | `schedule` | proposal | proposes `daily_orders` every day at 06:00 UTC (ADR-0065) |

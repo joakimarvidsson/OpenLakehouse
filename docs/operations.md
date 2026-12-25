@@ -118,6 +118,12 @@ overrides it), `OLH_DASHBOARD_MAX_ROWS` (5000 rows stored per widget). Scheduled
 scheduler tick, one dashboard at a time, as the owner; a disabled owner or one demoted below analyst stops them
 (`last_refresh_error` says why). The Markets overview template is created only when someone clicks it.
 
+## Undoing changes to SQL models and dashboards (ADR-0084)
+Every change keeps the version before it (table `asset_versions`, the latest 50 of each). To go back: Transforms → the model →
+History, or a dashboard → Edit → History. Deleted ones are under "Recently deleted" on both pages. Going back can be undone the
+same way. A restored model changes its table at the next build. Tables have their own history: Iceberg snapshots. Deleting a
+project also removes the versions of its models.
+
 ## Table maintenance (ADR-0021)
 Iceberg tables accumulate snapshots and small files with every commit. Maintenance is the built-in pipeline
 `table_maintenance` (Pipelines page, or **Data Explorer → table → Maintenance**). Engineers only; **dry run by

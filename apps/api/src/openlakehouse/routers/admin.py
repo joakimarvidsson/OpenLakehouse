@@ -13,6 +13,7 @@ from sqlalchemy import desc, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from .. import versions
 from ..db import AuditEvent, Project, SqlModel, User, get_db
 from ..lakehouse import principals
 from ..lakehouse.catalog import reset_catalog_cache
@@ -92,6 +93,7 @@ def delete_project(project_id: str, p: Admin, db: Annotated[Session, Depends(get
         raise HTTPException(404, "Project not found")
     # Model definitions go with the project; their Iceberg tables stay in the lakehouse (ADR-0026).
     db.execute(sa_delete(SqlModel).where(SqlModel.project_id == proj.id))
+    versions.forget_project(db, proj.id)
     db.delete(proj)
     db.commit()
     audit("project.delete", "allowed", p.username, proj.name)

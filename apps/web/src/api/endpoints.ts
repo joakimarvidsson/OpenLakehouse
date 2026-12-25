@@ -24,11 +24,13 @@ import type {
   Compute,
   Connection,
   ConnectionIn,
+  AssetVersion,
   Dashboard,
   DashboardParam,
   DashboardResults,
   DashboardSummary,
   DashboardTemplate,
+  DeletedAsset,
   WidgetIn,
   TableMaintenance,
   ConnectionPatch,
@@ -198,6 +200,10 @@ export const api = {
     id: string,
     body: Partial<{ name: string; description: string; parameters: DashboardParam[]; refresh_cron: string | null }>,
   ) => request<Dashboard>(`/dashboards/${enc(id)}`, { method: "PATCH", body }),
+  dashboardVersions: (id: string) => request<AssetVersion[]>(`/dashboards/${enc(id)}/versions`),
+  restoreDashboard: (id: string, version: string) =>
+    request<Dashboard>(`/dashboards/${enc(id)}/versions/${enc(version)}/restore`, { method: "POST" }),
+  deletedDashboards: () => request<DeletedAsset[]>("/deleted-dashboards"),
   deleteDashboard: (id: string) => request<void>(`/dashboards/${enc(id)}`, { method: "DELETE" }),
   addWidget: (id: string, body: WidgetIn) => request<Dashboard>(`/dashboards/${enc(id)}/widgets`, { method: "POST", body }),
   updateWidget: (id: string, widgetId: string, body: Partial<WidgetIn> & { expected_updated_at?: string }) =>
@@ -242,6 +248,11 @@ export const api = {
       add_tests?: SqlModelTest[];
     },
   ) => request<SqlModel>(`/projects/${enc(project)}/models/${enc(name)}`, { method: "PUT", body }),
+  sqlModelVersions: (project: string, name: string) =>
+    request<AssetVersion[]>(`/projects/${enc(project)}/models/${enc(name)}/versions`),
+  restoreSqlModel: (project: string, name: string, version: string) =>
+    request<SqlModel>(`/projects/${enc(project)}/models/${enc(name)}/versions/${enc(version)}/restore`, { method: "POST" }),
+  deletedSqlModels: (project: string) => request<DeletedAsset[]>(`/projects/${enc(project)}/deleted-models`),
   deleteSqlModel: (project: string, name: string) =>
     request<void>(`/projects/${enc(project)}/models/${enc(name)}`, { method: "DELETE" }),
   previewSqlModel: (project: string, name: string, limit = 100) =>

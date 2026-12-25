@@ -117,6 +117,38 @@ def test_models_cannot_target_pipeline_tables_or_write_sql(users, project):
     assert users["analyst"].get("/catalog/tables/gld_markets/fct_daily_features").status_code == 200
 
 
+def test_a_model_goes_back_to_an_earlier_version_and_survives_deletion(users, project):  # ADR-0084
+    name, _ = project
+    eng = users["engineer"]
+    base = f"/projects/{name}/models"
+    eng.ok("POST", base, json={"name": "undo_me", "sql": "SELECT 1 AS x"})
+    eng.ok("PUT", f"{base}/undo_me", json={"sql": "SELECT 2 AS x", "description": "two"})
+    (v,) = eng.ok("GET", f"{base}/undo_me/versions")
+    assert v["changes"] == ["sql", "description"] and v["content"]["sql"] == "SELECT 1 AS x"
+    assert eng.ok("POST", f"{base}/undo_me/versions/{v['id']}/restore")["sql"] == "SELECT 1 AS x"
+    assert users["analyst"].get(f"{base}/undo_me/versions").status_code == 403
+    assert eng.delete(f"{base}/undo_me").status_code == 204
+    gone = next(m for m in eng.ok("GET", f"/projects/{name}/deleted-models") if m["name"] == "undo_me")
+    assert eng.ok("POST", f"{base}/undo_me/versions/{gone['version_id']}/restore")["sql"] == "SELECT 1 AS x"
+    assert eng.delete(f"{base}/undo_me").status_code == 204
+
+
+def test_a_dashboard_goes_back_to_an_earlier_version(users, suffix):  # ADR-0084
+    ana = users["analyst"]
+    w = {"title": "one", "sql": "SELECT 1 AS x", "chart": {"type": "table"}}
+    d = ana.ok("POST", "/dashboards", json={"name": f"undo {suffix}", "widgets": [w]})
+    url, wid = f"/dashboards/{d['id']}", d["widgets"][0]["id"]
+    ana.ok("POST", f"{url}/refresh", json={})
+    assert ana.delete(f"{url}/widgets/{wid}").status_code == 204
+    (v,) = ana.ok("GET", f"{url}/versions")
+    back = ana.ok("POST", f"{url}/versions/{v['id']}/restore")
+    assert [x["id"] for x in back["widgets"]] == [wid]
+    assert ana.delete(url).status_code == 204
+    gone = next(x for x in ana.ok("GET", "/deleted-dashboards") if x["id"] == d["id"])
+    assert ana.ok("POST", f"{url}/versions/{gone['version_id']}/restore")["name"] == d["name"]
+    assert ana.delete(url).status_code == 204
+
+
 def test_roles(users, project):
     name, _ = project
     base = f"/projects/{name}/models"

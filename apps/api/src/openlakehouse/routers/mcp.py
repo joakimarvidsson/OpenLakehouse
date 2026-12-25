@@ -380,6 +380,22 @@ def _list_models(p: Principal, a: dict[str, Any]) -> Any:
         }
 
 
+def _model_history(p: Principal, a: dict[str, Any]) -> Any:
+    from . import models
+
+    with session_scope() as db:
+        rows = models.model_versions(a["project"], a["model"], p, db)
+    keep = ("action", "changed_by", "changed_at", "changes")
+    return {
+        "project": a["project"],
+        "model": a["model"],
+        "versions": [
+            {**{k: r[k] for k in keep}, "sql_before": r["content"]["sql"][:MODEL_SQL_CHARS]}
+            for r in json.loads(json.dumps(rows[:10], default=str))
+        ],
+    }
+
+
 def _list_dashboards(p: Principal, a: dict[str, Any]) -> Any:
     from . import dashboards as dashboard_routes
 
@@ -670,6 +686,16 @@ TOOLS: dict[str, Tool] = {
             "viewer",
             _obj({"project": {"type": "string", "minLength": 1, "maxLength": 128}, "model": _IDENT}),
             _list_models,
+        ),
+        Tool(
+            "model_history",
+            "History of a SQL model",
+            "Changes to one SQL model, the latest first: who changed what and when, and its SQL before that change.",
+            "engineer",
+            _obj(
+                {"project": {"type": "string", "minLength": 1, "maxLength": 128}, "model": _IDENT}, ["project", "model"]
+            ),
+            _model_history,
         ),
         Tool(
             "list_dashboards",

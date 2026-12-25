@@ -9,12 +9,13 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, ValidationError
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, selectinload
 
 from .. import dashboards as dash
+from .. import versions
 from ..dashboards import ChartSpec, DashboardError, ParamDef, Position
-from ..db import Dashboard, DashboardWidget, SavedQuery, get_db, utcnow
+from ..db import Dashboard, DashboardResult, DashboardWidget, SavedQuery, get_db, utcnow
 from ..lakehouse.catalog import access_for
 from ..lakehouse.query import SqlRejected
 from ..pipelines.cron import Cron, CronError, validate_timezone
@@ -101,6 +102,13 @@ def _editable(db: Session, dashboard_id: str, p: Principal, action: str) -> Dash
         audit(action, "denied", p.username, f"dashboard {d.id}", f"owner {d.created_by}, role {p.role}")
         raise HTTPException(403, "Only the dashboard's owner (analyst+) or an engineer can change it")
     return d
+
+
+def _changed(db: Session, d: Dashboard, before: dict[str, Any], p: Principal) -> None:
+    """Keep what a change replaced (ADR-0084), when it did change something."""
+    if versions.dashboard_content(d) != before:
+        versions.keep_dashboard(db, before, d, "update", p.username)
+    d.updated_at = utcnow()
 
 
 def _widget_out(w: DashboardWidget, saved: dict[str, str]) -> dict[str, Any]:
@@ -278,6 +286,7 @@ def get_dashboard(dashboard_id: str, p: Viewer, db: DB) -> dict[str, Any]:
 @router.patch("/dashboards/{dashboard_id}")
 def update_dashboard(dashboard_id: str, body: DashboardPatch, p: Analyst, db: DB) -> dict[str, Any]:
     d = _editable(db, dashboard_id, p, "dashboard.update")
+    before = versions.dashboard_content(d)
     changes = body.model_dump(exclude_unset=True)
     if "parameters" in changes:
         try:
@@ -303,7 +312,7 @@ def update_dashboard(dashboard_id: str, body: DashboardPatch, p: Analyst, db: DB
         tz = changes.get("refresh_timezone") or d.refresh_timezone
         d.next_refresh_at = _cron(cron, tz)
         d.refresh_cron, d.refresh_timezone = cron, tz
-    d.updated_at = utcnow()
+    _changed(db, d, before, p)
     db.commit()
     audit("dashboard.update", "allowed", p.username, f"dashboard {d.id}", str(sorted(changes)))
     return _out(_get(db, d.id), p, db)
@@ -313,10 +322,84 @@ def update_dashboard(dashboard_id: str, body: DashboardPatch, p: Analyst, db: DB
 def delete_dashboard(dashboard_id: str, p: Analyst, db: DB) -> Response:
     d = _editable(db, dashboard_id, p, "dashboard.delete")
     name = d.name
+    versions.keep_dashboard(db, versions.dashboard_content(d), d, "delete", p.username)
     db.delete(d)
     db.commit()
     audit("dashboard.delete", "allowed", p.username, f"dashboard {dashboard_id}", name)
     return Response(status_code=204)
+
+
+# ------------------------------------------------------------------ earlier versions (ADR-0084)
+
+
+@router.get("/dashboards/{dashboard_id}/versions")
+def dashboard_versions(dashboard_id: str, p: Analyst, db: DB) -> list[dict[str, Any]]:
+    """What the dashboard was before each change, the latest first. For those who may change it."""
+    d = _editable(db, dashboard_id, p, "dashboard.versions")
+    return versions.history(db, "dashboard", d.id, versions.dashboard_content(d))
+
+
+@router.post("/dashboards/{dashboard_id}/versions/{version_id}/restore")
+def restore_dashboard(dashboard_id: str, version_id: str, p: Analyst, db: DB) -> dict[str, Any]:
+    """Make an earlier version the current one; what it replaces becomes a version too. Also for a deleted dashboard."""
+    v = versions.get(db, "dashboard", dashboard_id, version_id)
+    d = db.scalar(select(Dashboard).where(Dashboard.id == dashboard_id).options(selectinload(Dashboard.widgets)))
+    owner = d.created_by if d else (v.content["created_by"] if v else None)
+    if owner is None:
+        raise HTTPException(404, "Dashboard not found")
+    if not (p.has_role("engineer") or owner == p.username):
+        audit("dashboard.restore", "denied", p.username, f"dashboard {dashboard_id}", f"owner {owner}, role {p.role}")
+        raise HTTPException(403, "Only the dashboard's owner (analyst+) or an engineer can change it")
+    if v is None:
+        raise HTTPException(404, "Version not found")
+    c = v.content
+    before = versions.dashboard_content(d) if d else None
+    if before == c:
+        raise HTTPException(409, "The dashboard already is this version")
+    names = {x.name for x in dash.parse_params([ParamDef.model_validate(x) for x in c["parameters"]])}
+    for w in c["widgets"]:  # a saved query can be gone by now, for example
+        _check_widget(db, WidgetIn.model_validate({k: w[k] for k in WidgetIn.model_fields}), p, names)
+    next_refresh = _cron(c["refresh_cron"], c["refresh_timezone"])
+    d = d or Dashboard(id=dashboard_id)
+    old = {w.id: w for w in d.widgets}
+    for k in versions.DASHBOARD_FIELDS:
+        setattr(d, k, c[k])
+    d.next_refresh_at = next_refresh
+    rows = []
+    for want in c["widgets"]:
+        row = old.get(want["id"]) or DashboardWidget()
+        if any(getattr(row, k) != want[k] for k in versions.WIDGET_FIELDS):
+            for k in versions.WIDGET_FIELDS:
+                setattr(row, k, want[k])
+            row.updated_at = utcnow()
+            if want["id"] in old:  # cached results of the other version
+                db.execute(delete(DashboardResult).where(DashboardResult.widget_id == row.id))
+        rows.append(row)
+    d.widgets = rows
+    db.add(d)
+    if before is not None:
+        versions.keep_dashboard(db, before, d, "restore", p.username)
+    d.updated_at = utcnow()
+    db.commit()
+    audit("dashboard.restore", "allowed", p.username, f"dashboard {d.id}", f"version {version_id}")
+    db.expire_all()
+    return _out(_get(db, d.id), p, db)
+
+
+@router.get("/deleted-dashboards")
+def deleted_dashboards(p: Analyst, db: DB) -> list[dict[str, Any]]:
+    """Deleted dashboards the caller may restore, with the version to restore."""
+    return [
+        {
+            "id": v.asset,
+            "name": v.content["name"],
+            "version_id": v.id,
+            "deleted_by": v.changed_by,
+            "deleted_at": v.changed_at,
+        }
+        for v in versions.deleted(db, "dashboard", set(db.scalars(select(Dashboard.id))))
+        if p.has_role("engineer") or v.content["created_by"] == p.username
+    ]
 
 
 # ------------------------------------------------------------------ widgets
@@ -328,8 +411,10 @@ def add_widget(dashboard_id: str, body: WidgetIn, p: Analyst, db: DB) -> dict[st
     if len(d.widgets) >= 50:
         raise HTTPException(422, "A dashboard has at most 50 widgets")
     _check_widget(db, body, p, {x.name for x in _param_defs(d)})
+    before = versions.dashboard_content(d)
     w = _add_widget(d, body, max((x.position_index for x in d.widgets), default=-1) + 1)
-    d.updated_at = utcnow()
+    db.flush()  # gives the widget its id
+    _changed(db, d, before, p)
     db.commit()
     audit("dashboard.widget.create", "allowed", p.username, f"dashboard {d.id} widget {w.id}", body.title)
     return _out(_get(db, d.id), p, db)
@@ -353,9 +438,11 @@ def update_widget(dashboard_id: str, widget_id: str, body: WidgetPatch, p: Analy
         position=body.position if body.position is not None else Position.model_validate(w.position),
     )
     _check_widget(db, merged, p, {x.name for x in _param_defs(d)})
+    before = versions.dashboard_content(d)
     w.title, w.sql, w.saved_query_id, w.engine = merged.title, merged.sql, merged.saved_query_id, merged.engine
     w.chart, w.position = merged.chart.model_dump(), merged.position.model_dump()
-    w.updated_at = d.updated_at = utcnow()
+    w.updated_at = utcnow()
+    _changed(db, d, before, p)
     db.commit()
     audit("dashboard.widget.update", "allowed", p.username, f"dashboard {d.id} widget {w.id}", str(sorted(changes)))
     return _out(_get(db, d.id), p, db)
@@ -367,8 +454,9 @@ def delete_widget(dashboard_id: str, widget_id: str, p: Analyst, db: DB) -> Resp
     w = next((x for x in d.widgets if x.id == widget_id), None)
     if w is None:
         raise HTTPException(404, "Widget not found")
+    before = versions.dashboard_content(d)
     d.widgets.remove(w)
-    d.updated_at = utcnow()
+    _changed(db, d, before, p)
     db.commit()
     audit("dashboard.widget.delete", "allowed", p.username, f"dashboard {d.id} widget {widget_id}", None)
     return Response(status_code=204)

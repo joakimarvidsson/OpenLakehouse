@@ -95,6 +95,7 @@ async with httpx.AsyncClient(headers={"Authorization": "Bearer olh_…"}, verify
 | `list_dashboards` | viewer | Dashboards with id, name, project, and whether you may change them (ADR-0062) |
 | `get_dashboard` | viewer | One dashboard: each widget's title, SQL and chart settings, no results (ADR-0062) |
 | `list_models` | viewer | SQL models by project: table, output columns, data tests, SQL |
+| `model_history` | engineer | Changes to one SQL model, with its SQL before each change (ADR-0084) |
 | `profile_table` | analyst | Column statistics (nulls, distinct, min, max, mean) |
 | `preview_table` | analyst | First rows of a table |
 | `run_sql` | analyst | One read-only DuckDB statement (`lakehouse.<ns>.<table>`) |

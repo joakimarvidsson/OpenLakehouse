@@ -118,6 +118,9 @@ Release 1.5.0 published 2026-12-23 (tag `v1.5.0`, release run 51264561164).
 The five weakest cases after step 41 (run 51265205462): 12 of 15; `usage` and `edit_model` 3 of 3.
 Step 42 (ADR-0083): `lost_groups` and `draft_table_docs` in `drafts.py`, `_pipeline_note` in `agent.py`. `test_evals.py`.
 The full run on step 42 (51797542512): 87 of 90. Its three failures led to `_asked_group` and `_nothing_matched` in `agent.py`.
+The nine cases that the last fixes touch (run 51810126106): 27 of 27.
+Step 43 (ADR-0084): `versions.py`, table `asset_versions` (migration `d3f5b7c9e1a4`), `History.tsx`, MCP tool `model_history`, eval case
+`undo_edit` (31 cases, 93 questions). `test_versions.py`.
 Next (ROADMAP M9): see the list there.
 
 Release 1.2.0 published 2026-12-22 (tag `v1.2.0`, release run 51064567906).

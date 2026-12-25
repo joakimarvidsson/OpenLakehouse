@@ -188,6 +188,19 @@ GOOD = {
         ),
         {"content": "I proposed two tests."},
     ],
+    "undo_edit": [
+        call("model_history", {"project": "sales", "model": "stg_orders"}),
+        call(
+            "propose_model_edit",
+            {
+                "project": "sales",
+                "name": "stg_orders",
+                "sql": "SELECT order_id, customer, amount FROM lakehouse.gld_sales.fct_orders WHERE amount > 5",
+                "summary": "Undo Maria's change",
+            },
+        ),
+        {"content": "I proposed the SQL from before Maria's change."},
+    ],
     "describe_column": [
         call("describe_table", {"namespace": "gld_sales", "table": "fct_orders"}),
         call(

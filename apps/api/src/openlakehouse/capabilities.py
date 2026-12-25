@@ -143,6 +143,14 @@ CAPABILITIES: list[dict[str, Any]] = [
         "optional future",
     ),
     _c(
+        "workspace",
+        "History and undo for SQL models and dashboards",
+        "implemented",
+        "M9",
+        "ADR-0084: every change keeps the version before it (the latest 50); go back from the History view, restore "
+        "deleted ones, or ask the assistant to undo a change to a model",
+    ),
+    _c(
         "ml",
         "Experiment tracking and model registry (MLflow)",
         "implemented",
@@ -437,7 +445,7 @@ CAPABILITIES: list[dict[str, Any]] = [
         "Agent evaluations: score a model on the agent's tasks",
         "implemented",
         "M9",
-        "ADR-0055, ADR-0064: ./olh assistant eval runs the agent with the configured model on 30 cases with 3 wordings "
+        "ADR-0055, ADR-0064: ./olh assistant eval runs the agent with the configured model on 31 cases with 3 wordings "
         "each (answers, diagnosis, proposals, prompt injection, refusals) over an in-memory lake; JSON report and "
         "score gate",
     ),

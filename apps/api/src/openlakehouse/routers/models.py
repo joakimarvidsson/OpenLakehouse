@@ -19,6 +19,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from .. import transform as tf
+from .. import versions
 from ..db import PipelineRun, Project, SqlModel, get_db, utcnow
 from ..lakehouse.catalog import access_for
 from ..lakehouse.query import SqlRejected, query_service
@@ -167,6 +168,7 @@ def get_model(project: str, name: str, p: Viewer, db: DB) -> dict[str, Any]:
 def update_model(project: str, name: str, body: ModelPatch, p: Engineer, db: DB) -> dict[str, Any]:
     proj = resolve_project(db, project)
     row = _get(db, proj, name)
+    before = versions.model_content(row)
     if body.expected_sql is not None and body.expected_sql != row.sql:
         raise HTTPException(409, f"Model {name} was changed since this edit was drafted; ask for a new draft")
     if body.namespace is not None:
@@ -202,6 +204,8 @@ def update_model(project: str, name: str, body: ModelPatch, p: Engineer, db: DB)
     except HTTPException:
         db.rollback()
         raise
+    if versions.model_content(row) != before:
+        versions.keep_model(db, before, row, "update", p.username)
     row.updated_by, row.updated_at = p.username, utcnow()
     db.commit()
     audit("model.update", "allowed", p.username, f"{proj.name}/{name}")
@@ -215,10 +219,75 @@ def delete_model(project: str, name: str, p: Engineer, db: DB) -> Response:
     dependents = [r.name for r in _rows(db, proj) if r.name != name and name in tf.refs(r.sql)]
     if dependents:
         raise HTTPException(409, f"Model {name} is referenced by {', '.join(sorted(dependents))}")
+    versions.keep_model(db, versions.model_content(row), row, "delete", p.username)
     db.delete(row)
     db.commit()
     audit("model.delete", "allowed", p.username, f"{proj.name}/{name}", "the Iceberg table is kept")
     return Response(status_code=204)
+
+
+@router.get("/projects/{project}/models/{name}/versions")
+def model_versions(project: str, name: str, p: Engineer, db: DB) -> list[dict[str, Any]]:
+    """What the model was before each change, the latest first (ADR-0084). Also for a deleted model."""
+    proj = resolve_project(db, project)
+    row = db.scalar(select(SqlModel).where(SqlModel.project_id == proj.id, SqlModel.name == name))
+    out = versions.history(db, "model", versions.model_key(proj.id, name), versions.model_content(row) if row else None)
+    if row is None and not out:
+        raise HTTPException(404, f"Model {name} not found in project {proj.name}")
+    return out
+
+
+@router.post("/projects/{project}/models/{name}/versions/{version_id}/restore")
+def restore_model(project: str, name: str, version_id: str, p: Engineer, db: DB) -> dict[str, Any]:
+    """Make an earlier version the current one; what it replaces becomes a version too. The table is not rebuilt."""
+    proj = resolve_project(db, project)
+    v = versions.get(db, "model", versions.model_key(proj.id, name), version_id)
+    if v is None:
+        raise HTTPException(404, "Version not found")
+    want = {**v.content, "tests": _tests(v.content["tests"])}
+    rows = _rows(db, proj)
+    row = next((r for r in rows if r.name == name), None)
+    before = versions.model_content(row) if row else None
+    if before == want:
+        raise HTTPException(409, f"Model {name} already is this version")
+    if row is None:
+        row = SqlModel(project_id=proj.id, created_by=p.username, **want)
+        _check([*_defs(rows), tf.row_to_def(row)])
+        db.add(row)
+    else:
+        for k, value in want.items():
+            setattr(row, k, value)
+        try:
+            _check(_defs(rows, replace=row))
+        except HTTPException:
+            db.rollback()
+            raise
+        assert before is not None
+        versions.keep_model(db, before, row, "restore", p.username)
+        row.updated_by, row.updated_at = p.username, utcnow()
+    try:
+        db.commit()
+    except IntegrityError:
+        raise HTTPException(409, f"Model {name} already exists in project {proj.name}") from None
+    audit("model.restore", "allowed", p.username, f"{proj.name}/{name}", f"version {version_id}")
+    return _out(row, proj)
+
+
+@router.get("/projects/{project}/deleted-models")
+def deleted_models(project: str, p: Engineer, db: DB) -> list[dict[str, Any]]:
+    """Deleted models that can be restored, with the version to restore."""
+    proj = resolve_project(db, project)
+    prefix = versions.model_key(proj.id, "")
+    gone = versions.deleted(db, "model", {prefix + r.name for r in _rows(db, proj)}, prefix)
+    return [
+        {
+            "name": v.content["name"],
+            "version_id": v.id,
+            "deleted_by": v.changed_by,
+            "deleted_at": v.changed_at,
+        }
+        for v in gone
+    ]
 
 
 @router.get("/projects/{project}/models-graph")

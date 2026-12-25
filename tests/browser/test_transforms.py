@@ -62,3 +62,23 @@ def test_create_preview_and_build_a_model(page: Page, admin_password, project):
     ns = "mdl_" + project["name"].replace("-", "_")
     n = api.post("/sql/execute", json={"sql": f"SELECT count(*) FROM lakehouse.{ns}.symbol_days"}).json()["rows"][0][0]
     assert n > 0
+
+
+def test_undo_a_change_and_bring_back_a_deleted_model(page: Page, admin_password, project):  # ADR-0084
+    base = f"/projects/{project['name']}/models"
+    project["api"].post(base, json={"name": "undo_me", "sql": "SELECT 1 AS x"}).raise_for_status()
+    project["api"].put(f"{base}/undo_me", json={"sql": "SELECT 2 AS x"}).raise_for_status()
+    login(page, ADMIN, admin_password)
+    page.get_by_test_id("nav-transforms").click()
+    page.get_by_test_id("transforms-project").select_option(project["name"])
+    page.get_by_test_id("model-select").filter(has_text="undo_me").click()
+    expect(page.get_by_test_id("model-sql")).to_have_value("SELECT 2 AS x")
+    page.get_by_test_id("history-version").get_by_text("What changed in the SQL").click()
+    page.screenshot(path=str(REPORTS / "browser-model-history.png"), full_page=True)
+    page.get_by_test_id("history-restore").click()
+    expect(page.get_by_test_id("model-sql")).to_have_value("SELECT 1 AS x")
+
+    page.on("dialog", lambda d: d.accept())
+    page.get_by_test_id("model-delete").click()
+    page.get_by_test_id("deleted-restore").click()
+    expect(page.get_by_test_id("model-row").filter(has_text="undo_me")).to_have_count(1)

@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { errorMessage } from "../api/client";
 import { api } from "../api/endpoints";
 import type { Project, Run, SqlModel, SqlModelPreview } from "../api/types";
+import { Deleted, History } from "../components/History";
 import { Icon } from "../components/Icon";
 import { ResultTable } from "../components/ResultTable";
 import { Card, EmptyState, PageHeader, QueryView } from "../components/ui";
@@ -79,6 +80,8 @@ export function ModelEditor({
 
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: ["sql-models", project] });
+    void qc.invalidateQueries({ queryKey: ["sql-model-versions", project] });
+    void qc.invalidateQueries({ queryKey: ["deleted-models", project] });
     void qc.invalidateQueries({ queryKey: ["sql-model-graph", project] });
   };
   const save = useMutation({
@@ -267,6 +270,7 @@ export default function TransformsPage() {
   const user = useUser();
   const canEdit = hasRole(user, "engineer");
   const canPreview = hasRole(user, "analyst");
+  const qc = useQueryClient();
   const { projectId } = useProject();
   const projects = useQuery({ queryKey: ["projects"], queryFn: api.projects });
   const [project, setProject] = useState("");
@@ -285,6 +289,10 @@ export default function TransformsPage() {
   const models = useQuery({ queryKey: ["sql-models", project], queryFn: () => api.sqlModels(project), enabled: Boolean(project) });
   const graph = useQuery({ queryKey: ["sql-model-graph", project], queryFn: () => api.sqlModelGraph(project), enabled: Boolean(project) });
   const buildAll = useMutation({ mutationFn: () => api.buildSqlModels(project, { full_refresh: fullRefresh }), onSuccess: setLastRun });
+  const restored = () => {
+    for (const key of ["sql-models", "sql-model-graph", "sql-model-versions", "deleted-models"])
+      void qc.invalidateQueries({ queryKey: [key, project] });
+  };
   const order = graph.data?.order ?? [];
   const byName = new Map((models.data ?? []).map((m) => [m.name, m]));
   const current = selected ? (byName.get(selected) ?? null) : null;
@@ -418,6 +426,25 @@ export default function TransformsPage() {
             onBuilt={setLastRun}
           />
         </Card>
+      )}
+      {current && canEdit && (
+        <History
+          key={current.id}
+          queryKey={["sql-model-versions", project, current.name]}
+          load={() => api.sqlModelVersions(project, current.name)}
+          restore={(v) => api.restoreSqlModel(project, current.name, v)}
+          onRestored={restored}
+          sql={current.sql}
+          note="Going back changes the model, not its table: build the model to update the table. You can undo it here too."
+        />
+      )}
+      {project && canEdit && !current && (
+        <Deleted
+          queryKey={["deleted-models", project]}
+          load={() => api.deletedSqlModels(project)}
+          restore={(a) => api.restoreSqlModel(project, a.name, a.version_id)}
+          onRestored={restored}
+        />
       )}
     </div>
   );
