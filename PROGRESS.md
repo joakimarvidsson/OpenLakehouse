@@ -121,6 +121,8 @@ The full run on step 42 (51797542512): 87 of 90. Its three failures led to `_ask
 The nine cases that the last fixes touch (run 51810126106): 27 of 27.
 Step 43 (ADR-0084): `versions.py`, table `asset_versions` (migration `d3f5b7c9e1a4`), `History.tsx`, MCP tool `model_history`, eval case
 `undo_edit` (31 cases, 93 questions). `test_versions.py`.
+The model cases on step 43 (run 51815616726): 13 of 15; `undo_edit` 2 of 3, `edit_model` 2 of 3.
+Step 44 (ADR-0083): `_not_the_model` in `agent.py`, and "I can propose" counts as an offer. Version 1.6.0 is prepared.
 Next (ROADMAP M9): see the list there.
 
 Release 1.2.0 published 2026-12-22 (tag `v1.2.0`, release run 51064567906).

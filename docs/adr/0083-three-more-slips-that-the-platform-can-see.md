@@ -22,6 +22,9 @@ After ADR-0082, `bonsai-2:9b` failed 3 of the 15 questions of the five weakest c
 - A table search for exactly the name of a pipeline says that it is one, and how to read its runs, and what this user's
   role allows. Without the part on runs, a question about the last good run was answered with who may start it.
 
+- Added on 2026-12-25: asked to filter or undo a change to a SQL model that it just read, the model sometimes proposed a query. Such a
+  proposal goes back once, unless the user's message mentions a query. An answer with "I can propose" counts as an offer (ADR-0078).
+
 ## Consequences
 - Each table search also reads the list of pipelines from the control database.
 - The comparisons with the question read the catalog once for each such word, and only after a grouped query that lacks it.
