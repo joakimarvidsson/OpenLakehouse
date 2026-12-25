@@ -168,3 +168,8 @@ def test_workflow_actions_are_pinned_to_commits_and_drop_the_token(name):
     assert all(re.search(r"@[0-9a-f]{40}  # v\d+\.\d+\.\d+$", line) for line in text.splitlines() if "uses:" in line)
     assert "pull_request_target" not in wf[True] and "workflow_run" not in wf[True]
     assert wf["permissions"] == {"contents": "read"}
+
+
+def test_the_version_that_each_package_reports_is_checked():
+    own = {k for k in rc.versions(ROOT) if k.endswith("__init__.py")}
+    assert "packages/sdk-python/src/openlakehouse_sdk/__init__.py" in own  # it stayed behind from 1.1 to 1.7

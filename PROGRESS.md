@@ -135,6 +135,8 @@ Step 48 (ADR-0087): projects as text files: `project_files.py`, `routers/project
 `ProjectFiles.tsx`; `mdl_*` schemas can be restricted.
 Merged as PR 70. Real-model check of `undo_edit` and `fix_model` with `bonsai-2:9b`: 6 of 6 (run 51853991105).
 Step 49 (ADR-0088): notebook history (`versions.keep_notebook`, routes in `routers/notebooks.py`) and notebooks in the project files.
+Step 50: version 1.8.0. Recommended open models checked again on 2026-12-25: nothing newer for the tiers. Behind the latest: DuckDB
+(2.0.1 is out), FastAPI, PyArrow, marimo.
 Next (ROADMAP M9): see the list there.
 
 Release 1.7.0 published 2026-12-25 (tag `v1.7.0`, release run 51852646896).
