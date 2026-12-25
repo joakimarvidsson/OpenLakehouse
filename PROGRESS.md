@@ -130,6 +130,7 @@ Cases that propose changes, on step 45 (51832229849): 35 of 36.
 Release 1.6.0 published 2026-12-25: tag, GitHub release and five images for amd64 and arm64 verified.
 Step 46 (ADR-0086): restricted schemas: `lakehouse/restricted.py`, table `restricted_schemas`, routes
 `/catalog/restricted-schemas`, `RestrictedSchemas.tsx`.
+Step 47, version 1.7.0: `create_as` in `lakehouse/query.py` runs `CREATE TABLE … AS` in two steps; one more wording of an offer.
 Next (ROADMAP M9): see the list there.
 
 Release 1.2.0 published 2026-12-22 (tag `v1.2.0`, release run 51064567906).

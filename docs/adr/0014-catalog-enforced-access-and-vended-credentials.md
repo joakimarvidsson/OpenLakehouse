@@ -22,7 +22,9 @@ engine, catalog and storage layers, testable without the UI.
    prefix are denied, anonymous access is denied.
 4. **Engine hardening (DuckDB).** Local and HTTP file systems are disabled, extension autoload is
    off, configuration is locked, and engine-state statements (ATTACH, INSTALL/LOAD, SET, COPY,
-   EXPORT, secrets) are rejected. Writes must target the `lakehouse` catalog.
+   EXPORT, secrets) are rejected. Writes must target the `lakehouse` catalog. DuckDB needs local files for
+   `CREATE TABLE … AS` on Iceberg, so since 1.7.0 the SQL service creates the table and fills it in two steps, and
+   drops it when filling it fails.
 5. Service principal secrets are stored Fernet-encrypted in the control-plane DB, keyed from
    `OLH_JWT_SECRET`; `openlakehouse-api rotate-catalog-credentials` rotates them.
 

@@ -9,12 +9,17 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-25
+
 ### Added
 - Restricted schemas: admins hide the tables of a schema from viewers and analysts under Settings, Catalogs. The catalog enforces it for
   every engine (ADR-0086). Downgrading makes restricted schemas readable again, see the ADR.
 
 ### Changed
 - Asked by an engineer to change something, the assistant proposes the change more reliably instead of only offering it (ADR-0085).
+
+### Fixed
+- `CREATE TABLE … AS SELECT` works with DuckDB, the default engine of the SQL editor. It was refused because DuckDB wanted local files.
 
 ## [1.6.0] - 2026-12-25
 

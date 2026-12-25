@@ -1,5 +1,6 @@
+import duckdb
 import pytest
-from openlakehouse.lakehouse.query import SqlRejected, _jsonable, check_allowed
+from openlakehouse.lakehouse.query import QueryService, SqlRejected, _jsonable, check_allowed
 
 
 @pytest.mark.parametrize(
@@ -93,3 +94,72 @@ def test_jsonable_handles_engine_types():
     assert _jsonable(dt.date(2024, 1, 2)) == "2024-01-02"
     assert _jsonable(float("nan")) == "nan"
     assert _jsonable(b"\x00") == "AA=="
+
+
+# ---- CREATE TABLE ... AS (runs in two steps, because DuckDB's own needs local files) ------------------------------
+
+
+def test_only_the_plain_form_is_split():
+    from openlakehouse.lakehouse.query import create_as
+
+    c = create_as(
+        '-- note\ncreate table if not exists lakehouse.sbx_x."My t" as\nWITH a AS (SELECT 1 AS n) SELECT * FROM a;'
+    )
+    assert c is not None and c.if_not_exists and c.table == 'lakehouse.sbx_x."My t"'
+    assert c.query == "WITH a AS (SELECT 1 AS n) SELECT * FROM a"
+    for sql in (
+        "CREATE TABLE lakehouse.sbx_x.t (a INT)",
+        "CREATE OR REPLACE TABLE lakehouse.sbx_x.t AS SELECT 1",
+        "CREATE TABLE lakehouse.sbx_x.t AS SELECT 1 WITH NO DATA",
+        "CREATE TABLE other.sbx_x.t AS SELECT 1",
+        "INSERT INTO lakehouse.sbx_x.t SELECT 1",
+    ):
+        assert create_as(sql) is None, sql
+
+
+@pytest.fixture
+def service(monkeypatch):
+    con = duckdb.connect(":memory:")
+    con.execute("ATTACH ':memory:' AS lakehouse")
+    con.execute("CREATE SCHEMA lakehouse.sbx_x")
+
+    class Engine:
+        def cursor(self):
+            return con.cursor()
+
+    svc = QueryService()
+    monkeypatch.setattr(svc, "_engine", lambda access, environment="prod": Engine())
+    yield svc, con
+    con.close()
+
+
+def test_create_table_as_stores_the_rows_in_types_iceberg_has(service):
+    svc, con = service
+    q = """SELECT sum(i) AS total, i % 2 AS odd, 'x' AS "odd ""name\""", NULL AS nothing, 1::UTINYINT AS tiny,
+           'a'::ENUM ('a', 'b') AS e FROM range(4) t(i) GROUP BY ALL ORDER BY odd -- the end"""
+    res = svc.execute(f"CREATE TABLE lakehouse.sbx_x.t AS {q}", "write", 10)
+    assert (res.statement_type, res.rows) == ("create", [[2]])
+    types = {r[0]: r[1] for r in con.execute("DESCRIBE lakehouse.sbx_x.t").fetchall()}
+    assert types == {
+        "total": "DECIMAL(38,0)",
+        "odd": "BIGINT",
+        'odd "name"': "VARCHAR",
+        "nothing": "INTEGER",
+        "tiny": "INTEGER",
+        "e": "VARCHAR",
+    }
+    assert con.execute("SELECT total, odd FROM lakehouse.sbx_x.t ORDER BY 2").fetchall() == [(2, 0), (4, 1)]
+
+    with pytest.raises(duckdb.CatalogException, match="already exists"):
+        svc.execute("CREATE TABLE lakehouse.sbx_x.t AS SELECT 1 AS n", "write", 10)
+    assert svc.execute("CREATE TABLE IF NOT EXISTS lakehouse.sbx_x.t AS SELECT 1 AS n", "write", 10).rows == [[0]]
+    assert con.execute("SELECT count(*) FROM lakehouse.sbx_x.t").fetchone() == (2,)
+
+
+def test_a_failed_create_table_as_leaves_no_table(service):
+    svc, con = service
+    with pytest.raises(duckdb.Error):
+        svc.execute("CREATE TABLE lakehouse.sbx_x.bad AS SELECT error('stop') AS n", "write", 10)
+    assert con.execute("SELECT count(*) FROM information_schema.tables").fetchone() == (0,)
+    with pytest.raises(SqlRejected):
+        svc.execute("CREATE TABLE lakehouse.sbx_x.t AS SELECT 1 AS n", "read", 10)
