@@ -184,6 +184,6 @@ def test_only_engineers_import_and_not_over_somebody_elses_change(filled, contro
 
 def test_names_that_look_alike_get_their_own_folders():
     board = dict.fromkeys(pf.DASHBOARD_KEYS) | {"widgets": []}
-    files = pf.to_files("p", [], [{**board, "name": n} for n in ("Sales!", "sales", "売上")])
+    files = pf.to_files("p", [], [{**board, "name": n} for n in ("Sales!", "sales", "売上")], {})
     assert [d["name"] for d in pf.parse(files).dashboards] == ["Sales!", "sales", "売上"]
     assert {"dashboards/sales/dashboard.json", "dashboards/sales-2/dashboard.json"} <= set(files)

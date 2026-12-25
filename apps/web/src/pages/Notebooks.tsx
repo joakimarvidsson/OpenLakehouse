@@ -1,8 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
 import { errorMessage } from "../api/client";
 import { api } from "../api/endpoints";
 import type { NotebookFile, NotebookRunResult, NotebookSession, Project } from "../api/types";
+import { Deleted, History } from "../components/History";
 import { Icon } from "../components/Icon";
 import { Card, EmptyState, PageHeader, QueryView } from "../components/ui";
 import { hasRole, useUser } from "../lib/auth";
@@ -54,16 +55,38 @@ function RunResult({ r }: { r: NotebookRunResult }) {
   );
 }
 
+const refresh = (qc: QueryClient, project: string) => {
+  for (const key of ["notebooks", "notebook", "notebook-versions", "deleted-notebooks"]) void qc.invalidateQueries({ queryKey: [key, project] });
+};
+
+/** What a notebook was before each change, with a way back (ADR-0088). */
+export function NotebookHistory({ project, name }: { project: string; name: string }) {
+  const qc = useQueryClient();
+  const now = useQuery({ queryKey: ["notebook", project, name], queryFn: () => api.notebook(project, name) });
+  return (
+    <History
+      queryKey={["notebook-versions", project, name]}
+      load={() => api.notebookVersions(project, name)}
+      restore={(v) => api.restoreNotebook(project, name, v)}
+      onRestored={() => refresh(qc, project)}
+      code={now.data?.source}
+      note={`Earlier versions of ${name}. Everything done in one editor session is one change. Close the notebook in the editor before you go back: an open editor can save over it. You can undo going back here too.`}
+    />
+  );
+}
+
 function NotebookRow({
   nb,
   project,
   canEdit,
   onRun,
+  onHistory,
 }: {
   nb: NotebookFile;
   project: string;
   canEdit: boolean;
   onRun: (r: NotebookRunResult | null, err: string | null) => void;
+  onHistory: () => void;
 }) {
   const qc = useQueryClient();
   const [session, setSession] = useState<NotebookSession | null>(null);
@@ -82,7 +105,7 @@ function NotebookRow({
   });
   const remove = useMutation({
     mutationFn: () => api.deleteNotebook(project, nb.name),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["notebooks", project] }),
+    onSuccess: () => refresh(qc, project),
   });
   const err = open.error ?? remove.error;
   const busy = open.isPending || run.isPending || remove.isPending;
@@ -133,13 +156,18 @@ function NotebookRow({
             <Icon name="play" /> {run.isPending ? "Running…" : "Run"}
           </button>
           {canEdit && (
+            <button type="button" className="btn btn-sm" onClick={onHistory} aria-label={`History of ${nb.name}`} data-testid="notebook-history">
+              <Icon name="clock" /> History
+            </button>
+          )}
+          {canEdit && (
             <button
               type="button"
               className="btn btn-sm btn-danger"
               disabled={busy}
               aria-label={`Delete notebook ${nb.name}`}
               onClick={() => {
-                if (window.confirm(`Delete notebook “${nb.name}”? This cannot be undone.`)) remove.mutate();
+                if (window.confirm(`Delete notebook “${nb.name}”? You can restore it below the list.`)) remove.mutate();
               }}
               data-testid="notebook-delete"
             >
@@ -217,6 +245,8 @@ export function CreateNotebookForm({ project, onCreated }: { project: string; on
 }
 
 export default function NotebooksPage() {
+  const qc = useQueryClient();
+  const [history, setHistory] = useState<string | null>(null);
   const user = useUser();
   const canEdit = hasRole(user, "engineer");
   const { projectId } = useProject();
@@ -239,6 +269,8 @@ export default function NotebooksPage() {
     queryFn: () => api.notebooks(project),
     enabled: Boolean(project),
   });
+
+  useEffect(() => setHistory(null), [project]);
 
   const down = status.data && status.data.configured && status.data.reachable === false;
   return (
@@ -297,6 +329,7 @@ export default function NotebooksPage() {
                           nb={nb}
                           project={project}
                           canEdit={canEdit}
+                          onHistory={() => setHistory(history === nb.name ? null : nb.name)}
                           onRun={(r, err) => setRun(r || err ? { r, err, busy: false } : { r: null, err: null, busy: true })}
                         />
                       ))}
@@ -318,6 +351,17 @@ export default function NotebooksPage() {
           )}
           {run.r && <RunResult r={run.r} />}
         </Card>
+      )}
+      {canEdit && project && history && notebooks.data?.some((n) => n.name === history) && (
+        <NotebookHistory key={history} project={project} name={history} />
+      )}
+      {canEdit && project && (
+        <Deleted
+          queryKey={["deleted-notebooks", project]}
+          load={() => api.deletedNotebooks(project)}
+          restore={(a) => api.restoreNotebook(project, a.name, a.version_id)}
+          onRestored={() => refresh(qc, project)}
+        />
       )}
       {canEdit && project && (
         <Card title="New notebook">

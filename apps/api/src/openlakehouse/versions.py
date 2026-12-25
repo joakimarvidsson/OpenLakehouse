@@ -1,4 +1,4 @@
-"""Earlier versions of SQL models and dashboards (ADR-0084).
+"""Earlier versions of SQL models, dashboards (ADR-0084) and notebooks (ADR-0088).
 
 Every change keeps what it replaced, in the same transaction, so that anyone who may change a model or dashboard can
 also go back. What is there now is not stored a second time, and assets from before this feature need no migration.
@@ -6,10 +6,10 @@ also go back. What is there now is not stored a second time, and assets from bef
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from .db import AssetVersion, Dashboard, SqlModel, utcnow
@@ -89,6 +89,25 @@ def keep_dashboard(db: Session, before: dict[str, Any], d: Dashboard, action: st
     keep(db, "dashboard", d.id, before, (last.changed_by if last else d.created_by, d.updated_at), action, by)
 
 
+def notebook_key(project_id: str, name: str) -> str:
+    return f"{project_id}/{name}"
+
+
+def keep_notebook(db: Session, project_id: str, name: str, source: str, modified: float, action: str, by: str) -> None:
+    """The files of notebooks do not say who wrote them, so that is known only for changes made through the API."""
+    asset = notebook_key(project_id, name)
+    last = db.scalar(_query("notebook", asset).limit(1))
+    if action == "edit" and last is not None and last.action != "delete" and last.content["source"] == source:
+        return  # opened again without a change
+    written = (last.changed_by if last else "unknown", datetime.fromtimestamp(modified, UTC))
+    keep(db, "notebook", asset, {"source": source}, written, action, by)
+
+
+def move_notebook(db: Session, project_id: str, name: str, to: str) -> None:
+    same = (AssetVersion.kind == "notebook", AssetVersion.asset == notebook_key(project_id, name))
+    db.execute(update(AssetVersion).where(*same).values(asset=notebook_key(project_id, to)))
+
+
 def get(db: Session, kind: str, asset: str, version_id: str) -> AssetVersion | None:
     return db.scalar(_query(kind, asset).where(AssetVersion.id == version_id))
 
@@ -141,4 +160,4 @@ def deleted(db: Session, kind: str, existing: set[str], prefix: str = "") -> lis
 
 def forget_project(db: Session, project_id: str) -> None:
     gone = AssetVersion.asset.startswith(model_key(project_id, ""), autoescape=True)
-    db.execute(delete(AssetVersion).where(AssetVersion.kind == "model", gone))
+    db.execute(delete(AssetVersion).where(AssetVersion.kind.in_(["model", "notebook"]), gone))

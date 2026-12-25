@@ -6,22 +6,25 @@ import { Icon } from "./Icon";
 import { SqlDiff } from "./ModelChange";
 import { Card, QueryView } from "./ui";
 
-const DID = { update: "changed", restore: "restored an earlier version:", delete: "deleted it:" };
+const DID = { update: "changed", restore: "restored an earlier version:", delete: "deleted it:", edit: "worked on it in the editor:" };
 
-/** Earlier versions of a SQL model or dashboard, each with a way back (ADR-0084). `sql` is a model's SQL now. */
+const codeOf = (v: AssetVersion) => v.content.sql ?? v.content.source;
+
+/** Earlier versions of a SQL model, dashboard or notebook, each with a way back (ADR-0084, ADR-0088). `code` is the SQL or
+ * source it has now. */
 export function History({
   queryKey,
   load,
   restore,
   onRestored,
-  sql,
+  code,
   note,
 }: {
   queryKey: unknown[];
   load: () => Promise<AssetVersion[]>;
   restore: (version: string) => Promise<unknown>;
   onRestored: () => void;
-  sql?: string;
+  code?: string;
   note: string;
 }) {
   const q = useQuery({ queryKey, queryFn: load });
@@ -36,7 +39,8 @@ export function History({
             <div className="stack" data-testid="history">
               <p className="muted small">{note}</p>
               {versions.map((v, i) => {
-                const after = i === 0 ? sql : versions[i - 1]!.content.sql;
+                const before = codeOf(v);
+                const after = i === 0 ? code : codeOf(versions[i - 1]!);
                 return (
                   <div key={v.id} className="stack" data-testid="history-version">
                     <div className="row-wrap">
@@ -57,10 +61,10 @@ export function History({
                         <Icon name="refresh" /> Go back to before this
                       </button>
                     </div>
-                    {v.content.sql !== undefined && after !== undefined && v.content.sql !== after && (
+                    {before !== undefined && after !== undefined && before !== after && (
                       <details>
-                        <summary className="small">What changed in the SQL</summary>
-                        <SqlDiff before={v.content.sql} after={after} testId="history-diff" />
+                        <summary className="small">What changed in the {v.content.sql === undefined ? "code" : "SQL"}</summary>
+                        <SqlDiff before={before} after={after} testId="history-diff" />
                       </details>
                     )}
                   </div>

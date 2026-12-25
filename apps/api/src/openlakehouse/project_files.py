@@ -1,4 +1,4 @@
-"""A project as text files (ADR-0087), so that its SQL models and dashboards can live in Git.
+"""A project as text files (ADR-0087), so that its SQL models, dashboards and notebooks can live in Git.
 
 ``to_files`` and ``parse`` are each other's opposite. The layout::
 
@@ -7,6 +7,7 @@
     models/<name>.json                 its schema, description, tests and how it is built (optional)
     dashboards/<name>/dashboard.json   settings and widgets
     dashboards/<name>/<n>-<title>.sql  the query of a widget
+    notebooks/<name>.py                a notebook
 
 The order of keys and widgets is fixed and nothing that changes by itself, such as ids, times and users, is written, so
 that a diff shows only what people changed.
@@ -19,6 +20,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from .notebooks import NAME_RE
+
 FORMAT = 1
 ROOT = "openlakehouse.json"
 MODEL_KEYS = ("namespace", "description", "materialization", "unique_key", "tests")
@@ -26,9 +29,11 @@ DASHBOARD_KEYS = ("name", "description", "layout", "parameters", "cache_ttl_s", 
 WIDGET_KEYS = ("title", "engine", "chart", "position")
 MAX_FILES = 2000
 MAX_BYTES = 10_000_000
+MAX_NOTEBOOK_BYTES = 1024 * 1024  # as the notebook server
 
 _MODEL = re.compile(r"^models/([^/]+)\.(sql|json)$")
 _DASHBOARD = re.compile(r"^dashboards/([^/]+)/([^/]+)$")
+_NOTEBOOK = re.compile(r"^notebooks/([^/]+)\.py$")
 
 
 class FilesError(ValueError):
@@ -39,12 +44,18 @@ class FilesError(ValueError):
 class ProjectFiles:
     models: dict[str, dict[str, Any]] = field(default_factory=dict)  # name -> sql and the MODEL_KEYS that were given
     dashboards: list[dict[str, Any]] = field(default_factory=list)  # DASHBOARD_KEYS and widgets with their sql
+    notebooks: dict[str, str] = field(default_factory=dict)  # name -> source
     ignored: list[str] = field(default_factory=list)
 
 
 def text(sql: str) -> str:
     """SQL as it is compared and stored: line endings and blank ends differ between editors."""
     return sql.replace("\r\n", "\n").strip()
+
+
+def source(code: str) -> str:
+    """A notebook as it is compared and stored: Git may give a checkout other line endings."""
+    return code.replace("\r\n", "\n")
 
 
 def _json(value: Any) -> str:
@@ -63,7 +74,9 @@ def _unique(name: str, used: set[str]) -> str:
     return out
 
 
-def to_files(project: str, models: list[dict[str, Any]], dashboards: list[dict[str, Any]]) -> dict[str, str]:
+def to_files(
+    project: str, models: list[dict[str, Any]], dashboards: list[dict[str, Any]], notebooks: dict[str, str]
+) -> dict[str, str]:
     """The files of a project. A model in the project's own schema has no ``namespace``, so that the files can be
     imported into another project without writing to the tables of this one. ``dashboards`` have the content of
     ``versions.dashboard_content`` with the SQL of saved queries filled in."""
@@ -80,6 +93,8 @@ def to_files(project: str, models: list[dict[str, Any]], dashboards: list[dict[s
             out[f"{folder}/{file}"] = text(w["sql"]) + "\n"
             widgets.append({**{k: w[k] for k in WIDGET_KEYS}, "sql": file})
         out[f"{folder}/dashboard.json"] = _json({**{k: d[k] for k in DASHBOARD_KEYS}, "widgets": widgets})
+    for name in sorted(notebooks):
+        out[f"notebooks/{name}.py"] = source(notebooks[name])
     return out
 
 
@@ -106,7 +121,7 @@ def parse(files: dict[str, str]) -> ProjectFiles:
         raise FilesError(f"{ROOT}: format {root.get('format')!r} is not supported (this version reads {FORMAT})")
     out, folders = ProjectFiles(), set()
     for path in sorted(files):
-        m, d = _MODEL.match(path), _DASHBOARD.match(path)
+        m, d, n = _MODEL.match(path), _DASHBOARD.match(path), _NOTEBOOK.match(path)
         if m:
             name, kind = m.groups()
             if kind == "json":
@@ -120,6 +135,14 @@ def parse(files: dict[str, str]) -> ProjectFiles:
                 out.models.setdefault(name, {})["sql"] = sql
         elif d and (d[2] == "dashboard.json" or d[2].endswith(".sql")):
             folders.add(d[1])
+        elif n:
+            if not NAME_RE.fullmatch(n[1]):
+                raise FilesError(
+                    f"{path}: a notebook name has 1-64 of A-Z a-z 0-9 _ - and starts with a letter or digit"
+                )
+            out.notebooks[n[1]] = source(files[path])
+            if len(out.notebooks[n[1]].encode()) > MAX_NOTEBOOK_BYTES:
+                raise FilesError(f"{path} is larger than 1 MiB")
         elif path != ROOT:
             out.ignored.append(path)
     names: dict[str, str] = {}

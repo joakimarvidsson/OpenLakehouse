@@ -25,6 +25,7 @@ def projects(users, suffix):
             "tests": [{"type": "min_rows", "min_rows": 1}],
         },
     )
+    eng.ok("POST", f"/notebooks/{src}", json={"name": "look", "source": "x = 1\n"})
     dash = eng.ok("POST", "/dashboards", json={"name": f"Totals {suffix}", "project": src})
     widget = {
         "title": "Two",
@@ -59,7 +60,8 @@ def test_a_project_moves_as_files_and_builds(users, suffix, projects):
     assert not plan["applied"] and eng.ok("GET", f"/projects/{dst}/models") == []
     done = eng.ok("POST", url, json={"files": files, "dry_run": False, "expected_state": plan["state"]})
     assert done["applied"]
-    assert _actions(done) == {"nums": "create", "total": "create", f"Totals {suffix}": "create"}
+    assert _actions(done) == {"nums": "create", "total": "create", f"Totals {suffix}": "create", "look": "create"}
+    assert ana.ok("GET", f"/notebooks/{dst}/look")["source"] == "x = 1\n"
 
     run = eng.ok("POST", f"/projects/{dst}/models/build", json={})
     eng.assert_succeeded(run["id"])
@@ -75,9 +77,22 @@ def test_an_import_can_be_undone_and_deletes_nothing(users, projects):
     assert set(_actions(eng.ok("POST", url, json={"files": files, "dry_run": False})).values()) == {"unchanged"}
     changed = {k: v for k, v in files.items() if not k.startswith("dashboards/")}
     changed["models/nums.sql"] = "SELECT 5 AS n\n"
+    changed["notebooks/look.py"] = "x = 2\n"
     res = eng.ok("POST", url, json={"files": changed, "dry_run": False})
-    assert sorted(_actions(res).values()) == ["only_here", "unchanged", "update"]
+    assert sorted(_actions(res).values()) == ["only_here", "unchanged", "update", "update"]
     assert eng.ok("GET", url)["files"]["models/nums.sql"] == "SELECT 5 AS n\n"
     versions = eng.ok("GET", f"/projects/{src}/models/nums/versions")
     eng.ok("POST", f"/projects/{src}/models/nums/versions/{versions[0]['id']}/restore")
+    versions = eng.ok("GET", f"/notebooks/{src}/look/versions")
+    eng.ok("POST", f"/notebooks/{src}/look/versions/{versions[0]['id']}/restore")
     assert eng.ok("GET", url)["files"] == files
+
+
+def test_a_deleted_notebook_comes_back(users, projects):
+    src, _ = projects
+    eng = users["engineer"]
+    eng.ok("DELETE", f"/notebooks/{src}/look")
+    (gone,) = eng.ok("GET", f"/projects/{src}/deleted-notebooks")
+    assert gone["name"] == "look"
+    eng.ok("POST", f"/notebooks/{src}/look/versions/{gone['version_id']}/restore")
+    assert eng.ok("GET", f"/notebooks/{src}/look")["source"] == "x = 1\n"

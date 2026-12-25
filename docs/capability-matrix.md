@@ -32,5 +32,5 @@ teams expect from a lakehouse platform. Last reviewed: 2026-12-14 (before v1.0).
 | Audit logs | Control-plane audit log | Implemented and tested |
 | Tracing / query profiles | OpenTelemetry spans for requests, queries, pipeline runs and Polaris; opt-in Jaeger (ADR-0038) | Implemented and tested (no per-operator query profile) |
 | System tables / monitoring | Health/compute endpoints, `/api/metrics` and bundled Prometheus with alert rules (full profile); Grafana not bundled (AGPL) | Implemented; the Prometheus scrape test runs on the full profile only |
-| Git-backed workspace folders | SQL models and dashboards of a project as text files, exported to and imported from a Git checkout (ADR-0087) | Partially implemented (no notebooks, no direct connection to a Git host) |
+| Git-backed workspace folders | SQL models, dashboards and notebooks of a project as text files, exported to and imported from a Git checkout (ADR-0087) | Partially implemented (no direct connection to a Git host) |
 | Multi-cloud managed service, serverless compute, vectorised proprietary engine | – | Unsupported (out of scope for self-hosted OSS) |

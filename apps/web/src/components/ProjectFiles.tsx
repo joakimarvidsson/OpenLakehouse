@@ -5,7 +5,7 @@ import { api } from "../api/endpoints";
 import { Card, Dialog } from "./ui";
 
 const ROOT = "openlakehouse.json";
-const WANTED = /^(openlakehouse\.json|models\/[^/]+\.(sql|json)|dashboards\/[^/]+\/([^/]+\.sql|dashboard\.json))$/;
+const WANTED = /^(openlakehouse\.json|models\/[^/]+\.(sql|json)|dashboards\/[^/]+\/([^/]+\.sql|dashboard\.json)|notebooks\/[^/]+\.py)$/;
 
 /** The project files in a chosen folder, by their path from the folder that contains openlakehouse.json. */
 export async function readFolder(list: File[]): Promise<Record<string, string>> {
@@ -24,7 +24,7 @@ export async function readFolder(list: File[]): Promise<Record<string, string>> 
 
 const LABEL = { create: "New", update: "Changed", only_here: "Not in the folder, left alone", unchanged: "" };
 
-/** Export a project's SQL models and dashboards as files, and import a folder with them (ADR-0087). */
+/** Export a project's SQL models, dashboards and notebooks as files, and import a folder with them (ADR-0087). */
 export function ProjectFiles({ project, canEdit }: { project: string; canEdit: boolean }) {
   const qc = useQueryClient();
   const [files, setFiles] = useState<Record<string, string> | null>(null);
@@ -40,7 +40,7 @@ export function ProjectFiles({ project, canEdit }: { project: string; canEdit: b
     mutationFn: () => api.importProject(project, { files: files!, dry_run: false, expected_state: plan.data!.state }),
     onSuccess: () => {
       plan.reset();
-      for (const key of ["sql-models", "sql-model-graph", "sql-model-versions", "deleted-models", "dashboards", "dashboard"])
+      for (const key of ["sql-models", "sql-model-graph", "sql-model-versions", "deleted-models", "dashboards", "dashboard", "notebooks", "notebook", "notebook-versions"])
         void qc.invalidateQueries({ queryKey: [key] });
     },
   });
@@ -60,8 +60,8 @@ export function ProjectFiles({ project, canEdit }: { project: string; canEdit: b
   return (
     <Card title="Project files">
       <p className="muted small">
-        The SQL models and dashboards of this project as text files, to keep in Git. Importing shows the changes first, deletes nothing and
-        does not build tables. Dashboards belong to the project that is set in their settings.
+        The SQL models, dashboards and notebooks of this project as text files, to keep in Git. Importing shows the changes first, deletes nothing and
+        does not build tables or run notebooks. Dashboards belong to the project that is set in their settings.
       </p>
       <div className="row-wrap">
         <button type="button" className="btn" onClick={() => zip.mutate()} disabled={zip.isPending} data-testid="project-export">
@@ -83,7 +83,7 @@ export function ProjectFiles({ project, canEdit }: { project: string; canEdit: b
       </div>
       {apply.data?.applied && (
         <p className="small" role="status">
-          Imported. What was replaced is in the history of each model and dashboard.
+          Imported. What was replaced is in the history of each model, dashboard and notebook.
         </p>
       )}
       {error && (

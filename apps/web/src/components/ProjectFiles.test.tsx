@@ -17,6 +17,7 @@ const FOLDER = [
   file("repo/.git/config", "x"),
   file("repo/lake/openlakehouse.json", "{}"),
   file("repo/lake/models/a.sql", "SELECT 1"),
+  file("repo/lake/notebooks/n.py", "x = 1"),
   file("repo/lake/README.md", "hi"),
   file("repo/other/models/b.sql", "SELECT 2"),
 ];
@@ -49,7 +50,7 @@ function show(canEdit = true) {
 
 describe("Project files", () => {
   it("reads only the files of the project, from the folder that has openlakehouse.json", async () => {
-    expect(await readFolder(FOLDER)).toEqual({ "openlakehouse.json": "{}", "models/a.sql": "SELECT 1" });
+    expect(await readFolder(FOLDER)).toEqual({ "openlakehouse.json": "{}", "models/a.sql": "SELECT 1", "notebooks/n.py": "x = 1" });
     await expect(readFolder([file("repo/a.sql", "x")])).rejects.toThrow("no openlakehouse.json");
   });
 

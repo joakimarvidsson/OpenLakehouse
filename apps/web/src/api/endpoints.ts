@@ -307,6 +307,11 @@ export const api = {
     request<NotebookFile>(`/notebooks/${enc(project)}/${enc(name)}/rename`, { method: "POST", body: { to } }),
   deleteNotebook: (project: string, name: string) =>
     request<void>(`/notebooks/${enc(project)}/${enc(name)}`, { method: "DELETE" }),
+  notebookVersions: (project: string, name: string) =>
+    request<AssetVersion[]>(`/notebooks/${enc(project)}/${enc(name)}/versions`),
+  restoreNotebook: (project: string, name: string, version: string) =>
+    request<NotebookFile>(`/notebooks/${enc(project)}/${enc(name)}/versions/${enc(version)}/restore`, { method: "POST" }),
+  deletedNotebooks: (project: string) => request<DeletedAsset[]>(`/projects/${enc(project)}/deleted-notebooks`),
   runNotebook: (project: string, name: string) =>
     request<NotebookRunResult>(`/notebooks/${enc(project)}/${enc(name)}/run`, { method: "POST", body: {} }),
   openNotebook: (project: string, name: string) =>

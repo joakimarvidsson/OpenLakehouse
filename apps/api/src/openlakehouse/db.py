@@ -636,17 +636,18 @@ class RestrictedSchema(Base):
 
 
 class AssetVersion(Base):
-    """What a SQL model or dashboard was before a change replaced it (ADR-0084). ``asset`` is ``project_id/name`` for a
-    model and the id of a dashboard, so that both survive being deleted and restored."""
+    """What a SQL model, dashboard or notebook was before a change replaced it (ADR-0084, ADR-0088). ``asset`` is
+    ``project_id/name`` for a model or notebook and the id of a dashboard, so that they survive
+    being deleted and restored."""
 
     __tablename__ = "asset_versions"
     __table_args__ = (Index("ix_asset_versions_asset", "kind", "asset", "changed_at"),)
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
-    kind: Mapped[str] = mapped_column(String(16))  # model | dashboard
+    kind: Mapped[str] = mapped_column(String(16))  # model | dashboard | notebook
     asset: Mapped[str] = mapped_column(String(128))
     content: Mapped[dict[str, Any]] = mapped_column(JSON)
     written_by: Mapped[str] = mapped_column(String(64))
     written_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    action: Mapped[str] = mapped_column(String(16))  # what replaced it: update | delete | restore
+    action: Mapped[str] = mapped_column(String(16))  # what replaced it: update | delete | restore | edit
     changed_by: Mapped[str] = mapped_column(String(64))
     changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

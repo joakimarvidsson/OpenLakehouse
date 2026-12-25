@@ -21,8 +21,8 @@ SIGN = {"create": "+", "update": "~", "only_here": "!"}
 def main(argv: list[str] | None = None, client: Client | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m openlakehouse_sdk", description="Keep a project's files in Git")
     sub = ap.add_subparsers(dest="command", required=True)
-    ex = sub.add_parser("export", help="write the SQL models and dashboards of a project to a folder")
-    ex.add_argument("--prune", action="store_true", help="delete files of models and dashboards that are gone")
+    ex = sub.add_parser("export", help="write the SQL models, dashboards and notebooks of a project to a folder")
+    ex.add_argument("--prune", action="store_true", help="delete files of what is gone")
     im = sub.add_parser("import", help="show what a folder would change in a project")
     im.add_argument("--apply", action="store_true", help="also make these changes")
     for p in (ex, im):

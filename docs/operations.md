@@ -125,19 +125,25 @@ same way. A restored model changes its table at the next build. Tables have thei
 project also removes the versions of its models.
 
 ## Projects in Git (ADR-0087)
-The SQL models and dashboards of a project can be kept as text files, to review them, to have a history elsewhere or to copy them to
+The SQL models, dashboards and notebooks of a project can be kept as text files, to review them, to have a history elsewhere or to copy them to
 another project or installation. In the web app: Transforms → Project files. In a Git checkout, with the Python SDK:
 
 ```bash
 export OLH_URL=https://lakehouse.example OLH_TOKEN=...   # or OLH_USER and OLH_PASSWORD
-python -m openlakehouse_sdk export my-project lake/      # --prune also deletes files of models and dashboards that are gone
+python -m openlakehouse_sdk export my-project lake/      # --prune also deletes files of what is gone
 git add lake && git commit -m "Update models"
 python -m openlakehouse_sdk import my-project lake/      # shows what would change
 python -m openlakehouse_sdk import my-project lake/ --apply
 ```
 With the local certificate authority, set `SSL_CERT_FILE` to `.tls/openlakehouse/ca.crt`. An export needs an analyst. An import needs an engineer, never deletes
-anything and does not build tables. What it replaces is in the history of each model and dashboard. The files contain the SQL and
+anything does not build tables and does not run notebooks. What it replaces is in the history of each model, dashboard and notebook. The files contain the SQL and
 descriptions, not the data: do not write secrets in them.
+
+## Undoing changes to notebooks (ADR-0088)
+Notebooks → History shows what a notebook was before each change and goes back. The editor saves by itself, so everything done in one
+editor session is one change: the version kept is what the session opened. Close the notebook in the editor before going back, because
+an open editor can save over it. Deleted notebooks are under "Recently deleted" on the same page. The versions are in the control-plane
+database, so they are in its backups; the files are in `notebooks.tar`.
 
 ## Table maintenance (ADR-0021)
 Iceberg tables accumulate snapshots and small files with every commit. Maintenance is the built-in pipeline

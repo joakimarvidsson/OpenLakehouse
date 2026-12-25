@@ -8,7 +8,12 @@ from openlakehouse_sdk.__main__ import main
 from openlakehouse_sdk.client import read_project_folder
 from test_client import _client
 
-FILES = {"openlakehouse.json": '{"format": 1}\n', "models/a.sql": "SELECT 'é'\n", "models/a.json": "{}\n"}
+FILES = {
+    "openlakehouse.json": '{"format": 1}\n',
+    "models/a.sql": "SELECT 'é'\n",
+    "models/a.json": "{}\n",
+    "notebooks/n.py": "x = 1\n",
+}
 
 
 def _server(files=FILES, seen=None):
@@ -46,7 +51,20 @@ def test_export_writes_what_changed_and_deletes_only_when_asked(tmp_path, capsys
     assert (tmp_path / "models/NOTES.md").exists() and (tmp_path / ".git/config").exists()
 
 
-@pytest.mark.parametrize("path", ["../x.sql", "/etc/x", "models/../../x", "C:/x", "a\\..\\x"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "../x.sql",
+        "/etc/x",
+        "models/../../x",
+        "C:/x",
+        ".git/config",
+        "models/C:/x.sql",
+        "models/..sql",
+        "notebooks/sub/x.py",
+        "a\\..\\x",
+    ],
+)
 def test_export_stays_inside_the_folder(tmp_path, path):
     with pytest.raises(ValueError, match="refusing"):
         _server({**FILES, path: "x"}).export_project("my lab", tmp_path / "in")

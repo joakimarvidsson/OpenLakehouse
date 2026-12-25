@@ -435,7 +435,7 @@ export default function TransformsPage() {
           load={() => api.sqlModelVersions(project, current.name)}
           restore={(v) => api.restoreSqlModel(project, current.name, v)}
           onRestored={restored}
-          sql={current.sql}
+          code={current.sql}
           note="Going back changes the model, not its table: build the model to update the table. You can undo it here too."
         />
       )}

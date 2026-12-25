@@ -25,7 +25,7 @@ describe("History", () => {
     const restore = vi.fn(async (_: string) => ({}));
     const onRestored = vi.fn();
     const load = async () => [version("v2", "SELECT 2", ["sql"]), version("v1", "SELECT 2", ["description"])];
-    wrap(<History queryKey={["h"]} load={load} restore={restore} onRestored={onRestored} sql="SELECT 3" note="n" />);
+    wrap(<History queryKey={["h"]} load={load} restore={restore} onRestored={onRestored} code="SELECT 3" note="n" />);
     const [latest, first] = await screen.findAllByTestId("history-version");
     expect(latest).toHaveTextContent("maria changed sql");
     expect(within(latest!).getByTestId("history-diff")).toHaveTextContent("- SELECT 2+ SELECT 3");

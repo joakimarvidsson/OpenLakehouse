@@ -9,7 +9,10 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import logging
 import zipfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -22,13 +25,15 @@ from .. import dashboards as dash
 from .. import project_files as pf
 from .. import transform as tf
 from .. import versions
+from ..config import get_settings
 from ..db import Dashboard, Project, SqlModel, get_db, new_id, utcnow
 from ..lakehouse.query import SqlRejected
-from ..notebooks import resolve_project
+from ..notebooks import AgentClient, project_dir, resolve_project
 from ..security import Analyst, Engineer, Principal, audit
 from .dashboards import DashboardIn, WidgetIn, set_content
 from .models import ModelIn, _check, _rows, _tests
 
+log = logging.getLogger(__name__)
 router = APIRouter(tags=["projects"])
 DB = Annotated[Session, Depends(get_db)]
 
@@ -56,12 +61,26 @@ def _content(db: Session, d: Dashboard) -> dict[str, Any]:
     return out
 
 
+def _notebooks(proj: Project) -> dict[str, dict[str, Any]]:
+    """The notebooks by name. An unreachable notebook server is an error: they would seem to be deleted otherwise."""
+    if not get_settings().notebooks_agent_url:
+        return {}
+    agent, folder = AgentClient(), project_dir(proj)
+    names = [f["name"] for f in agent.request("GET", f"/files/{folder}")]
+    return {n: agent.request("GET", f"/files/{folder}/{n}") for n in names}
+
+
 def _files(db: Session, proj: Project) -> dict[str, str]:
     own = tf.default_namespace(proj.name)
     models = [versions.model_content(m) for m in _rows(db, proj)]
     for m in models:
         m["namespace"] = None if m["namespace"] == own else m["namespace"]
-    return pf.to_files(proj.name, models, [_content(db, d) for d in _dashboards(db, proj)])
+    return pf.to_files(
+        proj.name,
+        models,
+        [_content(db, d) for d in _dashboards(db, proj)],
+        {n: f["source"] for n, f in _notebooks(proj).items()},
+    )
 
 
 def _state(files: dict[str, str]) -> str:
@@ -70,8 +89,8 @@ def _state(files: dict[str, str]) -> str:
 
 @router.get("/projects/{project}/files")
 def project_files(project: str, p: Analyst, db: DB) -> dict[str, Any]:
-    """The SQL models and dashboards of a project as text files, by path. Not for viewers: they cannot read saved
-    queries, whose SQL is in the files of the widgets that use them."""
+    """The SQL models, dashboards and notebooks of a project as text files, by path. Not for
+    viewers: they cannot read saved queries, whose SQL is in the files of the widgets that use them."""
     proj = resolve_project(db, project)
     files = _files(db, proj)
     return {"project": proj.name, "state": _state(files), "files": files}
@@ -156,8 +175,8 @@ def _same_board(db: Session, d: Dashboard, want: dict[str, Any]) -> bool:
 
 @router.post("/projects/{project}/files")
 def import_files(project: str, body: ImportIn, p: Engineer, db: DB) -> dict[str, Any]:
-    """Make the SQL models and dashboards of a project what the files say. A dry run (the default) only lists what
-    would change. Tables are not built."""
+    """Make the SQL models, dashboards and notebooks of a project what the files say. A dry run (the
+    default) only lists what would change. Tables are not built and notebooks do not run."""
     proj = resolve_project(db, project)
     state = _state(_files(db, proj))
     if body.expected_state is not None and body.expected_state != state:
@@ -174,6 +193,7 @@ def import_files(project: str, body: ImportIn, p: Engineer, db: DB) -> dict[str,
     try:
         _import_models(db, proj, want, p, add)
         _import_dashboards(db, proj, want, p, add)
+        sources = _import_notebooks(db, proj, want, p, add)
     except ValidationError as e:
         db.rollback()
         err = e.errors()[0]
@@ -185,11 +205,12 @@ def import_files(project: str, body: ImportIn, p: Engineer, db: DB) -> dict[str,
     if body.dry_run or not changed:
         db.rollback()
     else:
-        try:
-            db.commit()
-        except IntegrityError:
-            db.rollback()
-            raise HTTPException(409, "The project was changed at the same time; try again") from None
+        with _written(proj, sources):
+            try:
+                db.commit()
+            except IntegrityError:
+                db.rollback()
+                raise HTTPException(409, "The project was changed at the same time; try again") from None
         names = ", ".join(f"{c['action']} {c['kind']} {c['name']}" for c in changed)
         audit("project.import", "allowed", p.username, proj.name, names[:500])
         state = _state(_files(db, proj))
@@ -200,6 +221,49 @@ def import_files(project: str, body: ImportIn, p: Engineer, db: DB) -> dict[str,
         "changes": changes,
         "ignored": want.ignored[:100],
     }
+
+
+def _import_notebooks(
+    db: Session, proj: Project, want: pf.ProjectFiles, p: Principal, add: Any
+) -> dict[str, tuple[str | None, str]]:
+    """What to write once everything is checked: the source now, None for a new notebook, and the source to write."""
+    if want.notebooks:
+        AgentClient()  # says so when there is no notebook server
+    now, out = _notebooks(proj), {}
+    for name, code in want.notebooks.items():
+        old = now.pop(name, None)
+        if old is not None and pf.source(old["source"]) == code:
+            add("notebook", name, "unchanged")
+            continue
+        out[name] = (old["source"] if old else None, code)
+        if old:
+            versions.keep_notebook(db, proj.id, name, old["source"], old["modified"], "update", p.username)
+        add("notebook", name, "update" if old else "create", ["source"] if old else None)
+    for name in sorted(now):
+        add("notebook", name, "only_here")
+    return out
+
+
+@contextmanager
+def _written(proj: Project, sources: dict[str, tuple[str | None, str]]) -> Iterator[None]:
+    """Write notebooks around the commit of everything else, and take them back when either fails."""
+    agent, folder, done = AgentClient() if sources else None, project_dir(proj), []
+    try:
+        for name, (old, code) in sources.items():
+            agent.request("POST" if old is None else "PUT", f"/files/{folder}/{name}", json={"source": code})
+            done.append(name)
+        yield
+    except BaseException:
+        for name in done:
+            old = sources[name][0]
+            try:
+                if old is None:
+                    agent.request("DELETE", f"/files/{folder}/{name}")
+                else:
+                    agent.request("PUT", f"/files/{folder}/{name}", json={"source": old})
+            except HTTPException as e:
+                log.error("notebook %s/%s could not be put back after a failed import: %s", folder, name, e.detail)
+        raise
 
 
 def _import_models(db: Session, proj: Project, want: pf.ProjectFiles, p: Principal, add: Any) -> None:

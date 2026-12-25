@@ -10,7 +10,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 ## [Unreleased]
 
 ### Added
-- Projects in Git (ADR-0087): export the SQL models and dashboards of a project as text files and import them again, in the web app under
+- History and undo for notebooks (ADR-0088): go back to before an editor session or another change, and restore deleted notebooks.
+- Projects in Git (ADR-0087): export the SQL models, dashboards and notebooks of a project as text files and import them again, in the web app under
   Transforms, with the API, or with `python -m openlakehouse_sdk export` and `import`. An import shows the changes first.
 
 ### Fixed
