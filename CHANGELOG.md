@@ -9,6 +9,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Changed
+- Asked by an engineer to change something, the assistant proposes the change more reliably instead of only offering it (ADR-0085).
+
 ## [1.6.0] - 2026-12-25
 
 ### Added

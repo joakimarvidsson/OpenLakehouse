@@ -399,18 +399,20 @@ def test_only_new_queries_that_the_engine_accepts_get_a_card(env):
     assert [x["title"] for x in out["proposals"]] == ["One"]  # the model proposed one itself
 
 
-def test_an_offer_to_propose_becomes_a_proposal(env):  # ADR-0078
-    from openlakehouse.agent import PROPOSE_NOW
+def test_an_offer_to_propose_becomes_a_proposal(env):  # ADR-0078, ADR-0085
+    from openlakehouse.agent import DO_IT, PROPOSE_NOW
 
     offer = {"content": "It ran on 2026-12-10. If so, please confirm and I'll propose a new run."}
     run = call("propose_pipeline_run", {"pipeline": "markets_medallion", "reason": "stale"})
     env["local"].script = [offer, run, {"content": "I proposed the run."}]
     out = env["turn"]("engineer", "Reload the markets data").json()
     assert [x["kind"] for x in out["proposals"]] == ["pipeline_run"] and out["answer"] == "I proposed the run."
-    assert env["local"].requests[1]["messages"][-1] == {"role": "user", "content": PROPOSE_NOW}
+    insisted = DO_IT.format(question="Reload the markets data")
+    assert env["local"].requests[1]["messages"][-1] == {"role": "user", "content": insisted}
     env["local"].script = [offer, offer]  # asked once only
     out = env["turn"]("engineer", "When did it run?").json()
     assert out["answer"] == offer["content"] and out["proposals"] == []
+    assert env["local"].requests[-1]["messages"][-1] == {"role": "user", "content": PROPOSE_NOW}
 
 
 @pytest.mark.parametrize(

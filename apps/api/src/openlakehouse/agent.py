@@ -123,6 +123,18 @@ NOTHING_DONE = (
 )
 # Added for the user when the model repeats the claim.
 NOT_CHANGED = "Note from OpenLakehouse: the assistant changed nothing, and there is no proposal to approve."
+# A message that tells the agent to do something, at the start of a sentence or part of one (ADR-0085).
+ASKED = re.compile(
+    r"(?:^|[.,:;!?\n]\s*|\b(?:and|then)\s+)(?:please\s+|can you\s+|could you\s+|i want you to\s+|now\s+)*"
+    r"(?:add|build|change|create|document|draft|edit|filter|fix|kick off|leave out|load|modify|move|propose|"
+    r"put back|put|refresh|reload|remember|remove|rename|rerun|revert|roll back|run|save|schedule|set|start|suggest|"
+    r"switch|trigger|turn|undo|update|write)\b(?!\s+(?:by|for each|for every|of)\b)",
+    re.I,
+)
+DO_IT = (
+    'My request was: "{question}". I did ask for it, so do it now: call the tool that proposes it. A proposal changes '
+    "nothing until I approve it. Only if you have no tool for it, say that you cannot do it."
+)
 PROPOSE_NOW = (
     "If I asked for that, propose it now with the tool: a proposal changes nothing until I approve it. If I did not "
     "ask for it, repeat your answer without the offer."
@@ -669,6 +681,14 @@ def _query_hint(p: Principal, error: str, sql: str) -> str:
     return f"\nTables that have a column {column}: {', '.join(found[:10])}. Join one if it holds what you need."
 
 
+def _insist(p: Principal, question: str, otherwise: str) -> str:
+    """What to say to an answer that should have been a proposal. Small models take any way out that they are given,
+    so a clear request gets none (ADR-0085). Engineers only: others ask for much that they have no tool for."""
+    if not p.has_role("engineer") or not ASKED.search(question):
+        return otherwise
+    return DO_IT.format(question=" ".join(question.split())[:500])
+
+
 # A request to change something, not to write a query (ADR-0083).
 CHANGE = re.compile(
     r"\b(change|update|edit|modify|filter|fix|undo|revert|roll back|put back|rename|remove|add|leave out|only keep)\b",
@@ -800,13 +820,15 @@ def run(
             if CLAIM.search(text) and not (turn.proposals or last or claimed or empty > 1):
                 claimed = True
                 messages.append({"role": "assistant", "content": text})
-                messages.append({"role": "user", "content": NOTHING_DONE})
+                messages.append(
+                    {"role": "user", "content": NOTHING_DONE if unattended else _insist(p, question, NOTHING_DONE)}
+                )
                 continue
             may_propose = any(t["function"]["name"].startswith("propose_") for t in tools)
             if OFFER.search(text) and may_propose and not (turn.proposals or last or offered or empty > 1):
                 offered = True
                 messages.append({"role": "assistant", "content": text})
-                messages.append({"role": "user", "content": PROPOSE_NOW})
+                messages.append({"role": "user", "content": _insist(p, question, PROPOSE_NOW)})
                 continue
             if CLAIM.search(text) and not turn.proposals:
                 text += f"\n\n{NOT_CHANGED}"
