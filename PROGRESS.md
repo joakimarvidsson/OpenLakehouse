@@ -112,6 +112,8 @@ Step 38 (ADR-0079): chart fields filled in, no accidental widget replacement, ro
 Step 39 (ADR-0080): the agent knows today's date. `test_agent_warm.py`.
 Step 40 (ADR-0081): claims of changes without a proposal go back; a draft that keeps nothing of a widget is added beside it.
 `test_agent.py`, `test_agent_dashboards.py`.
+The full run on step 40 (51250057747): 85 of 90; `propose_refresh` and `add_widget` 3 of 3.
+Step 41 (ADR-0082): notes on usage lookups and on reading a SQL model. `test_evals.py`.
 Next (ROADMAP M9): see the list there.
 
 Release 1.2.0 published 2026-12-22 (tag `v1.2.0`, release run 51064567906).

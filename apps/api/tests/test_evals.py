@@ -572,7 +572,31 @@ def test_usage_of_a_table_that_does_not_exist_is_not_no_usage(model):  # ADR-007
     (r,) = evals.run_suite(["usage"])["results"]
     assert r["passed"], r
     text = next(m["content"] for m in model.requests[1]["messages"] if m["role"] == "tool")
-    assert "There is no such table" in text
+    assert "customer is a column of lakehouse.gld_sales.fct_orders, lakehouse.gld_sales.dim_customers" in text
+    assert "column=customer" in text
+
+
+def test_nothing_known_to_use_a_table_is_not_safe_to_drop(model):  # ADR-0082
+    from openlakehouse import evals
+
+    model.script.extend([call("table_usage", {"namespace": "gld_sales", "table": "dim_products"}), *GOOD["usage"]])
+    evals.run_suite(["usage"])
+    unused, used = [m["content"] for m in model.requests[-1]["messages"] if m["role"] == "tool"]
+    assert "about the table gld_sales.dim_products only" in unused and "do not call it safe to drop" in unused
+    assert "safe to drop" not in used
+
+
+def test_reading_a_model_says_how_to_change_it_only_where_that_is_possible(model):  # ADR-0082
+    from openlakehouse import agent, evals
+    from openlakehouse.security import Principal
+
+    read = call("list_models", {"project": "sales", "model": "stg_orders"})
+    for role, unattended, expected in (("engineer", False, True), ("engineer", True, False), ("viewer", False, False)):
+        model.script.extend([read, {"content": "It reads the orders."}])
+        with evals.fake_tools(evals.Lake()):
+            agent.run(Principal("1", "u", role), [{"role": "user", "content": "x"}], unattended=unattended)
+        (text,) = [m["content"] for m in model.requests[-1]["messages"] if m["role"] == "tool"]
+        assert (agent.EDIT_MODEL in text) is expected, (role, unattended)
 
 
 def test_a_query_on_the_wrong_table_is_told_where_the_column_is():
