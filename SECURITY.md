@@ -32,8 +32,9 @@ These controls are tested by bypassing the UI (`tests/e2e/test_02_security.py`, 
   front for wider access. Every port binds to 127.0.0.1 by default (`OLH_BIND`).
 - Single sign-on (OIDC) sessions are not ended by logging out of the identity provider; they expire with the
   workspace token. No SCIM provisioning; JupyterLab and MLflow origins still use workspace tokens only.
-- Catalog grants are catalog-wide (not per namespace/table) and shared per access level; there are no per-user
-  catalog principals yet.
-- Row-level security and column masking are not supported.
+- Reading can be limited per schema, to engineers and admins (restricted schemas, ADR-0086), not per user, table, row or
+  column. Row-level security and column masking are not supported.
+- Names of schemas and tables, and counts and error messages of pipeline runs and data tests, are visible to every user,
+  also for restricted schemas.
 - The Polaris and RustFS root credentials and the backup key live in `.env`; protect that file and store the backup
   key apart from the backups.

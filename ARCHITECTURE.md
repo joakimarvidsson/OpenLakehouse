@@ -188,8 +188,8 @@ partitioned by month; invalid rows → `slv_markets.ohlcv_rejects`; watermark in
 ## Security model
 See ADR-0014. Summary: API RBAC → per-access-level Polaris principals → vended, path-scoped,
 short-lived S3 credentials → hardened DuckDB. Every denial is written to the audit log.
-Not yet implemented: OIDC/SSO (M6), per-user catalog principals, namespace-level grants,
-row filters/column masks (unsupported), TLS termination (M6).
+Interactive requests use one Polaris principal per user (ADR-0035). Restricted schemas are readable by engineers and
+admins only (ADR-0086). Row filters and column masks are not supported.
 
 ## Environments
 `OLH_ENVIRONMENT` (dev/test/prod) is reserved for per-environment catalogs and bucket prefixes

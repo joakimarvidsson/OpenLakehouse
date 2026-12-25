@@ -56,7 +56,7 @@ def env_key(environment: str | None, table: str) -> str:
 
 
 def current_snapshots(tables: Iterable[str]) -> dict[str, SnapshotInfo]:
-    """Current snapshot of each ``ns.table`` (or ``<env>:ns.table``) through the reader catalog of its
+    """Current snapshot of each ``ns.table`` (or ``<env>:ns.table``) through the pipelines' catalog of its
     environment (one metadata load per table)."""
     from pyiceberg.exceptions import NoSuchNamespaceError, NoSuchTableError
 
@@ -65,7 +65,7 @@ def current_snapshots(tables: Iterable[str]) -> dict[str, SnapshotInfo]:
     out: dict[str, SnapshotInfo] = {}
     for t in tables:
         env, _, name = t.rpartition(":")
-        cat = get_catalog("read", env or "prod")
+        cat = get_catalog("write", env or "prod")  # readers cannot see restricted schemas (ADR-0086)
         try:
             snap = cat.load_table(name).current_snapshot()
         except (NoSuchTableError, NoSuchNamespaceError):
@@ -186,6 +186,7 @@ class Scheduler:
         self.lister = lister or list_landing
         self._last_sensor_check = None
         self._last_file_check = None
+        self._last_grants_check = None
         self._stop = threading.Event()
         self._wake = threading.Event()
         self._thread: threading.Thread | None = None
@@ -227,6 +228,7 @@ class Scheduler:
 
     def tick(self) -> None:
         self.last_tick = utcnow()
+        self._show_new_schemas()
         if self.runner.executor == "dagster":
             try:
                 self.runner.reconcile()
@@ -241,6 +243,19 @@ class Scheduler:
         self._refresh_dashboards()
         self._ask_questions()
         self._explain_failures()
+
+    def _show_new_schemas(self) -> None:
+        """While a schema is restricted, readers need a grant on every new one (ADR-0086)."""
+        from ..lakehouse.restricted import sync
+
+        now = utcnow()
+        if self._last_grants_check and (now - self._last_grants_check).total_seconds() < 60:
+            return
+        self._last_grants_check = now
+        try:
+            sync()
+        except Exception:  # noqa: BLE001 - Polaris may be restarting; schedules must go on
+            log.exception("could not update what readers may read")
 
     @staticmethod
     def _explain_failures() -> None:

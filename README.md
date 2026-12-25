@@ -86,7 +86,8 @@ See [ARCHITECTURE.md](ARCHITECTURE.md), the [ADRs](DECISIONS.md) and the
 
 Authorisation is enforced by the API, by the Polaris catalog (read-only vs. read-write principals)
 and by object storage (vended credentials scoped to a table and to read-only access). These
-controls are tested by bypassing the UI (`tests/e2e/test_02_security.py`). Row-level security and
+controls are tested by bypassing the UI (`tests/e2e/test_02_security.py`). Admins can restrict a schema to
+engineers and admins. Row-level security and
 column masking are **not** implemented. Report vulnerabilities per [SECURITY.md](SECURITY.md).
 
 ## Contributing

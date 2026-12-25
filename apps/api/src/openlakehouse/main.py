@@ -14,6 +14,7 @@ from sqlalchemy import select
 from . import __version__
 from .config import get_settings
 from .db import User, session_scope
+from .lakehouse import restricted
 from .lakehouse.polaris import bootstrap_lakehouse
 from .lakehouse.s3admin import ensure_mlflow_storage
 from .migrate import upgrade
@@ -173,7 +174,8 @@ def create_app(run_startup: bool = True) -> FastAPI:
     @app.exception_handler(ForbiddenError)
     async def _forbidden(request: Request, exc: ForbiddenError) -> JSONResponse:
         audit("catalog", "denied", None, f"{request.method} {request.url.path}", str(exc)[:500])
-        return JSONResponse({"detail": f"Catalog denied the operation: {exc}"}, status_code=403)
+        why = restricted.why_denied(request.url.path)
+        return JSONResponse({"detail": why or f"Catalog denied the operation: {exc}"}, status_code=403)
 
     return app
 

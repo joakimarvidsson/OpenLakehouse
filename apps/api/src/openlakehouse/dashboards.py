@@ -10,8 +10,8 @@ Security rules (enforced here, not in the UI):
 * Dashboard parameters are typed and bound as prepared-statement values (``$name`` in the SQL). They are
   never concatenated into SQL text.
 * Results are cached per widget and parameter values for a TTL; ``refreshed_by``/``refreshed_role`` record
-  who computed them. Every role reads the same catalog today (ADR-0014: reader/writer principals differ only
-  in write rights), so a cached result is not keyed by role; per-user grants (M6) will have to key it.
+  who computed them. Every role reads the same tables, so they share the results. While a schema is restricted
+  (ADR-0086) that is not so: viewers and analysts then get their own results, computed with the reader's rights.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ import math
 import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 
@@ -190,9 +190,16 @@ def resolve_params(defs: list[ParamDef], given: dict[str, Any] | None) -> dict[s
     return {d.name: coerce(d, given[d.name]) if d.name in given else d.default for d in defs}
 
 
-def params_key(values: dict[str, Any]) -> str:
+def params_key(values: dict[str, Any], readers: bool = False) -> str:
     canon = json.dumps({k: _jsonish(v) for k, v in sorted(values.items())}, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(canon.encode()).hexdigest()
+    return hashlib.sha256((canon + ("|readers" if readers else "")).encode()).hexdigest()
+
+
+def own_results(p: Principal) -> bool:
+    """Whether ``p`` must not get results that were computed with an engineer's rights (ADR-0086)."""
+    from .lakehouse import restricted
+
+    return not p.has_role("engineer") and bool(restricted.names())
 
 
 def _jsonish(v: Any) -> Any:
@@ -295,9 +302,9 @@ def _from_row(r: DashboardResult, cached: bool) -> WidgetResult:
     )
 
 
-def cached_results(dashboard: Dashboard, values: dict[str, Any], db: Any) -> dict[str, dict[str, Any]]:
+def cached_results(dashboard: Dashboard, values: dict[str, Any], db: Any, p: Principal) -> dict[str, dict[str, Any]]:
     """Latest stored result of every widget for these parameter values (also when expired; see ``expires_at``)."""
-    key = params_key(values)
+    key = params_key(values, own_results(p))
     ids = [w.id for w in dashboard.widgets]
     if not ids:
         return {}
@@ -327,8 +334,10 @@ def refresh(
     widget_ids: list[str] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Run (or reuse cached results of) the dashboard's widgets as ``p``. Returns ``{widget_id: result}``."""
+    from .lakehouse import restricted
+
     now = utcnow()
-    key = params_key(values)
+    key = params_key(values, own_results(p))
     out: dict[str, dict[str, Any]] = {}
     with session_scope() as db:
         d = db.get(Dashboard, dashboard_id)
@@ -364,6 +373,7 @@ def refresh(
                 if "Forbidden" in err or "not authorized" in err.lower():
                     status = "rejected"
                     audit("dashboard.refresh", "denied", p.username, f"dashboard {d.id} widget {w.id}", err[:500])
+                    err = restricted.why_denied(sql) or err
             if status != "ok":
                 errors += 1
             row = existing or DashboardResult(widget_id=w.id, params_key=key)
@@ -381,8 +391,12 @@ def refresh(
             db.flush()
             out[w.id] = _from_row(row, cached=False).as_dict()
         d.last_refreshed_at = now
-        d.last_refresh_error = f"{errors} widget(s) failed" if errors else None
+        if not own_results(p):  # being refused a restricted schema is no failure of the dashboard
+            d.last_refresh_error = f"{errors} widget(s) failed" if errors else None
         db.commit()
+    if p.has_role("engineer") and restricted.names():
+        # Viewers cannot refresh, so compute what they may see as well (ADR-0086).
+        refresh(dashboard_id, replace(p, role="analyst"), "read", values, force, widget_ids)
     return out
 
 

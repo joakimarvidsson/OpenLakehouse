@@ -126,6 +126,10 @@ Step 44 (ADR-0083): `_not_the_model` in `agent.py`, and "I can propose" counts a
 The full run on step 44 (51820790964, 31 cases): 89 of 93. The four misses ended in an offer that was not followed up.
 Release 1.6.0 dispatched 2026-12-25 (run 51831698570).
 Step 45 (ADR-0085): `ASKED`, `DO_IT` and `_insist` in `agent.py`.
+Cases that propose changes, on step 45 (51832229849): 35 of 36.
+Release 1.6.0 published 2026-12-25: tag, GitHub release and five images for amd64 and arm64 verified.
+Step 46 (ADR-0086): restricted schemas: `lakehouse/restricted.py`, table `restricted_schemas`, routes
+`/catalog/restricted-schemas`, `RestrictedSchemas.tsx`.
 Next (ROADMAP M9): see the list there.
 
 Release 1.2.0 published 2026-12-22 (tag `v1.2.0`, release run 51064567906).

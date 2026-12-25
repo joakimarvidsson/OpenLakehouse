@@ -114,12 +114,13 @@ def rank_tables(question: str, tables: list[tuple[str, str]], pinned: list[str],
 def list_all_tables() -> list[tuple[str, str]]:
     """Every (namespace, table) the read-only catalog lists."""
     from .lakehouse.catalog import get_catalog
+    from .lakehouse.restricted import visible_tables
 
     cat = get_catalog("read")
     out = []
     for ns in cat.list_namespaces():
         name = ".".join(ns)
-        out.extend((name, t[-1]) for t in cat.list_tables(name))
+        out.extend((name, t[-1]) for t in visible_tables(cat, name))
     return out
 
 

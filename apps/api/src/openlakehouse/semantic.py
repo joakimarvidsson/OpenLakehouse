@@ -64,10 +64,12 @@ def cosine(a: list[float], b: list[float]) -> float:
 
 def tables_of(cat: Any) -> list[dict[str, Any]]:
     """Every table the catalog client lists, with the text that describes it."""
+    from .lakehouse.restricted import visible_tables
+
     out = []
     for ns_t in cat.list_namespaces():
         ns = ".".join(ns_t)
-        for t in cat.list_tables(ns):
+        for t in visible_tables(cat, ns):
             name = t[-1]
             try:
                 tbl = cat.load_table(f"{ns}.{name}")

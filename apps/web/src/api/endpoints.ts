@@ -68,6 +68,7 @@ import type {
   Pipeline,
   ServiceAccount,
   Project,
+  RestrictedSchema,
   ProjectTemplate,
   QualityCheck,
   FailingPipeline,
@@ -125,6 +126,10 @@ export const api = {
   namespaces: (env?: string) => request<Namespace[]>("/catalog/namespaces", { query: { environment: envQuery(env) } }),
   createNamespace: (body: { name: string; properties?: Record<string, string> }, env?: string) =>
     request<Namespace>("/catalog/namespaces", { method: "POST", body, query: { environment: envQuery(env) } }),
+  restrictedSchemas: () => request<RestrictedSchema[]>("/catalog/restricted-schemas"),
+  restrictSchema: (ns: string, reason: string) =>
+    request<RestrictedSchema[]>(`/catalog/restricted-schemas/${enc(ns)}`, { method: "PUT", body: { reason } }),
+  unrestrictSchema: (ns: string) => request<RestrictedSchema[]>(`/catalog/restricted-schemas/${enc(ns)}`, { method: "DELETE" }),
   tables: (ns: string, env?: string) =>
     request<TableRef[]>(`/catalog/namespaces/${enc(ns)}/tables`, { query: { environment: envQuery(env) } }),
   table: (ns: string, table: string, env?: string) =>

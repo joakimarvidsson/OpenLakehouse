@@ -8,6 +8,7 @@ import { ApiTokensTab } from "../components/ApiTokens";
 import { ConnectedAppsTab } from "../components/ConnectedApps";
 import { useCapabilities } from "../components/Capability";
 import { ServiceList } from "../components/Health";
+import { RestrictedSchemas } from "../components/RestrictedSchemas";
 import { Card, EmptyState, KeyValues, LayerBadge, PageHeader, QueryView, StatusChip, Tabs } from "../components/ui";
 import { hasRole, useUser } from "../lib/auth";
 import { fmtDate, fmtRelative } from "../lib/format";
@@ -309,7 +310,7 @@ function CapabilitiesTab() {
   );
 }
 
-function CatalogsTab() {
+function CatalogsTab({ isAdmin, isEngineer }: { isAdmin: boolean; isEngineer: boolean }) {
   const schema = useQuery({ queryKey: ["sql-schema", "prod"], queryFn: () => api.sqlSchema(), staleTime: 60_000 });
   const nss = useQuery({ queryKey: ["namespaces", "prod"], queryFn: () => api.namespaces() });
   const byLayer = useMemo(() => {
@@ -345,6 +346,7 @@ function CatalogsTab() {
         </QueryView>
         <p className="muted small">Namespace prefixes: brz_ (bronze), slv_ (silver), gld_ (gold), plt_ (platform), sbx_ (sandbox).</p>
       </Card>
+      {isEngineer && <RestrictedSchemas canEdit={isAdmin} />}
     </div>
   );
 }
@@ -380,7 +382,7 @@ export default function SettingsPage() {
         {tab === "apps" && <ConnectedAppsTab />}
         {tab === "health" && <HealthTab />}
         {tab === "capabilities" && <CapabilitiesTab />}
-        {tab === "catalogs" && <CatalogsTab />}
+        {tab === "catalogs" && <CatalogsTab isAdmin={isAdmin} isEngineer={isEngineer} />}
       </div>
     </div>
   );

@@ -257,6 +257,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "security",
+        "Restricted schemas",
+        "implemented",
+        "M9",
+        "Admins hide the tables of a schema from viewers and analysts; enforced by the catalog for every engine "
+        "(ADR-0086)",
+    ),
+    _c(
+        "security",
         "Row-level security / column masking",
         "unsupported",
         "-",
