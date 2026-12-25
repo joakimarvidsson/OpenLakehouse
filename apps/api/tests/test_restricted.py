@@ -120,7 +120,7 @@ def test_only_admins_restrict_and_the_answer_says_if_it_is_in_force(client, pola
         assert client.delete(f"{url}/gld_hr").status_code == 403
     assert client.as_("ana", "analyst").get(url).status_code == 403
     root = client.as_("root", "admin")
-    assert root.put(f"{url}/other", json={}).status_code == 422
+    assert root.put(f"{url}/Not-a-schema", json={}).status_code == 422
     assert root.delete(f"{url}/gld_hr").status_code == 404
     r = root.put(f"{url}/gld_hr", json={"reason": "Salaries"})
     assert r.status_code == 200, r.text
@@ -140,6 +140,8 @@ def test_only_admins_restrict_and_the_answer_says_if_it_is_in_force(client, pola
     restricted.sync()  # what the scheduler does every minute
     assert all(x["enforced"] for x in root.get(url).json())
     assert root.delete(f"{url}/gld_markets").status_code == 200
+    assert root.put(f"{url}/mdl_hr", json={}).status_code == 200  # where the SQL models of a project write
+    assert root.delete(f"{url}/mdl_hr").status_code == 200
     assert polaris.readable() == {"gld_markets"}
 
 

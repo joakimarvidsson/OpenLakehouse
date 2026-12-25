@@ -6,12 +6,26 @@ import re
 import time
 import uuid
 from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import quote
 
 import httpx
 
 _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
+
+
+PROJECT_FILE = "openlakehouse.json"
+
+
+def read_project_folder(root: Path) -> dict[str, str]:
+    """The files of a project in ``root`` by path; anything else there, such as ``.git``, is not read."""
+    if not (root / PROJECT_FILE).is_file():
+        raise FileNotFoundError(f"{root / PROJECT_FILE} not found: choose the folder that contains it")
+    found = [root / PROJECT_FILE]
+    for pattern in ("models/*.sql", "models/*.json", "dashboards/*/*.sql", "dashboards/*/dashboard.json"):
+        found += sorted(root.glob(pattern))
+    return {f.relative_to(root).as_posix(): f.read_bytes().decode("utf-8") for f in found}
 
 
 def _seg(value: str) -> str:
@@ -235,6 +249,35 @@ class Client:
 
     def run_logs(self, run_id: str) -> list[dict[str, Any]]:
         return self._request("GET", f"/pipelines/runs/{run_id}/logs")
+
+    def export_project(self, project: str, folder: str | Path, prune: bool = False) -> dict[str, list[str]]:
+        """Write a project's SQL models and dashboards to ``folder`` as text files, for example in a Git checkout.
+        Files there that the project no longer has are returned as ``left_over``, and deleted with ``prune``."""
+        files = self._request("GET", f"/projects/{_seg(project)}/files")["files"]
+        root = Path(folder)
+        for path in files:  # what a server names must stay inside the folder
+            if PurePosixPath(path).is_absolute() or ".." in PurePosixPath(path).parts or "\\" in path or ":" in path:
+                raise ValueError(f"refusing to write {path!r}")
+        old = read_project_folder(root) if (root / PROJECT_FILE).exists() else {}
+        for path, body in files.items():
+            target = root / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if old.get(path) != body:
+                target.write_text(body, encoding="utf-8", newline="\n")
+        left = sorted(set(old) - set(files))
+        for path in left if prune else []:
+            (root / path).unlink()
+        return {"written": sorted(p for p in files if old.get(p) != files[p]), "left_over": left}
+
+    def import_project(self, project: str, folder: str | Path, apply: bool = False) -> dict[str, Any]:
+        """What importing ``folder`` would change in the project; with ``apply`` (engineer+) also change it. Nothing is
+        deleted, tables are not built, and what is replaced can be restored in the workspace."""
+        files, url = read_project_folder(Path(folder)), f"/projects/{_seg(project)}/files"
+        plan = self._request("POST", url, json={"files": files})
+        if not apply:
+            return plan
+        body = {"files": files, "dry_run": False, "expected_state": plan["state"]}
+        return self._request("POST", url, json=body)
 
     def close(self) -> None:
         self._http.close()

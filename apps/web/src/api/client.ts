@@ -184,6 +184,12 @@ export async function streamRequest(
   flush(true);
 }
 
+/** GETs a file as a Blob plus the server-suggested filename. */
+export async function downloadFile(path: string, fallbackName: string): Promise<{ blob: Blob; filename: string }> {
+  const res = await rawRequest(path, {});
+  return { blob: await res.blob(), filename: filenameFromDisposition(res.headers.get("Content-Disposition")) ?? fallbackName };
+}
+
 /** POSTs and returns the response as a Blob plus the server-suggested filename. */
 export async function download(
   path: string,
