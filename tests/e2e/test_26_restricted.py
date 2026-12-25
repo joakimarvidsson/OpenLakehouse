@@ -18,14 +18,19 @@ def _sql(api: Api, sql: str, engine: str = "duckdb") -> httpx.Response:
     return api.post("/sql/execute", json={"sql": sql, "engine": engine})
 
 
+def _table(eng: Api, name: str, columns: str, values: str) -> None:
+    """DuckDB cannot run CREATE TABLE AS on Iceberg while its access to local files is switched off."""
+    _sql(eng, f"DROP TABLE IF EXISTS {name}")
+    for sql in (f"CREATE TABLE {name} ({columns})", f"INSERT INTO {name} VALUES {values}"):
+        r = _sql(eng, sql)
+        assert r.status_code == 200, r.text
+
+
 @pytest.fixture(scope="module")
 def secret(users):
     eng, admin = users["engineer"], users["admin"]
     assert eng.post("/catalog/namespaces", json={"name": NS}).status_code in (201, 409)
-    assert (
-        _sql(eng, f"CREATE TABLE IF NOT EXISTS lakehouse.{NS}.pay AS SELECT 'ann' AS who, 4242 AS pay").status_code
-        == 200
-    )
+    _table(eng, f"lakehouse.{NS}.pay", "who VARCHAR, pay INTEGER", "('ann', 4242)")
     assert _sql(users["analyst"], f"SELECT pay FROM lakehouse.{NS}.pay").json()["rows"] == [[4242]]
     got = admin.ok("PUT", f"/catalog/restricted-schemas/{NS}", json={"reason": "e2e"})
     assert [r["enforced"] for r in got if r["name"] == NS] == [True]
@@ -77,8 +82,7 @@ def test_engineers_read_it_and_new_schemas_are_open(users, secret):
     assert _sql(eng, f"SELECT pay FROM {secret}").json()["rows"] == [[4242]]
     name = "sbx_e2e_open"
     assert eng.post("/catalog/namespaces", json={"name": name}).status_code in (201, 409)
-    assert _sql(eng, f"CREATE OR REPLACE TABLE lakehouse.{name}.t AS SELECT 7 AS n").status_code in (200, 400)
-    assert _sql(eng, f"CREATE TABLE IF NOT EXISTS lakehouse.{name}.t AS SELECT 7 AS n").status_code == 200
+    _table(eng, f"lakehouse.{name}.t", "n INTEGER", "(7)")
     assert _sql(users["analyst"], f"SELECT n FROM lakehouse.{name}.t").json()["rows"] == [[7]]
     _sql(eng, f"DROP TABLE lakehouse.{name}.t")
 
