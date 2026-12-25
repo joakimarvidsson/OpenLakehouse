@@ -101,7 +101,8 @@ MAX_SAME_CALL = 4  # then the model has to answer from what it has
 # An answer that only offers to propose something, or tells the user to call a tool (ADR-0078).
 OFFER = re.compile(
     r"\b(would you like|do you want|shall i|should i|if so|confirm|let me know)\b[^.?!]*\bpropos|\bpropose_[a-z]+"
-    r"|\byou('ll| will) (need|have) to approve", re.I
+    r"|\byou('ll| will) (need|have) to approve",
+    re.I,
 )
 # An answer that says the agent changed something, which it never does (ADR-0081).
 CLAIM = re.compile(
@@ -367,7 +368,7 @@ ENGINEER_DRAFTS: dict[str, tuple[str, Callable[[Principal, dict[str, Any]], dict
     ),
     "propose_table_docs": (
         "table_docs",
-        drafts.check_table_docs,
+        drafts.draft_table_docs,
         "Proposed. The descriptions are saved only if the user confirms them.",
     ),
 }
@@ -569,9 +570,7 @@ def _usage_note(p: Principal, args: dict[str, Any], result: dict[str, Any]) -> s
                 f"\nThere is no such table, but {name} is a column of {', '.join(found[:10])}. If the user means the "
                 f"column, call table_usage for the table they name, with column={name}."
             )
-        return (
-            "\nThere is no such table. Find its namespace and name with find_tables, then call table_usage again."
-        )
+        return "\nThere is no such table. Find its namespace and name with find_tables, then call table_usage again."
     if not result.get("used_by"):
         what = f"column {args['column']} of {result['table']}" if args.get("column") else f"table {result['table']}"
         return (
@@ -579,6 +578,25 @@ def _usage_note(p: Principal, args: dict[str, Any], result: dict[str, Any]) -> s
             "outside are not tracked, so do not call it safe to drop."
         )
     return ""
+
+
+def _pipeline_note(p: Principal, query: str) -> str:
+    """A table search for the name of a pipeline (ADR-0083): "run daily_orders" is not a question about a table."""
+
+    def plain(s: str) -> str:
+        return " ".join(re.findall(r"[a-z0-9]+", s.lower()))
+
+    res = mcp.call_tool(p, {"name": "list_pipelines", "arguments": {}})
+    if res["isError"]:
+        return ""
+    names = [x["name"] for x in res["structuredContent"]["pipelines"] if plain(x["name"]) == plain(query)]
+    if not names:
+        return ""
+    if p.has_role("engineer"):
+        todo = "call propose_pipeline_run"
+    else:
+        todo = f"say that you cannot start it for a user with the role {p.role} and that an engineer can; show no rows"
+    return f"\n{names[0]} is a pipeline, not a table. If the user asked to run or start it, {todo}."
 
 
 def _query_hint(p: Principal, error: str, sql: str) -> str:
@@ -617,6 +635,10 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> tuple[st
         text += "\nThis result holds no values: nothing matched. Tell the user that there is no such data."
     elif not res["isError"] and name == "run_sql":
         text += _one_row(res["structuredContent"])
+        if lost := drafts.lost_groups(str(args.get("sql") or "")):
+            text += f"\nThese rows do not say which {', '.join(lost)} they are for: add it to the SELECT list."
+    if not res["isError"] and name in ("find_tables", "search_catalog"):
+        text += _pipeline_note(p, str(args.get("query") or ""))
     if not res["isError"] and name == "table_usage":
         text += _usage_note(p, args, res["structuredContent"])
     if len(text) > RESULT_CHARS:

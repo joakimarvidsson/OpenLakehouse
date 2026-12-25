@@ -158,6 +158,7 @@ Done (ADR-0070): scheduled answers on the home page, and schedules the assistant
 Done (ADR-0071): failed runs explained without asking. Tests: `test_failures.py`, `RunDetail.test.tsx`, e2e `test_04`.
 Done (ADR-0072): failing pipelines in one list. Tests: `test_failing_pipelines.py`, `FailingPipelines.test.tsx`.
 Done (ADR-0073): fixes for failed SQL models. Tests: `test_agent_models.py`, `RunDetail.test.tsx`.
+Done (ADR-0083): totals without their group, column text in a table comment, pipelines mistaken for tables. Tests: `test_evals.py`.
 Done (ADR-0082): usage lookups say what they do not know. Tests: `test_evals.py`.
 Done (ADR-0081): no claims of changes without a proposal. Tests: `test_agent.py`, `test_agent_dashboards.py`.
 Done (ADR-0080): the agent knows today's date. Tests: `test_agent_warm.py`.
