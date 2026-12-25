@@ -176,8 +176,7 @@ def restrict_schema(
 ) -> list[RestrictedOut]:
     """Hide the tables of a schema from viewers and analysts, for every engine and in every environment. The schema
     need not exist yet, so that it can be restricted before data is loaded."""
-    if not NS_PREFIX.match(ns) or len(ns) > 63:
-        raise HTTPException(422, "Namespace must match (brz|slv|gld|plt|sbx)_<name> in lowercase")
+    _ident(ns)
     row = db.get(RestrictedSchema, ns)
     if row is None:
         db.add(RestrictedSchema(name=ns, reason=body.reason.strip(), created_by=p.username))

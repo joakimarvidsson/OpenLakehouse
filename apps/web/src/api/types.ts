@@ -202,6 +202,13 @@ export interface Namespace {
   restricted?: boolean;
 }
 
+export interface ProjectImport {
+  applied: boolean;
+  state: string;
+  changes: { kind: "model" | "dashboard"; name: string; action: "create" | "update" | "unchanged" | "only_here"; changes: string[] }[];
+  ignored: string[];
+}
+
 export interface RestrictedSchema {
   name: string;
   reason: string;

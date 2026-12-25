@@ -1,5 +1,5 @@
 import { envQuery } from "../lib/environment";
-import { download, request, streamRequest, type ServerEvent } from "./client";
+import { download, downloadFile, request, streamRequest, type ServerEvent } from "./client";
 import type {
   ApiToken,
   ActionRequest,
@@ -68,6 +68,7 @@ import type {
   Pipeline,
   ServiceAccount,
   Project,
+  ProjectImport,
   RestrictedSchema,
   ProjectTemplate,
   QualityCheck,
@@ -226,6 +227,9 @@ export const api = {
     request<TableMaintenance>(`${tablePath(ns, table)}/maintenance`, { query: { environment: envQuery(env) } }),
 
   sqlModels: (project: string) => request<SqlModel[]>(`/projects/${enc(project)}/models`),
+  projectZip: (project: string) => downloadFile(`/projects/${enc(project)}/files.zip`, `${project}.zip`),
+  importProject: (project: string, body: { files: Record<string, string>; dry_run: boolean; expected_state?: string }) =>
+    request<ProjectImport>(`/projects/${enc(project)}/files`, { method: "POST", body }),
   sqlModelGraph: (project: string) => request<SqlModelGraph>(`/projects/${enc(project)}/models-graph`),
   createSqlModel: (
     project: string,

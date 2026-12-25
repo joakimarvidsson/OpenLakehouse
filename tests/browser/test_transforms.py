@@ -82,3 +82,24 @@ def test_undo_a_change_and_bring_back_a_deleted_model(page: Page, admin_password
     page.get_by_test_id("model-delete").click()
     page.get_by_test_id("deleted-restore").click()
     expect(page.get_by_test_id("model-row").filter(has_text="undo_me")).to_have_count(1)
+
+
+def test_import_a_folder(page: Page, admin_password, project, tmp_path):
+    """The browser gives a chosen folder with the paths of its files (ADR-0087)."""
+    root = tmp_path / "checkout" / "lake"
+    (root / "models").mkdir(parents=True)
+    (root / "models" / "from_git.sql").write_text("SELECT 1 AS n\n")
+    (tmp_path / "checkout" / "README.md").write_text("not a model")
+    files = project["api"].get(f"/projects/{project['name']}/files").json()["files"]
+    (root / "openlakehouse.json").write_text(files["openlakehouse.json"])
+
+    login(page, ADMIN, admin_password)
+    page.get_by_test_id("nav-transforms").click()
+    page.get_by_test_id("transforms-project").select_option(project["name"])
+    page.get_by_test_id("project-import").set_input_files(str(tmp_path / "checkout"))
+    expect(page.get_by_test_id("project-import-dialog")).to_contain_text("New: model from_git")
+    page.get_by_test_id("project-import-apply").click()
+    expect(page.get_by_test_id("model-row").filter(has_text="from_git")).to_have_count(1)
+    with page.expect_download() as got:
+        page.get_by_test_id("project-export").click()
+    assert got.value.suggested_filename.endswith(".zip")

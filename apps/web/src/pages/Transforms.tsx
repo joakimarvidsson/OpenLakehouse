@@ -6,6 +6,7 @@ import { api } from "../api/endpoints";
 import type { Project, Run, SqlModel, SqlModelPreview } from "../api/types";
 import { Deleted, History } from "../components/History";
 import { Icon } from "../components/Icon";
+import { ProjectFiles } from "../components/ProjectFiles";
 import { ResultTable } from "../components/ResultTable";
 import { Card, EmptyState, PageHeader, QueryView } from "../components/ui";
 import { hasRole, useUser } from "../lib/auth";
@@ -446,6 +447,7 @@ export default function TransformsPage() {
           onRestored={restored}
         />
       )}
+      {project && canPreview && <ProjectFiles key={project} project={project} canEdit={canEdit} />}
     </div>
   );
 }

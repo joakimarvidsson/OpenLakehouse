@@ -339,6 +339,30 @@ def dashboard_versions(dashboard_id: str, p: Analyst, db: DB) -> list[dict[str, 
     return versions.history(db, "dashboard", d.id, versions.dashboard_content(d))
 
 
+def set_content(db: Session, d: Dashboard, c: dict[str, Any], p: Principal) -> None:
+    """Check ``c`` (as ``versions.dashboard_content`` makes it) and make it the content of ``d``, without committing."""
+    names = {x.name for x in dash.parse_params([ParamDef.model_validate(x) for x in c["parameters"]])}
+    for w in c["widgets"]:  # a saved query can be gone by now, for example
+        _check_widget(db, WidgetIn.model_validate({k: w[k] for k in WidgetIn.model_fields}), p, names)
+    next_refresh = _cron(c["refresh_cron"], c["refresh_timezone"])
+    old = {w.id: w for w in d.widgets}
+    for k in versions.DASHBOARD_FIELDS:
+        setattr(d, k, c[k])
+    d.next_refresh_at = next_refresh
+    rows = []
+    for want in c["widgets"]:
+        row = old.get(want["id"]) or DashboardWidget()
+        if any(getattr(row, k) != want[k] for k in versions.WIDGET_FIELDS):
+            for k in versions.WIDGET_FIELDS:
+                setattr(row, k, want[k])
+            row.updated_at = utcnow()
+            if want["id"] in old:  # cached results of the other version
+                db.execute(delete(DashboardResult).where(DashboardResult.widget_id == row.id))
+        rows.append(row)
+    d.widgets = rows
+    db.add(d)
+
+
 @router.post("/dashboards/{dashboard_id}/versions/{version_id}/restore")
 def restore_dashboard(dashboard_id: str, version_id: str, p: Analyst, db: DB) -> dict[str, Any]:
     """Make an earlier version the current one; what it replaces becomes a version too. Also for a deleted dashboard."""
@@ -356,27 +380,8 @@ def restore_dashboard(dashboard_id: str, version_id: str, p: Analyst, db: DB) ->
     before = versions.dashboard_content(d) if d else None
     if before == c:
         raise HTTPException(409, "The dashboard already is this version")
-    names = {x.name for x in dash.parse_params([ParamDef.model_validate(x) for x in c["parameters"]])}
-    for w in c["widgets"]:  # a saved query can be gone by now, for example
-        _check_widget(db, WidgetIn.model_validate({k: w[k] for k in WidgetIn.model_fields}), p, names)
-    next_refresh = _cron(c["refresh_cron"], c["refresh_timezone"])
     d = d or Dashboard(id=dashboard_id)
-    old = {w.id: w for w in d.widgets}
-    for k in versions.DASHBOARD_FIELDS:
-        setattr(d, k, c[k])
-    d.next_refresh_at = next_refresh
-    rows = []
-    for want in c["widgets"]:
-        row = old.get(want["id"]) or DashboardWidget()
-        if any(getattr(row, k) != want[k] for k in versions.WIDGET_FIELDS):
-            for k in versions.WIDGET_FIELDS:
-                setattr(row, k, want[k])
-            row.updated_at = utcnow()
-            if want["id"] in old:  # cached results of the other version
-                db.execute(delete(DashboardResult).where(DashboardResult.widget_id == row.id))
-        rows.append(row)
-    d.widgets = rows
-    db.add(d)
+    set_content(db, d, c, p)
     if before is not None:
         versions.keep_dashboard(db, before, d, "restore", p.username)
     d.updated_at = utcnow()

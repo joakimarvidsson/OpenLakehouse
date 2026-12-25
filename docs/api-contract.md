@@ -206,6 +206,10 @@ Roles: viewer+ read; analyst+ create, edit/delete their own, refresh any; engine
   `POST /dashboards/{id}/versions/{vid}/restore` → `Dashboard`, also for a deleted one; 409 if it already is that version.
   `GET /deleted-dashboards` → `[{id, name, version_id, deleted_by, deleted_at}]`. The same for SQL models (engineer+):
   `/projects/{p}/models/{name}/versions[/{vid}/restore]` and `/projects/{p}/deleted-models`.
+- `GET /projects/{p}/files` (analyst+) → `{project, state, files:{path: text}}`, and `/projects/{p}/files.zip` with the same files
+  (ADR-0087). `POST /projects/{p}/files` (engineer+) `{files, dry_run:true, expected_state?}` → `{project, applied, state,
+  changes:[{kind:"model"|"dashboard", name, action:"create"|"update"|"unchanged"|"only_here", changes:[string]}], ignored:[path]}`.
+  All or nothing is saved and nothing is deleted; 409 if the project is no longer in `expected_state`.
 - `GET /dashboards/{id}/results?params=<JSON object>` (viewer+) → `{dashboard_id, params, last_refreshed_at,
   results:{<widget id>: Result}}` — cached results only, never runs SQL.
 - `POST /dashboards/{id}/refresh` (analyst+; viewers 403) `{params?:{}, force?:true, widget_ids?:[...]}` → same shape.
