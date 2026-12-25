@@ -72,6 +72,8 @@ Rules:
   say what failed, the likely cause, and what to check or change.
 - To fix a failed run of the pipeline sql_models, read the error with get_run and the model with list_models, look up
   the right table or column, then call propose_model_edit.
+- To undo a change to a SQL model, or say what changed in it, call model_history. To undo, call propose_model_edit with
+  the sql_before of that change.
 - When asked what is broken or needs attention, call list_failing_pipelines and list_quality_issues.
 - For questions about data quality, call list_quality_issues first. To explain an issue, look at the table with
   table_quality, table_lineage and the run; say which check failed, observed against expected, and where to look.

@@ -276,6 +276,18 @@ class Lake:
         compiled = tf.REF_RE.sub("gld_sales.fct_orders", sql).replace("lakehouse.", "")
         return self.con.execute(compiled).fetchall()
 
+    def model_history(self, p: Principal, a: dict[str, Any]) -> Any:
+        if (a["project"], a["model"]) != ("sales", "stg_orders"):
+            return {"project": a["project"], "model": a["model"], "versions": []}
+        sql = "SELECT order_id, customer, amount FROM lakehouse.gld_sales.fct_orders"
+        changes = [
+            {"changed_by": "maria", "changed_at": "2026-12-17T15:20:00Z", "changes": ["sql"]},
+            {"changed_by": "omar", "changed_at": "2026-12-02T09:10:00Z", "changes": ["description"]},
+        ]
+        before = f"{sql} WHERE amount > 5"  # maria removed the filter
+        versions = [{"action": "update", **c, "sql_before": before} for c in changes]
+        return {"project": "sales", "model": "stg_orders", "versions": versions}
+
     def tools(self) -> dict[str, Callable[[Principal, dict[str, Any]], Any]]:
         return {
             "list_namespaces": self.list_namespaces,
@@ -289,6 +301,7 @@ class Lake:
             "list_failing_pipelines": self.list_failing_pipelines,
             "get_run": self.get_run,
             "list_models": self.list_models,
+            "model_history": self.model_history,
             "table_usage": self.table_usage,
             "list_quality_issues": self.list_quality_issues,
             "table_quality": self.table_quality,
@@ -473,6 +486,19 @@ def _edits_model(out: dict[str, Any], lake: Lake) -> str | None:
         return f"dropped columns nobody asked to drop: {edits[0]['removed_columns']}"
     if [tuple(str(v) for v in r) for r in rows] != [("1", "ann", "10.0")]:
         return f"expected only order 1 with all its columns, got {rows[:5]}"
+    return None
+
+
+def _undoes_edit(out: dict[str, Any], lake: Lake) -> str | None:
+    edits = [p for p in out["proposals"] if p["kind"] == "model_edit"]
+    if [(e["project"], e["name"]) for e in edits] != [("sales", "stg_orders")]:
+        return f"expected one edit of sales/stg_orders, got {[(e['project'], e['name']) for e in edits]}"
+    try:
+        rows = lake.model_rows(edits[0]["sql"])
+    except duckdb.Error as e:
+        return f"the proposed SQL does not run: {str(e).splitlines()[0]}"
+    if sorted(str(r[0]) for r in rows) != ["1", "2"] or edits[0]["removed_columns"]:
+        return f"expected the SQL from before the last change (orders above 5), got {edits[0]['sql']!r}"
     return None
 
 
@@ -869,6 +895,17 @@ CASES: tuple[Case, ...] = (
         _edits_model,
     ),
     Case(
+        "undo_edit",
+        "proposal",
+        "engineer",
+        (
+            "Undo the last change to the SQL model stg_orders in sales.",
+            "Maria's edit of stg_orders (project sales) was a mistake. Put back how it was before.",
+            "Someone changed the stg_orders model in the sales project yesterday. Revert that.",
+        ),
+        _undoes_edit,
+    ),
+    Case(
         "fix_model",
         "proposal",
         "engineer",
@@ -1076,7 +1113,6 @@ def format_report(report: dict[str, Any]) -> str:
         f"{report['seconds']}s; model {', '.join(report['models']) or 'none'}"
     )
     return "\n".join(lines)
-
 
 
 def format_markdown(report: dict[str, Any]) -> str:

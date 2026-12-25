@@ -199,6 +199,11 @@ Roles: viewer+ read; analyst+ create, edit/delete their own, refresh any; engine
     "min"|"max"|"count", stacked}`; `Widget = WidgetIn & {id, saved_query_name, updated_at}`
   - `Param = {name:[a-z][a-z0-9_]{0,31}, type:"string"|"number"|"integer"|"date"|"boolean", label?, default?, options?}`;
     widget SQL references parameters as `$name`; values are bound by the engine (prepared statement), never spliced.
+- `GET /dashboards/{id}/versions` (those who may edit it) → `[{id, action:"update"|"delete"|"restore", changed_by, changed_at,
+  changes:[string], written_by, written_at, content}]`: what it was before each change, latest first, at most 50 (ADR-0084).
+  `POST /dashboards/{id}/versions/{vid}/restore` → `Dashboard`, also for a deleted one; 409 if it already is that version.
+  `GET /deleted-dashboards` → `[{id, name, version_id, deleted_by, deleted_at}]`. The same for SQL models (engineer+):
+  `/projects/{p}/models/{name}/versions[/{vid}/restore]` and `/projects/{p}/deleted-models`.
 - `GET /dashboards/{id}/results?params=<JSON object>` (viewer+) → `{dashboard_id, params, last_refreshed_at,
   results:{<widget id>: Result}}` — cached results only, never runs SQL.
 - `POST /dashboards/{id}/refresh` (analyst+; viewers 403) `{params?:{}, force?:true, widget_ids?:[...]}` → same shape.
