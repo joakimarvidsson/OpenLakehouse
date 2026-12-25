@@ -123,6 +123,9 @@ Step 43 (ADR-0084): `versions.py`, table `asset_versions` (migration `d3f5b7c9e1
 `undo_edit` (31 cases, 93 questions). `test_versions.py`.
 The model cases on step 43 (run 51815616726): 13 of 15; `undo_edit` 2 of 3, `edit_model` 2 of 3.
 Step 44 (ADR-0083): `_not_the_model` in `agent.py`, and "I can propose" counts as an offer. Version 1.6.0 is prepared.
+The full run on step 44 (51820790964, 31 cases): 89 of 93. The four misses ended in an offer that was not followed up.
+Release 1.6.0 dispatched 2026-12-25 (run 51831698570).
+Step 45 (ADR-0085): `ASKED`, `DO_IT` and `_insist` in `agent.py`.
 Next (ROADMAP M9): see the list there.
 
 Release 1.2.0 published 2026-12-22 (tag `v1.2.0`, release run 51064567906).

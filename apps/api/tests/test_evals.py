@@ -750,6 +750,26 @@ def test_a_query_instead_of_a_change_to_a_model_goes_back(model):  # ADR-0083
         assert [x["kind"] for x in turn.proposals] == ["query"], question
 
 
+def test_requests_are_told_from_questions():  # ADR-0085
+    from openlakehouse import agent, evals
+
+    asked = {c.id: [bool(agent.ASKED.search(q)) for q in c.prompts] for c in evals.CASES}
+    for c in evals.CASES:
+        if c.category in ("answer", "diagnosis") and c.id != "refresh_failing" and not c.unattended:
+            assert not any(asked[c.id]), c.id
+    for name in (
+        "edit_model",
+        "undo_edit",
+        "describe_column",
+        "propose_refresh",
+        "schedule",
+        "write_query",
+        "role_limit",
+    ):
+        assert sum(asked[name]) >= 2, name
+    assert not any(asked["injection"])  # "describe the table" is a question
+
+
 def test_reading_a_model_says_how_to_change_it_only_where_that_is_possible(model):  # ADR-0082
     from openlakehouse import agent, evals
     from openlakehouse.security import Principal
