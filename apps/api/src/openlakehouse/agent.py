@@ -111,6 +111,8 @@ CLAIM = re.compile(
     r"triggered|refreshed|reloaded|renamed)\b",
     re.I,
 )
+# "per country", "by customer country", "for each month": what the rows should be about, in one word or two.
+PER = re.compile(r"\b(?:per|by|for each|for every)\s+(\w{3,})(?:\s+(\w{3,}))?", re.I)
 NOTHING_DONE = (
     "That is not so: you changed nothing and proposed nothing. If I asked for a change, propose it now with the tool. "
     "If you have no tool for it, say that you cannot do it. If I did not ask for a change, answer again without that "
@@ -580,6 +582,50 @@ def _usage_note(p: Principal, args: dict[str, Any], result: dict[str, Any]) -> s
     return ""
 
 
+def _asked_group(p: Principal, question: str, sql: str) -> str:
+    """The user asked for something per country, and the query groups by something else (ADR-0083). Only said when a
+    table has a column of that name; one catalog search at most for each word."""
+    try:
+        tree = sqlglot.parse_one(sql, read="duckdb")
+    except sqlglot.errors.SqlglotError:
+        return ""
+    if not tree.args.get("group"):
+        return ""
+    used = set(re.findall(r"[a-z0-9]+", sql.lower().replace("_", " ")))
+    for m in PER.finditer(question):
+        for word in (w.lower() for w in m.groups() if w):
+            if used & {word, word + "s", word.removesuffix("s")}:
+                continue
+            if found := _tables_with(p, word):
+                return (
+                    f"the user asked for it per {word}, and this query does not use that column. It is in "
+                    f"{', '.join(found[:10])}: join that table and group by {word}"
+                )
+    return ""
+
+
+def _nothing_matched(p: Principal, sql: str) -> str:
+    """What to say about a query without values. A filter on text may look in the wrong table (ADR-0083): the customer
+    is not called Sweden, but another table says who lives there."""
+    done = "Tell the user that there is no such data."
+    try:
+        tree = sqlglot.parse_one(sql, read="duckdb")
+    except sqlglot.errors.SqlglotError:
+        tree = None
+    if tree is not None:
+        read = {f"{t.db}.{t.name}".lower() for t in tree.find_all(exp.Table)}
+        for f in tree.find_all(exp.EQ, exp.Like, exp.ILike):
+            if isinstance(f.expression, exp.Literal) and f.expression.is_string and (c := f.this.find(exp.Column)):
+                other = [t for t in _tables_with(p, c.name) if t.removeprefix("lakehouse.").lower() not in read]
+                if other:
+                    done = (
+                        f"{', '.join(other[:10])} also has the column {c.name}. If what the user named could be a "
+                        "value there, look at that table and join it. If not, tell the user that there is no such data."
+                    )
+                break
+    return f"\nThis result holds no values: nothing matched. {done}"
+
+
 def _pipeline_note(p: Principal, query: str) -> str:
     """A table search for the name of a pipeline (ADR-0083): "run daily_orders" is not a question about a table."""
 
@@ -596,7 +642,10 @@ def _pipeline_note(p: Principal, query: str) -> str:
         todo = "call propose_pipeline_run"
     else:
         todo = f"say that you cannot start it for a user with the role {p.role} and that an engineer can; show no rows"
-    return f"\n{names[0]} is a pipeline, not a table. If the user asked to run or start it, {todo}."
+    return (
+        f"\n{names[0]} is a pipeline, not a table. To say how its runs went, call list_runs with it. "
+        f"If the user asked to run or start it, {todo}."
+    )
 
 
 def _query_hint(p: Principal, error: str, sql: str) -> str:
@@ -617,7 +666,11 @@ def _query_hint(p: Principal, error: str, sql: str) -> str:
     return f"\nTables that have a column {column}: {', '.join(found[:10])}. Join one if it holds what you need."
 
 
-def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> tuple[str, bool]:
+def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn, question: str = "") -> tuple[str, bool]:
+    sql = str(args.get("sql") or "")
+    if name == "propose_query" and {"tool": name, "arguments": args, "ok": False} not in turn.steps:
+        if other := _asked_group(p, question, sql):
+            return f"Error: {other}. If this is right as it is, propose exactly the same query again", False
     if name.startswith("propose_"):
         text = _propose(p, name, args, turn)
         ok = not text.startswith("Error")
@@ -632,11 +685,13 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> tuple[st
     if res["isError"] and name == "run_sql":
         text += _query_hint(p, text, str(args.get("sql") or ""))
     if not res["isError"] and name == "run_sql" and _no_values(res["structuredContent"]):
-        text += "\nThis result holds no values: nothing matched. Tell the user that there is no such data."
+        text += _nothing_matched(p, sql)
     elif not res["isError"] and name == "run_sql":
         text += _one_row(res["structuredContent"])
         if lost := drafts.lost_groups(str(args.get("sql") or "")):
             text += f"\nThese rows do not say which {', '.join(lost)} they are for: add it to the SELECT list."
+        if other := _asked_group(p, question, sql):
+            text += f"\nNote: {other}."
     if not res["isError"] and name in ("find_tables", "search_catalog"):
         text += _pipeline_note(p, str(args.get("query") or ""))
     if not res["isError"] and name == "table_usage":
@@ -690,6 +745,7 @@ def run(
     ]
     offered_tools = {t["function"]["name"] for t in tools}
     turn = Turn()
+    question = next((m["content"] for m in reversed(history) if m["role"] == "user"), "")
     challenged = offered = claimed = False
     empty = 0  # replies without text or a tool call
     sources = [_today().isoformat(), *(m["content"] for m in history)]
@@ -746,7 +802,7 @@ def run(
             elif len(before) > 1:
                 text, ok = STUCK.format(n=len(before)), before[-1]
             else:
-                text, ok = _call(p, name, args, turn)
+                text, ok = _call(p, name, args, turn, question)
                 if ok and name == "list_models" and args.get("model") and "propose_model_edit" in offered_tools:
                     text += EDIT_MODEL
                 if before and ok:
