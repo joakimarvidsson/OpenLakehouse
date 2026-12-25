@@ -586,6 +586,132 @@ def test_nothing_known_to_use_a_table_is_not_safe_to_drop(model):  # ADR-0082
     assert "safe to drop" not in used
 
 
+def test_a_query_that_hides_what_it_groups_by_goes_back(model):  # ADR-0083
+    from openlakehouse import agent, evals
+    from openlakehouse.security import Principal
+
+    sql = "SELECT SUM(amount) AS total FROM lakehouse.gld_sales.fct_orders GROUP BY customer"
+    good = sql.replace("SELECT", "SELECT customer,")
+    model.script.extend([call("run_sql", {"sql": sql}), call("propose_query", {"title": "t", "sql": sql})])
+    model.script.extend([call("propose_query", {"title": "t", "sql": good}), {"content": "I proposed a query."}])
+    with evals.fake_tools(evals.Lake()):
+        turn = agent.run(Principal("1", "u", "analyst"), [{"role": "user", "content": "A query: totals per customer"}])
+    assert [x["sql"] for x in turn.proposals] == [good]
+    ran, refused, _ = [m["content"] for m in model.requests[-1]["messages"] if m["role"] == "tool"]
+    assert "do not say which customer they are for" in ran
+    assert refused.startswith("Error") and "Add it to the SELECT list" in refused
+
+
+def test_only_a_query_that_returns_no_group_at_all_is_refused():
+    from openlakehouse.drafts import lost_groups
+
+    assert lost_groups("SELECT sum(a) FROM t GROUP BY t.b, c") == ["t.b", "c"]
+    assert lost_groups("SELECT count(b) FROM t GROUP BY b") == ["b"]
+    for sql in (
+        "SELECT b, sum(a) FROM t GROUP BY b",
+        "SELECT upper(b) AS n, sum(a) FROM t GROUP BY b",
+        "SELECT name, sum(a) FROM t GROUP BY id, name",
+        "SELECT sum(a) FROM t GROUP BY 1",
+        "SELECT sum(a) FROM t GROUP BY ALL",
+        "SELECT date_trunc('month', d) AS m, sum(a) FROM t GROUP BY m",
+        "SELECT count(*) FROM (SELECT sum(a) FROM t GROUP BY b)",
+        "SELECT * FROM t GROUP BY b",
+        "SELECT sum(a) FROM t",
+        "not sql (",
+    ):
+        assert lost_groups(sql) == [], sql
+
+
+def test_a_query_grouped_by_something_else_is_told_where_the_column_is(model):  # ADR-0083
+    from openlakehouse import evals
+
+    sql = "SELECT customer, SUM(amount) AS total FROM lakehouse.gld_sales.fct_orders GROUP BY customer"
+    wrong = call("propose_query", {"title": "t", "sql": sql})
+    model.script.extend([call("run_sql", {"sql": sql}), wrong, *GOOD["write_query"]])
+    (r,) = evals.run_suite(["write_query"])["results"]
+    assert r["passed"], r
+    ran, refused = [m["content"] for m in model.requests[2]["messages"] if m["role"] == "tool"]
+    assert "Note: the user asked for it per country" in ran and "gld_sales.dim_customers" in ran
+    assert refused.startswith("Error: the user asked for it per country")
+
+    model.script.extend([wrong, wrong, {"content": "I proposed it."}])  # it insists
+    (r,) = evals.run_suite(["write_query"])["results"]
+    assert r["proposals"], r
+
+
+def test_only_a_group_that_the_catalog_knows_is_compared_with_the_question():
+    from openlakehouse import agent, evals
+    from openlakehouse.security import Principal
+
+    sql = "SELECT customer, SUM(amount) FROM lakehouse.gld_sales.fct_orders GROUP BY customer"
+    p = Principal("1", "u", "analyst")
+    with evals.fake_tools(evals.Lake()):
+        assert "per country" in agent._asked_group(p, "order amounts summed by customer country", sql)
+        assert "per country" in agent._asked_group(p, "total by country that I can edit", sql)
+        for question in ("totals per customer", "for each customers", "per month", "the orders made by ann", "totals"):
+            assert agent._asked_group(p, question, sql) == "", question
+        assert (
+            agent._asked_group(p, "total per country", "SELECT SUM(amount) FROM lakehouse.gld_sales.fct_orders") == ""
+        )
+
+
+def test_a_filter_that_matches_nothing_names_the_table_that_may_have_the_value(model):  # ADR-0083
+    from openlakehouse import agent, evals
+    from openlakehouse.security import Principal
+
+    start = "SELECT SUM(amount) FROM lakehouse.gld_sales.fct_orders WHERE "
+    for where, elsewhere in (
+        ("customer LIKE '%Sweden%'", True),
+        ("lower(customer) = 'x'", True),
+        ("amount > 99", False),
+    ):
+        model.script.extend([call("run_sql", {"sql": start + where}), {"content": "Nothing."}])
+        with evals.fake_tools(evals.Lake()):
+            agent.run(Principal("1", "u", "analyst"), [{"role": "user", "content": "x"}])
+        (text,) = [m["content"] for m in model.requests[-1]["messages"] if m["role"] == "tool"]
+        assert "holds no values" in text and "there is no such data" in text
+        assert ("lakehouse.gld_sales.dim_customers also has the column customer" in text) is elsewhere, where
+
+
+def test_a_column_description_in_the_table_comment_goes_back(model):  # ADR-0083
+    from openlakehouse import evals
+
+    where = {"namespace": "gld_sales", "table": "fct_orders"}
+    wrong = {**where, "comment": "The amount column represents the value of the order in EUR."}
+    model.script.extend([call("propose_table_docs", wrong), *GOOD["describe_column"]])
+    (r,) = evals.run_suite(["describe_column"])["results"]
+    assert r["passed"], r
+    text = next(m["content"] for m in model.requests[1]["messages"] if m["role"] == "tool")
+    assert text.startswith("Error") and "describes the column amount" in text
+
+
+def test_a_table_comment_may_mention_a_column():
+    from openlakehouse import drafts, evals
+    from openlakehouse.security import Principal
+
+    with evals.fake_tools(evals.Lake()):
+        for comment in ("Orders, with the amount column in EUR.", "Amount per order.", "The amounts of all orders."):
+            args = {"namespace": "gld_sales", "table": "fct_orders", "comment": comment}
+            assert drafts.draft_table_docs(Principal("1", "u", "engineer"), args)["comment"] == comment
+
+
+def test_a_table_search_for_a_pipeline_says_what_it_is(model):  # ADR-0083
+    from openlakehouse import agent, evals
+    from openlakehouse.security import Principal
+
+    for role, query, expected in (
+        ("analyst", "daily orders", "an engineer can"),
+        ("viewer", "daily_orders", "call list_runs"),
+        ("engineer", "daily_orders", "call propose_pipeline_run"),
+        ("analyst", "orders", None),
+    ):
+        model.script.extend([call("find_tables", {"query": query}), {"content": "ok"}])
+        with evals.fake_tools(evals.Lake()):
+            agent.run(Principal("1", "u", role), [{"role": "user", "content": "x"}])
+        (text,) = [m["content"] for m in model.requests[-1]["messages"] if m["role"] == "tool"]
+        assert (expected in text) if expected else ("is a pipeline" not in text), (role, query, text)
+
+
 def test_reading_a_model_says_how_to_change_it_only_where_that_is_possible(model):  # ADR-0082
     from openlakehouse import agent, evals
     from openlakehouse.security import Principal

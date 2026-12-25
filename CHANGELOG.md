@@ -9,6 +9,10 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Changed
+- The assistant no longer proposes totals without saying what each total is for, puts a column's description on the column instead of
+  the table, and recognizes the name of a pipeline when it looks for a table (ADR-0083).
+
 ### Fixed
 - Asked who uses a column, the assistant no longer mistakes it for a table, and it no longer calls something safe to drop because
   nothing in OpenLakehouse uses it (ADR-0082).

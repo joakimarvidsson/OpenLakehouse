@@ -10,6 +10,9 @@ from __future__ import annotations
 import re
 from typing import Any
 
+import sqlglot
+from sqlglot import exp
+
 from .security import Principal
 
 MAX_WIDGETS = 6
@@ -51,10 +54,29 @@ def _tool(p: Principal, name: str, args: dict[str, Any]) -> dict[str, Any]:
     return res["structuredContent"]
 
 
+def lost_groups(sql: str) -> list[str]:
+    """The GROUP BY columns of a query that returns none of them (ADR-0083): its rows do not say what they are about."""
+    try:
+        tree = sqlglot.parse_one(sql, read="duckdb")
+    except sqlglot.errors.SqlglotError:
+        return []
+    group = tree.args.get("group") if isinstance(tree, exp.Select) else None
+    keys = group.expressions if group else []
+    if not keys or not all(isinstance(k, exp.Column) for k in keys):  # positions, ALL and expressions: not judged
+        return []
+    columns = [c for e in tree.expressions for c in e.find_all(exp.Column)]
+    shown = {c.name.lower() for c in columns if not c.find_ancestor(exp.AggFunc)}
+    names = {e.alias_or_name.lower() for e in tree.expressions}
+    if tree.is_star or any(k.name.lower() in shown | names for k in keys):
+        return []
+    return [k.sql(dialect="duckdb") for k in keys]
+
+
 def check_query(p: Principal, args: dict[str, Any], empty_ok: bool = False) -> dict[str, Any]:
     """A read-only query for the SQL editor. For people who may run SQL, the engine plans it as them, so that wrong
     table and column names go back to the model. It is then run for one row, and a query that finds nothing goes back
-    once too: that is how a join on the wrong column shows. ``empty_ok`` accepts it."""
+    once too: that is how a join on the wrong column shows. So does one that does not return what it groups by.
+    ``empty_ok`` accepts both."""
     from .lakehouse.query import check_allowed
 
     sql = str(args.get("sql") or "").strip().rstrip(";").strip()
@@ -66,6 +88,11 @@ def check_query(p: Principal, args: dict[str, Any], empty_ok: bool = False) -> d
     if kind == "select" and p.has_role("analyst"):
         _tool(p, "run_sql", {"sql": f"EXPLAIN {sql}", "limit": 1})
         if not empty_ok:
+            if lost := lost_groups(sql):
+                raise ValueError(
+                    f"the rows do not say which {', '.join(lost)} they are for. Add it to the SELECT list, and check "
+                    "that it is what the user asked to group by"
+                )
             try:
                 found = _tool(p, "run_sql", {"sql": sql, "limit": 1})["rows"]
             except ValueError:  # it takes too long, for example; the user can still want it
@@ -340,6 +367,22 @@ def check_model_tests(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
     tests = args.get("tests")
     new = actions.new_tests(name, m["output_columns"], m["tests"], tests if isinstance(tests, list) else [])
     return {"project": project, "model": name, "tests": new}
+
+
+def draft_table_docs(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
+    """The assistant's own docs draft. A model that was asked to describe a column can put the text in the table's
+    description, which would replace it (ADR-0083)."""
+    draft = check_table_docs(p, args)
+    if draft["comment"] and not draft["columns"]:
+        schema = _tool(p, "describe_table", {"namespace": draft["namespace"], "table": draft["table"]})["schema"]
+        for name in (f["name"] for f in schema):
+            n = rf"[`'\"]?{re.escape(name)}[`'\"]?"
+            if re.match(rf"(the\s+)?({n}\s+(column|field)\b|(column|field)\s+{n}(?!\w))", draft["comment"], re.I):
+                raise ValueError(
+                    f"this text describes the column {name}, but comment describes the whole table. Leave comment out "
+                    f"and give columns: {{{name!r}: the description}}"
+                )
+    return draft
 
 
 def check_table_docs(p: Principal, args: dict[str, Any]) -> dict[str, Any]:

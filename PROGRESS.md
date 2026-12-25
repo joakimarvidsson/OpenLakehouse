@@ -114,6 +114,10 @@ Step 40 (ADR-0081): claims of changes without a proposal go back; a draft that k
 `test_agent.py`, `test_agent_dashboards.py`.
 The full run on step 40 (51250057747): 85 of 90; `propose_refresh` and `add_widget` 3 of 3.
 Step 41 (ADR-0082): notes on usage lookups and on reading a SQL model. `test_evals.py`.
+Release 1.5.0 published 2026-12-23 (tag `v1.5.0`, release run 51264561164).
+The five weakest cases after step 41 (run 51265205462): 12 of 15; `usage` and `edit_model` 3 of 3.
+Step 42 (ADR-0083): `lost_groups` and `draft_table_docs` in `drafts.py`, `_pipeline_note` in `agent.py`. `test_evals.py`.
+The full run on step 42 (51797542512): 87 of 90. Its three failures led to `_asked_group` and `_nothing_matched` in `agent.py`.
 Next (ROADMAP M9): see the list there.
 
 Release 1.2.0 published 2026-12-22 (tag `v1.2.0`, release run 51064567906).

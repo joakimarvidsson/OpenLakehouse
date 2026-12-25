@@ -83,6 +83,7 @@ licensing: [`docs/research/licensing.md`](docs/research/licensing.md).
 | [0080](docs/adr/0080-the-agent-knows-the-date.md) | The agent knows today's date | Accepted |
 | [0081](docs/adr/0081-no-claims-without-a-proposal.md) | An answer may not claim a change that was not proposed | Accepted |
 | [0082](docs/adr/0082-usage-lookups-say-what-they-do-not-know.md) | Usage lookups say what they do not know | Accepted |
+| [0083](docs/adr/0083-three-more-slips-that-the-platform-can-see.md) | Three more slips that the platform can see | Accepted |
 | [0044](docs/adr/0044-free-first-open-model-providers.md) | One model provider chain for AI features: local endpoint first, then opted-in free cloud tiers on open-weight models (OpenRouter, Cerebras, Groq, Hugging Face) with fallback on any failure; local tiers by host RAM (bonsai-2:9b, inkling-2-mini:26b-a5b, qwen4:35b-a3b); reasoning off locally by default; Ollama 0.40.24 | Accepted |
 | [0043](docs/adr/0043-public-repository.md) | Public repository: history scanned before the switch; fork-safe workflows (no `pull_request_target`, read-only token by default, actions pinned to commit SHAs, checkout without persisted credentials) | Accepted |
 | [0041](docs/adr/0041-arm64-images.md) | Multi-platform release images (linux/amd64 + linux/arm64, each scanned), built under QEMU on hosted runners; CI builds every image for arm64 and smoke-tests the arm64 api image | Accepted |
