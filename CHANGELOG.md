@@ -9,6 +9,15 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Changed
+- DuckDB, the default SQL engine, is version 2.0.1 (was 1.5.6). Saved SQL keeps its results: settings keep what 2.0 changed for division by
+  zero with `//` and `%`, for `~`, and for `x -> x + 1` (ADR-0089). Two rows of a `MERGE` source that match the same target row are now an error.
+- In notebooks, plain DuckDB follows the 2.0 defaults, see [DuckDB's notes](https://duckdb.org/docs/2.0/operations_manual/migration).
+- FastAPI 0.168.3, Dagster 1.13.35 and the Trino client 0.341.0.
+
+### Security
+- SQL can no longer call DuckDB functions that change the engine, such as `enable_logging`, from within a `SELECT`.
+
 ## [1.8.0] - 2026-12-25
 
 ### Added

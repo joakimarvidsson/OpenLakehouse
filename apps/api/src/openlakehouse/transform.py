@@ -375,7 +375,9 @@ def run_test(test: DataTest, data: pa.Table) -> tuple[bool, Any, Any]:
         distinct = len(pc.unique(col.drop_null())) if col.null_count < len(col) else 0
         dupes = (len(col) - col.null_count) - distinct
         return dupes == 0, f"{dupes} duplicate values", "0 duplicate values"
-    con = duckdb.connect()
+    from .lakehouse.query import connect
+
+    con = connect()
     try:
         con.register("t", data)
         if test.type == "accepted_values":

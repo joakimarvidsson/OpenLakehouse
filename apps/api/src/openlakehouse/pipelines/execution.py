@@ -84,7 +84,7 @@ class StepContext:
 
         cur = query_service().cursor("write", self.environment)
         try:
-            return cur.execute(query).to_arrow_table()
+            return cur.sql(query).to_arrow_table()
         finally:
             cur.close()
 

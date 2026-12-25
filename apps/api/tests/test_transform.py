@@ -120,7 +120,7 @@ def test_data_tests_on_arrow():
 
 def test_normalize_casts_types_iceberg_cannot_store():
     con = duckdb.connect()
-    t = con.execute("SELECT 1::UTINYINT AS a, 2::UBIGINT AS b, 3::SMALLINT AS c, NULL AS d, 'x' AS e").to_arrow_table()
+    t = con.sql("SELECT 1::UTINYINT AS a, 2::UBIGINT AS b, 3::SMALLINT AS c, NULL AS d, 'x' AS e").to_arrow_table()
     n = tf.normalize(t)
     assert n.schema.field("a").type == pa.int32()
     assert n.schema.field("b").type == pa.int64()
@@ -148,7 +148,7 @@ class FakeCtx:
                 con.register("_src", arrow)
                 con.execute(f"CREATE TABLE lakehouse.{ns}.{ident[-1]} AS SELECT * FROM _src")
                 con.unregister("_src")
-        return con.execute(query).to_arrow_table()
+        return con.sql(query).to_arrow_table()
 
     def log(self, message: str, level: str = "INFO") -> None:
         self.logs.append(message)

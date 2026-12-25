@@ -76,7 +76,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md), the [ADRs](DECISIONS.md) and the
 - **Storage**: RustFS (S3 API), Apache Iceberg v2 tables, Parquet/zstd.
 - **Catalog**: Apache Polaris 1.8 (Postgres-backed) with role-based grants and
   short-lived, path-scoped credential vending.
-- **Engines**: DuckDB 1.5 today; Trino and Spark in the full profile (M3).
+- **Engines**: DuckDB 2.0 today; Trino and Spark in the full profile (M3).
 - **Control plane**: FastAPI, PostgreSQL, Alembic; pipelines as plugins (`domains/*`).
 - **Orchestration**: built-in scheduler (cron, retries, backfills). `./olh up --profile full` runs
   pipelines on Dagster 1.13 and exports OpenLineage to Marquez 0.51 (ADR-0017).

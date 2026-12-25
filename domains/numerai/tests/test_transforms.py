@@ -30,7 +30,7 @@ def _batch(rows: list[dict]) -> pa.Table:
 def _classify(rows: list[dict]) -> dict[int, str | None]:
     con = duckdb.connect()
     con.register("batch", _batch(rows))
-    out = con.execute(classify_sql(NAMES)).to_arrow_table()
+    out = con.sql(classify_sql(NAMES)).to_arrow_table()
     return dict(enumerate(out.column("_reject_reason").to_pylist()))
 
 
@@ -65,8 +65,8 @@ def test_silver_keeps_the_latest_copy_of_a_redelivered_row():
     ]
     con = duckdb.connect()
     con.register("batch", _batch(rows))
-    con.register("classified", con.execute(classify_sql(NAMES)).to_arrow_table())
-    good = con.execute(silver_sql(NAMES)).to_arrow_table().to_pylist()
+    con.register("classified", con.sql(classify_sql(NAMES)).to_arrow_table())
+    good = con.sql(silver_sql(NAMES)).to_arrow_table().to_pylist()
     assert sorted((r["id"], r["era"]) for r in good) == [("n1", "0001"), ("n2", "0001")]
     assert next(r for r in good if r["id"] == "n1")["feature_001"] == 0.75
 
@@ -75,21 +75,21 @@ def test_silver_trims_ids():
     rows = [{"id": " n1 "}]
     con = duckdb.connect()
     con.register("batch", _batch(rows))
-    con.register("classified", con.execute(classify_sql(NAMES)).to_arrow_table())
-    assert con.execute(silver_sql(NAMES)).to_arrow_table().column("id").to_pylist() == ["n1"]
+    con.register("classified", con.sql(classify_sql(NAMES)).to_arrow_table())
+    assert con.sql(silver_sql(NAMES)).to_arrow_table().column("id").to_pylist() == ["n1"]
 
 
 def _silver(rows: list[dict]) -> pa.Table:
     con = duckdb.connect()
     con.register("batch", _batch(rows))
-    con.register("classified", con.execute(classify_sql(NAMES)).to_arrow_table())
-    return con.execute(silver_sql(NAMES)).to_arrow_table()
+    con.register("classified", con.sql(classify_sql(NAMES)).to_arrow_table())
+    return con.sql(silver_sql(NAMES)).to_arrow_table()
 
 
 def _features(table: pa.Table) -> pa.Table:
     con = duckdb.connect()
     con.register("silver", table)
-    return con.execute(features_sql(NAMES)).to_arrow_table()
+    return con.sql(features_sql(NAMES)).to_arrow_table()
 
 
 def test_features_are_per_era_ranks_in_zero_one():

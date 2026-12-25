@@ -26,6 +26,7 @@ from typing import Any
 import duckdb
 
 from . import failures
+from .lakehouse.query import connect
 from .security import Principal
 
 EVAL_USER = "agent-eval"
@@ -47,7 +48,7 @@ class Lake:
     }
 
     def __init__(self) -> None:
-        self.con = duckdb.connect()
+        self.con = connect()
         self.con.execute(
             "CREATE SCHEMA gld_sales;"
             "CREATE TABLE gld_sales.fct_orders AS SELECT * FROM (VALUES (1, 'ann', 10.0), (2, 'bob', 5.5),"

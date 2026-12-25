@@ -32,7 +32,7 @@ def con():
 
 
 def test_features(con):
-    out = con.execute(FEATURES_SQL.format(silver="silver")).to_arrow_table().to_pylist()
+    out = con.sql(FEATURES_SQL.format(silver="silver")).to_arrow_table().to_pylist()
     assert len(out) == 60
     aaa = [r for r in out if r["symbol"] == "AAA"]
     assert aaa[0]["ret_1d"] is None
