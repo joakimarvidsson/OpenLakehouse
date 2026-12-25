@@ -89,6 +89,17 @@ def test_engine_escape_hatches_blocked(users):
         assert r.status_code in (400, 403), (sql, r.status_code, r.text)
 
 
+def test_create_table_as_works_without_local_files(users):
+    """DuckDB's own version needs the local file system, which is switched off above."""
+    e, t = users["engineer"], "lakehouse.sbx_e2e_ctas.totals"
+    assert e.post("/catalog/namespaces", json={"name": "sbx_e2e_ctas"}).status_code in (201, 409)
+    e.post("/sql/execute", json={"sql": f"DROP TABLE IF EXISTS {t}"})
+    made = e.ok("POST", "/sql/execute", json={"sql": f"CREATE TABLE {t} AS SELECT sum(i) AS n FROM range(4) r(i)"})
+    assert made["statement_type"] == "create" and made["rows"] == [[1]]
+    assert users["analyst"].ok("POST", "/sql/execute", json={"sql": f"SELECT n FROM {t}"})["rows"] == [[6]]
+    e.ok("POST", "/sql/execute", json={"sql": f"DROP TABLE {t}"})
+
+
 def test_denials_are_audited(users):
     users["viewer"].post("/sql/execute", json={"sql": "SELECT 1"})
     events = users["admin"].ok("GET", "/audit", params={"limit": 200})

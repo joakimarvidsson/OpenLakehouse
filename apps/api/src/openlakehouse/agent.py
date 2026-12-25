@@ -103,7 +103,7 @@ MAX_SAME_CALL = 4  # then the model has to answer from what it has
 # An answer that only offers to propose something, or tells the user to call a tool (ADR-0078).
 OFFER = re.compile(
     r"\b(would you like|do you want|shall i|should i|if so|confirm|let me know)\b[^.?!]*\bpropos|\bpropose_[a-z]+"
-    r"|\bi can propose\b"
+    r"|\b(i can propose|would you like me to (proceed|go ahead|undo|revert)|(shall|should) i (proceed|go ahead))\b"
     r"|\byou('ll| will) (need|have) to approve",
     re.I,
 )

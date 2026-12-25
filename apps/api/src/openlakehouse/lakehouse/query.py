@@ -102,6 +102,50 @@ def check_allowed(sql: str, access: Access) -> str:
     raise SqlRejected(f"{t.name} statements are not permitted through the SQL service")
 
 
+_CTAS = re.compile(
+    r"^\s*create\s+table\s+(?P<ine>if\s+not\s+exists\s+)?"
+    r"(?P<table>lakehouse\.(?:\w+|\"[^\"]+\")\.(?:\w+|\"[^\"]+\"))\s+as\b(?P<query>.*)$",
+    re.I | re.S,
+)
+# Column types that a query can return but an Iceberg table cannot store, and what holds all their values.
+_STORED_AS = {
+    "TINYINT": "INTEGER",
+    "SMALLINT": "INTEGER",
+    "UTINYINT": "INTEGER",
+    "USMALLINT": "INTEGER",
+    "UINTEGER": "BIGINT",
+    "UBIGINT": "DECIMAL(20,0)",
+    "HUGEINT": "DECIMAL(38,0)",
+    "UHUGEINT": "DECIMAL(38,0)",
+    "TIMESTAMP_S": "TIMESTAMP",
+    "TIMESTAMP_MS": "TIMESTAMP",
+    "TIMESTAMP_NS": "TIMESTAMP",  # needs table format 3, and ours are 2 (ADR-0002)
+    '"NULL"': "INTEGER",
+}
+
+
+@dataclass(frozen=True)
+class CreateAs:
+    table: str
+    query: str
+    if_not_exists: bool
+
+
+def create_as(sql: str) -> CreateAs | None:
+    """The parts of a plain ``CREATE TABLE [IF NOT EXISTS] lakehouse.<schema>.<table> AS <query>``. DuckDB's own version
+    needs the local file system for Iceberg tables, which is switched off (ADR-0014), so it is run in two steps."""
+    m = _CTAS.match(re.sub(r"^(\s*--[^\n]*\n|\s*/\*.*?\*/)*", "", sql, flags=re.S))
+    if m is None:
+        return None
+    query = m["query"].strip().rstrip(";").rstrip()
+    try:
+        if classify(query) != [ST.SELECT]:
+            return None
+    except SqlRejected:
+        return None
+    return CreateAs(m["table"], query, bool(m["ine"]))
+
+
 def named_parameters(sql: str) -> set[str]:
     """Names of the ``$name`` parameters a single DuckDB statement uses (string literals are ignored)."""
     try:
@@ -297,7 +341,10 @@ class QueryService:
         timer.start()
         try:
             try:
-                if params:
+                parts = create_as(sql) if stype == "create" else None
+                if parts is not None:
+                    self._create_as(cur, parts, params)
+                elif params:
                     cur.execute(sql, params)
                 else:
                     cur.execute(sql)
@@ -325,6 +372,36 @@ class QueryService:
             elapsed_ms=int((time.perf_counter() - t0) * 1000),
             statement_type=stype,
         )
+
+    @staticmethod
+    def _create_as(cur: duckdb.DuckDBPyConnection, c: CreateAs, params: dict[str, Any] | None) -> None:
+        """Create the table with the columns of the query, then fill it. Leaves the number of rows as the result."""
+        args = [params] if params else []
+        # The newlines keep a comment at the end of the query from hiding what follows it.
+        columns = cur.execute(f"DESCRIBE (\n{c.query}\n)", *args).fetchall()
+        spec = ", ".join(
+            f'"{name.replace(chr(34), chr(34) * 2)}" {"VARCHAR" if t.startswith("ENUM") else _STORED_AS.get(t, t)}'
+            for name, t, *_ in columns
+        )
+        try:
+            cur.execute(f"CREATE TABLE {c.table} ({spec})")
+        except duckdb.CatalogException as e:
+            if c.if_not_exists and "already exists" in str(e):
+                cur.execute('SELECT 0::BIGINT AS "Count"')
+                return
+            raise
+        try:
+            cur.execute(f"INSERT INTO {c.table}\n{c.query}", *args)
+        except BaseException:
+            # Also after a timeout: the table did not exist before, and must not stay behind empty.
+            fresh = cur.cursor()
+            try:
+                fresh.execute(f"DROP TABLE {c.table}")
+            except duckdb.Error:
+                log.exception("could not drop %s after filling it failed", c.table)
+            finally:
+                fresh.close()
+            raise
 
     def export_arrow(
         self, sql: str, access: Access, max_rows: int, environment: str = "prod", principal: Principal | None = None

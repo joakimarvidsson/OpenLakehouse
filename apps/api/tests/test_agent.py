@@ -422,6 +422,7 @@ def test_an_offer_to_propose_becomes_a_proposal(env):  # ADR-0078, ADR-0085
         ("Run it manually using `propose_pipeline_run`.", True),
         ("Do you want me to run the pipeline again (you'll need to approve it)?", True),
         ("I can propose to undo this change. Would you like me to do that?", True),
+        ("I need to propose a model edit. Would you like me to proceed with reverting it?", True),
         ("I proposed a run; approve it to refresh the table.", False),
         ("It failed on amount_usd. Would you like more detail?", False),
         ("Would you like more detail? The proposed budget is 3.", False),
