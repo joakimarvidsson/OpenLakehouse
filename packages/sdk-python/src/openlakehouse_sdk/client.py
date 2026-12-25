@@ -6,7 +6,7 @@ import re
 import time
 import uuid
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
@@ -16,6 +16,10 @@ _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
 
 
 PROJECT_FILE = "openlakehouse.json"
+_NAME = r"[^/\\:\x00-\x1f.][^/\\:\x00-\x1f]*"
+_PROJECT_PATH = re.compile(
+    rf"openlakehouse\.json|models/{_NAME}\.(sql|json)|dashboards/{_NAME}/({_NAME}\.sql|dashboard\.json)|notebooks/{_NAME}\.py"
+)
 
 
 def read_project_folder(root: Path) -> dict[str, str]:
@@ -23,7 +27,13 @@ def read_project_folder(root: Path) -> dict[str, str]:
     if not (root / PROJECT_FILE).is_file():
         raise FileNotFoundError(f"{root / PROJECT_FILE} not found: choose the folder that contains it")
     found = [root / PROJECT_FILE]
-    for pattern in ("models/*.sql", "models/*.json", "dashboards/*/*.sql", "dashboards/*/dashboard.json"):
+    for pattern in (
+        "models/*.sql",
+        "models/*.json",
+        "dashboards/*/*.sql",
+        "dashboards/*/dashboard.json",
+        "notebooks/*.py",
+    ):
         found += sorted(root.glob(pattern))
     return {f.relative_to(root).as_posix(): f.read_bytes().decode("utf-8") for f in found}
 
@@ -251,13 +261,13 @@ class Client:
         return self._request("GET", f"/pipelines/runs/{run_id}/logs")
 
     def export_project(self, project: str, folder: str | Path, prune: bool = False) -> dict[str, list[str]]:
-        """Write a project's SQL models and dashboards to ``folder`` as text files, for example in a Git checkout.
+        """Write a project's SQL models, dashboards and notebooks to ``folder`` as text files, for example in Git.
         Files there that the project no longer has are returned as ``left_over``, and deleted with ``prune``."""
         files = self._request("GET", f"/projects/{_seg(project)}/files")["files"]
         root = Path(folder)
-        for path in files:  # what a server names must stay inside the folder
-            if PurePosixPath(path).is_absolute() or ".." in PurePosixPath(path).parts or "\\" in path or ":" in path:
-                raise ValueError(f"refusing to write {path!r}")
+        for path in files:  # a server must not write elsewhere, nor for example to .git
+            if not _PROJECT_PATH.fullmatch(path):
+                raise ValueError(f"refusing to write {path!r}: not a file of a project that this version knows")
         old = read_project_folder(root) if (root / PROJECT_FILE).exists() else {}
         for path, body in files.items():
             target = root / path

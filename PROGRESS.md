@@ -133,8 +133,11 @@ Step 46 (ADR-0086): restricted schemas: `lakehouse/restricted.py`, table `restri
 Step 47, version 1.7.0: `create_as` in `lakehouse/query.py` runs `CREATE TABLE … AS` in two steps; one more wording of an offer.
 Step 48 (ADR-0087): projects as text files: `project_files.py`, `routers/project_files.py`, `python -m openlakehouse_sdk`,
 `ProjectFiles.tsx`; `mdl_*` schemas can be restricted.
+Merged as PR 70. Real-model check of `undo_edit` and `fix_model` with `bonsai-2:9b`: 6 of 6 (run 51853991105).
+Step 49 (ADR-0088): notebook history (`versions.keep_notebook`, routes in `routers/notebooks.py`) and notebooks in the project files.
 Next (ROADMAP M9): see the list there.
 
+Release 1.7.0 published 2026-12-25 (tag `v1.7.0`, release run 51852646896).
 Release 1.2.0 published 2026-12-22 (tag `v1.2.0`, release run 51064567906).
 Release 1.1.0 published 2026-12-18 (tag `v1.1.0`, release run 50332761489). 1.0.0 and 1.0.1 were never published; 1.0.1's arm64 web image failed the scan on Alpine
 busybox CVEs whose arm64 fix lagged): web image moved to Debian trixie (ADR-0050; local amd64 build, smoke test and

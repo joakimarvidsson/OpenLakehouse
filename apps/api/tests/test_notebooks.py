@@ -303,3 +303,113 @@ def test_agent_unavailable_is_503(control_db, monkeypatch):
     with pytest.raises(Exception) as e:
         nbmod.AgentClient().request("GET", "/templates")
     assert getattr(e.value, "status_code", None) == 503
+
+
+def test_history_and_undo(env, control_db):
+    c, h = env["client"], _h(env["tokens"]["engineer"])
+    base = "/api/notebooks/research"
+    file = env["root"] / "research" / "n.py"
+
+    def history(name="n"):
+        r = c.get(f"{base}/{name}/versions", headers=h)
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    assert c.post(base, json={"name": "n", "source": "x = 1\n"}, headers=h).status_code == 201
+    assert history() == []
+    c.put(f"{base}/n", json={"source": "x = 1\n"}, headers=h)
+    assert history() == []  # nothing changed
+    c.put(f"{base}/n", json={"source": "x = 2\n"}, headers=h)
+    # The editor writes the file itself: what it opened is one version, however often it is opened.
+    for _ in range(2):
+        assert c.post(f"{base}/n/session", headers=h).status_code == 200
+    assert [v["action"] for v in history()] == ["update"]  # the editor has not changed anything yet
+    file.write_text("x = 3\n")
+    got = history()
+    assert [(v["action"], v["content"]["source"], v["changes"]) for v in got] == [
+        ("edit", "x = 2\n", ["source"]),
+        ("update", "x = 1\n", ["source"]),
+    ]
+    assert (got[0]["written_by"], got[1]["written_by"]) == ("engineer", "unknown")
+
+    r = c.post(f"{base}/n/versions/{got[1]['id']}/restore", headers=h)
+    assert r.status_code == 200 and file.read_text() == "x = 1\n"
+    assert history()[0]["content"]["source"] == "x = 3\n"
+    assert c.post(f"{base}/n/versions/{got[1]['id']}/restore", headers=h).status_code == 409
+    assert c.post(f"{base}/n/versions/nope/restore", headers=h).status_code == 404
+
+    assert c.post(f"{base}/n/rename", json={"to": "m"}, headers=h).status_code == 200
+    assert len(history("m")) == 3 and c.get(f"{base}/n/versions", headers=h).status_code == 404
+    assert c.delete(f"{base}/m", headers=h).status_code == 204
+    (gone,) = c.get("/api/projects/research/deleted-notebooks", headers=h).json()
+    assert (gone["name"], gone["deleted_by"]) == ("m", "engineer")
+    assert c.post(f"{base}/m/versions/{gone['version_id']}/restore", headers=h).status_code == 200
+    assert (env["root"] / "research" / "m.py").read_text() == "x = 1\n"
+    assert c.get("/api/projects/research/deleted-notebooks", headers=h).json() == []
+    for path in (f"{base}/m/versions", "/api/projects/research/deleted-notebooks"):
+        assert c.get(path, headers=_h(env["tokens"]["analyst"])).status_code == 403
+
+
+def test_notebooks_in_the_project_files(env, monkeypatch):
+    from openlakehouse import notebooks as nbmod
+    from openlakehouse.config import get_settings
+    from openlakehouse.routers import project_files as router
+    from sqlalchemy.exc import IntegrityError
+    from sqlalchemy.orm import Session
+
+    c, h = env["client"], _h(env["tokens"]["engineer"])
+    url, folder = "/api/projects/research/files", env["root"] / "research"
+
+    def put(files, **kw):
+        return c.post(url, json={"files": files, "dry_run": False, **kw}, headers=h)
+
+    for name, code in (("a", "x = 1\n"), ("b", "y = 1\n")):
+        c.post("/api/notebooks/research", json={"name": name, "source": code}, headers=h)
+    files = c.get(url, headers=h).json()["files"]
+    assert files["notebooks/a.py"] == "x = 1\n"
+    root = {"openlakehouse.json": files["openlakehouse.json"]}
+    want = {**root, "notebooks/a.py": "x = 2\r\n", "notebooks/c.py": "z = 1\n"}
+    plan = c.post(url, json={"files": want}, headers=h).json()
+    assert [(x["name"], x["action"]) for x in plan["changes"]] == [("a", "update"), ("c", "create"), ("b", "only_here")]
+    assert (folder / "a.py").read_text() == "x = 1\n" and not (folder / "c.py").exists()
+
+    # Nothing stays when a later step fails: the second notebook, or the commit.
+    real = nbmod.AgentClient.request
+
+    def fails(self, method, path, *a, **kw):
+        if method == "POST" and path.endswith("/c"):
+            raise router.HTTPException(503, "Notebook server unavailable")
+        return real(self, method, path, *a, **kw)
+
+    with monkeypatch.context() as m:
+        m.setattr(nbmod.AgentClient, "request", fails)
+        assert put(want).status_code == 503
+    assert (folder / "a.py").read_text() == "x = 1\n"
+    with monkeypatch.context() as m:
+
+        def broken(self):
+            raise IntegrityError("x", {}, Exception())
+
+        m.setattr(Session, "commit", broken)
+        assert put({**want, "models/m.sql": "SELECT 1 AS n"}).status_code == 409
+    assert (folder / "a.py").read_text() == "x = 1\n" and not (folder / "c.py").exists()
+    assert c.get("/api/notebooks/research/a/versions", headers=h).json() == []
+
+    assert put(want).json()["applied"] is True
+    assert (folder / "a.py").read_text() == "x = 2\n" and (folder / "c.py").exists() and (folder / "b.py").exists()
+    (v,) = c.get("/api/notebooks/research/a/versions", headers=h).json()
+    assert (v["action"], v["content"]["source"]) == ("update", "x = 1\n")
+    assert put(want).json()["applied"] is False
+
+    for path, message in (("notebooks/no good.py", "a notebook name"), ("notebooks/.x.py", "a notebook name")):
+        r = put({**root, path: "x"})
+        assert r.status_code == 422 and message in r.json()["detail"]
+    assert "1 MiB" in put({**root, "notebooks/a.py": "é" * 600_000}).json()["detail"]
+
+    # Without a notebook server the rest still works; when it does not answer, notebooks must not seem to be gone.
+    monkeypatch.setattr(nbmod.httpx, "request", lambda *a, **kw: (_ for _ in ()).throw(httpx.ConnectError("down")))
+    assert c.get(url, headers=h).status_code == 503
+    monkeypatch.delenv("OLH_NOTEBOOKS_AGENT_URL")
+    get_settings.cache_clear()
+    assert set(c.get(url, headers=h).json()["files"]) == set(root)
+    assert put(root).status_code == 200 and put(want).status_code == 503

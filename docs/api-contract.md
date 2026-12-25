@@ -165,6 +165,8 @@ Notebooks belong to projects: `{project}` is a project name (URL-encoded) or id;
 - `GET /notebooks/{project}/{name}` (viewer+) → `NotebookFile & {source}`
 - `PUT /notebooks/{project}/{name}` `{source}` (engineer+) → `NotebookFile`; `POST .../rename` `{to}` (engineer+);
   `DELETE /notebooks/{project}/{name}` (engineer+) → 204
+- `GET /notebooks/{project}/{name}/versions`, `POST .../versions/{vid}/restore` → `NotebookFile`, `GET /projects/{p}/deleted-notebooks`
+  (engineer+): as for SQL models (ADR-0084, ADR-0088), with `content: {source}` and also `action:"edit"` for an editor session
 - `POST /notebooks/{project}/{name}/run` `{timeout_s?: 5..3600}` (viewer+, interactive login token only) → runs the
   stored notebook headlessly in the notebook container **as the caller** →
   `{project, name, user, ok, error, traceback, outputs:[{type, kind?:"dataframe"|"chart", mimetype, data, rows?, columns?}],
@@ -208,8 +210,9 @@ Roles: viewer+ read; analyst+ create, edit/delete their own, refresh any; engine
   `/projects/{p}/models/{name}/versions[/{vid}/restore]` and `/projects/{p}/deleted-models`.
 - `GET /projects/{p}/files` (analyst+) → `{project, state, files:{path: text}}`, and `/projects/{p}/files.zip` with the same files
   (ADR-0087). `POST /projects/{p}/files` (engineer+) `{files, dry_run:true, expected_state?}` → `{project, applied, state,
-  changes:[{kind:"model"|"dashboard", name, action:"create"|"update"|"unchanged"|"only_here", changes:[string]}], ignored:[path]}`.
-  All or nothing is saved and nothing is deleted; 409 if the project is no longer in `expected_state`.
+  changes:[{kind:"model"|"dashboard"|"notebook", name, action:"create"|"update"|"unchanged"|"only_here", changes:[string]}], ignored:[path]}`.
+  All or nothing is saved and nothing is deleted; 409 if the project is no longer in `expected_state`; 503 if the notebook server
+  does not answer.
 - `GET /dashboards/{id}/results?params=<JSON object>` (viewer+) → `{dashboard_id, params, last_refreshed_at,
   results:{<widget id>: Result}}` — cached results only, never runs SQL.
 - `POST /dashboards/{id}/refresh` (analyst+; viewers 403) `{params?:{}, force?:true, widget_ids?:[...]}` → same shape.

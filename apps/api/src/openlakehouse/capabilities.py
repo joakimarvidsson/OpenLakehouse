@@ -136,8 +136,8 @@ CAPABILITIES: list[dict[str, Any]] = [
         "Projects as files in Git",
         "implemented",
         "M9",
-        "SQL models and dashboards of a project as text files: export, and import with the changes shown first, in the "
-        "web app, the API and the command line (ADR-0087). Notebooks and a direct Git connection: planned",
+        "SQL models, dashboards and notebooks of a project as text files: export, and import with the changes shown "
+        "first, in the web app, the API and the command line (ADR-0087). A direct Git connection: planned",
     ),
     _c(
         "dashboards",

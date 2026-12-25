@@ -205,7 +205,7 @@ export interface Namespace {
 export interface ProjectImport {
   applied: boolean;
   state: string;
-  changes: { kind: "model" | "dashboard"; name: string; action: "create" | "update" | "unchanged" | "only_here"; changes: string[] }[];
+  changes: { kind: "model" | "dashboard" | "notebook"; name: string; action: "create" | "update" | "unchanged" | "only_here"; changes: string[] }[];
   ignored: string[];
 }
 
@@ -960,17 +960,17 @@ export interface SqlModel {
 /** What a SQL model or dashboard was before a change (ADR-0084). */
 export interface AssetVersion {
   id: string;
-  action: "update" | "delete" | "restore";
+  action: "update" | "delete" | "restore" | "edit";
   changed_by: string;
   changed_at: string;
   /** What the change did, in a few words for each part. */
   changes: string[];
   written_by: string;
   written_at: string;
-  content: { sql?: string; [field: string]: unknown };
+  content: { sql?: string; source?: string; [field: string]: unknown };
 }
 
-/** A deleted SQL model or dashboard that can be restored. Dashboards have an id. */
+/** A deleted SQL model, dashboard or notebook that can be restored. Dashboards have an id. */
 export interface DeletedAsset {
   id?: string;
   name: string;
