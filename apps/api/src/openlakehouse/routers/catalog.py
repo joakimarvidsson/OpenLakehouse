@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+import logging
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -16,16 +17,27 @@ from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
 from ..config import PROD, get_settings
-from ..db import CatalogPrincipal, LineageEdge, MaintenanceRecord, PipelineRun, QualityResult, get_db, utcnow
-from ..lakehouse import principals
+from ..db import (
+    CatalogPrincipal,
+    LineageEdge,
+    MaintenanceRecord,
+    PipelineRun,
+    QualityResult,
+    RestrictedSchema,
+    get_db,
+    utcnow,
+)
+from ..lakehouse import principals, restricted
 from ..lakehouse.catalog import access_for, layer_of, principal_catalog, scoped_ident, table_detail
 from ..lakehouse.polaris import PolarisAdmin
 from ..lakehouse.query import CATALOG_ALIAS, query_service
+from ..lakehouse.restricted import visible_tables
 from ..schemas import LineageGraph, ResultSet
 from ..security import Admin, Analyst, Engineer, Viewer, audit
 from ..usage import table_usage as usage_of
 from .lineage import build_graph
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/catalog", tags=["catalog"])
 
 IDENT = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
@@ -57,6 +69,7 @@ class NamespaceOut(BaseModel):
     name: str
     layer: str
     properties: dict[str, str]
+    restricted: bool = False  # only engineers and admins can read its tables (ADR-0086)
 
 
 class NamespaceIn(BaseModel):
@@ -66,7 +79,7 @@ class NamespaceIn(BaseModel):
 
 @router.get("/namespaces", response_model=list[NamespaceOut])
 def list_namespaces(p: Viewer, env: Env) -> list[NamespaceOut]:
-    cat = principal_catalog(p, env)
+    cat, hidden = principal_catalog(p, env), restricted.names()
     out = []
     for ns in cat.list_namespaces():
         name = ".".join(ns)
@@ -74,7 +87,11 @@ def list_namespaces(p: Viewer, env: Env) -> list[NamespaceOut]:
             props = cat.load_namespace_properties(ns)
         except ForbiddenError:
             props = {}
-        out.append(NamespaceOut(name=name, layer=layer_of(name), properties=dict(props)))
+        out.append(
+            NamespaceOut(
+                name=name, layer=layer_of(name), properties=dict(props), restricted=name.split(".")[0] in hidden
+            )
+        )
     return sorted(out, key=lambda n: ("brz slv gld plt sbx".find(n.name[:3]) % 99, n.name))
 
 
@@ -87,7 +104,102 @@ def create_namespace(body: NamespaceIn, p: Engineer, env: Env) -> NamespaceOut:
     except NamespaceAlreadyExistsError:
         raise HTTPException(409, f"Namespace {body.name} already exists") from None
     audit("catalog.namespace.create", "allowed", p.username, body.name if env == PROD else f"{env}:{body.name}")
-    return NamespaceOut(name=body.name, layer=layer_of(body.name), properties=body.properties)
+    _show_new_schema()
+    return NamespaceOut(
+        name=body.name,
+        layer=layer_of(body.name),
+        properties=body.properties,
+        restricted=body.name in restricted.names(),
+    )
+
+
+def _show_new_schema() -> None:
+    """Let readers read a schema that was just created; if this fails, the scheduler does it within a minute."""
+    try:
+        restricted.sync()
+    except Exception:  # noqa: BLE001 - the schema exists, and until then readers see less, not more
+        log.exception("could not update what readers may read")
+
+
+class RestrictIn(BaseModel):
+    reason: str = Field("", max_length=300)
+
+
+class RestrictedOut(BaseModel):
+    name: str
+    reason: str
+    created_by: str
+    created_at: datetime
+    enforced: bool = Field(description="The catalog hides the tables from viewers and analysts now")
+
+
+def _restricted(db: Session) -> list[RestrictedOut]:
+    try:
+        done = restricted.enforced()
+    except Exception:  # noqa: BLE001 - not known, so not claimed
+        log.exception("could not read the grants of readers")
+        done = set()
+    rows = db.scalars(select(RestrictedSchema).order_by(RestrictedSchema.name)).all()
+    return [
+        RestrictedOut(
+            name=r.name,
+            reason=r.reason,
+            created_by=r.created_by,
+            created_at=r.created_at,
+            enforced=r.name in done,
+        )
+        for r in rows
+    ]
+
+
+def _apply_restrictions(what: str) -> None:
+    try:
+        restricted.sync(force=True)
+    except Exception as e:  # noqa: BLE001 - say that it is not in force yet
+        log.exception("could not change what readers may read")
+        raise HTTPException(
+            502, f"{what} is saved, but the catalog did not apply it yet. It is tried again every minute."
+        ) from e
+    finally:
+        restricted.forget_sessions()
+
+
+@router.get("/restricted-schemas", response_model=list[RestrictedOut])
+def restricted_schemas(p: Engineer, db: Annotated[Session, Depends(get_db)]) -> list[RestrictedOut]:
+    """Schemas whose tables only engineers and admins can read (ADR-0086)."""
+    return _restricted(db)
+
+
+@router.put("/restricted-schemas/{ns}", response_model=list[RestrictedOut])
+def restrict_schema(
+    ns: str, body: RestrictIn, p: Admin, db: Annotated[Session, Depends(get_db)]
+) -> list[RestrictedOut]:
+    """Hide the tables of a schema from viewers and analysts, for every engine and in every environment. The schema
+    need not exist yet, so that it can be restricted before data is loaded."""
+    if not NS_PREFIX.match(ns) or len(ns) > 63:
+        raise HTTPException(422, "Namespace must match (brz|slv|gld|plt|sbx)_<name> in lowercase")
+    row = db.get(RestrictedSchema, ns)
+    if row is None:
+        db.add(RestrictedSchema(name=ns, reason=body.reason.strip(), created_by=p.username))
+    else:
+        row.reason = body.reason.strip()
+    db.commit()
+    audit("catalog.schema.restrict", "allowed", p.username, ns, body.reason.strip())
+    _apply_restrictions("The restriction")
+    return _restricted(db)
+
+
+@router.delete("/restricted-schemas/{ns}", response_model=list[RestrictedOut])
+def unrestrict_schema(ns: str, p: Admin, db: Annotated[Session, Depends(get_db)]) -> list[RestrictedOut]:
+    """Let viewers and analysts read the tables of a schema again."""
+    row = db.get(RestrictedSchema, ns)
+    if row is None:
+        raise HTTPException(404, f"{ns} is not restricted")
+    db.delete(row)
+    db.commit()
+    audit("catalog.schema.unrestrict", "allowed", p.username, ns)
+    _apply_restrictions("The change")
+    return _restricted(db)
 
 
 @router.get("/namespaces/{ns}/tables")
@@ -413,7 +525,8 @@ def access(ns: str, table: str, p: Viewer, env: Env) -> dict[str, Any]:
         "principal_role": "olh_writers" if p.has_role("engineer") else "olh_readers",
         "grants": grants,
         "note": "Privileges are enforced by the Polaris catalog for every engine (DuckDB, PyIceberg, …) and "
-        "data files are read with short-lived credentials vended per table. Row-level security and "
+        "data files are read with short-lived credentials vended per table. Admins can restrict a schema to "
+        "engineers and admins. Row-level security and "
         "column masking are NOT implemented yet.",
     }
 
@@ -427,7 +540,7 @@ def search(p: Viewer, env: Env, q: str = Query(min_length=1, max_length=100)) ->
         ns = ".".join(ns_t)
         if needle in ns:
             hits.append({"kind": "namespace", "namespace": ns})
-        for t in cat.list_tables(ns):
+        for t in visible_tables(cat, ns):
             name = t[-1]
             if needle in name:
                 hits.append({"kind": "table", "namespace": ns, "table": name})
@@ -519,6 +632,7 @@ def promote(body: PromoteIn, p: Engineer, db: Annotated[Session, Depends(get_db)
     dst_cat = principal_catalog(p, dst_env, "write")
     try:
         dst_cat.create_namespace(body.namespace)
+        _show_new_schema()
     except NamespaceAlreadyExistsError:
         pass
     created = False

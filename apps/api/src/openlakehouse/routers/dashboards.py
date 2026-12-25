@@ -490,7 +490,7 @@ def get_results(
         "dashboard_id": d.id,
         "params": {k: dash._jsonish(v) for k, v in values.items()},
         "last_refreshed_at": d.last_refreshed_at,
-        "results": dash.cached_results(d, values, db),
+        "results": dash.cached_results(d, values, db, p),
     }
 
 

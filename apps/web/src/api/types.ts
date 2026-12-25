@@ -199,6 +199,15 @@ export interface Namespace {
   name: string;
   layer: Layer;
   properties: Record<string, string>;
+  restricted?: boolean;
+}
+
+export interface RestrictedSchema {
+  name: string;
+  reason: string;
+  created_by: string;
+  created_at: string;
+  enforced: boolean;
 }
 
 export interface TableRef {

@@ -20,6 +20,7 @@ from ..config import get_settings
 from ..db import QueryHistory, SavedQuery, get_db, session_scope, utcnow
 from ..lakehouse.catalog import access_for, principal_catalog
 from ..lakehouse.query import CATALOG_ALIAS, SqlRejected, query_service
+from ..lakehouse.restricted import visible_tables, why_denied
 from ..lakehouse.trino_engine import READ_STATEMENT_TYPES, TrinoFailure, trino_service
 from ..schemas import QueryHistoryOut, history_out
 from ..security import Analyst, audit
@@ -125,13 +126,13 @@ async def execute(body: ExecuteIn, p: Analyst) -> dict[str, Any]:
         # Polaris rejecting a commit for a read-only principal surfaces here as an engine error.
         if "Forbidden" in err or "403" in err or "not authorized" in err.lower():
             audit("sql.execute", "denied", p.username, body.sql[:500], err[:500])
-            raise HTTPException(403, err) from None
+            raise HTTPException(403, why_denied(body.sql) or err) from None
         raise HTTPException(400, err) from None
     except TrinoFailure as e:
         err = str(e)
         if e.denied:
             audit("sql.execute", "denied", p.username, f"[trino] {body.sql[:490]}", err[:500])
-            raise HTTPException(403, err) from None
+            raise HTTPException(403, why_denied(body.sql) or err) from None
         raise HTTPException(400, err) from None
     finally:
         metrics.observe_sql(body.engine, status, time.perf_counter() - t0)
@@ -285,7 +286,7 @@ def schema(p: Analyst, environment: str = Query("prod", max_length=16)) -> dict[
     tables = []
     for ns_t in cat.list_namespaces():
         ns = ".".join(ns_t)
-        for t in cat.list_tables(ns):
+        for t in visible_tables(cat, ns):
             try:
                 sch = cat.load_table(t).schema()
             except Exception:  # noqa: BLE001,S112 — skip unreadable tables in autocomplete

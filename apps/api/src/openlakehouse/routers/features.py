@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 from .. import features as fv
 from ..db import FeatureView, get_db, utcnow
 from ..lakehouse.catalog import principal_catalog
+from ..lakehouse.restricted import visible_tables
 from ..security import Analyst, Engineer, Principal, Viewer, audit
 
 router = APIRouter(prefix="/features", tags=["features"])
@@ -214,7 +215,7 @@ def training_sets(p: Viewer) -> list[dict[str, Any]]:
     """Training sets built by ``build_training_set`` that the caller can read (``gld_ml.training_*``)."""
     cat = principal_catalog(p)
     try:
-        idents = cat.list_tables(TRAINING_NAMESPACE)
+        idents = visible_tables(cat, TRAINING_NAMESPACE)
     except NoSuchNamespaceError:
         return []
     out = []

@@ -625,6 +625,16 @@ class SqlModel(Base):
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class RestrictedSchema(Base):
+    """A schema whose tables only engineers and admins can read (ADR-0086), in every environment."""
+
+    __tablename__ = "restricted_schemas"
+    name: Mapped[str] = mapped_column(String(63), primary_key=True)
+    reason: Mapped[str] = mapped_column(String(300), default="")
+    created_by: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class AssetVersion(Base):
     """What a SQL model or dashboard was before a change replaced it (ADR-0084). ``asset`` is ``project_id/name`` for a
     model and the id of a dashboard, so that both survive being deleted and restored."""

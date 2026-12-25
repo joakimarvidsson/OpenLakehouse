@@ -9,7 +9,7 @@ teams expect from a lakehouse platform. Last reviewed: 2026-12-14 (before v1.0).
 | Open table format, ACID commits | Apache Iceberg v2 via Polaris (atomic catalog commits) | Implemented and tested |
 | Time travel | Iceberg snapshots; `AT (VERSION => id)` in SQL; snapshot picker in UI | Implemented and tested |
 | Governed catalog: catalogs/schemas/tables | Polaris catalogs per environment (prod, dev, test; ADR-0034) + namespaces (brz/slv/gld/plt/sbx); table promotion between environments | Implemented and tested (environments; no arbitrary user-created catalogs) |
-| Governed catalog: grants | Polaris catalog roles; every interactive request runs as the caller's own Polaris principal (ADR-0035) | Partially implemented (catalog-wide grants per role; no per-table grants yet) |
+| Governed catalog: grants | Polaris catalog roles; every interactive request runs as the caller's own Polaris principal (ADR-0035) | Partially implemented (per role, for the whole catalog or without restricted schemas, ADR-0086; no per-table grants) |
 | Governed catalog: row filters / column masks | – | Unsupported |
 | Credential vending / storage isolation | Polaris STS vending on RustFS, path-scoped, read-only for readers | Implemented and tested |
 | Incremental file ingestion | `ingest_file` (landing zone, S3, HTTP), REST API, Postgres and MySQL connectors; file-arrival triggers run one ingest per new landing file | Implemented and tested (polling, no cloud notifications) |

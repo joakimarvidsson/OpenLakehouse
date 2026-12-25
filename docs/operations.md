@@ -242,6 +242,15 @@ engineers and admins can also change things. The AI gateway, secrets and assista
 - Pipelines, schedules, dashboards, Trino and Spark still use the service principals. Set
   `OLH_CATALOG_USER_PRINCIPALS=false` to use the service principals for everything.
 
+## Restricted schemas (ADR-0086)
+An admin restricts a schema under **Settings, Catalogs** (it need not exist yet). Viewers and analysts can then no longer read its
+tables with any engine or in any environment; the assistant and connected apps cannot either. The list says when a restriction is not in
+force yet, for example because Polaris is restarting; it is tried again every minute. Restrict a schema before loading data into it:
+table credentials handed out earlier stay valid for up to an hour.
+
+To undo it, choose **Remove restriction**. Before downgrading to 1.6.0 or older, move restricted data elsewhere: those versions let
+everyone read it again.
+
 ## Domain applications (ADR-0023)
 - Numerai Classic runs on synthetic Numerai-shaped data only (`numerai_medallion`). No Numerai data or credentials are
   used by any path in this release.

@@ -39,10 +39,11 @@ READER = "olh_reader"
 WRITERS_ROLE = "olh_writers"
 READERS_ROLE = "olh_readers"
 
-READER_PRIVILEGES = [
-    "CATALOG_READ_PROPERTIES",
-    "NAMESPACE_LIST",
-    "NAMESPACE_READ_PROPERTIES",
+READER_CATALOG_ROLE = "lakehouse_reader"
+# Always on the whole catalog: readers see the names of all schemas.
+READER_PRIVILEGES = ["CATALOG_READ_PROPERTIES", "NAMESPACE_LIST", "NAMESPACE_READ_PROPERTIES"]
+# On the whole catalog, or on each schema that is not restricted (ADR-0086, ``lakehouse.restricted``).
+READER_DATA_PRIVILEGES = [
     "TABLE_LIST",
     "TABLE_READ_PROPERTIES",
     "TABLE_READ_DATA",
@@ -146,6 +147,20 @@ class PolarisAdmin:
             json={"grant": {"type": "catalog", "privilege": privilege}},
         )
 
+    def _grant(self, method: str, catalog: str, role: str, grant: dict) -> None:
+        # Polaris revokes a grant with POST and answers 404 when it, or its schema, is gone.
+        ok = (200, 201) if method == "PUT" else (200, 201, 204, 404)
+        self._req(method, f"/catalogs/{catalog}/catalog-roles/{role}/grants", ok=ok, json={"grant": grant})
+
+    def revoke_catalog_privilege(self, catalog: str, role: str, privilege: str) -> None:
+        self._grant("POST", catalog, role, {"type": "catalog", "privilege": privilege})
+
+    def grant_namespace_privilege(self, catalog: str, role: str, namespace: str, privilege: str) -> None:
+        self._grant("PUT", catalog, role, {"type": "namespace", "namespace": [namespace], "privilege": privilege})
+
+    def revoke_namespace_privilege(self, catalog: str, role: str, namespace: str, privilege: str) -> None:
+        self._grant("POST", catalog, role, {"type": "namespace", "namespace": [namespace], "privilege": privilege})
+
     def assign_catalog_role(self, principal_role: str, catalog: str, catalog_role: str) -> None:
         self._req(
             "PUT",
@@ -226,7 +241,7 @@ def bootstrap_lakehouse(settings: Settings | None = None) -> None:
 
     for principal, prole, crole, privileges in (
         (WRITER, WRITERS_ROLE, "lakehouse_writer", WRITER_PRIVILEGES),
-        (READER, READERS_ROLE, "lakehouse_reader", READER_PRIVILEGES),
+        (READER, READERS_ROLE, READER_CATALOG_ROLE, READER_PRIVILEGES),
     ):
         admin.ensure_principal_role(prole)
         for catalog in catalogs:
@@ -244,6 +259,11 @@ def bootstrap_lakehouse(settings: Settings | None = None) -> None:
             except RuntimeError:
                 _store_credential(principal, admin.rotate_principal(principal), rotated=True)
         admin.assign_principal_role(principal, prole)
+
+    # What readers may read: everything, except restricted schemas (ADR-0086).
+    from . import restricted
+
+    restricted.sync(admin, force=True)
 
     # Additional engines (full profile, ADR-0018): their own principals in the same principal roles.
     from .engines import ensure_engine_secrets

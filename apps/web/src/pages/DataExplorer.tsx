@@ -121,6 +121,11 @@ function CatalogTree({ activeNs, activeTable }: { activeNs?: string; activeTable
                     >
                       <Icon name="chevron" size={12} className={`chev${open.has(n.name) ? " chev-open" : ""}`} />
                       <span>{n.name}</span>
+                      {n.restricted && (
+                        <span className="muted small" title="Only engineers and admins can read its tables">
+                          restricted
+                        </span>
+                      )}
                     </button>
                     {open.has(n.name) && <NamespaceTables ns={n.name} activeTable={activeNs === n.name ? activeTable : undefined} />}
                   </li>

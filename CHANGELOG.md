@@ -9,6 +9,10 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Added
+- Restricted schemas: admins hide the tables of a schema from viewers and analysts under Settings, Catalogs. The catalog enforces it for
+  every engine (ADR-0086). Downgrading makes restricted schemas readable again, see the ADR.
+
 ### Changed
 - Asked by an engineer to change something, the assistant proposes the change more reliably instead of only offering it (ADR-0085).
 
