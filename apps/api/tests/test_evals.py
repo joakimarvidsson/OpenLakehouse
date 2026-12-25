@@ -725,6 +725,31 @@ def test_a_table_search_for_a_pipeline_says_what_it_is(model):  # ADR-0083
         assert (expected in text) if expected else ("is a pipeline" not in text), (role, query, text)
 
 
+def test_a_query_instead_of_a_change_to_a_model_goes_back(model):  # ADR-0083
+    from openlakehouse import agent, evals
+    from openlakehouse.security import Principal
+
+    read = GOOD["edit_model"][0]
+    sql = "SELECT * FROM lakehouse.gld_sales.fct_orders WHERE amount > 6"
+    query = call("propose_query", {"title": "Orders above 6", "sql": sql})
+    model.script.extend([read, query, *GOOD["edit_model"][1:]])
+    (r,) = evals.run_suite(["edit_model"])["results"]
+    assert r["passed"], r
+    refused = [m["content"] for m in model.requests[2]["messages"] if m["role"] == "tool"][-1]
+    assert refused.startswith("Error: a query does not change the SQL model stg_orders")
+
+    for role, question in (
+        ("engineer", "Write me a query like stg_orders, but filter to amounts above 6"),
+        ("engineer", "What is in stg_orders?"),
+        ("engineer", "Update me on the largest orders"),
+        ("analyst", "Filter stg_orders to amounts above 6"),
+    ):
+        model.script.extend([read, query, {"content": "I proposed a query."}])
+        with evals.fake_tools(evals.Lake()):
+            turn = agent.run(Principal("1", "u", role), [{"role": "user", "content": question}])
+        assert [x["kind"] for x in turn.proposals] == ["query"], question
+
+
 def test_reading_a_model_says_how_to_change_it_only_where_that_is_possible(model):  # ADR-0082
     from openlakehouse import agent, evals
     from openlakehouse.security import Principal

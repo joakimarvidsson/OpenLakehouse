@@ -103,6 +103,7 @@ MAX_SAME_CALL = 4  # then the model has to answer from what it has
 # An answer that only offers to propose something, or tells the user to call a tool (ADR-0078).
 OFFER = re.compile(
     r"\b(would you like|do you want|shall i|should i|if so|confirm|let me know)\b[^.?!]*\bpropos|\bpropose_[a-z]+"
+    r"|\bi can propose\b"
     r"|\byou('ll| will) (need|have) to approve",
     re.I,
 )
@@ -668,10 +669,32 @@ def _query_hint(p: Principal, error: str, sql: str) -> str:
     return f"\nTables that have a column {column}: {', '.join(found[:10])}. Join one if it holds what you need."
 
 
+# A request to change something, not to write a query (ADR-0083).
+CHANGE = re.compile(
+    r"\b(change|update|edit|modify|filter|fix|undo|revert|roll back|put back|rename|remove|add|leave out|only keep)\b",
+    re.I,
+)
+
+
+def _not_the_model(p: Principal, question: str, turn: Turn) -> str:
+    """The user asked to change a SQL model that was just read, and the model proposes a query (ADR-0083)."""
+    if not p.has_role("engineer") or not CHANGE.search(question) or re.search(r"\bquery\b", question, re.I):
+        return ""
+    asked = set(re.findall(r"\w+", question.lower()))
+    for x in turn.steps:
+        name = str(x["arguments"].get("model") or "")
+        if x["ok"] and x["tool"] in ("list_models", "model_history") and name.lower() in asked:
+            return (
+                f"a query does not change the SQL model {name}. To change it, call propose_model_edit with its "
+                "complete new SQL"
+            )
+    return ""
+
+
 def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn, question: str = "") -> tuple[str, bool]:
     sql = str(args.get("sql") or "")
     if name == "propose_query" and {"tool": name, "arguments": args, "ok": False} not in turn.steps:
-        if other := _asked_group(p, question, sql):
+        if other := _not_the_model(p, question, turn) or _asked_group(p, question, sql):
             return f"Error: {other}. If this is right as it is, propose exactly the same query again", False
     if name.startswith("propose_"):
         text = _propose(p, name, args, turn)

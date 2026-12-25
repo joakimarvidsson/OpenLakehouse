@@ -9,6 +9,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-25
+
 ### Added
 - Undo for SQL models and dashboards (ADR-0084): every change keeps the version before it, and the new History view shows what changed
   and goes back. Deleted ones can be restored. You can also ask the assistant to undo a change to a model.
@@ -16,6 +18,7 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 ### Changed
 - The assistant no longer proposes totals without saying what each total is for, puts a column's description on the column instead of
   the table, and recognizes the name of a pipeline when it looks for a table (ADR-0083).
+- Asked to change a SQL model, the assistant no longer answers with a query instead.
 
 ### Fixed
 - Asked who uses a column, the assistant no longer mistakes it for a table, and it no longer calls something safe to drop because
