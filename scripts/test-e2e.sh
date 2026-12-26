@@ -34,6 +34,7 @@ docker run --rm --network "$OLH_NETWORK" \
   -e OLH_ADMIN_USER -e OLH_ADMIN_PASSWORD -e OLH_POLARIS_ROOT_ID -e OLH_POLARIS_ROOT_SECRET -e OLH_POLARIS_REALM \
   -e OLH_PG_USER -e OLH_PG_PASSWORD -e OLH_MLFLOW_S3_SECRET -e OLH_METRICS_TOKEN -e OLH_ASSISTANT_URL -e OLH_ASSISTANT_OCR_MODEL -e OLH_OIDC_ISSUER -e OLH_OTEL_ENDPOINT -e OLH_SCIM_TOKEN \
   -e OLH_TRINO_RO_PASSWORD -e OLH_TRINO_RW_PASSWORD -e OLH_SPARK_CONNECT_TOKEN \
+  -e OLH_E2E_TRINO_VERSION="$(sed -n 's|^ *image: trinodb/trino:||p' "$ROOT/infra/compose/docker-compose.yml")" \
   -e OLH_E2E_PROFILE="${OLH_E2E_PROFILE:-${OLH_PROFILE:-lite}}" \
   -e OLH_E2E_API="${OLH_E2E_API:-https://web:8443/api}" ${OLH_E2E_FINGERPRINT:+-e OLH_E2E_FINGERPRINT=/reports/$(basename "$OLH_E2E_FINGERPRINT")} \
   --user "$(id -u):$(id -g)" -v "$ROOT/tests:/src/tests:ro" -v "$ROOT/reports:/reports" \

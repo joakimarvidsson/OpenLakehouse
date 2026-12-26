@@ -204,7 +204,7 @@ def test_trino_is_listed_and_reads_gold_like_duckdb(users):
     engines = {e["name"]: e for e in a.ok("GET", "/sql/engines")}
     assert engines["duckdb"]["available"] is True
     assert engines["trino"]["available"] is True, engines["trino"]
-    assert engines["trino"]["version"] == "483"
+    assert engines["trino"]["version"] == os.environ["OLH_E2E_TRINO_VERSION"]
 
     duck = rows(
         a,
