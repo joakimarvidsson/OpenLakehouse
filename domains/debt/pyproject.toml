@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-debt"
-version = "1.27.0"
+version = "1.28.0"
 description = "OpenLakehouse domain plugin: what the US government owes, from the US Treasury"
 license = "Apache-2.0"
 requires-python = ">=3.12"
@@ -11,6 +11,7 @@ dependencies = [
 
 [project.entry-points."openlakehouse.pipelines"]
 debt_medallion = "openlakehouse_debt.pipeline:pipeline"
+budget_medallion = "openlakehouse_debt.budget:pipeline"
 
 [build-system]
 requires = ["hatchling==1.32.4"]

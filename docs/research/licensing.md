@@ -208,7 +208,7 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - No new dependency: `openlakehouse-europe` uses `openlakehouse-api` and `httpx`, already in use.
 
 ### US national debt (2026-12-26, ADR-0127)
-- Debt to the Penny, Monthly Statement of the Public Debt, Average Interest Rates on US Treasury Securities and Interest Expense on the Public Debt Outstanding (ADR-0131), US Department of the Treasury. The pipeline downloads them;
+- Debt to the Penny, Monthly Statement of the Public Debt, Average Interest Rates on US Treasury Securities and Interest Expense on the Public Debt Outstanding (ADR-0131), Monthly Treasury Statement and Daily Treasury Statement (ADR-0150), US Department of the Treasury. The pipeline downloads them;
   the rows since 2024 are in the repository for tests (`infra/compose/fixtures/us_debt.zip`, values unchanged). Work of the US government has no copyright in the United
   States ([17 USC 105](https://www.law.cornell.edu/uscode/text/17/105)). The table comments name the source.
 - Auctions of Treasury securities (ADR-0147) from Fiscal Data and from TreasuryDirect, both services of the same department, under the same rule.

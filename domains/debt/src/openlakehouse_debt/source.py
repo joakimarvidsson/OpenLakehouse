@@ -77,8 +77,33 @@ DATASETS = {
         ),
     ),
 }
+# The tables of the budget pipeline (ADR-0150): what the government earns and spends each month since March 2015, and
+# the money in its accounts on each working day since October 2005.
+BUDGET = {
+    "budget": (
+        "v1/accounting/mts/mts_table_9",
+        (
+            "record_date",
+            "line_code_nbr",
+            "classification_desc",
+            "record_type_cd",
+            "data_type_cd",
+            "current_month_rcpt_outly_amt",
+            "current_fytd_rcpt_outly_amt",
+        ),
+    ),
+    "cash": (
+        "v1/accounting/dts/operating_cash_balance",
+        ("record_date", "account_type", "close_today_bal", "open_today_bal"),
+    ),
+}
+Tables = dict[str, tuple[str, tuple[str, ...]]]
 # What the service sorts by. Only columns that are asked for, or it answers 404.
-ORDER = {"auction": ("record_date", "auction_date", "cusip")}
+ORDER = {
+    "auction": ("record_date", "auction_date", "cusip"),
+    "budget": ("record_date", "line_code_nbr"),
+    "cash": ("record_date", "account_type"),
+}
 # The same columns of an auction at TreasuryDirect.
 RECENT_DAYS = 90  # it answers with 250 auctions at most, and there are about 100 in this time
 RECENT = {
@@ -108,25 +133,29 @@ RECENT = {
 Row = dict[str, str]
 
 
-def parse(text: str, dataset: str) -> tuple[list[Row], int]:
+def parse(text: str, dataset: str, tables: Tables = DATASETS) -> tuple[list[Row], int]:
     """The rows as delivered, and how many pages there are."""
     try:
         answer = json.loads(text)
         rows, pages = answer["data"], int(answer["meta"]["total-pages"])
     except (ValueError, KeyError, TypeError):
-        raise SourceError(f"The US Treasury's answer is not its table of debt: {text[:200]!r}") from None
-    columns = DATASETS[dataset][1]
+        raise SourceError(f"The US Treasury's answer is not its table: {text[:200]!r}") from None
+    columns = tables[dataset][1]
     if rows and (missing := set(columns) - set(rows[0])):
         raise SourceError(f"The US Treasury answered without the columns {', '.join(sorted(missing))}")
     return [{c: str(r[c]) for c in columns} for r in rows], pages
 
 
 def fetch(
-    url: str, first: dict[str, int], transport: httpx.BaseTransport | None = None, wait_s: float = 1.0
+    url: str,
+    first: dict[str, int],
+    transport: httpx.BaseTransport | None = None,
+    wait_s: float = 1.0,
+    tables: Tables = DATASETS,
 ) -> Iterator[tuple[str, list[Row]]]:
     """Each table from January of its year in ``first`` until now."""
     with client(transport) as http:
-        for dataset, (path, columns) in DATASETS.items():
+        for dataset, (path, columns) in tables.items():
             rows: list[Row] = []
             page = pages = 1
             while page <= pages:
@@ -138,7 +167,7 @@ def fetch(
                     "page[number]": str(page),
                 }
                 text = get_text(http, f"{url.rstrip('/')}/{path}", query, "The US Treasury", wait_s)
-                found, pages = parse(text, dataset)
+                found, pages = parse(text, dataset, tables)
                 rows += found
                 page += 1
             yield dataset, rows

@@ -6,6 +6,7 @@ import pytest
 
 LOADED = {
     "debt_medallion": "gld_debt",
+    "budget_medallion": "gld_budget",
     "filings_medallion": "gld_filings",
     "commodities_medallion": "gld_commodities",
     "agriculture_medallion": "gld_agriculture",
@@ -72,6 +73,7 @@ def test_every_join_finds_its_rows(users, loaded):
         ("gld_house_prices.fct_place_quarter", "gld_house_prices.dim_place"),
         ("gld_house_prices.dim_place", "gld_us_banks.dim_state"),
         ("gld_debt.fct_auction", "gld_debt.dim_security"),
+        ("gld_budget.fct_budget_month", "gld_budget.dim_budget_line"),
         ("gld_filings.fct_company_event", "gld_filings.dim_event"),
         ("gld_filings.fct_company_event", "gld_filings.dim_company"),
         ("gld_filings.fct_company_filing", "gld_filings.dim_company"),

@@ -343,6 +343,12 @@ daily schedule fits. In a closed network, set `OLH_DEBT_URL` to a mirror of the 
 fit together" means that the Treasury's tables contradict each other: run it again a day later. What the interest really cost is in `gld_debt.fct_interest_month` since May
 2010 (ADR-0131). `interest_a_year_usd` in `gld_debt.fct_security_month` is an estimate at the rates of that month.
 
+## US government budget (ADR-0150)
+**Pipelines, US government budget: Bronze → Silver → Gold** loads taxes, customs duties and spending by month since 2015, and the cash by day since 2005, from the same service as the
+national debt and with the same setting `OLH_DEBT_URL`. It takes a few seconds. The budget of a month comes out in the middle of the next one, and the cash each working day. For a year, use
+`last_12m_usd` of September or `fiscal_year_to_date_usd`: single months do not have later corrections. A run that stops with "do not fit together" means that the lines are not the
+Treasury's total: run it again a day later.
+
 ## Interest rates (ADR-0123, ADR-0126)
 **Pipelines, Interest rates: Bronze → Silver → Gold** loads the US Treasury's daily rates from `home.treasury.gov`, without a key, in a few seconds. The first run loads
 everything since 1990, later runs the last two years. New rates come in the evening of a working day in the US, so a daily schedule at 23:00 UTC fits. In a closed

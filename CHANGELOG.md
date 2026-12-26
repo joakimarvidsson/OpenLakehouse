@@ -12,6 +12,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 ## [1.28.0] - 2026-12-26
 
 ### Added
+- **The budget of the US government** (ADR-0150). The new pipeline **US government budget** loads taxes, customs duties and spending by month since 2015, and the cash by day since 2005,
+  from the US Treasury, without a key. With a dimension of every tax and field of spending in plain words, the deficit, and a ready-made dashboard and project.
 - **What companies do with their money** (ADR-0149). `gld_filings.fct_company_year` also has investments, free cash flow, dividends, share buybacks, pay in shares, cash and long-term debt of
   every US listed company, and the dashboard **Companies overview** shows them. Run the pipeline **Company filings** once with as many `years` as you have, and make the dashboard again
   from its template.

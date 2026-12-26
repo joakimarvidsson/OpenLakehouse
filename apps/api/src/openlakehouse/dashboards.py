@@ -546,6 +546,10 @@ _CURVE = (
     "FROM lakehouse.gld_yields.fct_curve_day WHERE rate_date > "
     "(SELECT max(rate_date) FROM lakehouse.gld_yields.fct_curve_day) - $days"
 )
+_BUDGET = (
+    "FROM lakehouse.gld_budget.fct_budget_month f JOIN lakehouse.gld_budget.dim_budget_line d USING (line_key) "
+    "WHERE f.month_end = (SELECT max(month_end) FROM lakehouse.gld_budget.fct_budget_month)"
+)
 _DEBT = (
     "FROM lakehouse.gld_debt.fct_security_month f JOIN lakehouse.gld_debt.dim_security d USING (security_key) "
     "WHERE year(f.month_end) >= $from_year"
@@ -988,6 +992,92 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "ORDER BY 1 DESC, 2, 3 LIMIT 30",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 27, "w": 12, "h": 6},
+            },
+        ],
+    },
+    "government-budget": {
+        "title": "US government budget",
+        "pipeline": "budget_medallion",
+        "description": "What the US government earns and spends, and the deficit, from the US Treasury (needs the "
+        "budget_medallion pipeline).",
+        "parameters": [
+            {"name": "from_year", "type": "integer", "label": "From year", "default": 2015},
+        ],
+        "widgets": [
+            {
+                "title": "Receipts in 12 months (trillion dollars)",
+                "sql": "SELECT round(arg_max(receipts_12m_usd, month_end) / 1e12, 2) AS trillion_dollars "
+                "FROM lakehouse.gld_budget.fct_budget_total_month",
+                "chart": {"type": "kpi", "y": ["trillion_dollars"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Spending in 12 months (trillion dollars)",
+                "sql": "SELECT round(arg_max(spending_12m_usd, month_end) / 1e12, 2) AS trillion_dollars "
+                "FROM lakehouse.gld_budget.fct_budget_total_month",
+                "chart": {"type": "kpi", "y": ["trillion_dollars"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Interest, share of receipts (%)",
+                "sql": "SELECT round(arg_max(interest_share_of_receipts_pct, month_end), 1) AS percent "
+                "FROM lakehouse.gld_budget.fct_budget_total_month",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Cash in the account (billion dollars)",
+                "sql": "SELECT round(arg_max(cash_usd, record_date) / 1e9) AS billion_dollars "
+                "FROM lakehouse.gld_budget.fct_cash_day",
+                "chart": {"type": "kpi", "y": ["billion_dollars"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Receipts and spending of twelve months (trillion dollars)",
+                "sql": "SELECT month_end, round(receipts_12m_usd / 1e12, 3) AS receipts, "
+                "round(spending_12m_usd / 1e12, 3) AS spending FROM lakehouse.gld_budget.fct_budget_total_month "
+                "WHERE receipts_12m_usd IS NOT NULL AND year(month_end) >= $from_year ORDER BY 1",
+                "chart": {"type": "line", "x": "month_end", "y": ["receipts", "spending"]},
+                "position": {"x": 0, "y": 2, "w": 12, "h": 5},
+            },
+            {
+                "title": "Where the money goes, last twelve months (billion dollars)",
+                "sql": f"SELECT d.line_group, round(sum(f.last_12m_usd) / 1e9) AS billion_dollars {_BUDGET} "
+                "AND d.side = 'Spending' GROUP BY 1 ORDER BY 2 DESC",
+                "chart": {"type": "bar", "x": "line_group", "y": ["billion_dollars"]},
+                "position": {"x": 0, "y": 7, "w": 6, "h": 5},
+            },
+            {
+                "title": "Where the money comes from, last twelve months (billion dollars)",
+                "sql": f"SELECT d.line_group, round(sum(f.last_12m_usd) / 1e9) AS billion_dollars {_BUDGET} "
+                "AND d.side = 'Receipts' GROUP BY 1 ORDER BY 2 DESC",
+                "chart": {"type": "bar", "x": "line_group", "y": ["billion_dollars"]},
+                "position": {"x": 6, "y": 7, "w": 6, "h": 5},
+            },
+            {
+                "title": "Interest and customs duties of twelve months (billion dollars)",
+                "sql": "SELECT f.month_end, round(max(f.last_12m_usd) FILTER (f.line_key = 'net_interest') / 1e9) AS "
+                "interest, round(max(f.last_12m_usd) FILTER (f.line_key = 'customs_duties') / 1e9) AS customs_duties "
+                "FROM lakehouse.gld_budget.fct_budget_month f WHERE f.last_12m_usd IS NOT NULL "
+                "AND year(f.month_end) >= $from_year GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "line", "x": "month_end", "y": ["interest", "customs_duties"]},
+                "position": {"x": 0, "y": 12, "w": 6, "h": 5},
+            },
+            {
+                "title": "Cash in the account, end of the week (billion dollars)",
+                "sql": "SELECT max(record_date) AS day, round(arg_max(cash_usd, record_date) / 1e9) AS billion_dollars "
+                "FROM lakehouse.gld_budget.fct_cash_day WHERE year(record_date) >= $from_year "
+                "GROUP BY date_trunc('week', record_date) ORDER BY 1",
+                "chart": {"type": "line", "x": "day", "y": ["billion_dollars"]},
+                "position": {"x": 6, "y": 12, "w": 6, "h": 5},
+            },
+            {
+                "title": "Every tax and field of spending",
+                "sql": "SELECT d.side, d.line, d.meaning, round(f.last_12m_usd / 1e9, 1) AS last_12m_billion, "
+                f"round(f.change_1y_usd / 1e9, 1) AS change_1y_billion, f.change_1y_pct, f.share_12m_pct {_BUDGET} "
+                "ORDER BY 1, 4 DESC",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 17, "w": 12, "h": 7},
             },
         ],
     },
