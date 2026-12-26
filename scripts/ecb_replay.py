@@ -83,7 +83,11 @@ def replay():
 
         def features(table):
             db.register("observations", table)
-            return db.sql(FEATURES_SQL.format(silver="observations")).to_arrow_table()
+            result = db.sql(FEATURES_SQL.format(silver="observations")).to_arrow_table()
+            for field in result.schema:
+                if pa.types.is_floating(field.type) and pc.any(pc.invert(pc.is_finite(result[field.name]))).as_py():
+                    raise ValueError(f"Non-finite Gold feature: {field.name}")
+            return result
 
         # The two arrivals are a replay scenario, not ECB publication timestamps.
         first, second = [

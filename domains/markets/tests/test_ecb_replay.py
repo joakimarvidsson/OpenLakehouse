@@ -64,3 +64,14 @@ def test_replay_rejects_wrong_gold_quote_after_correct_feature_calculation(monke
     monkeypatch.setitem(replay.__globals__, "FEATURES_SQL", wrong)
     with pytest.raises(ValueError, match="Gold quote"):
         replay()
+
+
+def test_repeatable_infinite_feature_fails(monkeypatch):
+    import pytest
+
+    replay = demo["replay"]
+    sql = demo["FEATURES_SQL"]
+    wrong = f"SELECT * REPLACE ('Infinity'::DOUBLE AS vol_20d) FROM ({sql}) ORDER BY symbol, trade_date"
+    monkeypatch.setitem(replay.__globals__, "FEATURES_SQL", wrong)
+    with pytest.raises(ValueError, match="Non-finite Gold feature: vol_20d"):
+        replay()
