@@ -250,6 +250,19 @@ class Lake:
         ]
         return {"hits": hits or [{"namespace": ns, "table": t} for ns, t in self.TABLES]} | self.not_loaded(q)
 
+    def find_tables(self, p: Principal, a: dict[str, Any]) -> Any:
+        """Ranked by the words that a table shares with the question, in place of the meaning. All of them, as in a real
+        lake: the first may be wrong."""
+        words = {w.removesuffix("s") for w in re.findall(r"[a-z]{3,}", str(a["query"]).lower())}
+
+        def score(ns: str, t: str) -> int:
+            text = " ".join([ns, t, self.COMMENTS[t], *(c for c, _ in self.TABLES[(ns, t)])]).lower().replace("_", " ")
+            return len(words & {w.removesuffix("s") for w in re.findall(r"[a-z]{3,}", text)})
+
+        ranked = sorted(self.TABLES, key=lambda x: -score(*x))[: int(a.get("limit", 10))]
+        found = [{"namespace": ns, "table": t, "comment": self.COMMENTS[t], "score": score(ns, t)} for ns, t in ranked]
+        return {"tables": found} | self.not_loaded(str(a["query"]))
+
     def search_catalog(self, p: Principal, a: dict[str, Any]) -> Any:
         q = str(a["query"]).lower()
         columns = [
@@ -608,7 +621,7 @@ class Lake:
             "list_tables": self.list_tables,
             "describe_table": self.describe_table,
             "search_catalog": self.search_catalog,
-            "find_tables": self.search,
+            "find_tables": self.find_tables,
             "run_sql": self.run_sql,
             "list_metrics": self.list_metrics,
             "query_metric": self.query_metric,

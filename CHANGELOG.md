@@ -9,6 +9,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Changed
+- **The assistant needs fewer steps** (ADR-0138). Its table search brings the columns of the best tables and how they join, so that it can write the query at once.
+
 ## [1.24.0] - 2026-12-26
 
 ### Added
