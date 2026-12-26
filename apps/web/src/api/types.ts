@@ -49,6 +49,23 @@ export interface RunStep {
 }
 
 /** A pipeline whose latest finished run failed (ADR-0072). */
+export interface DataSource {
+  pipeline: string;
+  title: string;
+  description: string;
+  state: "loaded" | "loading" | "failed" | "not_loaded";
+  blocked: string | null;
+  terms: string | null;
+  run_id: string | null;
+  loaded_at: string | null;
+  dashboard_template: string | null;
+  /** A question that the data answers. */
+  example: string | null;
+  /** The schedule that would keep the data up to date (ADR-0129). */
+  refresh: { name: string; cron: string; timezone: string; params: Record<string, unknown> } | null;
+  schedule: { id: string; enabled: boolean; next_run_at: string | null } | null;
+}
+
 export interface FailingPipeline {
   pipeline: string;
   environment: string;

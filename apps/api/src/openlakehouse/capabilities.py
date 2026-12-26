@@ -318,11 +318,42 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
-        "Real data: interest rates of US government bonds",
+        "Real data: countries of the world",
         "implemented",
         "M9",
-        "yields_medallion: daily rates of the US Treasury since 1990, gld_yields.dim_maturity, fct_rate_day and "
-        "fct_curve_day with spreads and expected inflation, dashboard template (ADR-0123)",
+        "countries_medallion: 27 yearly figures since 1960 from the World Bank, the location dimension "
+        "gld_countries.dim_country, dim_indicator and two fact tables, dashboard template (ADR-0125)",
+    ),
+    _c(
+        "domains",
+        "Real data: interest rates of government bonds in the US and the euro area",
+        "implemented",
+        "M9",
+        "yields_medallion: daily rates of the US Treasury since 1990 and of the ECB since 2004, "
+        "gld_yields.dim_maturity, fct_rate_day and fct_curve_day with spreads and expected inflation, "
+        "dashboard template (ADR-0123, ADR-0126)",
+    ),
+    _c(
+        "domains",
+        "List of all real data, loaded with one click",
+        "implemented",
+        "M9",
+        "card Real data on Home and Pipelines, GET /pipelines/sources, questions for the assistant (ADR-0128)",
+    ),
+    _c(
+        "domains",
+        "Real data kept up to date with one click",
+        "implemented",
+        "M9",
+        "Keep up to date on the card Real data and propose_schedule of the assistant, from Pipeline.refresh (ADR-0129)",
+    ),
+    _c(
+        "domains",
+        "Real data: the US national debt",
+        "implemented",
+        "M9",
+        "debt_medallion: the debt by day since 1993 and by security since 2001 from the US Treasury, "
+        "gld_debt.dim_security, fct_debt_day and fct_security_month with interest, dashboard template (ADR-0127)",
     ),
     _c(
         "domains",

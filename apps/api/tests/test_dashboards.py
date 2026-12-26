@@ -283,7 +283,9 @@ def test_template_is_created_on_demand(client):
     assert [t["name"] for t in tpl] == [
         "weather-overview",
         "companies-overview",
+        "countries",
         "interest-rates",
+        "national-debt",
         "farm-goods",
         "commodities-overview",
         "futures-positions",

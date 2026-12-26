@@ -9,6 +9,31 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.21.0] - 2026-12-26
+
+### Added
+- **Real data on the home page** (ADR-0128). A list shows every source with its state. One click loads it, **Load all** loads everything that is missing, and a loaded
+  source opens its dashboard. A source that needs a setting, as the SEC does, says which. Data with terms, as Numerai's, is loaded only by its own button. The same list is
+  at `GET /pipelines/sources`. A pipeline plugin can name the address of such terms in `terms`.
+- A new conversation with the assistant offers questions that the loaded data answers, such as how much the US national debt grew (ADR-0128). A pipeline plugin names one
+  in `example`.
+- **Real data stays up to date** (ADR-0129). **Keep up to date** gives a loaded source a schedule that fits the days on which it publishes, and **Keep all up to date**
+  does so for all of them. The assistant proposes the same schedule when you ask it to keep a source up to date. A pipeline plugin names its schedule in `refresh`.
+- **Countries of the world** (ADR-0125). The new pipeline **Countries: Bronze → Silver → Gold** loads 27 yearly figures of every country since 1960 from the World Bank,
+  such as population, economic output, inflation and life expectancy. Gold has the location dimension `gld_countries.dim_country` (ISO codes, region, income group, capital,
+  coordinates), `gld_countries.dim_indicator`, `gld_countries.fct_country_indicator` and `gld_countries.fct_country_year`. A dashboard **Countries of the world** shows it.
+  It needs access to `api.worldbank.org`.
+- **The US national debt** (ADR-0127). The new pipeline **US national debt: Bronze → Silver → Gold** loads what the US government owes from the US Treasury. Gold has
+  `gld_debt.fct_debt_day` for each working day since 1993, `gld_debt.fct_security_month` by kind of security since 2001 with its interest, and `gld_debt.dim_security`.
+  A dashboard **US national debt** shows it. It needs access to `api.fiscaldata.treasury.gov`.
+- **Interest rates of the euro area** (ADR-0126). The pipeline **Interest rates: Bronze → Silver → Gold** also loads what euro area governments pay since 2004 from the
+  European Central Bank. `gld_yields.fct_curve_day` has the rates next to those of the US and the distance between them, and the dashboard **Interest rates** shows both.
+  It needs access to `data-api.ecb.europa.eu`. The parameter `euro_area: false` leaves it out.
+
+### Changed
+- The assistant is told once more when it gives up on data that a pipeline could load, or names the pipeline without proposing to run it (ADR-0124).
+- The tooltip of a scatter plot says which point it is, and the name of the horizontal axis is no longer cut off.
+
 ## [1.20.0] - 2026-12-26
 
 ### Added

@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-weather"
-version = "1.20.0"
+version = "1.21.0"
 description = "OpenLakehouse domain plugin: daily weather of US cities, real measurements from NOAA"
 license = "Apache-2.0"
 requires-python = ">=3.12"

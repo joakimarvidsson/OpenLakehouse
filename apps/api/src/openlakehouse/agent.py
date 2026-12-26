@@ -164,6 +164,8 @@ PROPOSE_NOW = (
     "ask for it, repeat your answer without the offer."
 )
 
+OR_REPEAT = "If I did not ask about that data, repeat your answer."
+
 CUT_OFF = (
     "The answer stops here because the model ran out of context. Start a new conversation or ask a narrower question. "
     "If it keeps happening, an admin can give the model more context: 16,384 tokens or more (OLLAMA_CONTEXT_LENGTH on "
@@ -325,6 +327,10 @@ PROPOSE_WIDGET = {
     },
 }
 
+CRON_FIELD = (
+    "5 fields, e.g. 30 7 * * 1-5. Only when the user just wants a public data source kept up to date and names no "
+    "time, leave it out: the source's own schedule is used"
+)
 PROPOSE_SCHEDULE = {
     "type": "function",
     "function": {
@@ -335,11 +341,11 @@ PROPOSE_SCHEDULE = {
             "properties": {
                 "name": {"type": "string", "maxLength": 128, "description": "Default: the pipeline's name"},
                 "pipeline": {"type": "string", "maxLength": 128},
-                "cron": {"type": "string", "maxLength": 128, "description": "5 fields, e.g. 30 7 * * 1-5"},
+                "cron": {"type": "string", "maxLength": 128, "description": CRON_FIELD},
                 "timezone": {"type": "string", "maxLength": 64, "description": "IANA name; default UTC"},
                 "params": {"type": "object"},
             },
-            "required": ["pipeline", "cron"],
+            "required": ["pipeline"],
         },
     },
 }
@@ -624,6 +630,7 @@ class Turn:
     passages: list[tuple[str, str]] = field(default_factory=list)  # text and source of the passages that were read
     unverified: list[str] = field(default_factory=list)  # numbers in the answer that were not looked up (ADR-0067)
 
+    missing: list[str] = field(default_factory=list)  # pipelines that would load what was searched for (ADR-0124)
     checked: list[dict[str, str]] = field(default_factory=list)  # checked queries that were run as they are (ADR-0113)
 
     def out(self) -> dict[str, Any]:
@@ -990,6 +997,24 @@ def _not_loaded_note(p: Principal, found: list[dict[str, Any]]) -> str:
     )
 
 
+def _missing_now(p: Principal, question: str, text: str, turn: Turn, can_propose: bool) -> str:
+    """What to say once to an answer about data that a pipeline would load. Small models give up without a search, or
+    name the pipeline and leave the user to find it (ADR-0124). Empty: the answer can stay."""
+    if turn.rows_seen or turn.proposals:
+        return ""
+    if not turn.steps:
+        found = mcp.not_loaded(question).get("not_loaded_yet")
+        if found:
+            return json.dumps({"not_loaded_yet": found}) + _not_loaded_note(p, found) + " " + OR_REPEAT
+    elif can_propose and p.has_role("engineer"):
+        named = [name for name in turn.missing if name in text]
+        if named:
+            return (
+                f"Call propose_pipeline_run with {named[0]} now, without parameters: I approve it or not. {OR_REPEAT}"
+            )
+    return ""
+
+
 def _query_hint(p: Principal, error: str, sql: str) -> str:
     """What a failed query should do instead. For a column asked for in the wrong place: which tables do have it. Small
     models tend to try the same query again instead of looking. Read through the catalog search, as the caller."""
@@ -1079,6 +1104,7 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn, question: s
             if "not_loaded_yet" not in found:
                 text += "\n" + json.dumps({"not_loaded_yet": missing})
             text += _not_loaded_note(p, missing)
+            turn.missing += [x["pipeline"] for x in missing if x["pipeline"] not in turn.missing]
     if not res["isError"] and name == "table_usage":
         text += _usage_note(p, args, res["structuredContent"])
     if len(text) > RESULT_CHARS:
@@ -1158,7 +1184,7 @@ def run(
     known = checked.everything() if "run_sql" in offered_tools else []
     if fitting := checked.close_to(question, known):
         messages[0]["content"] += CHECKED_HEADER.format(queries=checked.for_prompt(fitting))
-    challenged = offered = claimed = False
+    challenged = offered = claimed = told = False
     # Asked once at most, and not when an alert was tried: then the model knows what it was about.
     alert = "propose_metric_alert" in offered_tools and bool(TELL_ME.search(question))
     empty = 0  # replies without text or a tool call
@@ -1179,6 +1205,13 @@ def run(
                 empty += 1
                 messages.append({"role": "user", "content": NUDGE if empty == 1 else ANSWER_NOW})
                 continue
+            if text and not (told or last or unattended or empty > 1):
+                can_propose = "propose_pipeline_run" in offered_tools
+                if missing := _missing_now(p, question, text, turn, can_propose):
+                    told = True
+                    messages.append({"role": "assistant", "content": text})
+                    messages.append({"role": "user", "content": missing})
+                    continue
             used = any(x["ok"] for x in turn.steps)
             turn.unverified = grounding.not_looked_up(text, sources, used)
             if turn.unverified and not last and not challenged and empty < 2:

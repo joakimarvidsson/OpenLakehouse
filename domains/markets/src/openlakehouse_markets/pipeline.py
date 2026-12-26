@@ -27,7 +27,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 from openlakehouse.config import get_settings
 from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_table, set_properties
-from openlakehouse.pipelines.base import DataQualityError, Param, Pipeline, Step, StepContext, StepOutcome
+from openlakehouse.pipelines.base import DataQualityError, Param, Pipeline, Refresh, Step, StepContext, StepOutcome
 from openlakehouse.quality import validate
 from pyiceberg.expressions import And, EqualTo, GreaterThanOrEqual, In, LessThanOrEqual
 from pyiceberg.partitioning import PartitionField, PartitionSpec
@@ -355,6 +355,8 @@ pipeline = Pipeline(
     "reusable Gold features (returns, volatility, momentum, ranks across currencies). New rates come at about 16:00 "
     "Central European Time on working days.",
     domain="markets",
+    example="Which exchange rates moved the most against the euro in the last month?",
+    refresh=Refresh("0 17 * * 1-5", "Europe/Berlin", {"days": 14}),
     topics=("exchange rate", "currency rate", "fx", "euro rate", "eur usd", "eurusd", "foreign exchange", "ecb"),
     params=[
         Param("days", "integer", 365, "How many days to load, up to the end date"),

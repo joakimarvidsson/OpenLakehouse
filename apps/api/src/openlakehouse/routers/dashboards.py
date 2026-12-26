@@ -272,7 +272,13 @@ def create_dashboard(body: DashboardIn, p: Analyst, db: DB) -> dict[str, Any]:
 @router.get("/dashboard-templates")
 def list_templates(p: Viewer) -> list[dict[str, Any]]:
     return [
-        {"name": k, "title": t["title"], "description": t["description"], "widgets": len(t["widgets"])}
+        {
+            "name": k,
+            "title": t["title"],
+            "description": t["description"],
+            "widgets": len(t["widgets"]),
+            "pipeline": t.get("pipeline"),
+        }
         for k, t in dash.TEMPLATES.items()
     ]
 

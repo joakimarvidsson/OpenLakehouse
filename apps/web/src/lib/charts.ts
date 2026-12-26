@@ -24,7 +24,7 @@ export interface CategoryData {
 }
 
 export interface ScatterData {
-  series: { name: string; data: [number, number][] }[];
+  series: { name: string; data: [number, number][]; names: string[] }[];
   hiddenSeries: number;
 }
 
@@ -107,22 +107,25 @@ export function categoryData(spec: ChartSpec, columns: Column[], rows: Cell[][])
   return { categories, series, hiddenSeries: Math.max(0, order.length - MAX_SERIES) };
 }
 
+/** Points, each with the first text of its row that is not shown otherwise, such as a country, so that a reader can tell which one it is. */
 export function scatterData(spec: ChartSpec, columns: Column[], rows: Cell[][]): ScatterData {
   const xi = colIndex(columns, spec.x);
   const si = colIndex(columns, spec.series);
   const yi = colIndex(columns, spec.y[0]);
-  const groups = new Map<string, [number, number][]>();
+  const ti = columns.findIndex((c, i) => /^(VARCHAR|string|text)/i.test(c.type) && ![xi, yi, si].includes(i));
+  const groups = new Map<string, { data: [number, number][]; names: string[] }>();
   for (const r of rows) {
     const x = toNumber(r[xi]);
     const y = toNumber(r[yi]);
     if (x === null || y === null) continue;
     const key = si >= 0 ? label(r[si]) : spec.y[0]!;
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key)!.push([x, y]);
+    if (!groups.has(key)) groups.set(key, { data: [], names: [] });
+    groups.get(key)!.data.push([x, y]);
+    groups.get(key)!.names.push(ti >= 0 ? label(r[ti]) : "");
   }
   const all = [...groups.entries()];
   return {
-    series: all.slice(0, MAX_SERIES).map(([name, data]) => ({ name, data })),
+    series: all.slice(0, MAX_SERIES).map(([name, points]) => ({ name, ...points })),
     hiddenSeries: Math.max(0, all.length - MAX_SERIES),
   };
 }

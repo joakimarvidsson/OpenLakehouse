@@ -89,7 +89,7 @@ Before you switch tiers or add a cloud fallback, score the configured model on t
 ./olh assistant eval --all-questions       # all three wordings of every case (117 questions)
 ```
 
-There are 52 cases, on a small fixed lake that lives in memory. Nothing touches your catalog, pipelines or data:
+There are 55 cases, on a small fixed lake that lives in memory. Nothing touches your catalog, pipelines or data:
 
 | Case | Kind | Passes when the agent |
 |---|---|---|

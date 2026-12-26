@@ -22,7 +22,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 from openlakehouse.config import get_settings
 from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_table, set_properties
-from openlakehouse.pipelines.base import DataQualityError, Param, Pipeline, Step, StepContext, StepOutcome
+from openlakehouse.pipelines.base import DataQualityError, Param, Pipeline, Refresh, Step, StepContext, StepOutcome
 from openlakehouse.quality import validate
 from pyiceberg.expressions import And, GreaterThanOrEqual, LessThanOrEqual
 from pyiceberg.schema import Schema
@@ -263,6 +263,8 @@ pipeline = Pipeline(
     description="Loads the weekly report of the CFTC on who holds US futures, from corn and gold to interest rates and "
     "share indexes, and builds a market dimension and a fact table in Gold.",
     domain="positions",
+    example="In which commodity futures do hedge funds hold the largest net long positions?",
+    refresh=Refresh("0 6 * * 6", params={"weeks": 8}),
     topics=(
         "futures position",
         "cot report",

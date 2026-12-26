@@ -518,9 +518,17 @@ _COMMODITIES = (
     "OR c.commodity_group = $commodity_group)"
 )
 
+_COUNTRIES = (
+    "FROM lakehouse.gld_countries.fct_country_year JOIN lakehouse.gld_countries.dim_country USING (country_code) "
+    "WHERE NOT is_group AND year = $year"
+)
 _CURVE = (
     "FROM lakehouse.gld_yields.fct_curve_day WHERE rate_date > "
     "(SELECT max(rate_date) FROM lakehouse.gld_yields.fct_curve_day) - $days"
+)
+_DEBT = (
+    "FROM lakehouse.gld_debt.fct_security_month f JOIN lakehouse.gld_debt.dim_security d USING (security_key) "
+    "WHERE year(f.month_end) >= $from_year"
 )
 _FARM = (
     "FROM lakehouse.gld_agriculture.fct_product_country_year f "
@@ -531,6 +539,7 @@ _FARM = (
 TEMPLATES: dict[str, dict[str, Any]] = {
     "weather-overview": {
         "title": "Weather overview",
+        "pipeline": "weather_medallion",
         "description": "Temperature and rain of US cities by region and place, from real NOAA measurements (needs the "
         "weather_medallion pipeline).",
         "parameters": [
@@ -590,6 +599,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
     },
     "companies-overview": {
         "title": "Companies overview",
+        "pipeline": "filings_medallion",
         "description": "Revenue, profit and growth of US listed companies by state and industry, from their filings "
         "with the SEC (needs the filings_medallion pipeline).",
         "parameters": [
@@ -648,15 +658,89 @@ TEMPLATES: dict[str, dict[str, Any]] = {
             },
         ],
     },
+    "countries": {
+        "title": "Countries of the world",
+        "pipeline": "countries_medallion",
+        "description": "Population, economy and health by country, from the World Bank "
+        "(needs the countries_medallion pipeline).",
+        "parameters": [
+            {"name": "year", "type": "integer", "label": "Year", "default": 2024},
+            {"name": "country", "type": "string", "label": "Country, such as India", "default": "India"},
+        ],
+        "widgets": [
+            {
+                "title": "People in the world (billion)",
+                "sql": "SELECT round(population / 1e9, 2) AS billion FROM lakehouse.gld_countries.fct_country_year "
+                "WHERE country_code = 'WLD' AND year = $year",
+                "chart": {"type": "kpi", "y": ["billion"]},
+                "position": {"x": 0, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Life expectancy in the world (years)",
+                "sql": "SELECT round(life_expectancy_years, 1) AS years FROM lakehouse.gld_countries.fct_country_year "
+                "WHERE country_code = 'WLD' AND year = $year",
+                "chart": {"type": "kpi", "y": ["years"]},
+                "position": {"x": 4, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Economy of the world (trillion US dollars)",
+                "sql": "SELECT round(gdp_usd / 1e12, 1) AS trillion_usd FROM lakehouse.gld_countries.fct_country_year "
+                "WHERE country_code = 'WLD' AND year = $year",
+                "chart": {"type": "kpi", "y": ["trillion_usd"]},
+                "position": {"x": 8, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Largest economies (trillion US dollars)",
+                "sql": f"SELECT country_name, round(gdp_usd / 1e12, 2) AS trillion_usd {_COUNTRIES} "
+                "AND gdp_usd IS NOT NULL ORDER BY 2 DESC LIMIT 12",
+                "chart": {"type": "bar", "x": "country_name", "y": ["trillion_usd"]},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 5},
+            },
+            {
+                "title": "Richer countries live longer (dollars per person, years)",
+                "sql": "SELECT country_name, round(gdp_per_person_ppp) AS dollars_per_person, "
+                f"round(life_expectancy_years, 1) AS life_expectancy {_COUNTRIES} "
+                "AND gdp_per_person_ppp IS NOT NULL AND life_expectancy_years IS NOT NULL ORDER BY 2",
+                "chart": {"type": "scatter", "x": "dollars_per_person", "y": ["life_expectancy"]},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 5},
+            },
+            {
+                "title": "Growth and inflation of the country (% a year)",
+                "sql": "SELECT year, round(gdp_growth_pct, 1) AS growth, round(inflation_pct, 1) AS inflation "
+                "FROM lakehouse.gld_countries.fct_country_year JOIN lakehouse.gld_countries.dim_country "
+                "USING (country_code) WHERE country_name = $country ORDER BY 1",
+                "chart": {"type": "line", "x": "year", "y": ["growth", "inflation"]},
+                "position": {"x": 0, "y": 7, "w": 6, "h": 5},
+            },
+            {
+                "title": "People by region (million)",
+                "sql": "SELECT region, round(sum(population) / 1e6) AS million "
+                f"{_COUNTRIES} GROUP BY 1 ORDER BY 2 DESC",
+                "chart": {"type": "bar", "x": "region", "y": ["million"]},
+                "position": {"x": 6, "y": 7, "w": 6, "h": 5},
+            },
+            {
+                "title": "Countries",
+                "sql": "SELECT country_name, region, income_group, round(population / 1e6, 1) AS people_million, "
+                "round(gdp_per_person_usd) AS gdp_per_person, round(gdp_growth_pct, 1) AS growth_pct, "
+                "round(inflation_pct, 1) AS inflation_pct, round(unemployment_pct, 1) AS unemployment_pct, "
+                f"round(co2_tonnes_per_person, 1) AS co2_tonnes {_COUNTRIES} ORDER BY population DESC NULLS LAST",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 12, "w": 12, "h": 6},
+            },
+        ],
+    },
     "interest-rates": {
-        "title": "US interest rates",
-        "description": "What US government bonds pay, from the US Treasury (needs the yields_medallion pipeline).",
+        "title": "Interest rates",
+        "pipeline": "yields_medallion",
+        "description": "What government bonds pay in the US and the euro area, from the US Treasury and the European "
+        "Central Bank (needs the yields_medallion pipeline).",
         "parameters": [
             {"name": "days", "type": "integer", "label": "Days", "default": 1100},
         ],
         "widgets": [
             {
-                "title": "A bond of 10 years pays (% a year)",
+                "title": "A US bond of 10 years pays (% a year)",
                 "sql": "SELECT arg_max(rate_10y, rate_date) AS rate_10y FROM lakehouse.gld_yields.fct_curve_day",
                 "chart": {"type": "kpi", "y": ["rate_10y"]},
                 "position": {"x": 0, "y": 0, "w": 4, "h": 2},
@@ -676,13 +760,13 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "position": {"x": 8, "y": 0, "w": 4, "h": 2},
             },
             {
-                "title": "Rates (% a year)",
+                "title": "US rates (% a year)",
                 "sql": f"SELECT rate_date, rate_3m, rate_2y, rate_10y, rate_30y {_CURVE} ORDER BY 1",
                 "chart": {"type": "line", "x": "rate_date", "y": ["rate_3m", "rate_2y", "rate_10y", "rate_30y"]},
                 "position": {"x": 0, "y": 2, "w": 12, "h": 5},
             },
             {
-                "title": "The curve now and a year ago (% a year)",
+                "title": "The US curve now and a year ago (% a year)",
                 "sql": "SELECT d.maturity, f.rate_pct AS now, round(f.rate_pct - f.change_1y_bp / 100, 2) AS year_ago "
                 "FROM lakehouse.gld_yields.fct_rate_day f "
                 "JOIN lakehouse.gld_yields.dim_maturity d USING (maturity_key) WHERE d.curve = 'nominal' "
@@ -698,16 +782,90 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "position": {"x": 6, "y": 7, "w": 6, "h": 5},
             },
             {
+                "title": "Bonds of 10 years in the US and the euro area (% a year)",
+                "sql": "SELECT rate_date, rate_10y AS united_states, euro_10y AS euro_area_rated_aaa, "
+                f"euro_all_10y AS euro_area_all {_CURVE} AND euro_10y IS NOT NULL ORDER BY 1",
+                "chart": {
+                    "type": "line",
+                    "x": "rate_date",
+                    "y": ["united_states", "euro_area_rated_aaa", "euro_area_all"],
+                },
+                "position": {"x": 0, "y": 12, "w": 12, "h": 5},
+            },
+            {
                 "title": "Days in a year on which bonds of 10 years paid less than those of 2 years",
                 "sql": "SELECT year(rate_date) AS year, count_if(is_inverted) AS days "
                 "FROM lakehouse.gld_yields.fct_curve_day GROUP BY 1 HAVING count_if(is_inverted) > 0 ORDER BY 1",
                 "chart": {"type": "bar", "x": "year", "y": ["days"]},
-                "position": {"x": 0, "y": 12, "w": 12, "h": 4},
+                "position": {"x": 0, "y": 17, "w": 12, "h": 4},
+            },
+        ],
+    },
+    "national-debt": {
+        "title": "US national debt",
+        "pipeline": "debt_medallion",
+        "description": "What the US government owes and pays for it, from the US Treasury (needs the debt_medallion "
+        "pipeline).",
+        "parameters": [
+            {"name": "from_year", "type": "integer", "label": "From year", "default": 2001},
+        ],
+        "widgets": [
+            {
+                "title": "Debt (trillion dollars)",
+                "sql": "SELECT round(arg_max(total_usd, record_date) / 1e12, 2) AS trillion_dollars "
+                "FROM lakehouse.gld_debt.fct_debt_day",
+                "chart": {"type": "kpi", "y": ["trillion_dollars"]},
+                "position": {"x": 0, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Grown in a year (%)",
+                "sql": "SELECT arg_max(change_1y_pct, record_date) AS percent FROM lakehouse.gld_debt.fct_debt_day",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 4, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Interest a year (billion dollars)",
+                "sql": "SELECT round(sum(interest_a_year_usd) / 1e9) AS billion_dollars "
+                "FROM lakehouse.gld_debt.fct_security_month WHERE month_end = "
+                "(SELECT max(month_end) FROM lakehouse.gld_debt.fct_security_month)",
+                "chart": {"type": "kpi", "y": ["billion_dollars"]},
+                "position": {"x": 8, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Debt by kind (trillion dollars)",
+                "sql": f"SELECT f.month_end, d.kind, round(sum(f.total_usd) / 1e12, 3) AS trillion_dollars {_DEBT} "
+                "GROUP BY 1, 2 ORDER BY 1, 2",
+                "chart": {"type": "line", "x": "month_end", "y": ["trillion_dollars"], "series": "kind"},
+                "position": {"x": 0, "y": 2, "w": 12, "h": 5},
+            },
+            {
+                "title": "Average interest on the debt (% a year)",
+                "sql": "SELECT f.month_end, round(100 * sum(f.interest_a_year_usd) / sum(f.total_usd), 2) AS percent "
+                f"{_DEBT} AND f.avg_rate_pct IS NOT NULL GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "line", "x": "month_end", "y": ["percent"]},
+                "position": {"x": 0, "y": 7, "w": 6, "h": 5},
+            },
+            {
+                "title": "Interest in a year at the rates of each month (billion dollars)",
+                "sql": f"SELECT f.month_end, round(sum(f.interest_a_year_usd) / 1e9) AS billion_dollars {_DEBT} "
+                "GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "line", "x": "month_end", "y": ["billion_dollars"]},
+                "position": {"x": 6, "y": 7, "w": 6, "h": 5},
+            },
+            {
+                "title": "Securities now",
+                "sql": "SELECT d.security, d.kind, round(f.total_usd / 1e9) AS billion_dollars, f.share_pct, "
+                "f.avg_rate_pct, f.change_1y_pct "
+                f"{_DEBT} AND f.month_end = (SELECT max(month_end) FROM lakehouse.gld_debt.fct_security_month) "
+                "ORDER BY f.total_usd DESC",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 12, "w": 12, "h": 5},
             },
         ],
     },
     "farm-goods": {
         "title": "Farm goods of the world",
+        "pipeline": "agriculture_medallion",
         "description": "Who grows, sells and stores what, from the US Department of Agriculture "
         "(needs the agriculture_medallion pipeline).",
         "parameters": [
@@ -764,6 +922,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
     },
     "commodities-overview": {
         "title": "Commodity prices",
+        "pipeline": "commodities_medallion",
         "description": "Monthly prices of raw materials from the World Bank "
         "(needs the commodities_medallion pipeline).",
         "parameters": [
@@ -812,6 +971,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
     },
     "futures-positions": {
         "title": "Futures positions",
+        "pipeline": "positions_medallion",
         "description": "Where funds and other traders without a business in the goods bet on a rise or a fall, from "
         "the weekly report of the CFTC (needs the positions_medallion pipeline).",
         "parameters": [
@@ -862,6 +1022,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
     },
     "crypto-overview": {
         "title": "Crypto overview",
+        "pipeline": "crypto_medallion",
         "description": "Prices, volatility and funding rates of perpetual futures on Hyperliquid (needs the "
         "crypto_medallion pipeline).",
         "parameters": [
@@ -914,6 +1075,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
     },
     "markets-overview": {
         "title": "Markets overview",
+        "pipeline": "markets_medallion",
         "description": "How the euro moved against other currencies, from the real daily rates of the European Central "
         "Bank: changes, daily returns and volatility (needs the markets_medallion pipeline).",
         "parameters": [

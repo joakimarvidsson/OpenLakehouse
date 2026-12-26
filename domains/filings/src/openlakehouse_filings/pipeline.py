@@ -24,7 +24,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 from openlakehouse.config import get_settings
 from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_table, set_properties
-from openlakehouse.pipelines.base import DataQualityError, Param, Pipeline, Step, StepContext, StepOutcome
+from openlakehouse.pipelines.base import DataQualityError, Param, Pipeline, Refresh, Step, StepContext, StepOutcome
 from openlakehouse.pipelines.us_states import STATES
 from openlakehouse.quality import validate
 from pyiceberg.expressions import In
@@ -372,6 +372,8 @@ pipeline = Pipeline(
     "profit, cash flow, assets), and builds a company dimension with state and industry and a fact table in Gold. The "
     "SEC wants to know who asks: set OLH_SEC_CONTACT first.",
     domain="filings",
+    example="Which ten listed companies have the highest net income?",
+    refresh=Refresh("0 5 * * 0", params={"end_year": None}),
     topics=(
         "the sec",
         "sec filing",

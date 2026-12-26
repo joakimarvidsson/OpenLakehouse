@@ -285,10 +285,32 @@ schedule, use a time after 16:00 Central European Time on working days, with `da
 In a closed network, set `OLH_RATES_URL` to a mirror. When you upgrade from a version before 1.18, the first run removes the prices that those versions
 made up.
 
-## Interest rates (ADR-0123)
+## Load real data (ADR-0128)
+A new installation is empty. The card **Real data** on the home page and under **Pipelines** lists all sources. An engineer loads one with **Load**, or everything that is
+missing with **Load all**: the runs queue, and `OLH_MAX_CONCURRENT_RUNS` of them run at a time. The installation needs access to the services that the sections of each
+source name. **Open dashboard** makes the ready-made dashboard, or opens the one that is there.
+
+**Keep up to date** gives a loaded source a schedule that fits the days on which it publishes (ADR-0129). It loads only recent data, and keeps the choices of the last
+run, such as the stations of the weather. Change, pause or delete it under **Schedules**, like any other.
+
+## Countries of the world (ADR-0125)
+**Pipelines, Countries: Bronze → Silver → Gold** loads 27 yearly figures of every country since 1960 from `api.worldbank.org`, without a key, in about ten seconds. A new
+edition comes out every few weeks, so a weekly schedule is enough: an edition that is loaded already is not stored again. In a closed network, set
+`OLH_WORLD_BANK_URL` to a mirror of the interface. Impossible values that were set aside are in `slv_countries.rejects`. To join other data, use the ISO code
+`country_code`, or `iso2` for codes of two letters, and leave out rows with `is_group` in sums.
+
+## US national debt (ADR-0127)
+**Pipelines, US national debt: Bronze → Silver → Gold** loads what the US government owes from `api.fiscaldata.treasury.gov`, without a key, in a few seconds. The first run
+loads everything since 1993, later runs the last two years. The debt of a day comes on the next working day, and the kinds of securities in the first days of a month, so a
+daily schedule fits. In a closed network, set `OLH_DEBT_URL` to a mirror of the interface. Rows that were set aside are in `slv_debt.rejects`. A run that stops with "do not
+fit together" means that the Treasury's two tables contradict each other: run it again a day later.
+
+## Interest rates (ADR-0123, ADR-0126)
 **Pipelines, Interest rates: Bronze → Silver → Gold** loads the US Treasury's daily rates from `home.treasury.gov`, without a key, in a few seconds. The first run loads
 everything since 1990, later runs the last two years. New rates come in the evening of a working day in the US, so a daily schedule at 23:00 UTC fits. In a closed
 network, set `OLH_TREASURY_URL` to a mirror that answers at `/<year>/all`. Rates that were set aside are in `slv_yields.rejects`.
+The rates of the euro area come from `data-api.ecb.europa.eu`, all since 2004 at first. `OLH_EURO_YIELDS_URL` names a mirror, and the parameter `euro_area: false` leaves
+them out.
 
 ## Farm goods (ADR-0122)
 **Pipelines, Farm goods: Bronze → Silver → Gold** loads the USDA's file from `apps.fas.usda.gov`, without a key, in a few seconds. A new edition comes out around the

@@ -17,7 +17,10 @@ services:
       - ./fixtures/sec_filings.json:/app/sec_filings.json:ro
       - ./fixtures/cftc_positions.csv:/app/cftc_positions.csv:ro
       - ./fixtures/world_bank_prices.xlsx:/app/world_bank_prices.xlsx:ro
+      - ./fixtures/world_bank_wdi.zip:/app/world_bank_wdi.zip:ro
       - ./fixtures/treasury_rates.zip:/app/treasury_rates.zip:ro
+      - ./fixtures/ecb_yields.zip:/app/ecb_yields.zip:ro
+      - ./fixtures/us_debt.zip:/app/us_debt.zip:ro
       - ./fixtures/usda_psd.zip:/app/usda_psd.zip:ro
       - ./fixtures/hyperliquid_example.json:/app/hyperliquid_example.json:ro
       - ./fixtures/numerai_example.json:/app/numerai_example.json:ro

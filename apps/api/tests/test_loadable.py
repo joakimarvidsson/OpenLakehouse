@@ -31,6 +31,10 @@ def installed(monkeypatch):
         ("Are hedge funds long or short in crude oil futures?", "positions_medallion"),
         ("How much did it rain in Seattle? Compare the temperatures.", "weather_medallion"),
         ("Are treasury yields rising?", "yields_medallion"),
+        ("How much more do euro area bonds pay than last year?", "yields_medallion"),
+        ("How high is the US national debt?", "debt_medallion"),
+        ("Which country has the highest GDP per person?", "countries_medallion"),
+        ("Compare the life expectancy in Japan and Sweden", "countries_medallion"),
         ("What do bond yields say about the economy?", "yields_medallion"),
     ],
 )
@@ -107,3 +111,122 @@ def test_both_searches_of_connected_apps_name_the_pipeline(control_db, installed
     monkeypatch.setattr(loadable, "_exists", down)  # a search still answers
     out = mcp.call_tool(viewer, {"name": "search_catalog", "arguments": {"query": "yield curve"}})
     assert out["structuredContent"] == {"hits": []}
+
+
+def test_the_list_of_real_data_says_what_became_of_each(control_db, installed, monkeypatch):  # ADR-0128
+    from datetime import UTC, datetime
+
+    from openlakehouse.config import get_settings
+    from openlakehouse.db import PipelineRun, session_scope
+
+    def ran(pipeline: str, status: str, environment: str = "prod") -> None:
+        at = datetime.now(UTC) if status in ("succeeded", "failed") else None
+        with session_scope() as db:
+            db.add(PipelineRun(pipeline=pipeline, status=status, environment=environment, triggered_by="t", params={}))
+            db.flush()
+            db.query(PipelineRun).filter_by(pipeline=pipeline, status=status).update({"finished_at": at})
+            db.commit()
+
+    def listed() -> dict[str, dict]:
+        with session_scope() as db:
+            return {x["pipeline"]: x for x in loadable.sources(db)}
+
+    monkeypatch.delenv("OLH_SEC_CONTACT", raising=False)
+    get_settings.cache_clear()
+    installed.add("gld_weather.dim_location")
+    ran("weather_medallion", "succeeded")
+    ran("yields_medallion", "failed")
+    ran("debt_medallion", "running")
+    ran("countries_medallion", "succeeded", "dev")  # not where people look
+    got = listed()
+    assert {n: x["state"] for n, x in got.items() if x["state"] != "not_loaded"} == {
+        "weather_medallion": "loaded",
+        "yields_medallion": "failed",
+        "debt_medallion": "loading",
+    }
+    assert got["weather_medallion"]["loaded_at"] and not got["yields_medallion"]["loaded_at"]
+    assert got["debt_medallion"]["title"] == "US national debt"
+    assert "OLH_SEC_CONTACT" in got["filings_medallion"]["blocked"]
+    assert [n for n, x in got.items() if x["blocked"]] == ["filings_medallion"]
+    assert [n for n, x in got.items() if x["terms"]] == ["numerai_medallion"]
+    monkeypatch.setenv("OLH_SEC_CONTACT", "Example Ltd data@example.com")
+    get_settings.cache_clear()
+    assert not listed()["filings_medallion"]["blocked"]
+    get_settings.cache_clear()
+
+
+def test_every_ready_made_dashboard_names_the_pipeline_that_fills_it(installed):
+    from openlakehouse import dashboards
+
+    known = loadable.runner().pipelines
+    assert {t["pipeline"] for t in dashboards.TEMPLATES.values()} == {
+        n for n, p in known.items() if p.topics and n != "numerai_medallion"
+    }
+    assert all(t["pipeline"] in t["description"] for t in dashboards.TEMPLATES.values())
+
+
+def test_every_source_says_when_new_data_comes(installed):  # ADR-0129
+    from datetime import UTC, datetime
+
+    from openlakehouse.pipelines.cron import Cron, validate_timezone
+
+    found = {n: p for n, p in discover_pipelines().items() if p.topics}
+    assert len(found) >= 11
+    times = set()
+    for p in found.values():
+        validate_timezone(p.refresh.timezone)
+        assert Cron.parse(p.refresh.cron).next_after(datetime(2026, 12, 26, tzinfo=UTC), p.refresh.timezone)
+        assert set(p.refresh.params) <= {x.name for x in p.params}, p.name
+        times.add((p.refresh.cron, p.refresh.timezone))
+    assert len(times) == len(found)  # no two at the same time
+
+
+def test_a_refresh_keeps_the_choices_but_not_the_dates():  # ADR-0129
+    weather = discover_pipelines()["weather_medallion"]
+    last = {"days": 365, "start_date": "2020-01-01", "end_date": "2020-12-31", "stations": "USW00094728"}
+    assert weather.refresh_params(last) == {"stations": "USW00094728", "days": 30}
+    assert weather.refresh_params(None) == {"days": 30}
+    filings = discover_pipelines()["filings_medallion"]
+    assert filings.refresh_params({"years": 10, "end_year": 2020, "details": 300}) == {"years": 10}
+
+
+def test_a_source_is_kept_up_to_date_by_its_schedule(control_db, installed, monkeypatch):  # ADR-0129
+    from openlakehouse import drafts
+    from openlakehouse.db import session_scope
+    from openlakehouse.pipelines.runner import runner
+    from openlakehouse.routers.orchestration import ScheduleIn, create_schedule
+    from openlakehouse.security import Principal
+
+    engineer = Principal("1", "e", "engineer")
+    monkeypatch.setattr(runner(), "pipelines", discover_pipelines())
+
+    def rates() -> dict:
+        with session_scope() as db:
+            return {x["pipeline"]: x for x in loadable.sources(db)}["markets_medallion"]
+
+    plan = rates()["refresh"]
+    assert plan == {
+        "name": "Keep Markets up to date",
+        "cron": "0 17 * * 1-5",
+        "timezone": "Europe/Berlin",
+        "params": {"days": 14},
+    }
+    assert rates()["schedule"] is None
+    # The assistant takes the same schedule when nobody names a time, and the user's when somebody does.
+    draft = drafts.check_schedule(engineer, {"pipeline": "markets_medallion"})
+    assert {k: draft[k] for k in ("cron", "timezone", "params")} == {k: plan[k] for k in ("cron", "timezone", "params")}
+    draft = drafts.check_schedule(engineer, {"pipeline": "markets_medallion", "cron": "0 8 * * *"})
+    assert (draft["cron"], draft["timezone"], draft["params"]) == ("0 8 * * *", "UTC", {})
+    with session_scope() as db:
+        made = create_schedule(ScheduleIn(pipeline="markets_medallion", **plan), engineer, db)
+        db.commit()
+    got = rates()["schedule"]
+    assert (got["id"], got["enabled"]) == (made.id, True)
+    assert got["next_run_at"].replace(tzinfo=None) == made.next_run_at.replace(tzinfo=None)  # SQLite drops the zone
+
+
+def test_every_source_has_a_question_that_is_about_its_data(installed):  # ADR-0128
+    for p in discover_pipelines().values():
+        if p.topics:
+            assert p.example, p.name
+            assert p.name in [x["pipeline"] for x in loadable.fitting(p.example)], p.example

@@ -6,6 +6,7 @@ import { api } from "../api/endpoints";
 import type { Pipeline, PipelineParam } from "../api/types";
 import { FlowGraph, stepGraph } from "../components/FlowGraph";
 import { Icon } from "../components/Icon";
+import { RealData } from "../components/RealData";
 import { isActiveRun, RunsTable } from "../components/Runs";
 import { Card, Dialog, EmptyState, PageHeader, QueryView, StatusChip } from "../components/ui";
 import { hasRole, useUser } from "../lib/auth";
@@ -274,6 +275,7 @@ export default function PipelinesPage() {
           )
         }
       </QueryView>
+      <RealData />
       <Card
         title={
           <span className="title-row">

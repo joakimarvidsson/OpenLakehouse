@@ -4,14 +4,17 @@ from __future__ import annotations
 
 # The Treasury writes "3 Mo", "1.5 Month", "10 Yr" and "10 YR". A new one, such as "15 Yr", needs no change here. A day
 # without any rate is a holiday, and an empty cell is a bond that was not sold at the time, so neither is a mistake.
+# The ECB writes "PY_10Y", dates as 2026-12-23, and ten decimals, of which three stay: a tenth of a basis point.
 SILVER_SQL = r"""
 WITH newest AS (
     SELECT * FROM batch
     QUALIFY row_number() OVER (PARTITION BY curve, rate_date, maturity ORDER BY _ingested_at DESC) = 1
 ), parsed AS (
-    SELECT *, try_strptime(rate_date, '%m/%d/%Y')::DATE AS day, try_cast(rate AS DOUBLE) AS pct,
-           try_cast(regexp_extract(maturity, '^([0-9.]+) (Mo|Month|Yr|YR)$', 1) AS DOUBLE)
-               * CASE WHEN maturity ILIKE '% yr' THEN 12 ELSE 1 END AS months
+    SELECT *, round(try_cast(rate AS DOUBLE), 3) AS pct,
+           CASE WHEN curve LIKE 'euro%' THEN try_strptime(rate_date, '%Y-%m-%d')
+                     ELSE try_strptime(rate_date, '%m/%d/%Y') END::DATE AS day,
+           try_cast(regexp_extract(maturity, '^(PY_)?([0-9.]+) ?(M|Mo|Month|Y|Yr|YR)$', 2) AS DOUBLE)
+               * CASE WHEN regexp_matches(maturity, '(Y|Yr|YR)$') THEN 12 ELSE 1 END AS months
     FROM newest WHERE rate IS NOT NULL
 )
 SELECT curve || '_' || CASE WHEN months >= 12 THEN format('{:g}y', months / 12) ELSE format('{:g}m', months) END
@@ -29,12 +32,16 @@ FROM parsed
 """
 
 DIM_SQL = """
-SELECT maturity_key, any_value(curve) AS curve, any_value(months) AS months,
+SELECT maturity_key, any_value(curve) AS curve,
+       CASE WHEN any_value(curve) LIKE 'euro%' THEN 'Euro area' ELSE 'United States' END AS area,
+       any_value(months) AS months,
        CASE WHEN any_value(months) >= 12 THEN format('{:g} year', any_value(months) / 12)
             ELSE format('{:g} month', any_value(months)) END
            || CASE WHEN any_value(months) IN (1, 12) THEN '' ELSE 's' END AS maturity,
-       CASE WHEN any_value(curve) = 'real' THEN 'Inflation-protected'
-            WHEN any_value(months) <= 12 THEN 'Bill' WHEN any_value(months) <= 120 THEN 'Note' ELSE 'Bond' END AS kind,
+       CASE any_value(curve) WHEN 'euro_aaa' THEN 'Governments rated AAA' WHEN 'euro_all' THEN 'All governments'
+            WHEN 'real' THEN 'Inflation-protected' ELSE CASE
+            WHEN any_value(months) <= 12 THEN 'Bill' WHEN any_value(months) <= 120 THEN 'Note' ELSE 'Bond' END
+       END AS kind,
        min(rate_date) AS first_date, max(rate_date) AS last_date, count(*) AS days
 FROM rates GROUP BY maturity_key
 """
@@ -63,13 +70,18 @@ WITH wide AS (
            max(rate_pct) FILTER (maturity_key = 'nominal_10y') AS rate_10y,
            max(rate_pct) FILTER (maturity_key = 'nominal_30y') AS rate_30y,
            max(rate_pct) FILTER (maturity_key = 'real_5y') AS real_5y,
-           max(rate_pct) FILTER (maturity_key = 'real_10y') AS real_10y
-    FROM rates GROUP BY rate_date
+           max(rate_pct) FILTER (maturity_key = 'real_10y') AS real_10y,
+           max(rate_pct) FILTER (maturity_key = 'euro_aaa_2y') AS euro_2y,
+           max(rate_pct) FILTER (maturity_key = 'euro_aaa_10y') AS euro_10y,
+           max(rate_pct) FILTER (maturity_key = 'euro_all_10y') AS euro_all_10y
+    FROM rates GROUP BY rate_date HAVING count(*) FILTER (curve NOT LIKE 'euro%') > 0
 )
 SELECT *, round(100 * (rate_10y - rate_2y), 1) AS spread_10y_2y_bp,
        round(100 * (rate_10y - rate_3m), 1) AS spread_10y_3m_bp,
        rate_10y < rate_2y AS is_inverted,
        round(rate_5y - real_5y, 2) AS expected_inflation_5y,
-       round(rate_10y - real_10y, 2) AS expected_inflation_10y
+       round(rate_10y - real_10y, 2) AS expected_inflation_10y,
+       round(100 * (rate_10y - euro_10y), 1) AS spread_us_euro_10y_bp,
+       round(100 * (euro_all_10y - euro_10y), 1) AS spread_euro_credit_10y_bp
 FROM wide
 """
