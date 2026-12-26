@@ -129,16 +129,18 @@ def history(
     end: date,
     filters: list[metric_defs.MetricFilter],
     query: Query | None = None,
+    since: date | None = None,
 ) -> dict[date, float | None]:
-    """The values of the period from ``start`` to ``end`` and of those that say what is usual, by their first day."""
+    """The values of the period from ``start`` to ``end`` and of those before it, by their first day. They begin at
+    ``since``, or as many as say what is usual."""
     from .routers import mcp
 
     q = metric_defs.MetricQuery(
         grain=period,
-        since=_first_of_history(start, period).isoformat(),
+        since=(since or _first_of_history(start, period)).isoformat(),
         until=end.isoformat(),
         filters=filters,
-        limit=100,
+        limit=200,
     )
     out = (query or mcp.query_metric)(p, metric, q)
     return {date.fromisoformat(str(r[0])[:10]): _number(out, i) for i, r in enumerate(out["rows"]) if r[0]}

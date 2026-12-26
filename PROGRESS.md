@@ -171,6 +171,8 @@ Step 71 (ADR-0107): alerts for unusual values (`metric_alerts.against_usual`, mi
 `test_metric_alerts.py`, `MetricAlerts.test.tsx`, `test_evals.py` (one new case), e2e `test_29`.
 Step 72 (ADR-0108): review of all metrics (`metric_review.py`, tool `review_metrics`). `test_metric_review.py`,
 `MetricReview.test.tsx`, `test_evals.py` (one new case), e2e `test_29`.
+Step 73 (ADR-0109): forecasts of metrics (`metric_forecast.py`, tool `forecast_metric`). `test_metric_forecast.py`,
+`MetricForecast.test.tsx`, `test_evals.py` (one new case), e2e `test_29`.
 
 Release 1.8.0 published 2026-12-26 (tag `v1.8.0`, release run 51869150403).
 Release 1.7.0 published 2026-12-25 (tag `v1.7.0`, release run 51852646896).

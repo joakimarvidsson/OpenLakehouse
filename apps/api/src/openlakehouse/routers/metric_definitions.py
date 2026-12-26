@@ -17,6 +17,7 @@ from ..config import PROD
 from ..db import Dashboard, DashboardResult, DashboardWidget, MetricDef, get_db, utcnow
 from ..lakehouse.query import SqlRejected
 from ..metric_changes import ChangeQuery
+from ..metric_forecast import ForecastQuery
 from ..metric_review import Period
 from ..security import Analyst, Engineer, Principal, Viewer, audit
 from . import catalog as catalog_routes
@@ -213,6 +214,19 @@ def explain_metric(name: str, body: ChangeQuery, p: Analyst) -> dict[str, Any]:
     """Which groups made a metric change from one period to another (ADR-0104). Runs with the caller's own access."""
     try:
         return mcp.explain_metric(p, name, body)
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from None
+    except TimeoutError as e:
+        raise HTTPException(408, str(e)) from None
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+
+
+@router.post("/{name}/forecast")
+def forecast_metric(name: str, body: ForecastQuery, p: Analyst) -> dict[str, Any]:
+    """What a metric will probably be next, from its own past (ADR-0109). Runs with the caller's own access."""
+    try:
+        return mcp.forecast_metric(p, name, body)
     except LookupError as e:
         raise HTTPException(404, str(e)) from None
     except TimeoutError as e:

@@ -15,6 +15,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - **Review all metrics at once** (ADR-0108). Ask the assistant "is anything unusual this week?", or use **How the numbers are doing** on the Metrics
   page. Every metric is compared with its own history, and the unusual ones come first. It also works in a scheduled question, such as a summary every
   Monday. Connected apps have the tool `review_metrics`.
+- **Forecast a metric** (ADR-0109). Ask "what will signups be next month?", or use **What comes next** on the page of a metric. It gives a value and a
+  range for each coming day, week, month or quarter, and says how far off such forecasts were on the recent past. Connected apps have the tool
+  `forecast_metric`.
 
 ## [1.15.0] - 2026-12-26
 

@@ -462,6 +462,19 @@ export interface MetricReviewResult {
   left_out: number;
 }
 
+/** What a metric will probably be next, from its own past (ADR-0109). */
+export interface MetricForecastResult {
+  metric: string;
+  unit: string;
+  period: MetricReviewPeriod;
+  history: [string, number][];
+  forecast: { since: string; until: string; value: number; low: number; high: number; current: boolean }[];
+  total: number | null;
+  method: string;
+  off_by_pct: number | null;
+  late: boolean;
+}
+
 export interface MetricChangeQuery {
   period?: MetricGrain;
   since?: string;

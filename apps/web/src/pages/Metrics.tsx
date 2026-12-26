@@ -8,6 +8,7 @@ import { WidgetChart } from "../components/Chart";
 import { Deleted, History } from "../components/History";
 import { MetricAlerts } from "../components/MetricAlerts";
 import { MetricLookups } from "../components/MetricLookups";
+import { MetricForecast } from "../components/MetricForecast";
 import { MetricReview } from "../components/MetricReview";
 import { MetricWhy } from "../components/MetricWhy";
 import { Icon } from "../components/Icon";
@@ -444,6 +445,7 @@ function Definition({ metric, onGone }: { metric: Metric; onGone: () => void }) 
       </Card>
       {hasRole(user, "analyst") && <MetricExplorer metric={metric} />}
       {hasRole(user, "analyst") && metric.time_column && <MetricWhy key={`why-${metric.updated_at}`} metric={metric} />}
+      {hasRole(user, "analyst") && metric.time_column && <MetricForecast key={`next-${metric.updated_at}`} metric={metric} />}
       {hasRole(user, "analyst") && <MetricAlerts metric={metric} />}
       {canEdit && (
         <History

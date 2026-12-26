@@ -17,7 +17,7 @@ const INK = {
   dark: { text: "#e6edf3", muted: "#9aa7b4", grid: "#22303b", axis: "#3a4955", surface: "#151e26" },
 };
 
-function buildOption(spec: ChartSpec, columns: Column[], rows: Cell[][], dark: boolean): { option: echarts.EChartsCoreOption; hidden: number } {
+function buildOption(spec: ChartSpec, columns: Column[], rows: Cell[][], dark: boolean, quiet?: string[]): { option: echarts.EChartsCoreOption; hidden: number } {
   const ink = dark ? INK.dark : INK.light;
   const palette = dark ? SERIES_DARK : SERIES_LIGHT;
   const axisCommon = {
@@ -82,9 +82,10 @@ function buildOption(spec: ChartSpec, columns: Column[], rows: Cell[][], dark: b
               type: "line",
               name: s.name,
               data: s.data,
-              showSymbol: !many,
+              showSymbol: !many && !quiet?.includes(s.name),
               symbolSize: 8,
-              lineStyle: { width: 2 },
+              lineStyle: quiet?.includes(s.name) ? { width: 1.5, type: "dashed" } : { width: 2 },
+              ...(quiet?.includes(s.name) ? { color: ink.muted } : {}),
               stack: spec.stacked ? "total" : undefined,
               areaStyle: spec.type === "area" ? { opacity: 0.18 } : undefined,
               connectNulls: false,
@@ -94,10 +95,10 @@ function buildOption(spec: ChartSpec, columns: Column[], rows: Cell[][], dark: b
   };
 }
 
-function EChart({ spec, columns, rows }: { spec: ChartSpec; columns: Column[]; rows: Cell[][] }) {
+function EChart({ spec, columns, rows, quiet }: { spec: ChartSpec; columns: Column[]; rows: Cell[][]; quiet?: string[] }) {
   const ref = useRef<HTMLDivElement>(null);
   const { theme } = useTheme();
-  const built = useMemo(() => buildOption(spec, columns, rows, theme === "dark"), [spec, columns, rows, theme]);
+  const built = useMemo(() => buildOption(spec, columns, rows, theme === "dark", quiet), [spec, columns, rows, theme, quiet]);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -131,7 +132,8 @@ function EChart({ spec, columns, rows }: { spec: ChartSpec; columns: Column[]; r
   );
 }
 
-export function WidgetChart({ spec, columns, rows, asTable }: { spec: ChartSpec; columns: Column[]; rows: Cell[][]; asTable?: boolean }) {
+/** ``quiet`` names the series that are drawn as thin dashed lines, such as the range of a forecast. */
+export function WidgetChart({ spec, columns, rows, asTable, quiet }: { spec: ChartSpec; columns: Column[]; rows: Cell[][]; asTable?: boolean; quiet?: string[] }) {
   if (asTable || spec.type === "table") {
     return <ResultTable columns={columns} rows={rows} maxRows={500} testId="dashboard-chart" />;
   }
@@ -155,5 +157,5 @@ export function WidgetChart({ spec, columns, rows, asTable }: { spec: ChartSpec;
       </div>
     );
   }
-  return <EChart spec={spec} columns={columns} rows={rows} />;
+  return <EChart spec={spec} columns={columns} rows={rows} quiet={quiet} />;
 }

@@ -86,6 +86,13 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "sql",
+        "Forecasts of metrics",
+        "implemented",
+        "M9",
+        "The method that was closest on the recent past, with its errors there as the range (ADR-0109)",
+    ),
+    _c(
+        "sql",
         "Review of all metrics",
         "implemented",
         "M9",

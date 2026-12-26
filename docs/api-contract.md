@@ -79,6 +79,8 @@ Tokens authenticate like a bearer session: `Authorization: Bearer olh_<id>_<secr
   `{metric, unit, description, sql, columns, rows, ...}`; 400 when the question does not fit the definition
 - `POST /metric-definitions/{name}/explain` (analyst) `{period?, since?, until?, compare?:before|year_before, by?:[], filters?:[]}` → `{metric, unit, before:{since, until,
   value}, after:{...}, change, change_pct, adds_up, dimensions:[{by, groups, rows:[{value, before, after, change, change_pct}], others?}], summary}` (ADR-0104)
+- `POST /metric-definitions/{name}/forecast` `{period?, periods?, filters?}` (analyst) → `{metric, unit, period, history:[[date, value]], forecast:[{since,
+  until, value, low, high, current}], total, method, off_by_pct, late, summary}` (ADR-0109)
 - `GET /metric-definitions/review?period=day|week|month|quarter` (analyst) → `{period, since, until, before, metrics:[{metric, unit, value, before, change_pct, usual, unusual} |
   {metric, unit, error}], without_time:[], left_out, summary}` (ADR-0108)
 - `GET /metric-definitions/{name}/versions`, `POST .../versions/{id}/restore`, `GET /metric-definitions/deleted` (engineer)
