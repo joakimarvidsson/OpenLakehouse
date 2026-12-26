@@ -1005,14 +1005,14 @@ TEMPLATES: dict[str, dict[str, Any]] = {
         ],
         "widgets": [
             {
-                "title": "Receipts in 12 months (trillion dollars)",
+                "title": "Receipts in a year (tn $)",
                 "sql": "SELECT round(arg_max(receipts_12m_usd, month_end) / 1e12, 2) AS trillion_dollars "
                 "FROM lakehouse.gld_budget.fct_budget_total_month",
                 "chart": {"type": "kpi", "y": ["trillion_dollars"]},
                 "position": {"x": 0, "y": 0, "w": 3, "h": 2},
             },
             {
-                "title": "Spending in 12 months (trillion dollars)",
+                "title": "Spending in a year (tn $)",
                 "sql": "SELECT round(arg_max(spending_12m_usd, month_end) / 1e12, 2) AS trillion_dollars "
                 "FROM lakehouse.gld_budget.fct_budget_total_month",
                 "chart": {"type": "kpi", "y": ["trillion_dollars"]},
@@ -1026,7 +1026,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "position": {"x": 6, "y": 0, "w": 3, "h": 2},
             },
             {
-                "title": "Cash in the account (billion dollars)",
+                "title": "Cash in the account (bn $)",
                 "sql": "SELECT round(arg_max(cash_usd, record_date) / 1e9) AS billion_dollars "
                 "FROM lakehouse.gld_budget.fct_cash_day",
                 "chart": {"type": "kpi", "y": ["billion_dollars"]},
@@ -1073,9 +1073,9 @@ TEMPLATES: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Every tax and field of spending",
-                "sql": "SELECT d.side, d.line, d.meaning, round(f.last_12m_usd / 1e9, 1) AS last_12m_billion, "
-                f"round(f.change_1y_usd / 1e9, 1) AS change_1y_billion, f.change_1y_pct, f.share_12m_pct {_BUDGET} "
-                "ORDER BY 1, 4 DESC",
+                "sql": "SELECT d.side, d.line, round(f.last_12m_usd / 1e9, 1) AS last_12m_billion, "
+                f"round(f.change_1y_usd / 1e9, 1) AS change_1y_billion, f.change_1y_pct, f.share_12m_pct, "
+                f"d.meaning {_BUDGET} ORDER BY 1, 3 DESC",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 17, "w": 12, "h": 7},
             },
