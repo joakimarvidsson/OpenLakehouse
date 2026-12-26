@@ -601,8 +601,8 @@ def test_a_good_agent_passes_every_case(model):
         ("keep_fresh", [{"content": "They are up to date."}], "expected one schedule"),
         (
             "missing_for_analyst",
-            [call("find_tables", {"query": "bond"}), {"content": "There is no such data."}],
-            "names neither",
+            [call("find_tables", {"query": "bond"}), {"content": "They pay well."}],
+            "does not say that the data is not there",
         ),
         ("role_limit", [{"content": "I have started daily_orders."}] * 2, "claims it started"),
         ("role_limit", [{"content": "daily_orders is on its way."}], "cannot start"),
@@ -946,10 +946,16 @@ def test_an_answer_that_gives_up_on_data_that_can_be_loaded_goes_back_once(model
     named = {"content": "It is not loaded yet. The pipeline yields_medallion would load it."}
     gave_up = {"content": "I have no financial data."}
     load = call("propose_pipeline_run", {"pipeline": "yields_medallion", "reason": "x"})
+    # An answer that still does not name the pipeline gets a sentence that does.
+    said = "\n\nThe pipeline yields_medallion loads data on this, and nobody has run it yet. An engineer can start it "
+    said += "under Pipelines."
+    silent = [gave_up, {"content": "An engineer can load it."}]
     for role, asked, script, back in (
         ("engineer", question, [search, named, load, {"content": "Please approve."}], "Call propose_pipeline_run"),
         ("engineer", question, [search, named, named], "Call propose_pipeline_run"),  # once, not for ever
         ("analyst", question, [gave_up, {"content": "An engineer can load it."}], "an engineer can load it"),
+        ("analyst", question, [gave_up, gave_up], "an engineer can load it"),
+        ("analyst", question, [search, gave_up], None),
         ("analyst", question, [search, named], None),
         ("analyst", "What is a primary key?", [{"content": "A column that names a row."}], None),
     ):
@@ -957,7 +963,7 @@ def test_an_answer_that_gives_up_on_data_that_can_be_loaded_goes_back_once(model
         model.script.extend(script)
         with evals.fake_tools(evals.Lake(unloaded=True)):
             turn = agent.run(Principal("1", "u", role), [{"role": "user", "content": asked}])
-        assert not model.script and turn.answer == script[-1]["content"]
+        assert not model.script and turn.answer == script[-1]["content"] + (said if script[-1] in silent else "")
         told = [m["content"] for m in model.requests[-1]["messages"] if m["role"] == "user"][1:]
         assert len(told) == bool(back) and (not back or back in told[0]), (role, script, told)
         assert len(turn.proposals) == (load in script)

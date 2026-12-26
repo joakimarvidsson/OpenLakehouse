@@ -322,7 +322,12 @@ class Lake:
         return plan if pipeline == self.RATES["pipeline"] else None
 
     def list_pipelines(self, p: Principal, a: dict[str, Any]) -> Any:
-        rates = {"name": "yields_medallion", "description": self.RATES["description"], "params": []}
+        rates = {
+            "name": "yields_medallion",
+            "title": "Interest rates",
+            "description": self.RATES["description"],
+            "params": [],
+        }
         return {
             "pipelines": [
                 *([rates] if self.unloaded else []),

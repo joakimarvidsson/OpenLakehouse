@@ -31,7 +31,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   It needs access to `data-api.ecb.europa.eu`. The parameter `euro_area: false` leaves it out.
 
 ### Changed
-- The assistant is told once more when it gives up on data that a pipeline could load, or names the pipeline without proposing to run it (ADR-0124).
+- The assistant is told once more when it gives up on data that a pipeline could load, or names the pipeline without proposing to run it (ADR-0124). When it still gives up,
+  the answer ends with a sentence that names the pipeline.
 - The tooltip of a scatter plot says which point it is, and the name of the horizontal axis is no longer cut off.
 
 ## [1.20.0] - 2026-12-26
