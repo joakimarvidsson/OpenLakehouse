@@ -2424,7 +2424,7 @@ wheels = [
 
 [[package]]
 name = "openlakehouse-api"
-version = "1.10.0"
+version = "1.11.0"
 source = { editable = "apps/api" }
 dependencies = [
     { name = "alembic" },
@@ -2489,7 +2489,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-connectors"
-version = "1.10.0"
+version = "1.11.0"
 source = { editable = "packages/connectors" }
 dependencies = [
     { name = "dlt", extra = ["sql-database"] },
@@ -2508,7 +2508,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-markets"
-version = "1.10.0"
+version = "1.11.0"
 source = { editable = "domains/markets" }
 dependencies = [
     { name = "numpy" },
@@ -2523,7 +2523,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-ml"
-version = "1.10.0"
+version = "1.11.0"
 source = { editable = "packages/ml" }
 dependencies = [
     { name = "catboost" },
@@ -2560,7 +2560,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-notebooks"
-version = "1.10.0"
+version = "1.11.0"
 source = { editable = "packages/notebooks" }
 dependencies = [
     { name = "altair" },
@@ -2591,7 +2591,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-numerai"
-version = "1.10.0"
+version = "1.11.0"
 source = { editable = "domains/numerai" }
 dependencies = [
     { name = "numpy" },
@@ -2606,7 +2606,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-orchestration-dagster"
-version = "1.10.0"
+version = "1.11.0"
 source = { editable = "packages/orchestration-dagster" }
 dependencies = [
     { name = "dagster" },
@@ -2627,7 +2627,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-sdk"
-version = "1.10.0"
+version = "1.11.0"
 source = { editable = "packages/sdk-python" }
 dependencies = [
     { name = "httpx" },
@@ -2647,7 +2647,7 @@ provides-extras = ["arrow"]
 
 [[package]]
 name = "openlakehouse-workspace"
-version = "1.10.0"
+version = "1.11.0"
 source = { virtual = "." }
 
 [package.dev-dependencies]
