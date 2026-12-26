@@ -72,6 +72,8 @@ Rules:
   call propose_table_docs.
 - When the user asks to define or change a metric, look at the table with describe_table, then call propose_metric with
   the aggregate, the columns to split it by and its time column.
+- When the user wants every row of a table labelled, or values or a short text taken from the text in each row, look at
+  the table with describe_table, then call propose_ai_columns. Do not write the labels yourself.
 - To explain a pipeline run, especially a failed one, call get_run and read its step errors and last log lines;
   say what failed, the likely cause, and what to check or change.
 - To fix a failed run of the pipeline sql_models, read the error with get_run and the model with list_models, look up
@@ -400,6 +402,33 @@ PROPOSE_METRIC = {
         },
     },
 }
+# Likewise for work on the text in each row (ADR-0098).
+SAYS_TEXT = re.compile(
+    r"\b(label|tag|classif\w*|categori[sz]\w*|sentiment|extract\w*|summar(?:i[sz]\w*|y|ies)|translat\w*)(s|led|ling|ged|ging)?\b",
+    re.I,
+)
+PROPOSE_AI_COLUMNS = {
+    "type": "function",
+    "function": {
+        "name": "propose_ai_columns",
+        "description": "Propose that a model reads the text in each row of a table and writes the result to a new "
+        "table. task classify chooses one of the labels in options, extract finds the values named in options, write "
+        "writes a short text as instruction says. The user must start it; this call reads nothing.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "table": {"type": "string", "maxLength": 200, "description": "namespace.table with the text"},
+                "key": {"type": "string", "maxLength": 128, "description": "Column that identifies a row"},
+                "read_columns": {"type": "array", "minItems": 1, "maxItems": 10, "items": {"type": "string"}},
+                "task": {"type": "string", "enum": ["classify", "extract", "write"]},
+                "options": {"type": "array", "maxItems": 50, "items": {"type": "string"}},
+                "instruction": {"type": "string", "maxLength": 2000, "description": "What each option means"},
+                "output": {"type": "string", "maxLength": 200, "description": "New table, default <table>_ai"},
+            },
+            "required": ["table", "key", "read_columns", "task"],
+        },
+    },
+}
 # Changes only an engineer may make: tool -> (proposal kind, its check, what the model is told)
 ENGINEER_DRAFTS: dict[str, tuple[str, Callable[[Principal, dict[str, Any]], dict[str, Any]], str]] = {
     "propose_model": (
@@ -426,6 +455,11 @@ ENGINEER_DRAFTS: dict[str, tuple[str, Callable[[Principal, dict[str, Any]], dict
         "model_tests",
         drafts.check_model_tests,
         "Proposed. The tests are added only if the user confirms them.",
+    ),
+    "propose_ai_columns": (
+        "pipeline_run",
+        drafts.check_ai_columns,
+        "Proposed. The model reads the rows only if the user starts the run.",
     ),
     "propose_metric": (
         "metric",
@@ -508,11 +542,13 @@ def tool_specs(p: Principal, about: str = "") -> list[dict[str, Any]]:
         specs.append(PROPOSE_TABLE_DOCS)
         if SAYS_METRIC.search(about):
             specs.append(PROPOSE_METRIC)
+        if SAYS_TEXT.search(about):
+            specs.append(PROPOSE_AI_COLUMNS)
     return specs
 
 
 def _all_tool_names() -> set[str]:
-    return set(mcp.TOOLS) | {t["function"]["name"] for t in tool_specs(Principal("", "", "admin"), "metric")}
+    return set(mcp.TOOLS) | {t["function"]["name"] for t in tool_specs(Principal("", "", "admin"), "label metric")}
 
 
 def _args(call: dict[str, Any]) -> tuple[str, dict[str, Any]]:

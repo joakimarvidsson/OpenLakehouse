@@ -405,6 +405,38 @@ def check_metric(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
         return actions.check_metric(p, {**given, "name": name}, db)
 
 
+def check_ai_columns(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
+    """A run of the pipeline ``ai_columns`` (ADR-0098), as a proposal to start it."""
+    from . import ai_columns
+
+    source = str(args.get("table") or "").strip().removeprefix("lakehouse.")
+    params = {
+        "source": source,
+        "key": args.get("key"),
+        "columns": _listed(args.get("read_columns")),
+        "task": args.get("task"),
+        "options": _listed(args.get("options")),
+        "instruction": args.get("instruction") or "",
+        "output": str(args.get("output") or f"{source}_ai").strip().removeprefix("lakehouse."),
+    }
+    params = ai_columns.pipeline.resolve_params(params)
+    ns, table = ai_columns.parse(params).source.split(".", 1)
+    types = {
+        f["name"].lower(): f["type"] for f in _tool(p, "describe_table", {"namespace": ns, "table": table})["schema"]
+    }
+    missing = [c for c in (params["key"], *ai_columns.parse(params).columns) if c.lower() not in types]
+    if missing:
+        raise ValueError(f"unknown columns {missing}; the columns are {list(types)[:50]}")
+    if types[params["key"].lower()] not in ai_columns.ID_TYPES:
+        raise ValueError(f"key must be the column that identifies a row, not {params['key']}")
+    what = {"classify": "Label", "extract": "Find values in", "write": "Write a short text about"}[params["task"]]
+    return {"pipeline": "ai_columns", "params": params, "reason": f"{what} each row of {ns}.{table}."}
+
+
+def _listed(value: Any) -> str:
+    return ", ".join(map(str, value)) if isinstance(value, list) else str(value or "")
+
+
 def draft_table_docs(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
     """The assistant's own docs draft. A model that was asked to describe a column can put the text in the table's
     description, which would replace it, or add it there as one more sentence (ADR-0083)."""

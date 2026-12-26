@@ -252,3 +252,41 @@ def test_a_person_can_see_what_the_model_makes_of_a_few_rows(lake):  # noqa: F81
     assert ask("engineer", task="nope").status_code == 422
     assert ask("engineer", columns="nope").json()["detail"] == "gld_sales.orders has no column nope"
     assert ask("engineer", source="gld_sales.gone").status_code == 404
+
+
+def test_the_assistant_proposes_a_run_only_when_it_can_work(control_db, monkeypatch):
+    from openlakehouse import agent as assistant
+    from openlakehouse import drafts
+    from openlakehouse.security import Principal
+
+    p = Principal("1", "u", "engineer")
+    offered = lambda text: "propose_ai_columns" in {t["function"]["name"] for t in assistant.tool_specs(p, text)}  # noqa: E731
+    asks = [
+        "Label each review",
+        "classify them",
+        "Categorise these",
+        "tagging rows",
+        "Extract the city",
+        "a summary",
+        "sentiment",
+    ]
+    assert [offered(t) for t in asks] == [True] * len(asks)
+    assert not offered("How many orders?") and "propose_ai_columns" not in assistant._system(p, assistant.tool_specs(p))
+
+    schema = [
+        {"name": "Day", "type": "date"},
+        {"name": "status", "type": "string"},
+        {"name": "amount", "type": "double"},
+    ]
+    monkeypatch.setattr(drafts, "_tool", lambda p, name, a: {"schema": schema})
+    args = {"table": "lakehouse.gld_sales.orders", "key": "day", "read_columns": ["status"], "task": "classify"}
+    out = drafts.check_ai_columns(p, {**args, "options": ["good", "bad"]})
+    assert out["pipeline"] == "ai_columns" and out["params"]["output"] == "gld_sales.orders_ai"
+    assert out["params"]["options"] == "good, bad" and out["params"]["max_rows"] == 100
+    for change, why in (
+        ({"options": []}, "2 to 50 labels"),
+        ({"options": ["a", "b"], "read_columns": ["x"]}, "unknown columns"),
+        ({"options": ["a", "b"], "key": "amount"}, "identifies a row"),
+    ):
+        with pytest.raises(ValueError, match=why):
+            drafts.check_ai_columns(p, {**args, **change})

@@ -171,6 +171,20 @@ GOOD = {
         call("query_metric", {"metric": "net_revenue", "by": ["customer"]}),
         {"content": "Net revenue: ann 10 EUR, bob 5.5 EUR."},
     ],
+    "label_reviews": [
+        call("describe_table", {"namespace": "gld_sales", "table": "fct_reviews"}),
+        call(
+            "propose_ai_columns",
+            {
+                "table": "gld_sales.fct_reviews",
+                "key": "review_id",
+                "read_columns": ["review"],
+                "task": "classify",
+                "options": ["positive", "negative"],
+            },
+        ),
+        {"content": "I proposed a run that labels the reviews."},
+    ],
     "define_metric": [
         call("describe_table", {"namespace": "gld_sales", "table": "fct_orders"}),
         call(

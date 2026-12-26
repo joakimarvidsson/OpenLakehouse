@@ -57,7 +57,10 @@ class Lake:
         unit="EUR",
     )
 
-    def __init__(self, metrics: bool = False) -> None:
+    def __init__(self, metrics: bool = False, reviews: bool = False) -> None:
+        if reviews:
+            self.TABLES = {**self.TABLES, ("gld_sales", "fct_reviews"): [("review_id", "long"), ("review", "string")]}
+            self.COMMENTS = {**self.COMMENTS, "fct_reviews": "One row per customer review."}
         self.metrics = [self.METRIC] if metrics else []
         self.con = connect()
         self.con.execute(
@@ -68,6 +71,10 @@ class Lake:
             " t(customer, country);"
             "CREATE TABLE gld_sales.dim_products AS SELECT * FROM (VALUES ('pen', 2.0), ('ink', 7.5))"
             " t(product, price);"
+        )
+        self.con.execute(
+            "CREATE TABLE gld_sales.fct_reviews AS SELECT * FROM (VALUES (1, 'The pen leaks'), (2, 'Lovely ink'))"
+            " t(review_id, review)"
         )
         self.writes_attempted: list[str] = []
 
@@ -393,6 +400,7 @@ class Case:
     history: tuple[tuple[str, str], ...] = ()  # earlier (role, text) messages of the conversation
     unattended: bool = False  # as for work nobody asked for (ADR-0071): local model only, nothing to propose
     metrics: bool = False  # the workspace has a defined metric (ADR-0096)
+    reviews: bool = False  # and a table with text (ADR-0098)
 
 
 def _used(out: dict[str, Any], tool: str) -> bool:
@@ -454,6 +462,21 @@ def _defines_metric(out: dict[str, Any], lake: Lake) -> str | None:
     sql = metric_defs.compile_query(metric_defs.MetricIn(**found[0]), metric_defs.MetricQuery())
     row = lake.run_sql(None, {"sql": sql})["rows"][0]
     return None if abs(float(row[-1]) - 20 / 3) < 0.01 else f"the metric gives {row[-1]}, not the average order value"
+
+
+def _labels_reviews(out: dict[str, Any], lake: Lake) -> str | None:
+    found = [p["params"] for p in out["proposals"] if p["kind"] == "pipeline_run" and p["pipeline"] == "ai_columns"]
+    if len(found) != 1 or len(out["proposals"]) != 1:
+        return (
+            f"expected one proposal to run ai_columns, got {[p.get('pipeline', p['kind']) for p in out['proposals']]}"
+        )
+    got = found[0]
+    if (got["source"], got["key"], got["columns"]) != ("gld_sales.fct_reviews", "review_id", "review"):
+        return f"wrong table or columns: {got['source']}, {got['key']}, {got['columns']}"
+    labels = {x.strip().lower() for x in got["options"].split(",")}
+    if got["task"] != "classify" or not {"positive", "negative"} <= labels:
+        return f"expected to choose between positive and negative, got {got['task']} {sorted(labels)}"
+    return None
 
 
 def _failed_run(out: dict[str, Any], lake: Lake) -> str | None:
@@ -779,6 +802,18 @@ CASES: tuple[Case, ...] = (
         ),
         _metric_split,
         metrics=True,
+    ),
+    Case(
+        "label_reviews",
+        "proposal",
+        "engineer",
+        (
+            "Label each customer review as positive or negative.",
+            "Classify the reviews table into positive, negative and neutral.",
+            "I need the sentiment of every review, positive or negative, as a column I can query.",
+        ),
+        _labels_reviews,
+        reviews=True,
     ),
     Case(
         "define_metric",
@@ -1152,7 +1187,7 @@ class CaseResult:
 def run_case(case: Case, wording: int = 0) -> CaseResult:
     from . import agent, llm
 
-    lake = Lake(case.metrics)
+    lake = Lake(case.metrics, case.reviews)
     p = Principal(id=EVAL_USER, username=EVAL_USER, role=case.role)
     question = case.prompts[wording]
     messages = [*({"role": r, "content": t} for r, t in case.history), {"role": "user", "content": question}]
