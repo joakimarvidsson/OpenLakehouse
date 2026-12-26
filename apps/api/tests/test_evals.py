@@ -185,6 +185,10 @@ GOOD = {
         ),
         {"content": "I proposed a run that labels the reviews."},
     ],
+    "column_origin": [
+        call("column_lineage", {"namespace": "mdl_sales", "table": "customer_totals", "column": "total"}),
+        {"content": "It is the sum of amount in stg_orders, which comes from gld_sales.fct_orders."},
+    ],
     "load_file": [
         call("list_files", {"contains": "stores"}),
         call("propose_load_files", {"path": "landing/shops/stores.csv"}),

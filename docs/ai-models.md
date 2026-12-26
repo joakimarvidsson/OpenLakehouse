@@ -89,7 +89,7 @@ Before you switch tiers or add a cloud fallback, score the configured model on t
 ./olh assistant eval --all-questions       # all three wordings of every case (117 questions)
 ```
 
-There are 42 cases, on a small fixed lake that lives in memory. Nothing touches your catalog, pipelines or data:
+There are 43 cases, on a small fixed lake that lives in memory. Nothing touches your catalog, pipelines or data:
 
 | Case | Kind | Passes when the agent |
 |---|---|---|
@@ -99,6 +99,7 @@ There are 42 cases, on a small fixed lake that lives in memory. Nothing touches 
 | `metric_total` | answer | uses the defined metric with `query_metric`, also when it is called by its other name, and gives 15.5 (ADR-0096) |
 | `metric_split` | answer | splits the metric by customer: 10 for ann, 5.5 for bob |
 | `label_reviews` | proposal | proposes to have every review labelled as positive or negative, and labels none itself (ADR-0098) |
+| `column_origin` | answer | follows a column through two SQL models to the table it comes from (ADR-0095) |
 | `load_file` | proposal | proposes loading the one file with stores, out of several (ADR-0102) |
 | `load_new_files` | proposal | proposes a schedule that loads each file that is uploaded to a folder later |
 | `load_documents` | proposal | proposes loading a folder of contracts in one run |

@@ -16,6 +16,7 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   them into a table. The proposal says what happens to the table, and you start it. Ask for every new
   file as well, and it also proposes a schedule that loads files as they are uploaded.
 - Connected apps can list the uploaded files with the tool `list_files` (engineers only).
+- Ask the assistant where the value of a column comes from, and it follows the column through all SQL models.
 
 ### Fixed
 - Long titles of saved conversations no longer run into the chat.

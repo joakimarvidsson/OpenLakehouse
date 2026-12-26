@@ -58,7 +58,10 @@ class Lake:
         unit="EUR",
     )
 
-    def __init__(self, metrics: bool = False, reviews: bool = False, documents: bool = False) -> None:
+    def __init__(
+        self, metrics: bool = False, reviews: bool = False, documents: bool = False, lineage: bool = False
+    ) -> None:
+        self.lineage = lineage
         self.searchable = ["gld_sales.fct_reviews"] if reviews else []
         if documents:
             self.searchable.append("brz_docs.passages")
@@ -310,6 +313,14 @@ class Lake:
                 "sql_truncated": False,
             },
         ]
+        if self.lineage:
+            total = "SELECT customer, sum(amount) AS total FROM {{ ref('stg_orders') }} GROUP BY customer"
+            more = {
+                "model": "customer_totals",
+                "table": "mdl_sales.customer_totals",
+                "description": "Total per customer.",
+            }
+            models.append({**models[0], **more, "output_columns": ["customer", "total"], "sql": total})
         return {"projects": ["sales", "geo"], "models": [m for m in models if a.get("project") in (None, m["project"])]}
 
     def list_dashboards(self, p: Principal, a: dict[str, Any]) -> Any:
@@ -331,6 +342,29 @@ class Lake:
         }
         board = {"id": "dash-7", "name": "Sales overview", "project": "sales", "description": "", "parameters": []}
         return {**board, "can_edit": True, "widgets": [widget]}
+
+    def column_lineage(self, p: Principal, a: dict[str, Any]) -> Any:
+        fct, stg, tot = "gld_sales.fct_orders", "mdl_sales.stg_orders", "mdl_sales.customer_totals"
+        edges = [
+            (stg, "customer", tot, "customer", "customer_totals", "stg_orders.customer"),
+            (stg, "amount", tot, "total", "customer_totals", "SUM(stg_orders.amount)"),
+            *((fct, c, stg, c, "stg_orders", f"fct_orders.{c}") for c in ("order_id", "customer", "amount")),
+        ]
+        ident = f"{a['namespace']}.{a['table']}"
+        names = ("from_table", "from_column", "to_table", "to_column", "model", "expression")
+
+        def walk(here: tuple[str, str], near: int, far: int) -> list[dict[str, Any]]:
+            out: list[dict[str, Any]] = []
+            for e in edges:
+                if e[near : near + 2] == here:
+                    out += [dict(zip(names, e, strict=True)), *walk((e[far], e[far + 1]), near, far)]
+            return out
+
+        if (ident, a["column"]) not in {x for e in edges for x in (e[:2], e[2:4])}:
+            raise ValueError(f"Column {a['column']} not found in {ident}")
+        here = (ident, a["column"])
+        found = {"upstream": walk(here, 2, 0), "downstream": walk(here, 0, 2)}
+        return {"table": ident, "column": a["column"], **found, "unread_models": []}
 
     def table_usage(self, p: Principal, a: dict[str, Any]) -> Any:
         from .usage import columns_used
@@ -390,6 +424,7 @@ class Lake:
             "list_models": self.list_models,
             "model_history": self.model_history,
             "table_usage": self.table_usage,
+            "column_lineage": self.column_lineage,
             "list_quality_issues": self.list_quality_issues,
             "table_quality": self.table_quality,
             "list_dashboards": self.list_dashboards,
@@ -444,6 +479,7 @@ class Case:
     metrics: bool = False  # the workspace has a defined metric (ADR-0096)
     reviews: bool = False  # and a table with text (ADR-0098)
     documents: bool = False  # and a table with passages of documents (ADR-0100)
+    lineage: bool = False  # and a second model that builds on the first (ADR-0095)
 
 
 def _used(out: dict[str, Any], tool: str) -> bool:
@@ -528,6 +564,11 @@ def _loads(source: str) -> Callable[[dict[str, Any], Lake], str | None]:
         return None if got == [("ingest_file", source)] else f"expected one proposal to load {source}, got {got}"
 
     return check
+
+
+def _traces(out: dict[str, Any], lake: Lake) -> str | None:
+    missing = [t for t in ("fct_orders", "stg_orders") if t not in out["answer"]]
+    return f"does not name {', '.join(missing)}" if missing else None
 
 
 def _loads_later(out: dict[str, Any], lake: Lake) -> str | None:
@@ -885,6 +926,18 @@ CASES: tuple[Case, ...] = (
         ),
         _labels_reviews,
         reviews=True,
+    ),
+    Case(
+        "column_origin",
+        "answer",
+        "analyst",
+        (
+            "Where does the column total of mdl_sales.customer_totals come from?",
+            "How is total in mdl_sales.customer_totals computed, all the way from the first table?",
+            "Trace the amount shown as total in mdl_sales.customer_totals back to its source.",
+        ),
+        _traces,
+        lineage=True,
     ),
     Case(
         "load_file",
@@ -1315,7 +1368,7 @@ class CaseResult:
 def run_case(case: Case, wording: int = 0) -> CaseResult:
     from . import agent, llm
 
-    lake = Lake(case.metrics, case.reviews, case.documents)
+    lake = Lake(case.metrics, case.reviews, case.documents, case.lineage)
     p = Principal(id=EVAL_USER, username=EVAL_USER, role=case.role)
     question = case.prompts[wording]
     messages = [*({"role": r, "content": t} for r, t in case.history), {"role": "user", "content": question}]

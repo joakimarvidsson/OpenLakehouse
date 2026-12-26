@@ -15,8 +15,8 @@ Lineage was recorded per table. To see where a number comes from, people had to 
 - Columns that only filter, join or sort are not edges, because they do not make up the value. **Used by** lists them.
 - Before the first model the data comes from a pipeline. Pipelines are named with the tables they read, without columns.
 - Models whose SQL cannot be read are named in the answer, so a gap is visible.
-- The Lineage tab has **Follow a column**, and connected apps get the read tool `column_lineage`. The built-in assistant does not get the
-  tool yet: each tool makes the choice harder for a small model, so that needs its own evaluation.
+- The Lineage tab has **Follow a column**, and connected apps get the read tool `column_lineage`. The built-in assistant gets it
+  when the conversation speaks of where a value comes from, because each tool makes the choice harder for a small model.
 
 ## Consequences
 - Python pipelines and notebooks have no column lineage.

@@ -93,6 +93,8 @@ Rules:
   table_quality, table_lineage and the run; say which check failed, observed against expected, and where to look.
 - Before you say what a change to a table or column would break, or who uses it, call table_usage; name every model,
   dashboard and saved query it returns.
+- When asked where the value of a column comes from or what is computed from it, call column_lineage once. Follow its
+  steps to the first table, and name every table and expression on the way.
 - Be brief and concrete: answer in a few sentences or a small table, and say which tables you used.
 - When the user states a lasting preference or fact about their work (units, currencies, the tables or namespaces
   they mean by a name, how they like answers), call propose_memory with one short note; the user decides whether
@@ -444,6 +446,13 @@ SAYS_FILE = re.compile(
     re.I,
 )
 FILE_TOOLS = {"list_files"}
+# And for where a value comes from (ADR-0095).
+SAYS_ORIGIN = re.compile(
+    r"\b(lineage|(com(e|es|ing)|came) from|origin\w*|deriv\w*|computed|calculated|upstream|downstream|"
+    r"trac(e|es|ed|ing)|fe(d|ed|eds) (by|from|into)|goes into)\b",
+    re.I,
+)
+ORIGIN_TOOLS = {"column_lineage"}
 PROPOSE_LOAD_FILES = {
     "type": "function",
     "function": {
@@ -557,7 +566,7 @@ def memories_of(user_id: str) -> list[str]:
 
 
 # For coding agents that work on files (ADR-0090). The assistant has list_models, get_dashboard and its proposals.
-NOT_OFFERED = {"get_project_files", "column_lineage"}
+NOT_OFFERED = {"get_project_files"}
 # Offered once a metric exists (ADR-0096), so that a workspace without any keeps its shorter prompt.
 METRIC_TOOLS = {"list_metrics", "query_metric"}
 METRICS_HEADER = """
@@ -582,6 +591,8 @@ def tool_specs(p: Principal, about: str = "") -> list[dict[str, Any]]:
         hidden = hidden | {"search_rows"}
     if not SAYS_FILE.search(about):
         hidden = hidden | FILE_TOOLS
+    if not SAYS_ORIGIN.search(about):
+        hidden = hidden | ORIGIN_TOOLS
     specs = [
         {"type": "function", "function": {"name": t.name, "description": t.description, "parameters": t.input_schema}}
         for t in mcp.visible_tools(p)
@@ -611,7 +622,9 @@ def tool_specs(p: Principal, about: str = "") -> list[dict[str, Any]]:
 
 
 def _all_tool_names() -> set[str]:
-    return set(mcp.TOOLS) | {t["function"]["name"] for t in tool_specs(Principal("", "", "admin"), "label metric file")}
+    return set(mcp.TOOLS) | {
+        t["function"]["name"] for t in tool_specs(Principal("", "", "admin"), "label metric file lineage")
+    }
 
 
 def _args(call: dict[str, Any]) -> tuple[str, dict[str, Any]]:
