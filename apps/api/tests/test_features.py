@@ -183,3 +183,46 @@ def test_training_sets_lists_only_built_sets(env):
     out = env["call"]("viewer", "GET", "/training-sets").json()
     assert [(o["name"], o["table"], o["rows"]) for o in out] == [("demo", "gld_ml.training_demo", 2)]
     assert out[0]["definition"]["labels"] == ["target_y"]
+
+
+def test_a_lookup_opens_only_the_files_with_the_entity(tmp_path):
+    """The filter may skip files, never change an answer: it finds what comparing the texts finds."""
+    from openlakehouse.routers.features import only_entity
+    from pyiceberg.catalog.sql import SqlCatalog
+
+    cat = SqlCatalog("t", uri=f"sqlite:///{tmp_path}/iceberg.db", warehouse=f"file://{tmp_path}/wh")
+    cat.create_namespace("s")
+    types = {"txt": pa.string(), "small": pa.int32(), "big": pa.int64(), "num": pa.float64(), "flag": pa.bool_()}
+    parts = [
+        {"txt": ["1", "a'b"], "small": [1, -5], "big": [1, 2], "num": [1.0, 2.5], "flag": [True, True]},
+        {"txt": ["007", None], "small": [7, None], "big": [10**12, None], "num": [7.0, None], "flag": [False, None]},
+    ]
+    tbl = cat.create_table("s.t", schema=pa.schema(list(types.items())))
+    for part in parts:
+        tbl.append(pa.table(part, schema=pa.schema(list(types.items()))))
+    asked = [
+        "1",
+        "a'b",
+        "007",
+        "7",
+        "-5",
+        "-0",
+        "0",
+        " 7",
+        "1.0",
+        "2.5",
+        str(10**12),
+        "9" * 30,
+        "3000000000",
+        "True",
+        "nope",
+    ]
+    for column in types:
+        whole = tbl.scan(selected_fields=(column,)).to_arrow()[column].to_pylist()
+        for entity in asked:
+            some = tbl.scan(row_filter=only_entity(tbl, column, entity), selected_fields=(column,)).to_arrow()
+            found = [x for x in some[column].to_pylist() if x is not None and str(x) == entity]
+            assert found == [x for x in whole if x is not None and str(x) == entity], (column, entity)
+    files = lambda c, e: len(list(tbl.scan(row_filter=only_entity(tbl, c, e)).plan_files()))  # noqa: E731
+    assert files("txt", "a'b") == files("small", "7") == files("big", str(10**12)) == 1
+    assert files("big", "007") == 2 and files("num", "7.0") == 2  # not handled: everything is read
