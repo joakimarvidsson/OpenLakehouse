@@ -77,9 +77,12 @@ class Doubtful:
     left: str
     right: str
     path: tuple[Join, ...]  # how they fit
+    instead: str = ""  # the condition that is right, where the two tables have columns with the same codes
 
     @property
     def tables(self) -> set[str]:
+        if self.instead:
+            return {c.rsplit(".", 1)[0] for c in (self.left, self.right)}
         return {t for j in self.path for t in (j.table, j.to)}
 
 
@@ -140,16 +143,22 @@ def doubtful(sql: str, all_joins: list[Join] | None = None) -> Doubtful | None:
         if left is None or (left not in same and right not in same) or any(right in same.get(x, ()) for x in lefts):
             continue
         if way := _path(left[0], right[0], every):
+            # Two columns with the same codes can be compared without the tables between them
+            for (t, _), other in ((right, left), (left, right)):
+                if column := next((c for x, c in sorted(same.get(other, ())) if x == t), None):
+                    pair = (left, (t, column)) if t == right[0] else ((t, column), right)
+                    return Doubtful(".".join(left), ".".join(right), way, " = ".join(".".join(c) for c in pair))
             return Doubtful(".".join(left), ".".join(right), way)
     return None
 
 
 def note(d: Doubtful) -> str:
     """What to say about it to an assistant."""
-    way = " AND ".join(f"{j.table}.{j.column} = {j.to}.{j.to_column}" for j in d.path)
+    way = d.instead or " AND ".join(f"{j.table}.{j.column} = {j.to}.{j.to_column}" for j in d.path)
+    way = f"The right join is: {way}" if d.instead else f"The right joins between these tables are: {way}"
     return (
         f"This join is probably wrong: {d.left} and {d.right} hold different codes, so rows are missing or belong to "
-        f"something else. The right joins between these tables are: {way}. Correct the query and run it again"
+        f"something else. {way}. Correct the query and run it again"
     )
 
 

@@ -14,6 +14,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   a location dimension of counties, to which the storms and their damage join. Without a key. With a dashboard and a project template. It needs access to `apps.bea.gov`, `www2.census.gov` and
   `www.fhfa.gov`.
 
+### Changed
+- A query that joins two tables over different codes is told the two columns that fit, without a table in between (ADR-0134). Small models correct it at once instead of repeating it.
+
 ## [1.32.0] - 2026-12-26
 
 ### Added

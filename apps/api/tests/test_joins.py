@@ -125,6 +125,19 @@ def test_a_join_over_different_codes_is_told_the_right_way(installed, control_db
     assert "gld_agriculture.fct_product_country_year.country_code = gld_agriculture.dim_country.country_code" in said
 
 
+def test_two_tables_with_the_same_codes_need_none_in_between(installed, control_db):
+    """Both dimensions join the countries. A small model that was sent over them wrote the same wrong query again."""
+    banks, economies = "lakehouse.gld_central_banks.dim_country", "lakehouse.gld_economies.dim_economy"
+    wrong = f"SELECT 1 FROM {banks} b JOIN {economies} e ON b.country_code = e.country_code"
+    found = joins.doubtful(wrong)
+    assert found.instead == "gld_central_banks.dim_country.country_code = gld_economies.dim_economy.economy_code"
+    assert found.tables == {"gld_central_banks.dim_country", "gld_economies.dim_economy"}
+    assert f"The right join is: {found.instead}. Correct the query" in joins.note(found)
+    assert joins.doubtful(wrong.replace("e.country_code", "e.economy_code")) is None
+    found = joins.doubtful(f"SELECT 1 FROM {FARM_COUNTRY} a JOIN {PEOPLE} y ON a.country_code = y.country_code")
+    assert found.instead == "gld_agriculture.dim_country.iso3 = gld_countries.fct_country_year.country_code"
+
+
 def test_no_table_is_named_that_the_caller_cannot_see(installed, control_db, monkeypatch):
     from openlakehouse.routers import mcp
     from openlakehouse.security import Principal
