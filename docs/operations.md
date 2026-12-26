@@ -382,6 +382,9 @@ run takes about two and a half minutes, because the exchange limits how much an 
 `OLH_HYPERLIQUID_URL` to a mirror. Days that were set aside are in `slv_crypto.rejects`. Check the exchange's terms for your use and country. The
 pipeline only reads: it knows no wallet and places no orders.
 
+Each run also keeps the open interest of every coin and its funding rate at Binance and Bybit (ADR-0152). The exchange delivers these for now only, so the history starts with the first
+run: turn on the pipeline's daily refresh to build it. A missed day cannot be loaded later.
+
 ## Real company filings (ADR-0117)
 The SEC wants to know who runs a program that reads its data. So first add a line with your name or company and an e-mail address to `.env`, and run
 `./olh up` again:

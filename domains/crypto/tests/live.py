@@ -19,3 +19,10 @@ def test_the_last_weeks_from_the_exchange(tmp_path):
         "FROM lakehouse.gld_crypto.fct_coin_day JOIN lakehouse.gld_crypto.dim_coin USING (coin) GROUP BY 1 ORDER BY 1"
     )
     assert found == [("BTC", 25, 5, True, True), ("ETH", 25, 5, True, True)] and all(ctx.checks.values())
+    assert ctx.rows(
+        "SELECT count(*) > 100, min(open_interest_usd) >= 0 FROM lakehouse.gld_crypto.fct_coin_snapshot"
+    ) == [(True, True)]
+    assert ctx.rows(
+        "SELECT venue, max(abs(funding_rate_yearly)) < 5 FROM lakehouse.gld_crypto.fct_venue_funding "
+        "WHERE coin = 'BTC' GROUP BY 1 ORDER BY 1"
+    ) == [("Binance", True), ("Bybit", True), ("Hyperliquid", True)]

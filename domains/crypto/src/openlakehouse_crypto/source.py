@@ -1,4 +1,4 @@
-"""Ask the exchange Hyperliquid for its public market data: coins, daily candles and hourly funding rates.
+"""Ask the exchange Hyperliquid for its public market data: coins, open interest, daily candles and funding rates.
 
 Only the read-only address for information is called. It needs no key and no wallet, and it cannot place orders.
 """
@@ -61,7 +61,7 @@ class Exchange:
         return out
 
     def coins(self) -> list[Row]:
-        """Every coin that has or had a perpetual future, with the volume of the last 24 hours."""
+        """Every coin that has or had a perpetual future, as it is traded right now."""
         out = self._ask({"type": "metaAndAssetCtxs"}, 20)
         try:
             return [
@@ -71,11 +71,33 @@ class Exchange:
                     "max_leverage": _text(c.get("maxLeverage")),
                     "delisted": str(bool(c.get("isDelisted"))).lower(),
                     "volume_usd_24h": _text(now.get("dayNtlVlm")),
+                    "open_interest": _text(now["openInterest"]),
+                    "mark_price": _text(now.get("markPx")),
+                    "oracle_price": _text(now.get("oraclePx")),
+                    "funding_rate": _text(now.get("funding")),
                 }
                 for c, now in zip(out[0]["universe"], out[1], strict=True)
             ]
         except (KeyError, IndexError, TypeError, ValueError, AttributeError) as e:
             raise SourceError(f"{WHAT} described its coins in a format that this pipeline does not know") from e
+
+    def venues(self) -> list[Row]:
+        """The next funding rate of every coin here and at other exchanges that have a future on it."""
+        out = self._ask({"type": "predictedFundings"}, 20)
+        try:
+            return [
+                {
+                    "coin": _text(coin),
+                    "venue": _text(venue),
+                    "funding_rate": _text(rate["fundingRate"]),
+                    "interval_hours": _text(rate.get("fundingIntervalHours")),
+                }
+                for coin, venues in out
+                for venue, rate in venues
+                if rate is not None  # that exchange has no future on the coin
+            ]
+        except (KeyError, TypeError, ValueError, AttributeError) as e:
+            raise SourceError(f"{WHAT} described the funding rates in a format that this pipeline does not know") from e
 
     def candles(self, coin: str, start: dt.date, end: dt.date) -> list[Row]:
         """One row for each whole day in UTC. The days from ``start`` to ``end`` must be over."""

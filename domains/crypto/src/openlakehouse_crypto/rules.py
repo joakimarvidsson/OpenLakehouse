@@ -27,6 +27,26 @@ FUNDING_CONTRACT = pa.DataFrameSchema(
     unique=["coin", "hour"],
 )
 
+MARKET_CONTRACT = pa.DataFrameSchema(
+    {
+        "coin": pa.Column(str, nullable=False),
+        "snapshot_date": pa.Column(nullable=False),
+        "mark_price": pa.Column(float, _PRICE, nullable=False),
+        "open_interest": pa.Column(float, pa.Check.ge(0), nullable=False),
+    },
+    unique=["coin", "snapshot_date"],
+)
+
+VENUE_CONTRACT = pa.DataFrameSchema(
+    {
+        "coin": pa.Column(str, nullable=False),
+        "venue": pa.Column(str, nullable=False),
+        "snapshot_date": pa.Column(nullable=False),
+        "funding_rate": pa.Column(float, pa.Check.in_range(-0.1, 0.1), nullable=False),
+    },
+    unique=["coin", "venue", "snapshot_date"],
+)
+
 FACT_CONTRACT = pa.DataFrameSchema(
     {
         "coin": pa.Column(str, nullable=False),

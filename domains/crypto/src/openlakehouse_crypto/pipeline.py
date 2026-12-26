@@ -2,12 +2,16 @@
 
 Tables (all Iceberg, catalog-managed by Polaris):
 
-* ``brz_crypto.coins_raw``, ``candles_raw``, ``funding_raw``   as delivered, as text, with metadata (append-only)
+* ``brz_crypto.coins_raw``, ``candles_raw``, ``funding_raw``, ``venues_raw``   as delivered, as text (append-only)
 * ``slv_crypto.candles_daily``   one checked row for each coin and day
 * ``slv_crypto.funding_hourly``  one checked row for each coin and hour
+* ``slv_crypto.market_daily``    open interest and price of every coin when a day was loaded (ADR-0152)
+* ``slv_crypto.venues_daily``    the funding rate of every coin here and at other exchanges on that day
 * ``slv_crypto.rejects``         rows that were set aside, with the reason
 * ``gld_crypto.dim_coin``        every coin of the exchange
 * ``gld_crypto.fct_coin_day``    prices, returns, volatility and funding by day; joins to the dimension on ``coin``
+* ``gld_crypto.fct_coin_snapshot``    open interest of every coin by day; joins on ``coin``
+* ``gld_crypto.fct_venue_funding``    funding rates of a coin at several exchanges by day; joins on ``coin``
 
 It only reads public market data. There is no code here that knows a wallet or places an order (ADR-0023).
 """
@@ -47,18 +51,33 @@ from pyiceberg.types import (
     TimestamptzType,
 )
 
-from .rules import CANDLES_CONTRACT, FACT_CONTRACT, FUNDING_CONTRACT
+from .rules import CANDLES_CONTRACT, FACT_CONTRACT, FUNDING_CONTRACT, MARKET_CONTRACT, VENUE_CONTRACT
 from .source import DAY_MS, Exchange, Row, day_ms
-from .transforms import CANDLES_SQL, DIM_SQL, FACT_SQL, FUNDING_SQL, NO_TRADES
+from .transforms import (
+    CANDLES_SQL,
+    DIM_SQL,
+    FACT_SQL,
+    FUNDING_SQL,
+    MARKET_SQL,
+    NO_TRADES,
+    SNAPSHOT_SQL,
+    VENUE_FACT_SQL,
+    VENUE_SQL,
+)
 
 COINS_RAW = "brz_crypto.coins_raw"
 CANDLES_RAW = "brz_crypto.candles_raw"
 FUNDING_RAW = "brz_crypto.funding_raw"
+VENUES_RAW = "brz_crypto.venues_raw"
 CANDLES = "slv_crypto.candles_daily"
 FUNDING = "slv_crypto.funding_hourly"
+MARKET = "slv_crypto.market_daily"
+VENUES = "slv_crypto.venues_daily"
 REJECTS = "slv_crypto.rejects"
 DIM_COIN = "gld_crypto.dim_coin"
 FACT = "gld_crypto.fct_coin_day"
+SNAPSHOT = "gld_crypto.fct_coin_snapshot"
+VENUE_FACT = "gld_crypto.fct_venue_funding"
 SOURCE = "https://api.hyperliquid.xyz/info"
 CREDIT = "Source: Hyperliquid, public market data"
 WATERMARK = "olh.watermark.bronze_ingested_at"
@@ -92,10 +111,12 @@ def _raw(*names: str) -> Schema:
     return _schema([(c, StringType(), "As delivered") for c in names] + [("_source", StringType(), CREDIT), *_META])
 
 
+_NOW = ("open_interest", "mark_price", "oracle_price", "funding_rate")
 RAW = {
-    COINS_RAW: _raw("coin", "size_decimals", "max_leverage", "delisted", "volume_usd_24h"),
+    COINS_RAW: _raw("coin", "size_decimals", "max_leverage", "delisted", "volume_usd_24h", *_NOW),
     CANDLES_RAW: _raw("coin", "opened_ms", "open", "high", "low", "close", "volume", "trades"),
     FUNDING_RAW: _raw("coin", "time_ms", "funding_rate", "premium"),
+    VENUES_RAW: _raw("coin", "venue", "funding_rate", "interval_hours"),
 }
 CANDLES_SCHEMA = _schema(
     [
@@ -117,6 +138,28 @@ FUNDING_SCHEMA = _schema(
     ],
     key=2,
 )
+_SNAPSHOT_DATE: Column = ("snapshot_date", DateType(), "Day in UTC on which it was loaded")
+_VENUE: list[Column] = [
+    ("venue", StringType(), "Exchange: Hyperliquid, Binance or Bybit"),
+    _SNAPSHOT_DATE,
+    ("funding_rate", DoubleType(), "Next rate, for one payment. Do not compare exchanges with it"),
+    ("interval_hours", IntegerType(), "Hours between two payments. Empty: not delivered"),
+]
+MARKET_SCHEMA = _schema(
+    [
+        _COIN,
+        _SNAPSHOT_DATE,
+        ("snapshot_at", TimestamptzType(), "When it was loaded (UTC)"),
+        ("mark_price", DoubleType(), "Price that the exchange counts with, USD"),
+        ("oracle_price", DoubleType(), "Price at other exchanges, USD"),
+        ("open_interest", DoubleType(), "Open futures, in units of the coin"),
+        ("volume_usd_24h", DoubleType(), "Traded in the 24 hours before, USD"),
+        ("funding_rate", DoubleType(), "Rate of the hour"),
+        *_META,
+    ],
+    key=2,
+)
+VENUES_SCHEMA = _schema([_COIN, *_VENUE, *_META], key=3)
 REJECTS_SCHEMA = _schema(
     [
         ("table_name", StringType(), "Which table the row was meant for"),
@@ -154,6 +197,29 @@ FACT_SCHEMA = _schema(
         ("funding_rate_yearly", DoubleType(), "Average hourly rate of the day times the hours of a year"),
     ],
     key=2,
+)
+SNAPSHOT_SCHEMA = _schema(
+    [
+        ("coin", StringType(), "Which coin: joins to dim_coin"),
+        _SNAPSHOT_DATE,
+        ("snapshot_at", TimestamptzType(), "When it was loaded (UTC)"),
+        ("mark_price", DoubleType(), "Price at that time, USD"),
+        ("oracle_price", DoubleType(), "Price at other exchanges at that time, USD"),
+        ("open_interest", DoubleType(), "Open futures at that time, in units of the coin. Never add days"),
+        ("open_interest_usd", DoubleType(), "Open interest in USD. Add coins of one day, never days"),
+        ("open_interest_change_1d", DoubleType(), "Change of open_interest to the day before, 0.01 = 1%"),
+        ("volume_usd_24h", DoubleType(), "Traded in the 24 hours before, USD"),
+        ("funding_rate_yearly", DoubleType(), "Rate of that hour times the hours of a year. 0.1 = 10%"),
+    ],
+    key=2,
+)
+VENUE_FACT_SCHEMA = _schema(
+    [
+        ("coin", StringType(), "Which coin: joins to dim_coin"),
+        *_VENUE,
+        ("funding_rate_yearly", DoubleType(), "Next rate for a whole year, 0.1 = 10%. Compare exchanges with it"),
+    ],
+    key=3,
 )
 
 
@@ -230,7 +296,7 @@ def ingest(ctx: StepContext) -> StepOutcome:
     candles: list[Row] = []
     funding: list[Row] = []
     with Exchange(get_settings().hyperliquid_url) as exchange:
-        universe = exchange.coins()
+        universe, venues = exchange.coins(), exchange.venues()
         coins = choose(ctx.params, universe)
         ctx.log(f"Asking Hyperliquid for {', '.join(coins)}, {start} to {end}")
         for n, coin in enumerate(coins, 1):
@@ -241,15 +307,23 @@ def ingest(ctx: StepContext) -> StepOutcome:
         raise DataQualityError(f"Hyperliquid has no prices from {start} to {end}")
     silent = sorted(set(coins) - {str(r["coin"]) for r in candles})
     ctx.quality(CANDLES_RAW, "every coin has prices", not silent, ", ".join(silent) or "all", "all", warn_only=True)
-    for ident, rows in ((COINS_RAW, universe), (CANDLES_RAW, candles), (FUNDING_RAW, funding)):
+    for ident, rows in (
+        (COINS_RAW, universe),
+        (VENUES_RAW, venues),
+        (CANDLES_RAW, candles),
+        (FUNDING_RAW, funding),
+    ):
         _append(ctx, ident, rows)
     ctx.lineage([SOURCE], list(RAW))
-    n = len(universe) + len(candles) + len(funding)
+    n = len(universe) + len(venues) + len(candles) + len(funding)
     return StepOutcome(rows_in=n, rows_out=n, message=f"{len(candles)} days and {len(funding)} hours of coins")
 
 
-def _refine(ctx: StepContext, raw: str, silver: str, schema: Schema, sql: str, time: str, contract: Any) -> StepOutcome:
-    """Check the new rows of one Bronze table and put them into Silver, in place of rows for the same time."""
+def _refine(ctx: StepContext, raw: str, silver: str, schema: Schema, sql: str, contract: Any) -> StepOutcome:
+    """Check the new rows of one Bronze table and put them into Silver, in place of rows with the same key. The last
+    column of the key is the time."""
+    key = [schema.find_field(i).name for i in schema.identifier_field_ids]
+    time = key[-1]
     ensure_namespace(ctx.catalog, "slv_crypto", {"comment": f"Silver: checked market data. {CREDIT}"})
     tbl = ensure_table(ctx.catalog, silver, schema, properties={"comment": f"Checked rows by coin. {CREDIT}"})
     rejects = ensure_table(ctx.catalog, REJECTS, REJECTS_SCHEMA, properties={"comment": "Rows that were set aside"})
@@ -269,7 +343,7 @@ def _refine(ctx: StepContext, raw: str, silver: str, schema: Schema, sql: str, t
     ).to_arrow_table()
     # Days without a trade are normal for a small coin, so they do not say that the source changed.
     broken = sum(r != NO_TRADES for r in bad["reason"].to_pylist())
-    rate = broken / (good.num_rows + bad.num_rows)
+    rate = broken / max(good.num_rows + bad.num_rows, 1)
     if not ctx.quality(silver, "less than 5% of the rows set aside", rate < 0.05, f"{rate:.3%}", "< 5%"):
         raise DataQualityError(f"{broken} of {batch.num_rows} rows broke a rule, so the source may have changed")
     if bad.num_rows:
@@ -283,11 +357,9 @@ def _refine(ctx: StepContext, raw: str, silver: str, schema: Schema, sql: str, t
             "before",
             ctx.sql(f"SELECT * FROM {_t(silver)} WHERE {time} BETWEEN TIMESTAMP '{first}' AND TIMESTAMP '{last}'"),
         )
-        kept = con.sql(f"SELECT * FROM before ANTI JOIN good USING (coin, {time})").to_arrow_table()
+        kept = con.sql(f"SELECT * FROM before ANTI JOIN good USING ({', '.join(key)})").to_arrow_table()
         tbl.overwrite(
-            pa.concat_tables([conform(good, tbl), conform(kept, tbl)]).sort_by(
-                [("coin", "ascending"), (time, "ascending")]
-            ),
+            pa.concat_tables([conform(good, tbl), conform(kept, tbl)]).sort_by([(c, "ascending") for c in key]),
             overwrite_filter=And(GreaterThanOrEqual(time, first.isoformat()), LessThanOrEqual(time, last.isoformat())),
             snapshot_properties={"olh.run_id": ctx.run_id},
         )
@@ -300,11 +372,21 @@ def _refine(ctx: StepContext, raw: str, silver: str, schema: Schema, sql: str, t
 
 
 def refine_candles(ctx: StepContext) -> StepOutcome:
-    return _refine(ctx, CANDLES_RAW, CANDLES, CANDLES_SCHEMA, CANDLES_SQL, "trade_date", CANDLES_CONTRACT)
+    return _refine(ctx, CANDLES_RAW, CANDLES, CANDLES_SCHEMA, CANDLES_SQL, CANDLES_CONTRACT)
 
 
 def refine_funding(ctx: StepContext) -> StepOutcome:
-    return _refine(ctx, FUNDING_RAW, FUNDING, FUNDING_SCHEMA, FUNDING_SQL, "hour", FUNDING_CONTRACT)
+    return _refine(ctx, FUNDING_RAW, FUNDING, FUNDING_SCHEMA, FUNDING_SQL, FUNDING_CONTRACT)
+
+
+def refine_market(ctx: StepContext) -> StepOutcome:
+    market = _refine(ctx, COINS_RAW, MARKET, MARKET_SCHEMA, MARKET_SQL, MARKET_CONTRACT)
+    venues = _refine(ctx, VENUES_RAW, VENUES, VENUES_SCHEMA, VENUE_SQL, VENUE_CONTRACT)
+    return StepOutcome(
+        rows_in=market.rows_in + venues.rows_in,
+        rows_out=market.rows_out + venues.rows_out,
+        message=f"coins: {market.message}; exchanges: {venues.message}",
+    )
 
 
 def build_gold(ctx: StepContext) -> StepOutcome:
@@ -321,11 +403,32 @@ def build_gold(ctx: StepContext) -> StepOutcome:
             f"funding are calculated. {CREDIT}"
         },
     )
+    snapshot = ensure_table(
+        ctx.catalog,
+        SNAPSHOT,
+        SNAPSHOT_SCHEMA,
+        properties={
+            "comment": "Open interest, price and volume of every coin, once for each day since the first load. Join "
+            f"dim_coin on coin. {CREDIT}"
+        },
+    )
+    venue = ensure_table(
+        ctx.catalog,
+        VENUE_FACT,
+        VENUE_FACT_SCHEMA,
+        properties={
+            "comment": "Funding rates of the same coin at Hyperliquid, Binance and Bybit, once for each day since the "
+            f"first load. Join dim_coin on coin. {CREDIT}"
+        },
+    )
     con = duckdb.connect()
-    for name, ident in (("candles", CANDLES), ("funding", FUNDING), ("coins", COINS_RAW)):
+    sources = {"candles": CANDLES, "funding": FUNDING, "coins": COINS_RAW, "market": MARKET, "venues": VENUES}
+    for name, ident in sources.items():
         con.register(name, ctx.sql(f"SELECT * FROM {_t(ident)}"))
     con.execute(f"CREATE TABLE facts AS {FACT_SQL}")
     con.execute(f"CREATE TABLE dim AS {DIM_SQL}")
+    con.execute(f"CREATE TABLE snapshots AS {SNAPSHOT_SQL}")
+    con.execute(f"CREATE TABLE venue_facts AS {VENUE_FACT_SQL}")
     facts = con.sql("SELECT * FROM facts ORDER BY coin, trade_date").to_arrow_table()
     n = con.execute("SELECT count(*) FROM candles").fetchall()[0][0]
     lost = con.execute("SELECT count(*) FROM facts ANTI JOIN dim USING (coin)").fetchall()[0][0]
@@ -333,6 +436,9 @@ def build_gold(ctx: StepContext) -> StepOutcome:
         ctx.quality(FACT, "one row for each checked day", facts.num_rows == n > 0, facts.num_rows, n),
         ctx.quality(FACT, "every coin is in dim_coin", lost == 0, lost, 0),
     ]
+    for ident, name in ((SNAPSHOT, "snapshots"), (VENUE_FACT, "venue_facts")):
+        lost = con.execute(f"SELECT count(*) FROM {name} ANTI JOIN dim USING (coin)").fetchall()[0][0]
+        checks.append(ctx.quality(ident, "every coin is in dim_coin", lost == 0, lost, 0))
     if not all(checks):
         raise DataQualityError("the facts and the coins do not fit together")
     validate(ctx, FACT, FACT_CONTRACT, facts)
@@ -341,7 +447,10 @@ def build_gold(ctx: StepContext) -> StepOutcome:
     # without its coin in between.
     dim.overwrite(conform(coins, dim), snapshot_properties={"olh.run_id": ctx.run_id})
     fact.overwrite(conform(facts, fact), snapshot_properties={"olh.run_id": ctx.run_id})
-    ctx.lineage([CANDLES, FUNDING, COINS_RAW], [DIM_COIN, FACT])
+    for tbl, name in ((snapshot, "snapshots"), (venue, "venue_facts")):
+        rows = con.sql(f"SELECT * FROM {name}").to_arrow_table()
+        tbl.overwrite(conform(rows, tbl), snapshot_properties={"olh.run_id": ctx.run_id})
+    ctx.lineage(list(sources.values()), [DIM_COIN, FACT, SNAPSHOT, VENUE_FACT])
     return StepOutcome(
         rows_in=n,
         rows_out=facts.num_rows,
@@ -353,12 +462,17 @@ def build_gold(ctx: StepContext) -> StepOutcome:
 pipeline = Pipeline(
     name="crypto_medallion",
     title="Crypto: Bronze → Silver → Gold",
-    description="Loads daily prices and hourly funding rates of the most traded perpetual futures on Hyperliquid, and "
-    "builds a coin dimension and a daily fact table in Gold. It only reads public data: no key, no wallet, no orders.",
+    description="Loads daily prices and hourly funding rates of the most traded perpetual futures on Hyperliquid, "
+    "with the open interest of every coin and its funding rate at Binance and Bybit, and builds a coin dimension and "
+    "daily fact tables in Gold. It only reads public data: no key, no wallet, no orders.",
     domain="crypto",
     example="Which coins had the highest funding rate in the last week?",
     refresh=Refresh("20 0 * * *", params={"days": 90}),
-    joins=(Join(FACT, DIM_COIN, "coin"),),
+    joins=(
+        Join(FACT, DIM_COIN, "coin"),
+        Join(SNAPSHOT, DIM_COIN, "coin"),
+        Join(VENUE_FACT, DIM_COIN, "coin"),
+    ),
     topics=(
         "crypto",
         "cryptocurrency",
@@ -370,6 +484,9 @@ pipeline = Pipeline(
         "coin",
         "funding rate",
         "perpetual",
+        "open interest",
+        "binance",
+        "bybit",
         "hyperliquid",
     ),
     params=[
@@ -383,11 +500,18 @@ pipeline = Pipeline(
         Step("refine_candles", "Check each day", refine_candles, [CANDLES_RAW], [CANDLES, REJECTS]),
         Step("refine_funding", "Check each funding rate", refine_funding, [FUNDING_RAW], [FUNDING, REJECTS]),
         Step(
+            "refine_market",
+            "Check open interest and the funding rates of other exchanges",
+            refine_market,
+            [COINS_RAW, VENUES_RAW],
+            [MARKET, VENUES, REJECTS],
+        ),
+        Step(
             "build_gold",
             "Build the coin dimension and the daily facts",
             build_gold,
-            [CANDLES, FUNDING, COINS_RAW],
-            [DIM_COIN, FACT],
+            [CANDLES, FUNDING, COINS_RAW, MARKET, VENUES],
+            [DIM_COIN, FACT, SNAPSHOT, VENUE_FACT],
         ),
     ],
     validate=_check,

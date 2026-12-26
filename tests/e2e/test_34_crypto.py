@@ -29,6 +29,22 @@ def test_days_join_to_a_coin(users, crypto):
     assert sql(a, "SELECT DISTINCT reason FROM lakehouse.slv_crypto.rejects") == [["no trades"]]
 
 
+def test_open_interest_and_other_exchanges(users, crypto):
+    """ADR-0152."""
+    a = users["analyst"]
+    joined = f"lakehouse.gld_crypto.fct_coin_snapshot JOIN {DIM} USING (coin)"
+    assert sql(a, f"SELECT coin, round(open_interest_usd, 2) FROM {joined} WHERE is_listed ORDER BY 1") == [
+        ["BTC", 4500.0],
+        ["ETH", 2000.0],
+        ["kPEPE", 70.0],
+    ]
+    assert sql(
+        a,
+        "SELECT venue, round(funding_rate_yearly, 4) FROM lakehouse.gld_crypto.fct_venue_funding "
+        "WHERE coin = 'BTC' ORDER BY 1",
+    ) == [["Binance", 0.438], ["Bybit", -0.438], ["Hyperliquid", 0.876]]
+
+
 def test_the_ready_made_dashboard_shows_it(users, crypto, suffix):
     eng = users["engineer"]
     board = eng.ok("POST", "/dashboard-templates/crypto-overview", json={"name": f"Crypto {suffix}"})
@@ -36,6 +52,8 @@ def test_the_ready_made_dashboard_shows_it(users, crypto, suffix):
     assert {r["status"] for r in results.values()} == {"ok"}, results
     ids = {w["title"]: w["id"] for w in board["widgets"]}
     assert results[ids["Coins"]]["rows"] == [[2]] and results[ids["Newest day"]]["rows"] == [["2026-01-03"]]
+    assert results[ids["Open interest (million USD)"]]["rows"][0][0] == "BTC"
+    assert len(results[ids["Funding for a year by exchange (%)"]]["rows"]) == 4
 
 
 def test_wrong_parameters_are_refused_before_a_run(users):
