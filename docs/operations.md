@@ -451,6 +451,8 @@ Migrations are forward-only via Alembic. Third-party images are pinned in
   already have it; check with `SELECT * FROM polaris_schema.version` in the `polaris` database (expect 6).
 - Polaris 1.10 (OpenLakehouse 1.17.0) uses the same schema v6. Tested on one database: 1.9.1, then 1.10.0, then 1.9.1 again, with the catalogs
   made on either version readable on the other. Going back needs no migration.
+- RustFS 1.1.0 was tried the same way on one volume: 1.0.7, then 1.1.0, then 1.0.7 again. Every object, small or in parts, was readable each time, and
+  short-lived credentials stayed limited to their path.
 - Trino 484 has no `run-trino` script and names the S3 setting `fs.s3.enabled`. If you mount your own Trino files, set
   `node.id=${ENV:HOSTNAME}` in `node.properties` and rename `fs.native-s3.enabled` in the catalog files.
 
