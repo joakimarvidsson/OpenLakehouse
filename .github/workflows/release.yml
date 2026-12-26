@@ -73,6 +73,26 @@ jobs:
           path: reports/supply-chain/
           if-no-files-found: error
 
+  # GitHub refuses the workflow's token to make a tag on a commit whose workflow files are on no branch. main can move on
+  # with other workflow files while the tests below run (it did during 1.16.0), so a branch keeps this commit until then.
+  keep:
+    needs: verify
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      BRANCH: releasing/${{ needs.verify.outputs.tag }}
+    steps:
+      - if: github.event_name == 'workflow_dispatch'
+        run: |
+          set -euo pipefail
+          if at=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$BRANCH" --jq .object.sha 2>/dev/null); then
+            [ "$at" = "$GITHUB_SHA" ] || { echo "branch $BRANCH is at $at: delete it if no release uses it"; exit 1; }
+          else
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$BRANCH" -f sha="$GITHUB_SHA"
+          fi
+
   acceptance:
     needs: verify
     runs-on: ubuntu-24.04
@@ -172,7 +192,7 @@ jobs:
           done
 
   release:
-    needs: [verify, acceptance, images]
+    needs: [verify, keep, acceptance, images]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -220,3 +240,6 @@ jobs:
               --notes-file notes.md "${prerelease[@]}" supply-chain/sbom-python.cdx.json \
               acceptance/acceptance-report.md
           fi
+      - name: Remove the branch that kept the commit
+        if: github.event_name == 'workflow_dispatch'
+        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/releasing/$TAG"

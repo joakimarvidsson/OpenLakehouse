@@ -136,7 +136,7 @@ def test_release_workflow_gates_and_permissions():
     assert "--platform linux/amd64,linux/arm64" in build and "for platform in linux/amd64 linux/arm64" in build
     qemu = [st for st in jobs["images"]["steps"] if st.get("uses", "").startswith("docker/setup-qemu-action@")]
     assert qemu and qemu[0]["with"]["platforms"] == "arm64" and ":latest" not in qemu[0]["with"]["image"]
-    assert set(jobs["release"]["needs"]) == {"verify", "acceptance", "images"}
+    assert set(jobs["release"]["needs"]) == {"verify", "keep", "acceptance", "images"}
     publish = " ".join(s.get("run", "") for s in jobs["release"]["steps"])
     assert publish.count("acceptance/acceptance-report.md") == 3  # each way to publish attaches it
     assert jobs["release"]["permissions"] == {"contents": "write"}
@@ -150,6 +150,18 @@ def test_release_by_hand_tags_the_verified_commit_last():
     publish = " ".join(s.get("run", "") for s in jobs["release"]["steps"])
     assert '--target "$GITHUB_SHA"' in publish and "--verify-tag" in publish
     assert "GITHUB_REF_NAME" not in publish  # the tag comes from verify, for both triggers
+
+
+def test_a_branch_keeps_the_commit_until_its_tag_exists():
+    """main can get other workflow files during a release, and GitHub then refuses the tag (it did for 1.16.0)."""
+    jobs = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text())["jobs"]
+    keep = jobs["keep"]
+    assert keep["needs"] == "verify" and keep["permissions"] == {"contents": "write"} and len(keep["steps"]) == 1
+    assert keep["env"]["BRANCH"] == "releasing/${{ needs.verify.outputs.tag }}"
+    assert '-f sha="$GITHUB_SHA"' in keep["steps"][0]["run"]
+    names = [s.get("name") for s in jobs["release"]["steps"]]
+    assert names[-2:] == ["Create GitHub release", "Remove the branch that kept the commit"]  # only once the tag exists
+    assert jobs["release"]["steps"][-1]["run"].endswith('/git/refs/heads/releasing/$TAG"')
 
 
 def test_ci_builds_every_image_for_arm64():

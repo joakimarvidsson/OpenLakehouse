@@ -34,6 +34,8 @@ A tag with a suffix such as `v0.3.0-rc.1` is published as a pre-release.
 1. **verify:** `release_check.py --tag` (tag, version strings and changelog agree), ruff, unit tests and
    `scripts/supply-chain.sh` (Python SBOM, licence policy, secret scan). Any failure stops the release before
    anything is published.
+   A release that was started by hand also makes the branch `releasing/vX.Y.Z`, which keeps the commit while `main` moves on. It is removed when the
+   tag exists. After a failure it stays, so that the failed jobs can run again; delete it when you give the release up.
 2. **acceptance:** the full acceptance run on this commit: fresh deployment with every engine, security, browser, restart, backup
    and restore. Nothing is published when it fails.
 3. **images:** builds every image listed by `release_check.py --images` for `linux/amd64` and `linux/arm64`
