@@ -12,6 +12,7 @@ LOADED = {
     "electricity_medallion": "gld_electricity",
     "central_banks_medallion": "gld_central_banks",
     "us_banks_medallion": "gld_us_banks",
+    "house_prices_medallion": "gld_house_prices",
 }
 
 
@@ -64,6 +65,8 @@ def test_every_join_finds_its_rows(users, loaded):
         ("gld_central_banks.dim_country", "gld_countries.dim_country"),
         ("gld_us_banks.fct_bank_quarter", "gld_us_banks.dim_bank"),
         ("gld_us_banks.dim_bank", "gld_us_banks.dim_state"),
+        ("gld_house_prices.fct_place_quarter", "gld_house_prices.dim_place"),
+        ("gld_house_prices.dim_place", "gld_us_banks.dim_state"),
     } <= checked
 
 

@@ -10,6 +10,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 ## [Unreleased]
 
 ### Added
+- **US house prices** (ADR-0143). The new pipeline **US house prices: Bronze → Silver → Gold** loads the price indexes of the Federal Housing Finance Agency for the country, every
+  state and 410 cities by quarter since 1975. Gold has the location dimension `gld_house_prices.dim_place`, the changes in one and five years and the distance to the highest
+  price in `fct_place_quarter`, and the months of the country in `fct_place_month`. A dashboard shows them on maps. It needs access to `www.fhfa.gov`.
 - **Maps of the states of the USA** (ADR-0142). A map widget colours countries or states. The dashboards of company reports and of banks show the states on a map.
 
 ### Changed

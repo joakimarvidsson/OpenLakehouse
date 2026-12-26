@@ -25,6 +25,7 @@ services:
       - ./fixtures/ember_electricity.zip:/app/ember_electricity.zip:ro
       - ./fixtures/bis_statistics.zip:/app/bis_statistics.zip:ro
       - ./fixtures/fdic_banks.zip:/app/fdic_banks.zip:ro
+      - ./fixtures/fhfa_house_prices.zip:/app/fhfa_house_prices.zip:ro
       - ./fixtures/usda_psd.zip:/app/usda_psd.zip:ro
       - ./fixtures/hyperliquid_example.json:/app/hyperliquid_example.json:ro
       - ./fixtures/numerai_example.json:/app/numerai_example.json:ro

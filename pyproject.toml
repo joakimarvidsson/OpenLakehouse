@@ -9,7 +9,7 @@ dependencies = []
 package = false
 
 [tool.uv.workspace]
-members = ["apps/api", "domains/markets", "domains/numerai", "domains/weather", "domains/filings", "domains/crypto", "domains/positions", "domains/commodities", "domains/agriculture", "domains/yields", "domains/countries", "domains/debt", "domains/europe", "domains/electricity", "domains/centralbanks", "domains/banks", "packages/sdk-python", "packages/connectors", "packages/orchestration-dagster", "packages/notebooks", "packages/ml"]
+members = ["apps/api", "domains/markets", "domains/numerai", "domains/weather", "domains/filings", "domains/crypto", "domains/positions", "domains/commodities", "domains/agriculture", "domains/yields", "domains/countries", "domains/debt", "domains/europe", "domains/electricity", "domains/centralbanks", "domains/banks", "domains/housing", "packages/sdk-python", "packages/connectors", "packages/orchestration-dagster", "packages/notebooks", "packages/ml"]
 
 [dependency-groups]
 dev = [
@@ -32,6 +32,7 @@ dev = [
   "openlakehouse-electricity",
   "openlakehouse-centralbanks",
   "openlakehouse-banks",
+  "openlakehouse-housing",
   "openlakehouse-countries",
   "openlakehouse-connectors",
   "openlakehouse-sdk",
@@ -64,6 +65,7 @@ openlakehouse-europe = { workspace = true }
 openlakehouse-electricity = { workspace = true }
 openlakehouse-centralbanks = { workspace = true }
 openlakehouse-banks = { workspace = true }
+openlakehouse-housing = { workspace = true }
 openlakehouse-countries = { workspace = true }
 openlakehouse-connectors = { workspace = true }
 openlakehouse-sdk = { workspace = true }
@@ -100,6 +102,7 @@ testpaths = [
   "domains/electricity/tests",
   "domains/centralbanks/tests",
   "domains/banks/tests",
+  "domains/housing/tests",
   "domains/countries/tests",
   "packages/sdk-python/tests",
   "packages/connectors/tests",

@@ -556,6 +556,10 @@ _BANK = (
     "FROM lakehouse.gld_central_banks.fct_country_month f "
     "JOIN lakehouse.gld_central_banks.dim_country c USING (country_code) WHERE c.country_name = $country"
 )
+_HOUSES = (
+    "FROM lakehouse.gld_house_prices.fct_place_quarter f JOIN lakehouse.gld_house_prices.dim_place d USING (place_code)"
+)
+_LAST_PRICES = "f.quarter_end = (SELECT max(quarter_end) FROM lakehouse.gld_house_prices.fct_place_quarter)"
 _US_BANKS = "FROM lakehouse.gld_us_banks.fct_bank_quarter q JOIN lakehouse.gld_us_banks.dim_bank b USING (bank_id)"
 _NEWEST_QUARTER = "q.quarter_end = (SELECT max(quarter_end) FROM lakehouse.gld_us_banks.fct_bank_quarter)"
 
@@ -1244,6 +1248,97 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "WHERE f.kind = 'failure' ORDER BY 1 DESC, 2 LIMIT 25",
                 "chart": {"type": "table"},
                 "position": {"x": 5, "y": 20, "w": 7, "h": 6},
+            },
+        ],
+    },
+    "house-prices": {
+        "title": "US house prices",
+        "pipeline": "house_prices_medallion",
+        "description": "Where in America houses get dearer or cheaper, by state and city since 1975, from the Federal "
+        "Housing Finance Agency (needs the house_prices_medallion pipeline).",
+        "parameters": [
+            {
+                "name": "place",
+                "type": "string",
+                "label": "State or city, such as Texas or Austin-Round Rock-San Marcos, TX",
+                "default": "California",
+            },
+        ],
+        "widgets": [
+            {
+                "title": "United States, since a year ago (%)",
+                "sql": f"SELECT f.change_1y_pct AS percent {_HOUSES} WHERE d.kind = 'country' AND {_LAST_PRICES}",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Five years (%)",
+                "sql": f"SELECT f.change_5y_pct AS percent {_HOUSES} WHERE d.kind = 'country' AND {_LAST_PRICES}",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "States with falling prices",
+                "sql": f"SELECT count(*) AS states {_HOUSES} WHERE d.kind = 'state' AND {_LAST_PRICES} "
+                "AND f.change_1y_pct < 0",
+                "chart": {"type": "kpi", "y": ["states"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Cities with falling prices (%)",
+                "sql": "SELECT round(100.0 * count_if(f.change_1y_pct < 0) / count(*), 1) AS percent "
+                f"{_HOUSES} WHERE d.kind = 'metro' AND {_LAST_PRICES}",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "House prices since a year ago (%)",
+                "sql": f"SELECT d.state_code, f.change_1y_pct AS percent {_HOUSES} "
+                f"WHERE d.kind = 'state' AND {_LAST_PRICES} ORDER BY 2 DESC",
+                "chart": {"type": "map", "places": "us_states", "x": "state_code", "y": ["percent"]},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "Since 2000 (average of 2000 = 100)",
+                "sql": f"SELECT d.state_code, f.price_index {_HOUSES} "
+                f"WHERE d.kind = 'state' AND {_LAST_PRICES} ORDER BY 2 DESC",
+                "chart": {"type": "map", "places": "us_states", "x": "state_code", "y": ["price_index"]},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "The chosen place and the country (average of 2000 = 100)",
+                "sql": f"SELECT f.quarter_end, d.place_name, f.price_index {_HOUSES} "
+                "WHERE d.kind = 'country' OR d.place_name = $place ORDER BY 1, 2",
+                "chart": {"type": "line", "x": "quarter_end", "y": ["price_index"], "series": "place_name"},
+                "position": {"x": 0, "y": 8, "w": 6, "h": 6},
+            },
+            {
+                "title": "Below the highest price so far (%)",
+                "sql": f"SELECT f.quarter_end, d.place_name, f.below_peak_pct AS percent {_HOUSES} "
+                "WHERE d.kind = 'country' OR d.place_name = $place ORDER BY 1, 2",
+                "chart": {"type": "line", "x": "quarter_end", "y": ["percent"], "series": "place_name"},
+                "position": {"x": 6, "y": 8, "w": 6, "h": 6},
+            },
+            {
+                "title": "United States by month, since a year ago (%)",
+                "sql": "SELECT month_end, change_1y_pct AS percent FROM lakehouse.gld_house_prices.fct_place_month "
+                "WHERE place_code = 'USA' AND change_1y_pct IS NOT NULL ORDER BY 1",
+                "chart": {"type": "line", "x": "month_end", "y": ["percent"]},
+                "position": {"x": 0, "y": 14, "w": 6, "h": 6},
+            },
+            {
+                "title": "Cities that rose most in a year (%)",
+                "sql": f"SELECT d.place_name, f.change_1y_pct AS percent {_HOUSES} "
+                f"WHERE d.kind = 'metro' AND {_LAST_PRICES} ORDER BY 2 DESC, 1 LIMIT 12",
+                "chart": {"type": "bar", "x": "place_name", "y": ["percent"]},
+                "position": {"x": 6, "y": 14, "w": 6, "h": 6},
+            },
+            {
+                "title": "All cities",
+                "sql": "SELECT d.place_name, d.division_name, f.change_1y_pct, f.change_5y_pct, f.below_peak_pct, "
+                f"f.price_index {_HOUSES} WHERE d.kind = 'metro' AND {_LAST_PRICES} ORDER BY 3 DESC, 1",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 20, "w": 12, "h": 6},
             },
         ],
     },
