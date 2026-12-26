@@ -42,6 +42,11 @@ TEMPLATES = [
         "description": "Yearly figures of US listed companies from their filings with the SEC (filings_medallion).",
     },
     {
+        "name": "interest-rates",
+        "title": "Interest rates",
+        "description": "What US government bonds pay, the yield curve and expected inflation (yields_medallion).",
+    },
+    {
         "name": "farm-goods",
         "title": "Farm goods",
         "description": "Harvests, trade and stocks by country from the US Department of Agriculture "

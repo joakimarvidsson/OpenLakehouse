@@ -518,6 +518,10 @@ _COMMODITIES = (
     "OR c.commodity_group = $commodity_group)"
 )
 
+_CURVE = (
+    "FROM lakehouse.gld_yields.fct_curve_day WHERE rate_date > "
+    "(SELECT max(rate_date) FROM lakehouse.gld_yields.fct_curve_day) - $days"
+)
 _FARM = (
     "FROM lakehouse.gld_agriculture.fct_product_country_year f "
     "JOIN lakehouse.gld_agriculture.dim_product p USING (product_code) "
@@ -641,6 +645,64 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 f"f.year_ended_on {_FILINGS} ORDER BY f.revenue DESC NULLS LAST LIMIT 100",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 7, "w": 12, "h": 6},
+            },
+        ],
+    },
+    "interest-rates": {
+        "title": "US interest rates",
+        "description": "What US government bonds pay, from the US Treasury (needs the yields_medallion pipeline).",
+        "parameters": [
+            {"name": "days", "type": "integer", "label": "Days", "default": 1100},
+        ],
+        "widgets": [
+            {
+                "title": "A bond of 10 years pays (% a year)",
+                "sql": "SELECT arg_max(rate_10y, rate_date) AS rate_10y FROM lakehouse.gld_yields.fct_curve_day",
+                "chart": {"type": "kpi", "y": ["rate_10y"]},
+                "position": {"x": 0, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "More than a bond of 2 years (basis points)",
+                "sql": "SELECT arg_max(spread_10y_2y_bp, rate_date) AS spread_bp "
+                "FROM lakehouse.gld_yields.fct_curve_day",
+                "chart": {"type": "kpi", "y": ["spread_bp"]},
+                "position": {"x": 4, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Inflation expected over 10 years (% a year)",
+                "sql": "SELECT arg_max(expected_inflation_10y, rate_date) AS inflation_pct "
+                "FROM lakehouse.gld_yields.fct_curve_day",
+                "chart": {"type": "kpi", "y": ["inflation_pct"]},
+                "position": {"x": 8, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Rates (% a year)",
+                "sql": f"SELECT rate_date, rate_3m, rate_2y, rate_10y, rate_30y {_CURVE} ORDER BY 1",
+                "chart": {"type": "line", "x": "rate_date", "y": ["rate_3m", "rate_2y", "rate_10y", "rate_30y"]},
+                "position": {"x": 0, "y": 2, "w": 12, "h": 5},
+            },
+            {
+                "title": "The curve now and a year ago (% a year)",
+                "sql": "SELECT d.maturity, f.rate_pct AS now, round(f.rate_pct - f.change_1y_bp / 100, 2) AS year_ago "
+                "FROM lakehouse.gld_yields.fct_rate_day f "
+                "JOIN lakehouse.gld_yields.dim_maturity d USING (maturity_key) WHERE d.curve = 'nominal' "
+                "AND f.rate_date = (SELECT max(rate_date) FROM lakehouse.gld_yields.fct_curve_day) ORDER BY d.months",
+                "chart": {"type": "line", "x": "maturity", "y": ["now", "year_ago"]},
+                "position": {"x": 0, "y": 7, "w": 6, "h": 5},
+            },
+            {
+                "title": "Inflation that the market expects (% a year)",
+                "sql": "SELECT rate_date, expected_inflation_5y AS over_5_years, "
+                f"expected_inflation_10y AS over_10_years {_CURVE} ORDER BY 1",
+                "chart": {"type": "line", "x": "rate_date", "y": ["over_5_years", "over_10_years"]},
+                "position": {"x": 6, "y": 7, "w": 6, "h": 5},
+            },
+            {
+                "title": "Days in a year on which bonds of 10 years paid less than those of 2 years",
+                "sql": "SELECT year(rate_date) AS year, count_if(is_inverted) AS days "
+                "FROM lakehouse.gld_yields.fct_curve_day GROUP BY 1 HAVING count_if(is_inverted) > 0 ORDER BY 1",
+                "chart": {"type": "bar", "x": "year", "y": ["days"]},
+                "position": {"x": 0, "y": 12, "w": 12, "h": 4},
             },
         ],
     },

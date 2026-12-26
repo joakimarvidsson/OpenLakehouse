@@ -14,6 +14,7 @@ Serves the same 250 generated records through several pagination styles plus two
   /cftc?$where=... between '' and ''     real positions in 4 futures markets, recorded in cftc_positions.csv (ADR-0120)
   /worldbank, /worldbank/CMO-Historical-Data-Monthly.xlsx
                                         real prices of 5 commodities, recorded in world_bank_prices.xlsx (ADR-0121)
+  /treasury/<year>/all                  the US Treasury's own tables of daily rates, 2024 to 2026 (ADR-0123)
   /usda/psd_alldata_csv.zip             real balances of 5 farm goods in 8 countries, from the USDA (ADR-0122)
   POST /hyperliquid                     coins, candles and funding rates, a few written by hand (ADR-0118)
   POST /numerai, /numerai-files/v6.0/   Numerai's API and files, a few rows written by hand (ADR-0119)
@@ -26,6 +27,7 @@ import csv
 import io
 import json
 import re
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -36,6 +38,7 @@ ECB = Path(__file__).with_name("ecb_rates.csv")
 SEC = Path(__file__).with_name("sec_filings.json")
 CFTC = Path(__file__).with_name("cftc_positions.csv")
 WORLD_BANK = Path(__file__).with_name("world_bank_prices.xlsx")
+TREASURY = Path(__file__).with_name("treasury_rates.zip")
 USDA = Path(__file__).with_name("usda_psd.zip")
 NUMERAI = Path(__file__).with_name("numerai_example.json")
 HYPERLIQUID = Path(__file__).with_name("hyperliquid_example.json")
@@ -141,6 +144,12 @@ class Handler(BaseHTTPRequestHandler):
             )
         if u.path == "/worldbank/CMO-Historical-Data-Monthly.xlsx":
             return self._send(200, WORLD_BANK.read_bytes(), "application/octet-stream")
+        if u.path.startswith("/treasury/"):
+            name = f"{q.get('type')}-{u.path.split('/')[2]}.csv"
+            with zipfile.ZipFile(TREASURY) as z:
+                if name not in z.namelist():
+                    return self._send(404, {"error": "no such year"})
+                return self._send(200, z.read(name), "text/csv")
         if u.path == "/usda/psd_alldata_csv.zip":
             return self._send(200, USDA.read_bytes(), "application/zip")
         if u.path.startswith("/numerai-files/v6.0/"):

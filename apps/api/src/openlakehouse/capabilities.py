@@ -311,6 +311,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: interest rates of US government bonds",
+        "implemented",
+        "M9",
+        "yields_medallion: daily rates of the US Treasury since 1990, gld_yields.dim_maturity, fct_rate_day and "
+        "fct_curve_day with spreads and expected inflation, dashboard template (ADR-0123)",
+    ),
+    _c(
+        "domains",
         "Real data: farm goods by country from the USDA",
         "implemented",
         "M9",

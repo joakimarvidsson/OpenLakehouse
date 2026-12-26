@@ -12,6 +12,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 ## [1.20.0] - 2026-12-26
 
 ### Added
+- **Interest rates** (ADR-0123). The new pipeline **Interest rates: Bronze → Silver → Gold** loads what US government bonds pay on each working day since 1990, from the
+  US Treasury. Gold has `gld_yields.dim_maturity`, `gld_yields.fct_rate_day` and `gld_yields.fct_curve_day` with spreads and expected inflation. A dashboard
+  **US interest rates** shows it. It needs access to `home.treasury.gov`.
 - **Farm goods** (ADR-0122). The new pipeline **Farm goods: Bronze → Silver → Gold** loads what each country grows, uses, trades and stores of about 60 goods, from the
   US Department of Agriculture. Gold has `gld_agriculture.dim_country` (ISO code, region), `gld_agriculture.dim_product` and
   `gld_agriculture.fct_product_country_year` in tonnes. It joins to the commodity prices. A dashboard **Farm goods of the world** shows it. It needs access to
