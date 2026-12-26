@@ -344,7 +344,7 @@ fit together" means that the Treasury's tables contradict each other: run it aga
 2010 (ADR-0131). `interest_a_year_usd` in `gld_debt.fct_security_month` is an estimate at the rates of that month.
 
 ## US government contracts (ADR-0153)
-**Pipelines, US government contracts: Bronze → Silver → Gold** asks `api.usaspending.gov` for the sums of the last 10 fiscal years, without a key, in about four minutes. A fiscal year starts in
+**Pipelines, US government contracts: Bronze → Silver → Gold** asks `api.usaspending.gov` for the sums of the last 10 fiscal years, without a key, in about eight minutes; the weekly refresh asks for the newest three only. A fiscal year starts in
 October of the year before. The armed forces publish 90 days late, so a year is marked `is_complete` from the end of December. `end_year` and `years` choose other years, back to 2008. Amounts
 are what was promised in the year, not what was paid; they are below zero where more was cancelled than signed. Companies are there since 2023. In a closed network, set
 `OLH_USASPENDING_URL` to a mirror. The dashboard template is **US government contracts**.

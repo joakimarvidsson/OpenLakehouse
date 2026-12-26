@@ -1655,7 +1655,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
         "widgets": [
             {
                 "title": "Fiscal year",
-                "sql": f"SELECT {_CONTRACT_YEAR} AS fiscal_year",
+                "sql": f"SELECT 'FY ' || {_CONTRACT_YEAR} AS fiscal_year",
                 "chart": {"type": "kpi", "y": ["fiscal_year"]},
                 "position": {"x": 0, "y": 0, "w": 3, "h": 2},
             },
@@ -1713,21 +1713,21 @@ TEMPLATES: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "What it buys: the largest industries",
-                "sql": "SELECT d.sector, d.industry_name, round(f.amount_usd / 1e9, 1) AS billions, "
-                "round(f.share_pct, 1) AS share_pct, round(f.change_1y_pct, 1) AS change_1y_pct "
+                "sql": "SELECT round(f.amount_usd / 1e9, 1) AS billions, round(f.share_pct, 1) AS share_pct, "
+                "round(f.change_1y_pct, 1) AS change_1y_pct, d.industry_name, d.sector "
                 "FROM lakehouse.gld_contracts.fct_industry_year f "
                 "JOIN lakehouse.gld_contracts.dim_industry d USING (industry_code) "
-                f"WHERE f.fiscal_year = {_CONTRACT_YEAR} ORDER BY 3 DESC LIMIT 30",
+                f"WHERE f.fiscal_year = {_CONTRACT_YEAR} ORDER BY 1 DESC LIMIT 30",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 14, "w": 12, "h": 6},
             },
             {
                 "title": "Who buys: the agencies",
-                "sql": "SELECT d.agency_name, round(f.amount_usd / 1e9, 2) AS billions, "
-                "round(f.share_pct, 1) AS share_pct, round(f.change_1y_pct, 1) AS change_1y_pct "
+                "sql": "SELECT round(f.amount_usd / 1e9, 2) AS billions, "
+                "round(f.change_1y_pct, 1) AS change_1y_pct, d.agency_name "
                 "FROM lakehouse.gld_contracts.fct_agency_year f "
                 "JOIN lakehouse.gld_contracts.dim_agency d USING (agency_code) "
-                f"WHERE f.fiscal_year = {_CONTRACT_YEAR} ORDER BY 2 DESC LIMIT 30",
+                f"WHERE f.fiscal_year = {_CONTRACT_YEAR} ORDER BY 1 DESC LIMIT 30",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 20, "w": 6, "h": 6},
             },
