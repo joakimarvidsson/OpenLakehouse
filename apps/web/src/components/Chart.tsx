@@ -106,7 +106,7 @@ function buildOption(spec: ChartSpec, columns: Column[], rows: Cell[][], dark: b
   };
 }
 
-/** Countries in the colour of their value (ADR-0133). Countries without one stay gray. */
+/** Countries or states in the colour of their value (ADR-0133, ADR-0142). Those without one stay gray. */
 function mapOption(spec: ChartSpec, columns: Column[], rows: Cell[][], dark: boolean, world: World): { option: echarts.EChartsCoreOption; unknown: string[] } {
   const ink = dark ? INK.dark : INK.light;
   const d = mapData(spec, columns, rows, world);
@@ -145,7 +145,7 @@ function mapOption(spec: ChartSpec, columns: Column[], rows: Cell[][], dark: boo
       series: [
         {
           type: "map",
-          map: "world",
+          map: spec.places ?? "countries",
           left: 0,
           right: 0,
           top: 0,
@@ -153,7 +153,7 @@ function mapOption(spec: ChartSpec, columns: Column[], rows: Cell[][], dark: boo
           preserveAspect: "contain",
           boundingCoords: [topLeft, bottomRight],
           // Far from the equator, a degree to the east is shorter than one to the north.
-          aspectScale: Math.max(0.5, Math.cos((((topLeft[1] + bottomRight[1]) / 2) * Math.PI) / 180)),
+          aspectScale: world.fixed ? 1 : Math.max(0.5, Math.cos((((topLeft[1] + bottomRight[1]) / 2) * Math.PI) / 180)),
           selectedMode: false,
           itemStyle: { areaColor: ink.grid, borderColor: ink.surface, borderWidth: 0.5 },
           emphasis: { label: { show: false }, itemStyle: { areaColor: "inherit", borderColor: ink.text, borderWidth: 1.5 } },
@@ -168,18 +168,19 @@ function MapWidget({ spec, columns, rows }: { spec: ChartSpec; columns: Column[]
   const { theme } = useTheme();
   const [world, setWorld] = useState<World | null>(null);
   const [failed, setFailed] = useState(false);
+  const places = spec.places ?? "countries";
   useEffect(() => {
     let here = true;
-    loadWorld()
+    loadWorld(places)
       .then((w) => {
-        echarts.registerMap("world", { type: "FeatureCollection", features: w.countries } as unknown as Parameters<typeof echarts.registerMap>[1]);
+        echarts.registerMap(places, { type: "FeatureCollection", features: w.countries } as unknown as Parameters<typeof echarts.registerMap>[1]);
         if (here) setWorld(w);
       })
       .catch(() => here && setFailed(true));
     return () => {
       here = false;
     };
-  }, []);
+  }, [places]);
   const built = useMemo(() => (world ? mapOption(spec, columns, rows, theme === "dark", world) : null), [spec, columns, rows, theme, world]);
   if (failed) {
     return (
@@ -278,6 +279,6 @@ export function WidgetChart({ spec, columns, rows, asTable, quiet }: { spec: Cha
       </div>
     );
   }
-  if (spec.type === "map") return <MapWidget spec={spec} columns={columns} rows={rows} />;
+  if (spec.type === "map") return <MapWidget key={spec.places ?? "countries"} spec={spec} columns={columns} rows={rows} />;
   return <EChart spec={spec} columns={columns} rows={rows} quiet={quiet} />;
 }

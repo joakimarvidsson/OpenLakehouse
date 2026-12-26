@@ -154,6 +154,25 @@ def test_chart_fields_are_filled_in_only_when_there_is_one_reading(chart, x, y, 
     assert _chart_fields(chart, x, y, [{"name": k, "type": v} for k, v in types.items()]) == expected
 
 
+@pytest.mark.parametrize(
+    ("column", "chart", "places"),
+    [
+        ("state_code", "map", "us_states"),
+        ("State", "map", "us_states"),
+        ("country", "map", "countries"),
+        ("statement", "map", "countries"),
+        ("state_code", "bar", None),
+    ],
+)
+def test_a_map_is_of_the_places_that_its_column_names(monkeypatch, column, chart, places):  # ADR-0142
+    from openlakehouse import drafts
+
+    columns = [{"name": column, "type": "VARCHAR"}, {"name": "n", "type": "BIGINT"}]
+    monkeypatch.setattr(drafts, "_tool", lambda p, name, args: {"columns": columns})
+    w = drafts._widget(None, {"title": "T", "sql": SQL, "chart": chart, "x": column, "y": ["n"]})
+    assert w["chart"]["places"] == places
+
+
 def test_saved_query_widgets_are_left_to_the_user(env):  # noqa: F811
     from openlakehouse.db import DashboardWidget, SavedQuery, session_scope
 

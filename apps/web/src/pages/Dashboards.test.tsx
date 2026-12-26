@@ -6,7 +6,7 @@ import { draftToWidget, initialParams } from "./Dashboards";
 describe("dashboard helpers", () => {
   it("turns the widget form into an API payload placed below existing widgets", () => {
     const w = draftToWidget(
-      { title: " Close ", source: "sql", sql: "SELECT 1", savedId: "", metric: "", by: "", grain: "", since: "", until: "", engine: "duckdb", type: "line", x: "d", y: "close, open", series: "symbol", aggregation: "none", w: 12, h: 4 },
+      { title: " Close ", source: "sql", sql: "SELECT 1", savedId: "", metric: "", by: "", grain: "", since: "", until: "", engine: "duckdb", type: "line", x: "d", y: "close, open", series: "symbol", aggregation: "none", places: "countries", w: 12, h: 4 },
       7,
     );
     expect(w).toEqual({
@@ -19,7 +19,7 @@ describe("dashboard helpers", () => {
       position: { x: 0, y: 7, w: 12, h: 4 },
     });
     const kpi = draftToWidget(
-      { title: "n", source: "saved", sql: "", savedId: "abc", metric: "", by: "", grain: "", since: "", until: "", engine: "duckdb", type: "kpi", x: "", y: "n", series: "", aggregation: "sum", w: 3, h: 4 },
+      { title: "n", source: "saved", sql: "", savedId: "abc", metric: "", by: "", grain: "", since: "", until: "", engine: "duckdb", type: "kpi", x: "", y: "n", series: "", aggregation: "sum", places: "countries", w: 3, h: 4 },
       0,
     );
     expect(kpi.sql).toBeNull();
@@ -27,9 +27,15 @@ describe("dashboard helpers", () => {
     expect(kpi.position?.h).toBe(2);
   });
 
+  it("says which places a map colours, and other charts do not", () => {
+    const d = { title: "Failures", source: "sql", sql: "SELECT 1", savedId: "", metric: "", by: "", grain: "", since: "", until: "", engine: "duckdb", x: "state", y: "n", series: "", aggregation: "none", places: "us_states", w: 6, h: 4 } as const;
+    expect(draftToWidget({ ...d, type: "map" }, 0).chart).toMatchObject({ type: "map", places: "us_states" });
+    expect(draftToWidget({ ...d, type: "bar" }, 0).chart).not.toHaveProperty("places");
+  });
+
   it("sends a metric with its period, and no SQL", () => {
     const w = draftToWidget(
-      { title: "Revenue", source: "metric", sql: "SELECT 1", savedId: "", metric: "revenue", by: "country", grain: "month", since: "$start_date", until: "", engine: "trino", type: "line", x: "month", y: "revenue", series: "country", aggregation: "none", w: 6, h: 4 },
+      { title: "Revenue", source: "metric", sql: "SELECT 1", savedId: "", metric: "revenue", by: "country", grain: "month", since: "$start_date", until: "", engine: "trino", type: "line", x: "month", y: "revenue", series: "country", aggregation: "none", places: "countries", w: 6, h: 4 },
       0,
     );
     expect(w).toMatchObject({ sql: null, saved_query_id: null, engine: "duckdb" });
@@ -67,5 +73,17 @@ describe("WidgetChart", () => {
     render(<WidgetChart spec={{ type: "map", x: "country", y: ["n"], aggregation: "none" }} columns={columns} rows={rows} />);
     expect(await screen.findByRole("img", { name: "map of n by country" }, { timeout: 5000 })).toHaveAttribute("data-points", "2");
     expect(screen.getByTestId("chart-not-on-map")).toHaveTextContent("Not on the map: World. The table shows all rows.");
+  });
+
+  it("changes from a map of countries to one of the states", async () => {
+    const columns = [{ name: "place", type: "VARCHAR" }, ...cols];
+    const rows = [["CA", 1], ["TX", 2], ["SE", 3]];
+    const spec = { type: "map", x: "place", y: ["n"], aggregation: "none" } as const;
+    const { rerender } = render(<WidgetChart spec={{ ...spec, y: ["n"] }} columns={columns} rows={rows} />);
+    await screen.findByRole("img", { name: "map of n by place" }, { timeout: 5000 });
+    expect(screen.getByTestId("chart-not-on-map")).toHaveTextContent("Not on the map: TX.");
+    rerender(<WidgetChart spec={{ ...spec, y: ["n"], places: "us_states" }} columns={columns} rows={rows} />);
+    expect(await screen.findByText(/Not on the map: SE\./, undefined, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.getByTestId("dashboard-chart")).toHaveAttribute("data-points", "2");
   });
 });

@@ -28,7 +28,10 @@ WIDGETS_SCHEMA: dict[str, Any] = {
             "title": {"type": "string", "minLength": 1, "maxLength": 128},
             "sql": {"type": "string", "minLength": 1, "maxLength": 20000},
             "chart": {"type": "string", "enum": ["kpi", "bar", "line", "area", "scatter", "map", "table"]},
-            "x": {"type": "string", "description": "Column on the x axis; for a map, the countries"},
+            "x": {
+                "type": "string",
+                "description": "Column on the x axis; for a map, the countries or the states of the USA",
+            },
             "y": {
                 "type": "array",
                 "items": {"type": "string"},
@@ -210,6 +213,7 @@ def check_model_edit(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+STATE_COLUMN = re.compile(r"(^|_)states?(_|$)", re.I)
 NUMERIC = re.compile(r"INT|DOUBLE|FLOAT|REAL|DECIMAL", re.I)
 
 
@@ -262,6 +266,8 @@ def _widget(
     x, y = _chart_fields(str(kind), x, y, found)
     try:
         chart = ChartSpec(**{**(base or {}), "type": kind, "x": x, "y": y})
+        # "CA" is Canada or California: the name of the column says which (ADR-0142).
+        chart.places = ("us_states" if STATE_COLUMN.search(chart.x or "") else "countries") if kind == "map" else None
     except ValidationError as e:
         raise ValueError(f"{e.errors()[0]['msg']}; the columns of its query are {columns}") from None
     missing = [f for f in [chart.x, *chart.y, chart.series] if f and f not in columns]
