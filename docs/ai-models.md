@@ -21,6 +21,9 @@ the models' Hugging Face licences.
 Semantic search (ADR-0049) uses the embedding model `qwen3-embedding:0.6b` (0.6 GB, Apache-2.0) on the same
 endpoint; `./olh assistant pull` downloads it too. `OLH_ASSISTANT_EMBEDDING_MODEL` picks another (empty: off).
 
+`./olh assistant scans on` adds `glm-ocr:q8_0` (MIT, 1.8 GB), which reads scanned pages and pictures when you load documents (ADR-0101). Count on
+one to two minutes a page without a GPU. `OLH_ASSISTANT_OCR_MODEL` picks another model on the same server (empty: off, the default).
+
 Newer models checked on 2026-12-22 that are not a tier, but work as `./olh assistant enable <tag>`. We have run our
 evaluation only on `mimo-v2.6:9b`, and the vendors' scores are not comparable with each other:
 

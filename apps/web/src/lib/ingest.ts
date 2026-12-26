@@ -16,7 +16,7 @@ export const INGEST_MODES: IngestMode[] = ["append", "replace", "merge"];
 export const FILE_FORMATS = ["auto", "csv", "json", "jsonl", "parquet", "document"] as const;
 export const DATA_EXT = [".csv", ".json", ".jsonl", ".ndjson", ".parquet"];
 /** Files that become one row per passage (ADR-0100). */
-export const DOCUMENT_EXT = [".pdf", ".docx", ".pptx", ".html", ".htm", ".md", ".txt"];
+export const DOCUMENT_EXT = [".pdf", ".docx", ".pptx", ".html", ".htm", ".md", ".txt", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".webp"];
 export const BRONZE_PREFIX = "brz_";
 const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
 

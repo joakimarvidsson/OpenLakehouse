@@ -1,5 +1,7 @@
 """Documents as rows (ADR-0100)."""
 
+import base64
+import io
 import json
 import os
 import subprocess
@@ -9,6 +11,7 @@ import zipfile
 import pytest
 from openlakehouse_connectors import documents, read_document
 from openlakehouse_connectors.pipelines import ConnectorError, ingest_file
+from PIL import Image
 from pyarrow import fs
 
 STEP = ingest_file.steps[0].fn
@@ -110,11 +113,11 @@ def test_what_cannot_be_read_is_skipped_and_named(make_ctx, catalog, folder):
     (folder / "good.txt").write_text("Fine.")
     (folder / "broken.docx").write_bytes(b"not a zip file")
     (folder / "scan.pdf").write_bytes(make_pdf(""))
-    (folder / "photo.png").write_bytes(b"x")
+    (folder / "photo.gif").write_bytes(b"x")
     out, rows, ctx = load(make_ctx, catalog, "landing/docs/*", format="document")
     assert [r["text"] for r in rows] == ["Fine."] and "3 document(s) skipped" in out.message
     warnings = "\n".join(m for level, m in ctx.logs if level == "WARN")
-    for reason in ("broken.docx: it is not a valid file", "scan.pdf: there is no text", "photo.png: it is not one of"):
+    for reason in ("broken.docx: it is not a valid file", "scan.pdf: there is no text", "photo.gif: it is not one of"):
         assert reason in warnings
     with pytest.raises(ConnectorError, match="no document could be read.*no text in it"):
         load(make_ctx, catalog, "landing/docs/scan.pdf")
@@ -151,7 +154,7 @@ def test_the_reader_has_limits_and_no_credentials(tmp_path, monkeypatch):
 
     monkeypatch.setattr(documents.subprocess, "run", run)
     (tmp_path / "a.txt").write_text("Text")
-    assert documents.parse(tmp_path / "a.txt", "text") == (None, [(None, "Text")])
+    assert documents.parse(tmp_path / "a.txt", "text") == (None, [(None, "Text")], {})
     assert seen["env"] == {} and os.environ["OLH_S3_ROOT_PASSWORD"]
 
     code = (
@@ -182,3 +185,78 @@ def test_password_and_size_are_named(tmp_path, monkeypatch):
     assert "password" in json.dumps(read_document.read("pdf", tmp_path / "b.pdf"))
     monkeypatch.setattr(read_document, "MAX_CHARS", 3)
     assert "more than" in read_document.read("pdf", tmp_path / "a.pdf")["error"]
+
+
+# ------------------------------------------------------------------ scans (ADR-0101)
+
+
+@pytest.fixture
+def reader(monkeypatch):
+    """Text recognition that answers with the size of the picture, and how often it was asked."""
+    from openlakehouse import llm
+
+    asked = []
+
+    def read(jpeg):
+        size = Image.open(io.BytesIO(jpeg)).size
+        asked.append(size)
+        return f"Read {size[0]}x{size[1]}"
+
+    monkeypatch.setattr(llm, "ocr_configured", lambda: True)
+    monkeypatch.setattr(llm, "read_picture", read)
+    return asked
+
+
+def scanned(path, *sizes, mode="L"):
+    first, *rest = [Image.effect_noise(s, 50).convert(mode) for s in sizes]
+    first.save(path, save_all=True, append_images=rest)
+
+
+def test_scanned_pages_and_pictures_are_read_by_the_model(make_ctx, catalog, folder, reader):
+    from pypdf import PdfReader, PdfWriter
+
+    scanned(folder / "scan.pdf", (300, 400), (400, 300))
+    writer = PdfWriter()
+    (folder / "x.pdf").write_bytes(make_pdf("This page has a text layer of its own."))
+    writer.append(PdfReader(folder / "x.pdf"))
+    writer.append(PdfReader(folder / "scan.pdf"))
+    writer.pages[1].rotate(90)
+    writer.write(folder / "a.pdf")
+    (folder / "x.pdf").unlink()
+    (folder / "scan.pdf").unlink()
+    scanned(folder / "b.tiff", (200, 100), (100, 200))
+    Image.new("RGBA", (3600, 1800)).save(folder / "c.png")
+    _, rows, ctx = load(make_ctx, catalog, "landing/docs/*", format="document")
+    assert [(r["file"][-6:], r["page"], r["text"]) for r in rows] == [
+        ("/a.pdf", 1, "This page has a text layer of its own."),
+        ("/a.pdf", 2, "Read 400x300"),  # turned
+        ("/a.pdf", 3, "Read 400x300"),
+        ("b.tiff", 1, "Read 200x100"),
+        ("b.tiff", 2, "Read 100x200"),
+        ("/c.png", None, "Read 1800x900"),
+    ]
+    assert len(reader) == 5 and "a.pdf: the model reads scanned page 1 of 2" in ctx.logs[0][1]
+
+
+def test_scans_need_text_recognition(make_ctx, catalog, folder):
+    scanned(folder / "scan.pdf", (300, 400))
+    with pytest.raises(ConnectorError, match="no text in it but scans; ./olh assistant scans on"):
+        load(make_ctx, catalog, "landing/docs/scan.pdf")
+    (folder / "fake.png").write_bytes(b"GIF89a")
+    with pytest.raises(ConnectorError, match="not a valid file"):
+        load(make_ctx, catalog, "landing/docs/fake.png")
+
+
+def test_a_page_in_strips_is_put_together_and_long_scans_are_refused(tmp_path, monkeypatch):
+    class Page:
+        rotation = 0
+        images = [type("I", (), {"image": Image.new("L", (300, h))}) for h in (100, 150)]
+
+    picture = read_document._scan(Page())
+    assert Image.open(io.BytesIO(base64.b64decode(picture))).size == (300, 250)
+    Page.images = []
+    assert read_document._scan(Page()) is None
+    monkeypatch.setattr(read_document, "MAX_SCANS", 1)
+    for name, kind in (("a.pdf", "pdf"), ("a.tiff", "image")):
+        scanned(tmp_path / name, (100, 100), (100, 100))
+        assert "more than 1 scanned pages" in read_document.read(kind, tmp_path / name)["error"]

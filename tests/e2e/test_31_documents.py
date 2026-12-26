@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+import struct
+import zlib
 
 import pytest
 
@@ -31,6 +33,33 @@ startxref
 0
 %%EOF
 """
+
+
+def picture(side: int = 80) -> bytes:
+    """A white PNG."""
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    head = struct.pack(">IIBBBBB", side, side, 8, 0, 0, 0, 0)
+    data = zlib.compress((b"\0" + b"\xff" * side) * side)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", head) + chunk(b"IDAT", data) + chunk(b"IEND", b"")
+
+
+def test_a_picture_is_read_by_the_model(users, suffix):  # ADR-0101
+    if not os.environ.get("OLH_ASSISTANT_OCR_MODEL"):
+        pytest.skip("no text recognition for this stack")
+    eng, ns = users["engineer"], f"brz_e2e_scans_{suffix}"
+    files = {"file": ("invoice.png", picture())}
+    path = eng.c.post("/files/landing", files=files, data={"folder": f"e2e_scans_{suffix}"}).json()["path"]
+    params = {"source": path, "target_namespace": ns, "target_table": "scans"}
+    try:
+        eng.assert_succeeded(eng.ok("POST", "/pipelines/ingest_file/runs", json={"params": params})["id"])
+        sql = f"SELECT file, text FROM lakehouse.{ns}.scans"
+        rows = users["analyst"].ok("POST", "/sql/execute", json={"sql": sql})["rows"]
+        assert rows == [[path, "Invoice 4711 was paid in May."]]
+    finally:
+        eng.post("/sql/execute", json={"sql": f"DROP TABLE IF EXISTS lakehouse.{ns}.scans"})
 
 
 def test_documents_are_loaded_and_found(users, suffix):

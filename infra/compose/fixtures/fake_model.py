@@ -9,6 +9,7 @@ the platform built the prompt from the live catalog:
   explanations             -> a fixed sentence
   model data tests         -> not_null on the first output column, min_rows 1, and one invalid test (ADR-0048)
   embeddings (/v1/embeddings) -> hashed bag of words, so shared words mean similar texts (ADR-0049)
+  a picture (ADR-0101)     -> "Invoice 4711 was paid in May."
   table documentation      -> "The <column> column." for every column listed in the request (ADR-0046)
   agent requests (tools)   -> "how many feature rows": a run_sql tool call, then an answer quoting the row count
                               from the tool result; "refresh markets": a propose_pipeline_run tool call
@@ -131,6 +132,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"data": data, "model": body.get("model")})
         if self.path != "/v1/chat/completions":
             return self._send(404, {"error": "not found"})
+        said = (body.get("messages") or [{}])[-1].get("content")
+        if isinstance(said, list):  # text recognition (ADR-0101)
+            ok = said[0]["image_url"]["url"].startswith("data:image/jpeg;base64,")
+            text = "Invoice 4711 was paid in May." if ok else ""
+            return self._send(200, {"choices": [{"message": {"role": "assistant", "content": text}}]})
         if not FAILED_RUN.match(first_question(body.get("messages", []))):
             LAST.clear()
             LAST.update(body)

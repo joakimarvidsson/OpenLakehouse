@@ -275,7 +275,7 @@ def run_file(ctx: StepContext, secrets: list[str | None]) -> StepOutcome:
         key = landing_key(src, allow_glob=True)
         uri = f"s3://{key}"
         if fmt == "document":
-            tables, paths, failed = files.read_documents(platform_s3(), key, s.landing_max_bytes)
+            tables, paths, failed = files.read_documents(platform_s3(), key, s.landing_max_bytes, ctx.log)
         else:
             tables, paths = files.read_from_fs(platform_s3(), key, fmt, delim)
     elif kind == "s3":
@@ -284,7 +284,9 @@ def run_file(ctx: StepContext, secrets: list[str | None]) -> StepOutcome:
         files.check_s3_bucket(conn, src)
         uri = conn.public_uri(files.s3_path(src).split("/", 1)[1])
         if fmt == "document":
-            tables, paths, failed = files.read_documents(conn.s3_filesystem(), files.s3_path(src), s.landing_max_bytes)
+            tables, paths, failed = files.read_documents(
+                conn.s3_filesystem(), files.s3_path(src), s.landing_max_bytes, ctx.log
+            )
         else:
             tables, paths = files.read_from_fs(conn.s3_filesystem(), files.s3_path(src), fmt, delim)
     else:
@@ -293,7 +295,7 @@ def run_file(ctx: StepContext, secrets: list[str | None]) -> StepOutcome:
             secrets.append(conn.secret)
         uri = files.source_uri_http(src)
         if fmt == "document":
-            tables, paths, failed = files.read_http_document(src, conn, s.landing_max_bytes)
+            tables, paths, failed = files.read_http_document(src, conn, s.landing_max_bytes, ctx.log)
         else:
             tables, paths = files.read_http(src, conn, fmt, delim, s.connector_max_download_bytes), [uri]
     for name, reason in failed:

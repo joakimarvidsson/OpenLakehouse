@@ -2494,6 +2494,7 @@ source = { editable = "packages/connectors" }
 dependencies = [
     { name = "dlt", extra = ["sql-database"] },
     { name = "openlakehouse-api" },
+    { name = "pillow" },
     { name = "pymysql" },
     { name = "pypdf" },
 ]
@@ -2502,6 +2503,7 @@ dependencies = [
 requires-dist = [
     { name = "dlt", extras = ["sql-database"], specifier = "==1.31.0" },
     { name = "openlakehouse-api", editable = "apps/api" },
+    { name = "pillow", specifier = "==13.0.0" },
     { name = "pymysql", specifier = "==1.2.3" },
     { name = "pypdf", specifier = "==7.4.2" },
 ]

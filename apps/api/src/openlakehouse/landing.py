@@ -17,7 +17,8 @@ from .config import get_settings
 
 PREFIX = "landing"
 ALLOWED_EXT = (".csv", ".json", ".jsonl", ".ndjson", ".parquet")
-DOCUMENT_EXT = (".pdf", ".docx", ".pptx", ".html", ".htm", ".md", ".txt")  # read as passages (ADR-0100)
+DOCUMENT_EXT = (".pdf", ".docx", ".pptx", ".html", ".htm", ".md", ".txt")
+DOCUMENT_EXT += (".png", ".jpg", ".jpeg", ".tif", ".tiff", ".webp")  # read as passages (ADR-0100)
 _SEGMENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._\-]{0,127}$")
 
 

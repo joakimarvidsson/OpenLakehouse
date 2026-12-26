@@ -95,7 +95,7 @@ function LandingFiles({ selected, onPick }: { selected: string; onPick: (path: s
           />
         </label>
       </div>
-      <small className="muted">CSV, JSON, JSONL/NDJSON or Parquet, or a document (PDF, Word, PowerPoint, HTML, Markdown, text); stored under landing/ in the platform bucket (same name overwrites).</small>
+      <small className="muted">CSV, JSON, JSONL/NDJSON or Parquet, or a document (PDF, Word, PowerPoint, HTML, Markdown, text, or a scan if text recognition is on); stored under landing/ in the platform bucket (same name overwrites).</small>
       {upload.isPending && <div className="muted small">Uploading…</div>}
       {upload.isError && (
         <div className="banner banner-err mono-wrap" role="alert" data-testid="landing-error">

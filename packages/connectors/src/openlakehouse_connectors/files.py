@@ -11,6 +11,7 @@ import fnmatch
 import json
 import shutil
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -82,7 +83,7 @@ def read_from_fs(
 
 
 def read_documents(
-    filesystem: fs.FileSystem, path: str, max_bytes: int
+    filesystem: fs.FileSystem, path: str, max_bytes: int, log: Callable[[str], None]
 ) -> tuple[list[pa.Table], list[str], list[tuple[str, str]]]:
     """Passages of the documents, the files they came from, and the files that could not be read with the reason."""
     tables, read, failed = [], [], []
@@ -97,7 +98,7 @@ def read_documents(
                     raise documents.DocumentError(f"it is larger than {max_bytes} bytes")
                 with filesystem.open_input_stream(p) as f, target.open("wb") as out:
                     shutil.copyfileobj(f, out, 1 << 20)
-                tables.append(documents.table(name, target, kind))
+                tables.append(documents.table(name, target, kind, log))
                 read.append(name)
             except documents.DocumentError as e:
                 failed.append((name, str(e)))
@@ -105,7 +106,7 @@ def read_documents(
 
 
 def read_http_document(
-    url: str, conn: ResolvedConnection | None, max_bytes: int
+    url: str, conn: ResolvedConnection | None, max_bytes: int, log: Callable[[str], None]
 ) -> tuple[list[pa.Table], list[str], list[tuple[str, str]]]:
     name = source_uri_http(url)
     with tempfile.TemporaryDirectory(prefix="olh-ingest-") as d:
@@ -113,7 +114,7 @@ def read_http_document(
         with path.open("rb") as f:  # the address of a page often has no file ending
             kind = documents.kind_of(name) or ("pdf" if f.read(5) == b"%PDF-" else "html")
         try:
-            return [documents.table(name, path, kind)], [name], []
+            return [documents.table(name, path, kind, log)], [name], []
         except documents.DocumentError as e:
             return [], [], [(name, str(e))]
 

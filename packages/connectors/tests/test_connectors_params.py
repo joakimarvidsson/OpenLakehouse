@@ -123,7 +123,7 @@ def test_file_source_and_format():
     assert params.file_format("csv", "landing/x.txt") == "csv"
     assert params.file_format("auto", "landing/x.PDF") == "document"  # ADR-0100
     with pytest.raises(ParamError):
-        params.file_format("auto", "landing/x.png")
+        params.file_format("auto", "landing/x.gif")
     with pytest.raises(ParamError):
         params.file_format("xml", "landing/x.xml")
 
