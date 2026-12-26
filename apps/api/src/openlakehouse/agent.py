@@ -917,11 +917,21 @@ MOST_TABLES = 6
 MOST_COLUMNS = 40
 
 
-def _with_columns(p: Principal, found: list[dict[str, Any]]) -> str:
+# "Per inhabitant" is a division by the population, which another table has (ADR-0138).
+PER_PERSON = re.compile(r"\b(?:per|for each|for every|each|by) (?:person|inhabitant|head|capita|citizen)\b", re.I)
+
+
+def _with_columns(p: Principal, found: list[dict[str, Any]], question: str = "") -> str:
     """The columns and joins of the first tables that a search found (ADR-0138). Small models otherwise need a step for
     each table, and stop before they have the one that completes the answer. Read as the user; no descriptions."""
     wanted = [(t["namespace"], t["table"]) for t in found[:COLUMNS_OF]]
-    lines, joined, more = [], [], []
+    lines, joined, more, people = [], [], [], ""
+    if PER_PERSON.search(question):
+        for name in _tables_with(p, "population")[:1]:
+            people = f"\nFor a value per person, divide it by the column population of {name}."
+            ns, table = name.removeprefix("lakehouse.").split(".", 1)
+            if (ns, table) not in wanted:
+                wanted.insert(1, (ns, table))
     for ns, table in wanted:  # grows: a table brings the dimensions that it joins to
         res = mcp.call_tool(p, {"name": "describe_table", "arguments": {"namespace": ns, "table": table}})
         if res["isError"]:
@@ -948,7 +958,7 @@ def _with_columns(p: Principal, found: list[dict[str, Any]]) -> str:
         text += "\nThey join on:\n" + "\n".join(joined)
     if rest := [t for t in dict.fromkeys(more) if t not in known]:
         text += f"\nMore tables that join to these: {', '.join(rest[:8])}."
-    return text
+    return text + people
 
 
 def _usage_note(p: Principal, args: dict[str, Any], result: dict[str, Any]) -> str:
@@ -1221,7 +1231,7 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn, question: s
         text += _pipeline_note(p, str(args.get("query") or ""))
         found = res["structuredContent"]
         if name == "find_tables":
-            text += _with_columns(p, found["tables"])
+            text += _with_columns(p, found["tables"], question)
         # The search of a small model can be shorter than the question, and leave out the word that counts.
         if missing := found.get("not_loaded_yet") or mcp.not_loaded(question).get("not_loaded_yet"):
             if "not_loaded_yet" not in found:
