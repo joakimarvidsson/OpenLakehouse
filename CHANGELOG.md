@@ -9,6 +9,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-26
+
 ### Added
 - **Read scans** (ADR-0101): scanned PDFs and pictures (PNG, JPEG, TIFF, WebP) can be loaded as documents. A small open model on your own machine
   reads them. Turn it on with `./olh assistant scans on` (1.8 GB).
