@@ -160,6 +160,7 @@ Done (ADR-0072): failing pipelines in one list. Tests: `test_failing_pipelines.p
 Done (ADR-0073): fixes for failed SQL models. Tests: `test_agent_models.py`, `RunDetail.test.tsx`.
 Done (ADR-0096): the assistant suggests metrics for a table. Tests: `test_metric_defs.py`, `Metrics.test.tsx`, e2e `test_17`.
 Next: Numerai data that each installation downloads itself, instead of generated rows.
+Done (ADR-0118): daily prices and funding of crypto futures. Tests: `domains/crypto/tests`, e2e `test_34`, weekly `live-data.yml`.
 Done (ADR-0117): real yearly figures of US companies from the SEC. Tests: `domains/filings/tests`, e2e `test_33`, weekly `live-data.yml`.
 Done (ADR-0116): real exchange rates instead of generated market prices. Tests: `domains/markets/tests`, e2e `test_01`, weekly `live-data.yml`.
 Done (ADR-0115): real daily weather with a location dimension in Gold. Tests: `domains/weather/tests`, e2e `test_32`, weekly `live-data.yml`.

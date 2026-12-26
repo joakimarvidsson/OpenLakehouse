@@ -285,6 +285,13 @@ schedule, use a time after 16:00 Central European Time on working days, with `da
 In a closed network, set `OLH_RATES_URL` to a mirror. When you upgrade from a version before 1.18, the first run removes the prices that those versions
 made up.
 
+## Crypto futures (ADR-0118)
+**Pipelines, Crypto: Bronze → Silver → Gold** loads 90 days of prices and funding rates of the 10 most traded coins from `api.hyperliquid.xyz`, without a key. The first
+run takes about two and a half minutes, because the exchange limits how much an address can ask for. For a daily schedule, use a time after 00:10 UTC with
+`days` = 90: known funding rates are not loaded again. To follow the same coins every day, name them, such as `BTC,ETH,SOL`. In a closed network, set
+`OLH_HYPERLIQUID_URL` to a mirror. Days that were set aside are in `slv_crypto.rejects`. Check the exchange's terms for your use and country. The
+pipeline only reads: it knows no wallet and places no orders.
+
 ## Real company filings (ADR-0117)
 The SEC wants to know who runs a program that reads its data. So first add a line with your name or company and an e-mail address to `.env`, and run
 `./olh up` again:

@@ -122,6 +122,8 @@ class Settings(BaseSettings):
     # programs to say who runs them, so each installation gives its own name and e-mail address. Only sec_url gets it.
     sec_url: str = "https://data.sec.gov"
     sec_contact: str | None = Field(None, description="Name and e-mail address that the SEC may write to")
+    # Public market data of the exchange Hyperliquid (ADR-0118). Only this read-only address is ever called.
+    hyperliquid_url: str = "https://api.hyperliquid.xyz/info"
 
     # Platform backups (ADR-0024): archives are encrypted with OLH_BACKUP_KEY (32 random bytes, urlsafe base64),
     # written to backup_dir (default <data_dir>/backups, a dedicated volume) and the newest backup_retention kept.

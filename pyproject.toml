@@ -9,7 +9,7 @@ dependencies = []
 package = false
 
 [tool.uv.workspace]
-members = ["apps/api", "domains/markets", "domains/numerai", "domains/weather", "domains/filings", "packages/sdk-python", "packages/connectors", "packages/orchestration-dagster", "packages/notebooks", "packages/ml"]
+members = ["apps/api", "domains/markets", "domains/numerai", "domains/weather", "domains/filings", "domains/crypto", "packages/sdk-python", "packages/connectors", "packages/orchestration-dagster", "packages/notebooks", "packages/ml"]
 
 [dependency-groups]
 dev = [
@@ -22,6 +22,7 @@ dev = [
   "openlakehouse-numerai",
   "openlakehouse-weather",
   "openlakehouse-filings",
+  "openlakehouse-crypto",
   "openlakehouse-connectors",
   "openlakehouse-sdk",
   "openlakehouse-orchestration-dagster",
@@ -43,6 +44,7 @@ openlakehouse-markets = { workspace = true }
 openlakehouse-numerai = { workspace = true }
 openlakehouse-weather = { workspace = true }
 openlakehouse-filings = { workspace = true }
+openlakehouse-crypto = { workspace = true }
 openlakehouse-connectors = { workspace = true }
 openlakehouse-sdk = { workspace = true }
 openlakehouse-orchestration-dagster = { workspace = true }
@@ -68,6 +70,7 @@ testpaths = [
   "domains/numerai/tests",
   "domains/weather/tests",
   "domains/filings/tests",
+  "domains/crypto/tests",
   "packages/sdk-python/tests",
   "packages/connectors/tests",
   "packages/orchestration-dagster/tests",

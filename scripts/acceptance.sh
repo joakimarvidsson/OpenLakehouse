@@ -60,6 +60,7 @@ OLH_ASSISTANT_OCR_MODEL=fake-ocr
 # on NOAA, the European Central Bank and the SEC being up.
 OLH_WEATHER_URL=http://synthetic-api:8000/noaa
 OLH_RATES_URL=http://synthetic-api:8000/ecb
+OLH_HYPERLIQUID_URL=http://synthetic-api:8000/hyperliquid
 OLH_SEC_URL=http://synthetic-api:8000/sec
 OLH_SEC_CONTACT="Acceptance run test@example.com"
 # MCP write tools (ADR-0052): agents may request changes that the user approves; tested by tests/e2e/test_13_mcp.py.

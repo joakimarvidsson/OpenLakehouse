@@ -311,6 +311,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Crypto futures: daily prices and funding (read only)",
+        "implemented",
+        "M9",
+        "crypto_medallion: public market data of Hyperliquid, gld_crypto.dim_coin and gld_crypto.fct_coin_day, "
+        "dashboard template; no key, no wallet, no orders (ADR-0118)",
+    ),
+    _c(
+        "domains",
         "Numerai Classic (synthetic tournament data): medallion, training, batch scoring",
         "implemented",
         "M5",

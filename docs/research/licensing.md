@@ -159,6 +159,11 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - The ECB allows free reuse of its statistics when it is named as the source, and changes to the figures are said
   ([copyright notice](https://www.ecb.europa.eu/services/using-our-site/disclaimer/html/index.en.html)). The table comments do both.
 
+### Crypto futures (2026-12-26, ADR-0118)
+- Hyperliquid's public market data. We found no licence to copy it to others in its [documentation](https://hyperliquid.gitbook.io/hyperliquid-docs/historical-data). So
+  **none of it is in the repository**: `infra/compose/fixtures/hyperliquid_example.json` is written by hand in the same format. Each installation loads its own.
+- `openlakehouse-crypto` depends on `openlakehouse-api` and `httpx`, both already in use.
+
 ### Company filings (2026-12-26, ADR-0117)
 - EDGAR, US Securities and Exchange Commission. The pipeline downloads the figures; those of 13 companies are in the repository for tests
   (`infra/compose/fixtures/sec_filings.json`).

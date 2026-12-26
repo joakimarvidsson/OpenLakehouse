@@ -189,6 +189,8 @@ Step 80 (ADR-0116): `markets_medallion` loads the real exchange rates of the Eur
 e2e `test_01`, weekly `live-data.yml`.
 Step 81 (ADR-0117): `filings_medallion` loads yearly figures of US listed companies from the SEC (12,849 company years in 30 seconds on 2026-12-26).
 `domains/filings/tests` (15), e2e `test_33`, weekly `live-data.yml` where `SEC_CONTACT` is set.
+Step 82 (ADR-0118): `crypto_medallion` loads daily prices and hourly funding of futures on Hyperliquid (4 coins, 90 days, 8,640 hours on 2026-12-26).
+`domains/crypto/tests` (13), e2e `test_34`, weekly `live-data.yml`.
 
 Release 1.8.0 published 2026-12-26 (tag `v1.8.0`, release run 51869150403).
 Release 1.7.0 published 2026-12-25 (tag `v1.7.0`, release run 51852646896).

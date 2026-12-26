@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from typing import Any
 
 import httpx
 
@@ -18,14 +19,20 @@ def client(transport: httpx.BaseTransport | None = None, headers: dict[str, str]
 
 
 def get_text(
-    http: httpx.Client, url: str, params: dict[str, str], what: str, wait_s: float = 1.0, missing: str | None = None
+    http: httpx.Client,
+    url: str,
+    params: dict[str, str],
+    what: str,
+    wait_s: float = 1.0,
+    missing: str | None = None,
+    question: dict[str, Any] | None = None,
 ) -> str:
     """The body of the answer. ``what`` names the service in the message of an error, and ``missing`` is the answer when
-    the service has nothing at this address (404), where that is no error."""
+    the service has nothing at this address (404), where that is no error. A ``question`` goes as JSON in the body."""
     problem = ""
     for attempt in range(1, ATTEMPTS + 1):
         try:
-            r = http.get(url, params=params)
+            r = http.post(url, json=question) if question is not None else http.get(url, params=params)
             if r.status_code == 200:
                 return r.text
             if r.status_code == 404 and missing is not None:

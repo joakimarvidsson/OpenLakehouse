@@ -41,6 +41,11 @@ TEMPLATES = [
         "title": "Companies",
         "description": "Yearly figures of US listed companies from their filings with the SEC (filings_medallion).",
     },
+    {
+        "name": "crypto-research",
+        "title": "Crypto research",
+        "description": "Daily prices and funding rates of futures on Hyperliquid, read only (crypto_medallion).",
+    },
 ]
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.-]{0,127}$")
 
