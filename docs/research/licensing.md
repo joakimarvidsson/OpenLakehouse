@@ -192,6 +192,14 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - Not used: unemployment by county from the Bureau of Labor Statistics, whose terms a person has to accept.
 - No new dependency: `openlakehouse-counties` uses `openlakehouse-api`, `httpx` and `openpyxl`, already in use.
 
+### Emissions of countries (2026-12-26, ADR-0163)
+- The file is by [Our World in Data](https://github.com/owid/co2-data), CC BY 4.0. It says that the terms of each original source hold too, so only columns of two sources are loaded:
+  the [Global Carbon Budget](https://globalcarbonbudget.org/) (CC BY 4.0) and [Jones et al., National contributions to climate change](https://zenodo.org/records/16640595) (CC BY 4.0), and the people.
+- Credit is in the description of every table. Changes and shares are calculated here, and the description says so.
+- Not loaded: the columns about energy (Energy Institute, EIA) and output (Maddison Project), whose terms differ.
+- Real rows of a selection of years are in the repository for tests (`infra/compose/fixtures/emissions.zip`).
+- No new dependency: `openlakehouse-emissions` uses `openlakehouse-api` and `httpx`, already in use.
+
 ### Hedge funds and funding markets (2026-12-26, ADR-0158)
 - Series of the [Hedge Fund Monitor](https://www.financialresearch.gov/hedge-fund-monitor/) and the [Short-term Funding Monitor](https://www.financialresearch.gov/short-term-funding-monitor/)
   of the US Office of Financial Research, an office of the Treasury: works of the US government [without copyright; credit is requested](https://www.financialresearch.gov/legal-notices/), and every

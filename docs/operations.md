@@ -361,6 +361,12 @@ counties from `www.fhfa.gov`. A file that is loaded already is not stored again.
 set `OLH_BEA_URL`, `OLH_CENSUS_URL` and `OLH_FHFA_COUNTIES_URL` to mirrors of the folders. "The figures of the counties, the states and the country do not fit together" says that a file is not complete:
 Gold keeps the last good load. The dashboard template is **US counties**. To start again, delete the tables of `brz_us_counties`, `slv_us_counties` and `gld_us_counties`.
 
+## Emissions of countries (ADR-0163)
+**Pipelines, CO2 and greenhouse gases of countries: Bronze → Silver → Gold** fetches one file of 34 MB from `owid-public.owid.io`, without a key. A file that is loaded already is not stored again.
+A new year comes in November; methane and what people consume come a year later. In a closed network, set `OLH_EMISSIONS_URL` to a mirror of the folder. "The emissions of the countries, the fuels and
+the world do not fit together" says that the file is not complete: Gold keeps the last good load. The dashboard template is **Emissions of countries**. To start again, delete the tables of
+`brz_emissions`, `slv_emissions` and `gld_emissions`.
+
 ## Hedge funds and funding markets (ADR-0158)
 **Pipelines, Hedge funds and funding markets: Bronze → Silver → Gold** loads every series from `data.financialresearch.gov`, without a key, in under a minute. Hedge funds are by quarter and come
 about ten weeks after its end, repo by trading day, money market funds by month. Repo numbers are preliminary for about a quarter (`is_final`). In a closed network, set `OLH_FUNDING_URL` to a

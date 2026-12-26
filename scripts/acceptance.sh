@@ -82,6 +82,7 @@ OLH_EARTHQUAKES_URL=http://synthetic-api:8000/usgs
 OLH_BEA_URL=http://synthetic-api:8000/bea
 OLH_CENSUS_URL=http://synthetic-api:8000/census
 OLH_FHFA_COUNTIES_URL=http://synthetic-api:8000/fhfa-counties
+OLH_EMISSIONS_URL=http://synthetic-api:8000/owid
 OLH_USASPENDING_URL=http://synthetic-api:8000/usaspending
 OLH_USDA_PSD_URL=http://synthetic-api:8000/usda/psd_alldata_csv.zip
 OLH_HYPERLIQUID_URL=http://synthetic-api:8000/hyperliquid

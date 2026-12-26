@@ -486,6 +486,15 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: CO2 and greenhouse gases of every country",
+        "implemented",
+        "M9",
+        "emissions_medallion: every country since 1750 by fuel, per person, by what people consume and the warming it "
+        "caused, gld_emissions.dim_area with countries, the EU, the world, ships and planes, dashboard template "
+        "(ADR-0163)",
+    ),
+    _c(
+        "domains",
         "Real data: farm goods by country from the USDA",
         "implemented",
         "M9",
