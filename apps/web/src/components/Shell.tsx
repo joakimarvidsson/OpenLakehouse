@@ -52,6 +52,20 @@ export function WaitingRequests() {
   );
 }
 
+/** How many of the user's metric alerts reached their limit (ADR-0097). */
+export function ActiveAlerts() {
+  const q = useQuery({ queryKey: ["metric-alerts", "active"], queryFn: api.activeMetricAlerts, refetchInterval: 60_000, retry: false });
+  const n = q.data?.count ?? 0;
+  if (!n) return null;
+  const text = `${n} metric alert${n === 1 ? "" : "s"}`;
+  return (
+    <span className="nav-count" title={text} data-testid="nav-alerts">
+      <span aria-hidden="true">{n}</span>
+      <span className="sr-only">{text}</span>
+    </span>
+  );
+}
+
 function NavEntry({ item, onNavigate }: { item: NavItem; onNavigate: () => void }) {
   const cap = useCapability(item.gated ?? [], item.gated ? "unavailable" : "available");
   const planned = item.gated && !cap.loading && !cap.available;
@@ -66,6 +80,7 @@ function NavEntry({ item, onNavigate }: { item: NavItem; onNavigate: () => void 
       <Icon name={item.icon} size={17} />
       <span className="nav-label">{item.label}</span>
       {item.id === "assistant" && <WaitingRequests />}
+      {item.id === "metrics" && <ActiveAlerts />}
       {planned && (
         <span className="nav-tag" title={cap.cap?.milestone ? `Planned for ${cap.cap.milestone}` : "Not available yet"}>
           {cap.cap?.milestone ?? "soon"}

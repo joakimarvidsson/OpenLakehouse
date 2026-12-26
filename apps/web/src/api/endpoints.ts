@@ -53,6 +53,8 @@ import type {
   MlStatus,
   MlUiSession,
   Metric,
+  MetricAlert,
+  MetricAlertIn,
   MetricIn,
   MetricQuery,
   MetricResult,
@@ -301,6 +303,13 @@ export const api = {
   metricVersions: (name: string) => request<AssetVersion[]>(`/metric-definitions/${enc(name)}/versions`),
   restoreMetric: (name: string, version: string) =>
     request<Metric>(`/metric-definitions/${enc(name)}/versions/${enc(version)}/restore`, { method: "POST" }),
+  metricAlerts: () => request<MetricAlert[]>("/metric-alerts"),
+  activeMetricAlerts: () => request<{ count: number }>("/metric-alerts/active"),
+  createMetricAlert: (body: MetricAlertIn) => request<MetricAlert>("/metric-alerts", { method: "POST", body }),
+  checkMetricAlert: (id: string) => request<MetricAlert>(`/metric-alerts/${enc(id)}/check`, { method: "POST" }),
+  setMetricAlert: (id: string, enabled: boolean) =>
+    request<MetricAlert>(`/metric-alerts/${enc(id)}`, { method: "PATCH", body: { enabled } }),
+  deleteMetricAlert: (id: string) => request<void>(`/metric-alerts/${enc(id)}`, { method: "DELETE" }),
   deletedMetrics: () => request<DeletedAsset[]>("/metric-definitions/deleted"),
   createFeatureView: (body: FeatureViewIn) => request<FeatureView>("/features/views", { method: "POST", body }),
   deleteFeatureView: (name: string) => request<void>(`/features/views/${enc(name)}`, { method: "DELETE" }),

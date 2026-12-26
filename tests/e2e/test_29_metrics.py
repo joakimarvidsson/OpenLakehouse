@@ -69,3 +69,17 @@ def test_define_ask_change_and_go_back(users, metric):
     eng.ok("POST", f"{url}/versions/{before['id']}/restore")
     assert rows() == [[35.0]] and shown() == [[35.0]]
     ana.ok("DELETE", f"/dashboards/{board['id']}")
+
+
+def test_an_alert_says_what_the_metric_is_now(users, metric):
+    eng, ana = users["engineer"], users["analyst"]
+    eng.post("/metric-definitions", json=metric)  # there already when the test above ran
+    alert = {"metric": metric["name"], "op": "below", "threshold": 40, "cron": "0 7 * * *"}
+    made = ana.ok("POST", "/metric-alerts", json=alert)
+    try:
+        assert (made["value"], made["state"]) == (35.0, "alert")
+        assert ana.ok("GET", "/metric-alerts/active")["count"] == 1
+        assert eng.get(f"/metric-alerts/{made['id']}").status_code in (404, 405)
+        assert ana.ok("POST", f"/metric-alerts/{made['id']}/check")["checked_at"] >= made["checked_at"]
+    finally:
+        ana.ok("DELETE", f"/metric-alerts/{made['id']}")

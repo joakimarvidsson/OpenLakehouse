@@ -84,6 +84,13 @@ CAPABILITIES: list[dict[str, Any]] = [
         "M9",
         "One aggregate over one table, asked for by dimension, time step and period (ADR-0096)",
     ),
+    _c(
+        "sql",
+        "Alerts on metrics",
+        "implemented",
+        "M9",
+        "A limit on a value or its change, checked on a schedule and shown in the workspace, never sent (ADR-0097)",
+    ),
     _c("explorer", "Data quality results (Pandera contracts + built-in checks)", "implemented", "M2"),
     _c("pipelines", "Pipeline runs, steps, logs, history", "implemented", "M1"),
     _c("pipelines", "Incremental processing with watermarks", "implemented", "M1"),

@@ -367,6 +367,32 @@ export interface MetricQuery {
   until?: string | null;
 }
 
+/** A limit on a metric that is checked on a schedule (ADR-0097). Only its owner sees it. */
+export interface MetricAlertIn {
+  metric: string;
+  measure: "value" | "change_pct";
+  period: MetricGrain | null;
+  op: "above" | "below";
+  threshold: number;
+  cron: string;
+  timezone: string;
+}
+
+export interface MetricAlert extends MetricAlertIn {
+  id: string;
+  filters: { column: string; op: string; value: unknown }[];
+  unit: string;
+  enabled: boolean;
+  next_check_at: string | null;
+  checked_at: string | null;
+  state: "ok" | "alert" | "no_data" | "error" | null;
+  state_since: string | null;
+  value: number | null;
+  /** What the limit was compared with: the value, or its change in percent. */
+  compared: number | null;
+  error: string | null;
+}
+
 /** What a dashboard widget shows of a metric. */
 export interface WidgetMetric extends MetricQuery {
   name: string;

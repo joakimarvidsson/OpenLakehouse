@@ -109,6 +109,9 @@ def test_define_a_metric_and_see_it_split(page: Page, admin_password):  # ADR-00
     table = "lakehouse.sbx_ui_metrics.orders"
     with _api(admin_password) as api:
         api.delete("/metric-definitions/ui_revenue")
+        for a in api.get("/metric-alerts").json():
+            if a["metric"] == "ui_revenue":
+                api.delete(f"/metric-alerts/{a['id']}")
         assert api.post("/catalog/namespaces", json={"name": "sbx_ui_metrics"}).status_code in (201, 409)
         for sql in (
             f"DROP TABLE IF EXISTS {table}",
@@ -132,6 +135,16 @@ def test_define_a_metric_and_see_it_split(page: Page, admin_password):  # ADR-00
     page.get_by_test_id("metric-by").select_option("country")
     page.get_by_test_id("metric-as-table").click()
     expect(page.get_by_test_id("dashboard-chart")).to_contain_text("SE")
+
+    # A limit, which it is under now.
+    page.get_by_test_id("metric-alert-limit").fill("50")
+    page.get_by_test_id("metric-alert-create").click()
+    expect(page.get_by_test_id("metric-alert").first).to_contain_text("Alert: ui_revenue is below 50")
+    page.goto(UI)
+    expect(page.get_by_test_id("home-metric-alerts")).to_contain_text("Now 35")
+    page.get_by_test_id("home-alert").first.get_by_role("link", name="ui_revenue").click()
+    page.get_by_role("button", name="Delete alert ui_revenue is below 50").first.click()
+    expect(page.get_by_test_id("metric-alert")).to_have_count(0)
 
     # Onto a dashboard, from here and from the dashboard's own editor.
     with _api(admin_password) as api:

@@ -78,6 +78,9 @@ Tokens authenticate like a bearer session: `Authorization: Bearer olh_<id>_<secr
 - `POST /metric-definitions/{name}/query` (analyst) `{by?:[], grain?:day|week|month|quarter|year, since?, until?, filters?:[{column, op, value}], limit?}` →
   `{metric, unit, description, sql, columns, rows, ...}`; 400 when the question does not fit the definition
 - `GET /metric-definitions/{name}/versions`, `POST .../versions/{id}/restore`, `GET /metric-definitions/deleted` (engineer)
+- `GET /metric-alerts`: the caller's own; `POST` (analyst, signed in) `{metric, measure?:value|change_pct, period?, op:above|below, threshold, filters?, cron?,
+  timezone?}` → `MetricAlert` (201) with `{state:ok|alert|no_data|error, value, compared, checked_at, ...}`; `GET /metric-alerts/active` → `{count}`;
+  `POST /metric-alerts/{id}/check`; `PATCH /metric-alerts/{id}` `{enabled}`; `DELETE` → 204 (ADR-0097)
 - `GET /catalog/tables/{ns}/{table}/maintenance?limit=20` (viewer+) → `{table, snapshot_count, oldest_snapshot_ms, data_files,
   delete_files, total_size_bytes, avg_file_size_bytes, records, refs:[{name, snapshot_id, type:"branch"|"tag"}],
   metadata_log_entries, last_maintenance:History|null, history:[History], orphan_min_age_s, pipeline:"table_maintenance",

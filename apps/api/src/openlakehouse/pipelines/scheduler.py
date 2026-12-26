@@ -242,6 +242,7 @@ class Scheduler:
         self.runner.dispatch_due()
         self._refresh_dashboards()
         self._ask_questions()
+        self._check_metric_alerts()
         self._explain_failures()
 
     def _show_new_schemas(self) -> None:
@@ -270,6 +271,13 @@ class Scheduler:
         from ..agent_tasks import fire_due_tasks
 
         fire_due_tasks()
+
+    @staticmethod
+    def _check_metric_alerts() -> None:
+        """Limits people set on metrics (ADR-0097), as their owner on a worker thread."""
+        from ..metric_alerts import fire_due_alerts
+
+        fire_due_alerts()
 
     @staticmethod
     def _refresh_dashboards() -> None:
