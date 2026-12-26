@@ -65,6 +65,8 @@ def installed(monkeypatch):
         ("Which county had the most tornadoes?", "hazards_medallion"),
         ("Where were the strongest earthquakes this year?", "hazards_medallion"),
         ("How much damage did hail do in Texas?", "hazards_medallion"),
+        ("Which counties of Texas gained the most people last year?", "us_counties_medallion"),
+        ("What is the income per person in Harris county?", "us_counties_medallion"),
         ("How far did home prices fall after 2007?", "house_prices_medallion"),
     ],
 )

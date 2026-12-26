@@ -300,6 +300,7 @@ def test_template_is_created_on_demand(client):
         "hedge-funds",
         "economic-outlook",
         "storms-and-earthquakes",
+        "us-counties",
         "farm-goods",
         "food-and-prices",
         "commodities-overview",

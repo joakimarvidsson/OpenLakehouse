@@ -62,6 +62,11 @@ TEMPLATES = [
         "description": "Storms in the USA with their damage by county, and earthquakes worldwide (hazards_medallion).",
     },
     {
+        "name": "us-counties",
+        "title": "US counties",
+        "description": "Where people move, what they earn and what houses cost, by county (us_counties_medallion).",
+    },
+    {
         "name": "countries",
         "title": "Countries of the world",
         "description": "Population, economy, health and energy of every country since 1960 (countries_medallion).",

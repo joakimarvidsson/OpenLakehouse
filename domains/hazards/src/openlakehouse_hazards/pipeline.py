@@ -493,6 +493,7 @@ pipeline = Pipeline(
         Join(QUAKE, DIM, "place_code"),
         Join(DIM, "gld_countries.dim_country", "country_code"),
         Join(DIM, "gld_us_banks.dim_state", "state_code"),
+        Join(DIM, "gld_us_counties.dim_county", "place_code", "county_code"),
     ),
     topics=(
         "storm",

@@ -524,6 +524,15 @@ _FUNDS_NOW = "(SELECT max(quarter_end) FROM lakehouse.gld_funding.fct_strategy_q
 _ALL_FUNDS = (
     f"FROM lakehouse.gld_funding.fct_strategy_quarter WHERE strategy_key = 'all' AND quarter_end = {_FUNDS_NOW}"
 )
+_YEAR_OF_PEOPLE = "(SELECT max(year) FROM lakehouse.gld_us_counties.fct_state_year WHERE moved_within_usa IS NOT NULL)"
+_YEAR_OF_INCOME = "(SELECT max(year) FROM lakehouse.gld_us_counties.fct_state_year WHERE income_usd IS NOT NULL)"
+_STATES_PEOPLE = f"FROM lakehouse.gld_us_counties.fct_state_year WHERE year = {_YEAR_OF_PEOPLE}"
+_STATES_INCOME = f"FROM lakehouse.gld_us_counties.fct_state_year WHERE year = {_YEAR_OF_INCOME}"
+_COUNTIES_PEOPLE = (
+    "FROM lakehouse.gld_us_counties.fct_county_year y "
+    "JOIN lakehouse.gld_us_counties.dim_county d USING (county_code) "
+    f"WHERE y.year = {_YEAR_OF_PEOPLE} AND y.moved_within_usa IS NOT NULL"
+)
 _HAZARDS_NOW = (
     "FROM lakehouse.gld_hazards.fct_twelve_months WHERE tornadoes_12m IS NOT NULL ORDER BY month_end DESC LIMIT 1"
 )
@@ -2124,6 +2133,86 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "ORDER BY magnitude DESC, day DESC LIMIT 15",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 25, "w": 12, "h": 6},
+            },
+        ],
+    },
+    "us-counties": {
+        "title": "US counties",
+        "pipeline": "us_counties_medallion",
+        "description": "Where people move, what they earn and what houses cost, by state and county (needs the "
+        "us_counties_medallion pipeline).",
+        "parameters": [],
+        "widgets": [
+            {
+                "title": "People in the USA (million)",
+                "sql": f"SELECT round(sum(population) / 1e6, 1) AS million {_STATES_PEOPLE}",
+                "chart": {"type": "kpi", "y": ["million"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Income per person (USD)",
+                "sql": f"SELECT round(sum(income_usd) / sum(population)) AS usd {_STATES_INCOME}",
+                "chart": {"type": "kpi", "y": ["usd"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Counties losing people (%)",
+                "sql": "SELECT round(100.0 * count(*) FILTER (population_change_pct < 0) / count(*)) AS percent "
+                f"FROM lakehouse.gld_us_counties.fct_county_year WHERE year = {_YEAR_OF_PEOPLE} "
+                "AND population_change_pct IS NOT NULL",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Newest year",
+                "sql": f"SELECT {_YEAR_OF_PEOPLE}::VARCHAR AS year",
+                "chart": {"type": "kpi", "y": ["year"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Income per person by state (USD)",
+                "sql": f"SELECT state_code, income_per_person_usd AS usd {_STATES_INCOME} ORDER BY 2 DESC",
+                "chart": {"type": "map", "places": "us_states", "x": "state_code", "y": ["usd"]},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "People who moved in from other states, for each 1,000 who live there",
+                "sql": "SELECT state_code, round(1000.0 * moved_within_usa / population, 1) AS moved_in "
+                f"{_STATES_PEOPLE} ORDER BY 2 DESC",
+                "chart": {"type": "map", "places": "us_states", "x": "state_code", "y": ["moved_in"]},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "Where Americans move to (people in a year)",
+                "sql": f"SELECT d.place, y.moved_within_usa AS people {_COUNTIES_PEOPLE} ORDER BY 2 DESC LIMIT 12",
+                "chart": {"type": "bar", "x": "place", "y": ["people"]},
+                "position": {"x": 0, "y": 9, "w": 6, "h": 6},
+            },
+            {
+                "title": "What they leave (people in a year)",
+                "sql": f"SELECT d.place, -y.moved_within_usa AS people {_COUNTIES_PEOPLE} ORDER BY 2 DESC LIMIT 12",
+                "chart": {"type": "bar", "x": "place", "y": ["people"]},
+                "position": {"x": 6, "y": 9, "w": 6, "h": 6},
+            },
+            {
+                "title": "The highest incomes, counties with 50,000 people or more",
+                "sql": "SELECT y.income_per_person_usd, y.income_vs_usa_pct, y.population, d.place "
+                "FROM lakehouse.gld_us_counties.fct_county_year y "
+                "JOIN lakehouse.gld_us_counties.dim_county d USING (county_code) "
+                f"WHERE y.year = {_YEAR_OF_INCOME} AND y.population >= 50000 ORDER BY 1 DESC LIMIT 15",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 15, "w": 6, "h": 6},
+            },
+            {
+                "title": "House prices up most in five years, 100,000 people or more",
+                "sql": "SELECT y.house_price_change_5y_pct, y.house_price_change_pct, y.population, d.place "
+                "FROM lakehouse.gld_us_counties.fct_county_year y "
+                "JOIN lakehouse.gld_us_counties.dim_county d USING (county_code) "
+                "WHERE y.year = (SELECT max(year) FROM lakehouse.gld_us_counties.fct_county_year "
+                "WHERE house_price_index IS NOT NULL) AND y.population >= 100000 "
+                "ORDER BY 1 DESC NULLS LAST LIMIT 15",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 15, "w": 6, "h": 6},
             },
         ],
     },

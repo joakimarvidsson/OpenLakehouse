@@ -478,6 +478,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: people, income, output and house prices of US counties",
+        "implemented",
+        "M9",
+        "us_counties_medallion: every county and state by year since 1969, births, deaths and moves since 2021, "
+        "gld_us_counties.dim_county, joins the storms by county, dashboard template (ADR-0162)",
+    ),
+    _c(
+        "domains",
         "Real data: farm goods by country from the USDA",
         "implemented",
         "M9",
