@@ -83,6 +83,11 @@ TEMPLATES = [
         "description": "House prices of every American state and 410 cities (house_prices_medallion).",
     },
     {
+        "name": "foreign-holders",
+        "title": "Foreign holders of US securities",
+        "description": "Who abroad holds American debt, stocks and bonds, by month (foreign_holdings_medallion).",
+    },
+    {
         "name": "farm-goods",
         "title": "Farm goods",
         "description": "Harvests, trade and stocks by country from the US Department of Agriculture "

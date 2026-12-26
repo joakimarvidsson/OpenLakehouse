@@ -9,6 +9,14 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.27.0] - 2026-12-26
+
+### Added
+- **Foreign holders of American securities** (ADR-0146). The new pipeline **Foreign holders of US securities: Bronze → Silver → Gold** loads what 80 countries hold of US government
+  debt, American stocks and bonds, and what Americans hold of theirs, by month since 2020, from the US Treasury. Gold has the location dimension
+  `gld_foreign_holdings.dim_country`, shares and changes in a year in `fct_country_month`, and central banks next to private investors in `fct_sector_month`. A dashboard shows
+  them on maps. It needs access to `ticdata.treasury.gov`.
+
 ## [1.26.0] - 2026-12-26
 
 ### Added

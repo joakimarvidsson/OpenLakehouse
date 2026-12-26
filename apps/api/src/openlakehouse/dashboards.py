@@ -556,6 +556,11 @@ _BANK = (
     "FROM lakehouse.gld_central_banks.fct_country_month f "
     "JOIN lakehouse.gld_central_banks.dim_country c USING (country_code) WHERE c.country_name = $country"
 )
+_HOLDERS = (
+    "FROM lakehouse.gld_foreign_holdings.fct_country_month f "
+    "JOIN lakehouse.gld_foreign_holdings.dim_country d USING (country_code)"
+)
+_LAST_HOLDINGS = "f.month_end = (SELECT max(month_end) FROM lakehouse.gld_foreign_holdings.fct_country_month)"
 _HOUSES = (
     "FROM lakehouse.gld_house_prices.fct_place_quarter f JOIN lakehouse.gld_house_prices.dim_place d USING (place_code)"
 )
@@ -1302,7 +1307,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
         ],
         "widgets": [
             {
-                "title": "United States, since a year ago (%)",
+                "title": "US, since a year ago (%)",
                 "sql": f"SELECT f.change_1y_pct AS percent {_HOUSES} WHERE d.kind = 'country' AND {_LAST_PRICES}",
                 "chart": {"type": "kpi", "y": ["percent"]},
                 "position": {"x": 0, "y": 0, "w": 3, "h": 2},
@@ -1373,6 +1378,104 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "title": "All cities",
                 "sql": "SELECT d.place_name, d.division_name, f.change_1y_pct, f.change_5y_pct, f.below_peak_pct, "
                 f"f.price_index {_HOUSES} WHERE d.kind = 'metro' AND {_LAST_PRICES} ORDER BY 3 DESC, 1",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 20, "w": 12, "h": 6},
+            },
+        ],
+    },
+    "foreign-holders": {
+        "title": "Foreign holders of US securities",
+        "pipeline": "foreign_holdings_medallion",
+        "description": "Who abroad lends to the United States and owns its companies, by country and month since 2020, "
+        "from the US Treasury (needs the foreign_holdings_medallion pipeline).",
+        "parameters": [
+            {
+                "name": "country",
+                "type": "string",
+                "label": "Country as the Treasury writes it, such as China, Mainland",
+                "default": "Japan",
+            },
+        ],
+        "widgets": [
+            {
+                "title": "US debt held abroad (bn $)",
+                "sql": f"SELECT round(f.treasuries_usd / 1e9) AS billions {_HOLDERS} "
+                f"WHERE d.country_code = 'WLD' AND {_LAST_HOLDINGS}",
+                "chart": {"type": "kpi", "y": ["billions"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "In a year (bn $)",
+                "sql": f"SELECT round(f.treasuries_change_1y_usd / 1e9) AS billions {_HOLDERS} "
+                f"WHERE d.country_code = 'WLD' AND {_LAST_HOLDINGS}",
+                "chart": {"type": "kpi", "y": ["billions"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Held by central banks (%)",
+                "sql": "SELECT treasuries_share_pct AS percent FROM lakehouse.gld_foreign_holdings.fct_sector_month "
+                "WHERE sector = 'official' ORDER BY month_end DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "US stocks abroad (bn $)",
+                "sql": f"SELECT round(f.stocks_usd / 1e9) AS billions {_HOLDERS} "
+                f"WHERE d.country_code = 'WLD' AND {_LAST_HOLDINGS}",
+                "chart": {"type": "kpi", "y": ["billions"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "US government debt held (bn $)",
+                "sql": f"SELECT d.country_code, round(f.treasuries_usd / 1e9, 1) AS billions {_HOLDERS} "
+                f"WHERE NOT d.is_group AND f.treasuries_usd IS NOT NULL AND {_LAST_HOLDINGS} ORDER BY 2 DESC",
+                "chart": {"type": "map", "x": "country_code", "y": ["billions"]},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "American stocks held (bn $)",
+                "sql": f"SELECT d.country_code, round(f.stocks_usd / 1e9, 1) AS billions {_HOLDERS} "
+                f"WHERE NOT d.is_group AND f.stocks_usd IS NOT NULL AND {_LAST_HOLDINGS} ORDER BY 2 DESC",
+                "chart": {"type": "map", "x": "country_code", "y": ["billions"]},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "Largest holders of US government debt (bn $)",
+                "sql": f"SELECT d.country_name, round(f.treasuries_usd / 1e9, 1) AS billions {_HOLDERS} "
+                f"WHERE NOT d.is_group AND {_LAST_HOLDINGS} ORDER BY 2 DESC NULLS LAST LIMIT 12",
+                "chart": {"type": "bar", "x": "country_name", "y": ["billions"]},
+                "position": {"x": 0, "y": 8, "w": 6, "h": 6},
+            },
+            {
+                "title": "Largest changes in a year (bn $)",
+                "sql": f"SELECT d.country_name, round(f.treasuries_change_1y_usd / 1e9, 1) AS billions {_HOLDERS} "
+                f"WHERE NOT d.is_group AND f.treasuries_change_1y_usd IS NOT NULL AND {_LAST_HOLDINGS} "
+                "ORDER BY abs(f.treasuries_change_1y_usd) DESC LIMIT 12",
+                "chart": {"type": "bar", "x": "country_name", "y": ["billions"]},
+                "position": {"x": 6, "y": 8, "w": 6, "h": 6},
+            },
+            {
+                "title": "The chosen country: US government debt held (bn $)",
+                "sql": "SELECT f.month_end, round(f.treasuries_long_usd / 1e9, 1) AS bonds, "
+                f"round(f.treasuries_short_usd / 1e9, 1) AS bills {_HOLDERS} "
+                "WHERE d.country_name = $country ORDER BY 1",
+                "chart": {"type": "line", "x": "month_end", "y": ["bonds", "bills"]},
+                "position": {"x": 0, "y": 14, "w": 6, "h": 6},
+            },
+            {
+                "title": "Central banks and private investors: US government debt (bn $)",
+                "sql": "SELECT month_end, sector, round(treasuries_usd / 1e9) AS billions "
+                "FROM lakehouse.gld_foreign_holdings.fct_sector_month ORDER BY 1, 2",
+                "chart": {"type": "line", "x": "month_end", "y": ["billions"], "series": "sector"},
+                "position": {"x": 6, "y": 14, "w": 6, "h": 6},
+            },
+            {
+                "title": "All countries, both ways (bn $)",
+                "sql": "SELECT d.country_name, d.region, round(f.treasuries_usd / 1e9, 1) AS us_debt, "
+                "round(f.stocks_usd / 1e9, 1) AS us_stocks, round(f.corporate_bonds_usd / 1e9, 1) AS us_bonds, "
+                "round(f.stocks_held_by_us_usd / 1e9, 1) AS its_stocks_held_by_americans, "
+                "round(f.government_bonds_held_by_us_usd / 1e9, 1) AS its_debt_held_by_americans "
+                f"{_HOLDERS} WHERE NOT d.is_group AND {_LAST_HOLDINGS} ORDER BY 3 DESC NULLS LAST, 1",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 20, "w": 12, "h": 6},
             },

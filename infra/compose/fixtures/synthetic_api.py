@@ -22,6 +22,7 @@ Serves the same 250 generated records through several pagination styles plus two
   /bis/WS_CBPOL_csv_flat.zip   policy rates, consumer and house prices of 12 countries, from the BIS (ADR-0137)
   /fdic/institutions, /fdic/financials, /fdic/failures   some 60 US banks since 2015, from the FDIC (ADR-0140)
   /fhfa/hpi_master.csv   house prices of some US states and cities, from the FHFA (ADR-0143)
+  /tic/slt_table1.txt    who abroad holds American securities, from the US Treasury (ADR-0146)
   /ecb-yields/B.U2.EUR.4F.G_N_A.SV_C_YM.PY_10Y  the ECB's euro area yield curves, 2024 to 2026 (ADR-0126)
   /usda/psd_alldata_csv.zip             real balances of 5 farm goods in 8 countries, from the USDA (ADR-0122)
   POST /hyperliquid                     coins, candles and funding rates, a few written by hand (ADR-0118)
@@ -55,6 +56,7 @@ EMBER = Path(__file__).with_name("ember_electricity.zip")
 BIS = Path(__file__).with_name("bis_statistics.zip")
 FDIC = Path(__file__).with_name("fdic_banks.zip")
 FHFA = Path(__file__).with_name("fhfa_house_prices.zip")
+TIC = Path(__file__).with_name("treasury_holdings.zip")
 USDA = Path(__file__).with_name("usda_psd.zip")
 NUMERAI = Path(__file__).with_name("numerai_example.json")
 HYPERLIQUID = Path(__file__).with_name("hyperliquid_example.json")
@@ -200,6 +202,9 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/fhfa/hpi_master.csv":
             with zipfile.ZipFile(FHFA) as z:
                 return self._send(200, z.read("hpi_master.csv"), "text/csv")
+        if u.path.startswith("/tic/"):
+            with zipfile.ZipFile(TIC) as z:
+                return self._send(200, z.read(u.path.removeprefix("/tic/")), "text/plain")
         if u.path.startswith("/bis/"):
             with zipfile.ZipFile(BIS) as z:
                 return self._send(200, z.read(u.path.rsplit("/", 1)[1]), "application/zip")
