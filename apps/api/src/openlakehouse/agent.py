@@ -977,6 +977,19 @@ def _pipeline_note(p: Principal, query: str) -> str:
     )
 
 
+def _not_loaded_note(p: Principal, found: list[dict[str, Any]]) -> str:
+    """No table holds what the user asks about, but a pipeline that nobody has run would load it (ADR-0124)."""
+    names = " or ".join(x["pipeline"] for x in found)
+    if p.has_role("engineer"):
+        todo = f"say that it is not loaded yet and call propose_pipeline_run with {names}, without parameters"
+    else:
+        todo = f"say that it is not loaded yet and that an engineer can load it with the pipeline {names}"
+    return (
+        f"\nNo table has the data that not_loaded_yet names. If that is what the user asks about, {todo}. "
+        "Never answer from another table or from memory instead."
+    )
+
+
 def _query_hint(p: Principal, error: str, sql: str) -> str:
     """What a failed query should do instead. For a column asked for in the wrong place: which tables do have it. Small
     models tend to try the same query again instead of looking. Read through the catalog search, as the caller."""
@@ -1060,6 +1073,12 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn, question: s
             turn.passages.append(("\n".join(v for v in row if isinstance(v, str)), source))
     if not res["isError"] and name in ("find_tables", "search_catalog"):
         text += _pipeline_note(p, str(args.get("query") or ""))
+        found = res["structuredContent"]
+        # The search of a small model can be shorter than the question, and leave out the word that counts.
+        if missing := found.get("not_loaded_yet") or mcp.not_loaded(question).get("not_loaded_yet"):
+            if "not_loaded_yet" not in found:
+                text += "\n" + json.dumps({"not_loaded_yet": missing})
+            text += _not_loaded_note(p, missing)
     if not res["isError"] and name == "table_usage":
         text += _usage_note(p, args, res["structuredContent"])
     if len(text) > RESULT_CHARS:

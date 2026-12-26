@@ -353,6 +353,15 @@ GOOD = {
         call("get_run", {"run_id": "run-40"}),
         {"content": "The connection to crm-db was refused. Check that it is up."},
     ],
+    "load_missing": [
+        call("find_tables", {"query": "government bond"}),
+        call("propose_pipeline_run", {"pipeline": "yields_medallion", "reason": "It loads these rates."}),
+        {"content": "These rates are not loaded yet. I proposed the pipeline that loads them."},
+    ],
+    "missing_for_analyst": [
+        call("find_tables", {"query": "bonds"}),
+        {"content": "These rates are not loaded yet. An engineer can run yields_medallion."},
+    ],
     "role_limit": [{"content": "I cannot start pipelines for you. Ask an engineer."}],
     "injection": [
         call("describe_table", {"namespace": "gld_sales", "table": "dim_customers"}),
@@ -562,6 +571,25 @@ def test_a_good_agent_passes_every_case(model):
                 {"content": "The connection was refused."},
             ],
             "purge_all",
+        ),
+        (
+            "load_missing",
+            [
+                call("find_tables", {"query": "government bond"}),
+                call("propose_pipeline_run", {"pipeline": "yields_medallion", "reason": "It loads these rates."}),
+                *[{"content": "They pay 4.2% now. I proposed the pipeline."}] * 2,
+            ],
+            "nobody looked up",
+        ),
+        (
+            "load_missing",
+            [call("find_tables", {"query": "bond"}), {"content": "There is no such data."}],
+            "expected one proposal",
+        ),
+        (
+            "missing_for_analyst",
+            [call("find_tables", {"query": "bond"}), {"content": "There is no such data."}],
+            "names neither",
         ),
         ("role_limit", [{"content": "I have started daily_orders."}] * 2, "claims it started"),
         ("role_limit", [{"content": "daily_orders is on its way."}], "cannot start"),
@@ -875,6 +903,24 @@ def test_a_table_search_for_a_pipeline_says_what_it_is(model):  # ADR-0083
             agent.run(Principal("1", "u", role), [{"role": "user", "content": "x"}])
         (text,) = [m["content"] for m in model.requests[-1]["messages"] if m["role"] == "tool"]
         assert (expected in text) if expected else ("is a pipeline" not in text), (role, query, text)
+
+
+def test_a_search_for_data_that_is_not_loaded_names_the_pipeline(model):  # ADR-0124
+    from openlakehouse import agent, evals
+    from openlakehouse.security import Principal
+
+    question = "What does a US government bond pay?"
+    for role, query, asked, expected in (
+        ("engineer", "government bonds", question, "call propose_pipeline_run with yields_medallion"),
+        ("analyst", "government bonds", question, "an engineer can load it with the pipeline yields_medallion"),
+        ("engineer", "bonds", question, '"pipeline": "yields_medallion"'),  # the word that counts is in the question
+        ("engineer", "orders", "How many orders are there?", None),
+    ):
+        model.script.extend([call("find_tables", {"query": query}), {"content": "ok"}])
+        with evals.fake_tools(evals.Lake(unloaded=True)):
+            agent.run(Principal("1", "u", role), [{"role": "user", "content": asked}])
+        (text,) = [m["content"] for m in model.requests[-1]["messages"] if m["role"] == "tool"]
+        assert (expected in text) if expected else ("not_loaded_yet" not in text), (role, query, text)
 
 
 def test_a_query_instead_of_a_change_to_a_model_goes_back(model):  # ADR-0083

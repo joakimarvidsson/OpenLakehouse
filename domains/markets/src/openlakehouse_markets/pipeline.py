@@ -355,6 +355,7 @@ pipeline = Pipeline(
     "reusable Gold features (returns, volatility, momentum, ranks across currencies). New rates come at about 16:00 "
     "Central European Time on working days.",
     domain="markets",
+    topics=("exchange rate", "currency rate", "fx", "euro rate", "eur usd", "eurusd", "foreign exchange", "ecb"),
     params=[
         Param("days", "integer", 365, "How many days to load, up to the end date"),
         Param("start_date", "date", None, "First day to load, from 1999-01-04. Empty: as many days as above"),

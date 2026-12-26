@@ -73,6 +73,9 @@ class Pipeline:
     validate: Callable[[dict[str, Any]], None] | None = field(default=None, compare=False)
     # Parameters of earlier versions that no longer do anything. A stored schedule may still send them: ignored.
     retired_params: tuple[str, ...] = ()
+    # What people call the data it brings, such as "interest rate". When somebody asks for it before the first run, the
+    # assistant says that this pipeline can load it (ADR-0124). Leave out words that many questions have, as "price".
+    topics: tuple[str, ...] = ()
 
     def resolve_params(self, given: dict[str, Any] | None) -> dict[str, Any]:
         given = {k: v for k, v in (given or {}).items() if k not in self.retired_params}

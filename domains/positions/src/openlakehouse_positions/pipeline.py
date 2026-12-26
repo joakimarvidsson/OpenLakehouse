@@ -263,6 +263,16 @@ pipeline = Pipeline(
     description="Loads the weekly report of the CFTC on who holds US futures, from corn and gold to interest rates and "
     "share indexes, and builds a market dimension and a fact table in Gold.",
     domain="positions",
+    topics=(
+        "futures position",
+        "cot report",
+        "commitments of traders",
+        "cftc",
+        "speculator",
+        "hedge fund",
+        "open interest",
+        "futures market",
+    ),
     params=[
         Param("weeks", "integer", 156, "How many weeks of reports to load, up to the last day"),
         Param("end_date", "date", None, "Last day to load. Empty: today"),

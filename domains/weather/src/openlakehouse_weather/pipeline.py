@@ -330,6 +330,7 @@ pipeline = Pipeline(
     "dimension and a daily fact table in Gold. Load a year once, then schedule it daily with days = 30, because NOAA "
     "is about ten days behind and corrects values later.",
     domain="weather",
+    topics=("weather", "temperature", "rainfall", "rain", "snow", "precipitation", "noaa", "climate"),
     params=[
         Param("days", "integer", 365, "How many days to load, up to the end date"),
         Param("start_date", "date", None, "First day to load. Empty: as many days as above"),

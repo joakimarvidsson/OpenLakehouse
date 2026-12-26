@@ -93,6 +93,13 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "assistant",
+        "Offers to load data that is missing",
+        "implemented",
+        "M9",
+        "When a question is about data that an installed pipeline would load, it proposes that run (ADR-0124)",
+    ),
+    _c(
+        "assistant",
         "Ask from the Home page",
         "implemented",
         "M9",

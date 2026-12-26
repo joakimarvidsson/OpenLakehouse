@@ -12,6 +12,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 ## [1.20.0] - 2026-12-26
 
 ### Added
+- **The assistant offers to load data that is missing** (ADR-0124). Ask what a government bond pays before anybody has loaded interest rates, and it proposes the pipeline
+  that loads them. A pipeline plugin names its `topics` for this. Connected apps get the same from `find_tables` and `search_catalog` as `not_loaded_yet`.
 - **Interest rates** (ADR-0123). The new pipeline **Interest rates: Bronze → Silver → Gold** loads what US government bonds pay on each working day since 1990, from the
   US Treasury. Gold has `gld_yields.dim_maturity`, `gld_yields.fct_rate_day` and `gld_yields.fct_curve_day` with spreads and expected inflation. A dashboard
   **US interest rates** shows it. It needs access to `home.treasury.gov`.

@@ -372,6 +372,19 @@ pipeline = Pipeline(
     "profit, cash flow, assets), and builds a company dimension with state and industry and a fact table in Gold. The "
     "SEC wants to know who asks: set OLH_SEC_CONTACT first.",
     domain="filings",
+    topics=(
+        "the sec",
+        "sec filing",
+        "edgar",
+        "10 k",
+        "annual report",
+        "company filing",
+        "listed company",
+        "public company",
+        "us company",
+        "net income",
+        "free cash flow",
+    ),
     params=[
         Param("years", "integer", 3, "How many years to load, up to the last one"),
         Param("end_year", "integer", None, "Last year to load. Empty: this year"),

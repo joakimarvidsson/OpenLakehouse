@@ -201,6 +201,8 @@ Step 86 (ADR-0122): `agriculture_medallion` loads the USDA's balances of farm go
 `domains/agriculture/tests` (16), e2e `test_37`, weekly `live-data.yml`.
 Step 87 (ADR-0123): `yields_medallion` loads the US Treasury's daily rates (128,301 rates of 19 maturities on 9,251 days on 2026-12-26).
 `domains/yields/tests` (12), e2e `test_38`, weekly `live-data.yml`.
+Step 88 (ADR-0124): the assistant offers to load data that is missing. `test_loadable.py` (23), `test_evals.py`, evaluation cases `load_missing` and
+`missing_for_analyst`.
 
 Release 1.8.0 published 2026-12-26 (tag `v1.8.0`, release run 51869150403).
 Release 1.7.0 published 2026-12-25 (tag `v1.7.0`, release run 51852646896).
