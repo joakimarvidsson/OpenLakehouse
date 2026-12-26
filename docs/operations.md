@@ -355,6 +355,12 @@ no longer delivers" names an indicator that is gone: Gold keeps the last good lo
 load less, set `start_year`. In a closed network, set `OLH_STORMS_URL` to a mirror of the folder and `OLH_EARTHQUAKES_URL` to a mirror of the service. "The storms of 2026 are from 3 states only" says
 that a file is not complete: Gold keeps the last good load. The dashboard template is **Storms and earthquakes**. To start again, delete the tables of `brz_hazards`, `slv_hazards` and `gld_hazards`.
 
+## US counties (ADR-0162)
+**Pipelines, US counties: Bronze → Silver → Gold** fetches four files, 13 MB in all, without a key: two tables from `apps.bea.gov`, the list of people from `www2.census.gov` and the house prices of
+counties from `www.fhfa.gov`. A file that is loaded already is not stored again. The agencies publish once a year: people and house prices in March, income and output in December. In a closed network,
+set `OLH_BEA_URL`, `OLH_CENSUS_URL` and `OLH_FHFA_COUNTIES_URL` to mirrors of the folders. "The figures of the counties, the states and the country do not fit together" says that a file is not complete:
+Gold keeps the last good load. The dashboard template is **US counties**. To start again, delete the tables of `brz_us_counties`, `slv_us_counties` and `gld_us_counties`.
+
 ## Hedge funds and funding markets (ADR-0158)
 **Pipelines, Hedge funds and funding markets: Bronze → Silver → Gold** loads every series from `data.financialresearch.gov`, without a key, in under a minute. Hedge funds are by quarter and come
 about ten weeks after its end, repo by trading day, money market funds by month. Repo numbers are preliminary for about a quarter (`is_final`). In a closed network, set `OLH_FUNDING_URL` to a

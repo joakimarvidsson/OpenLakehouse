@@ -124,6 +124,10 @@ class Settings(BaseSettings):
     complaints_url: str = "https://www.consumerfinance.gov/data-research/consumer-complaints/search/api/v1/"
     # Large economies and forecasts of the OECD (ADR-0159), or a mirror of its service.
     economies_url: str = "https://sdmx.oecd.org/public/rest"
+    # US counties (ADR-0162), or mirrors: the BEA's tables, the Census Bureau's lists of people, the FHFA's prices.
+    bea_url: str = "https://apps.bea.gov/regional/zip"
+    census_url: str = "https://www2.census.gov/programs-surveys/popest/datasets"
+    fhfa_counties_url: str = "https://www.fhfa.gov/hpi/download/annual"
     # Storms in the USA and earthquakes worldwide (ADR-0161), or mirrors of the folder of files and of the service.
     storms_url: str = "https://www.ncei.noaa.gov/pub/data/swdi/stormevents/csvfiles"
     earthquakes_url: str = "https://earthquake.usgs.gov/fdsnws/event/1"

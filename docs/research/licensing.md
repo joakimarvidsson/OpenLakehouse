@@ -184,6 +184,14 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - Not used: FEMA's disaster declarations. Its [terms](https://www.fema.gov/about/openfema/terms-conditions) count every request as consent, which a person has to give.
 - No new dependency: `openlakehouse-hazards` uses `openlakehouse-api` and `httpx`, already in use.
 
+### US counties (2026-12-26, ADR-0162)
+- Income and output: [Bureau of Economic Analysis](https://apps.bea.gov/regional/downloadzip.htm). What is on its site is [in the public domain](https://www.bea.gov/help/faq/147) unless it says
+  otherwise, and it asks for credit. The files need no key; only its API has terms to accept, and it is not used.
+- People: [Census Bureau](https://www2.census.gov/programs-surveys/popest/datasets/), a work of the US government. House prices of counties: [FHFA](https://www.fhfa.gov/data/hpi), as in ADR-0143.
+- Real rows of six years are in the repository for tests (`infra/compose/fixtures/us_counties.zip`).
+- Not used: unemployment by county from the Bureau of Labor Statistics, whose terms a person has to accept.
+- No new dependency: `openlakehouse-counties` uses `openlakehouse-api`, `httpx` and `openpyxl`, already in use.
+
 ### Hedge funds and funding markets (2026-12-26, ADR-0158)
 - Series of the [Hedge Fund Monitor](https://www.financialresearch.gov/hedge-fund-monitor/) and the [Short-term Funding Monitor](https://www.financialresearch.gov/short-term-funding-monitor/)
   of the US Office of Financial Research, an office of the Treasury: works of the US government [without copyright; credit is requested](https://www.financialresearch.gov/legal-notices/), and every

@@ -34,6 +34,7 @@ members = [
     "openlakehouse-complaints",
     "openlakehouse-connectors",
     "openlakehouse-contracts",
+    "openlakehouse-counties",
     "openlakehouse-countries",
     "openlakehouse-crypto",
     "openlakehouse-debt",
@@ -2684,6 +2685,23 @@ requires-dist = [
 ]
 
 [[package]]
+name = "openlakehouse-counties"
+version = "1.32.0"
+source = { editable = "domains/counties" }
+dependencies = [
+    { name = "httpx" },
+    { name = "openlakehouse-api" },
+    { name = "openpyxl" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = "==0.29.0" },
+    { name = "openlakehouse-api", editable = "apps/api" },
+    { name = "openpyxl", specifier = "==3.1.5" },
+]
+
+[[package]]
 name = "openlakehouse-countries"
 version = "1.32.0"
 source = { editable = "domains/countries" }
@@ -3033,6 +3051,7 @@ dev = [
     { name = "openlakehouse-complaints" },
     { name = "openlakehouse-connectors" },
     { name = "openlakehouse-contracts" },
+    { name = "openlakehouse-counties" },
     { name = "openlakehouse-countries" },
     { name = "openlakehouse-crypto" },
     { name = "openlakehouse-debt" },
@@ -3071,6 +3090,7 @@ dev = [
     { name = "openlakehouse-complaints", editable = "domains/complaints" },
     { name = "openlakehouse-connectors", editable = "packages/connectors" },
     { name = "openlakehouse-contracts", editable = "domains/contracts" },
+    { name = "openlakehouse-counties", editable = "domains/counties" },
     { name = "openlakehouse-countries", editable = "domains/countries" },
     { name = "openlakehouse-crypto", editable = "domains/crypto" },
     { name = "openlakehouse-debt", editable = "domains/debt" },
