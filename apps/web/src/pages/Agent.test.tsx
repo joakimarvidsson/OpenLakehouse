@@ -357,6 +357,20 @@ describe("Assistant (workspace agent)", () => {
   it.each([
     {
       proposal: {
+        kind: "notebook",
+        project: "sales",
+        name: "new-orders",
+        title: "New orders",
+        steps: [{ title: "Orders", text: "How many there are.", sql: "SELECT 1 AS n", chart: { type: "kpi", y: ["n"] } }],
+        source: "import marimo",
+      },
+      shown: "Orders (kpi)",
+      button: "Create notebook",
+      request: ["POST", "/api/notebooks/sales"],
+      body: { name: "new-orders", source: "import marimo" },
+    },
+    {
+      proposal: {
         kind: "schedule",
         name: "Daily orders",
         pipeline: "daily_orders",

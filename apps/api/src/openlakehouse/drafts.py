@@ -140,12 +140,38 @@ def check_model(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
     return {"project": project, "name": name, "sql": sql, "description": _line(args.get("description"), 1000)}
 
 
+def lost_columns(
+    p: Principal, current: dict[str, Any], sql: str, unique_key: list[str], tests: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """The columns that new SQL takes away from a model (an entry of list_models), the data tests that need them, and
+    what else uses them (ADR-0068)."""
+    from . import suggest_tests
+
+    before, after = current["output_columns"], suggest_tests.output_columns(sql)
+    removed = [c for c in before if c not in after] if before is not None and after is not None else []
+    used_by: list[dict[str, Any]] = []
+    if removed:
+        ns, table = current["table"].split(".", 1)
+        gone = {c.lower() for c in removed}
+        for u in _tool(p, "table_usage", {"namespace": ns, "table": table})["used_by"]:
+            hit = None if u["columns"] is None else [c for c in u["columns"] if c.lower() in gone]
+            if hit is None or hit:
+                used_by.append({**u, "columns": hit})
+    lost = [c for c in unique_key if c in removed]
+    if lost:
+        raise ValueError(f"the model is incremental and its unique key needs the column(s) {lost}")
+    return {
+        "removed_columns": removed,
+        "broken_tests": [t for t in tests if t.get("column") in removed],
+        "used_by": used_by,
+    }
+
+
 def check_model_edit(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
     """New SQL for an existing model (ADR-0061), checked the way ``PUT /projects/{project}/models/{name}`` will.
 
     The result carries the current SQL for the diff, the columns and data tests the edit would break, and what else uses
     those columns (ADR-0068)."""
-    from . import suggest_tests
     from . import transform as tf
 
     project, name = str(args.get("project") or "").strip(), str(args.get("name") or "").strip()
@@ -172,28 +198,13 @@ def check_model_edit(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
         for m in models.values()
     ]
     _check_plans(p, tf.plan(defs), name, models)
-    before, after = current["output_columns"], suggest_tests.output_columns(sql)
-    removed = [c for c in before if c not in after] if before is not None and after is not None else []
-    used_by: list[dict[str, Any]] = []
-    if removed:
-        ns, table = current["table"].split(".", 1)
-        gone = {c.lower() for c in removed}
-        for u in _tool(p, "table_usage", {"namespace": ns, "table": table})["used_by"]:
-            hit = None if u["columns"] is None else [c for c in u["columns"] if c.lower() in gone]
-            if hit is None or hit:
-                used_by.append({**u, "columns": hit})
-    lost = [c for c in current["unique_key"] if c in removed]
-    if lost:
-        raise ValueError(f"the model is incremental and its unique key needs the column(s) {lost}")
     return {
         "project": project,
         "name": name,
         "sql": sql,
         "base_sql": current["sql"],
         "summary": _line(args.get("summary"), 300),
-        "removed_columns": removed,
-        "broken_tests": [t for t in current["tests"] if t.get("column") in removed],
-        "used_by": used_by,
+        **lost_columns(p, current, sql, current["unique_key"], current["tests"]),
     }
 
 
@@ -214,11 +225,18 @@ def _chart_fields(chart: str, x: Any, y: Any, columns: list[dict[str, Any]]) -> 
     return x, y
 
 
-def _widget(p: Principal, w: Any, base: dict[str, Any] | None = None, own_y: bool = True) -> dict[str, Any]:
+def _widget(
+    p: Principal,
+    w: Any,
+    base: dict[str, Any] | None = None,
+    own_y: bool = True,
+    types: dict[str, str] | None = None,
+) -> dict[str, Any]:
     """One checked widget. Raises ValueError with what to fix. No row values are returned to the model.
 
     ``base``: the chart settings to start from when changing a widget, so its series, aggregation and stacking stay.
-    ``own_y``: the draft names its value fields, so a wrong one goes back instead of being filled in."""
+    ``own_y``: the draft names its value fields, so a wrong one goes back instead of being filled in.
+    ``types``: filled with the type of each column of the result."""
     from pydantic import ValidationError
 
     from .dashboards import ChartSpec, check_widget_sql
@@ -232,6 +250,8 @@ def _widget(p: Principal, w: Any, base: dict[str, Any] | None = None, own_y: boo
     check_widget_sql(sql, "duckdb", "read", set())
     found = _tool(p, "run_sql", {"sql": sql, "limit": 1})["columns"]
     columns = [c["name"] for c in found]
+    if types is not None:
+        types.update({c["name"]: str(c.get("type") or "") for c in found})
     kind, x, y = w.get("chart") or "table", w.get("x"), w.get("y") or []
     x = x[0] if isinstance(x, list) and len(x) == 1 else x  # y is a list, so models make x one too
     y = [y] if isinstance(y, str) else y

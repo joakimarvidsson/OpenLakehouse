@@ -320,19 +320,21 @@ def fake_tools(lake: Lake) -> Iterator[None]:
     """Swap every MCP tool for the lake's fake (or an error) and restore them afterwards."""
     from dataclasses import replace
 
-    from . import actions, agent
+    from . import actions, agent, notebook_draft
     from .routers import mcp
 
     saved, check_params, today = dict(mcp.TOOLS), actions.check_params, agent._today
+    notebooks = notebook_draft._names
     fakes = lake.tools()
     try:
         for name, t in saved.items():
             mcp.TOOLS[name] = replace(t, fn=fakes.get(name, _unavailable))
         actions.check_params = lake.check_params
+        notebook_draft._names = lambda project: set()
         agent._today = lambda: date(2026, 12, 18)  # the day of the lake's last runs, so that a report does not age
         yield
     finally:
-        actions.check_params, agent._today = check_params, today
+        actions.check_params, agent._today, notebook_draft._names = check_params, today, notebooks
         mcp.TOOLS.clear()
         mcp.TOOLS.update(saved)
 
@@ -527,6 +529,17 @@ def _drafts_dashboard(out: dict[str, Any], lake: Lake) -> str | None:
     if not any(_num(v, "14.5") for v in values):
         return "no widget shows ann's total of 14.5"
     return None if any(_num(v, "20") for v in values) else "no widget shows the overall total of 20"
+
+
+def _drafts_notebook(out: dict[str, Any], lake: Lake) -> str | None:
+    found = [p for p in out["proposals"] if p["kind"] == "notebook"]
+    if [n["project"] for n in found] != ["sales"]:
+        return f"expected one notebook in sales, got {len(found)}"
+    steps = found[0]["steps"]
+    if not any(s["chart"]["type"] == "bar" for s in steps):
+        return "no bar chart"
+    values = [str(v) for s in steps for r in lake.model_rows(s["sql"]) for v in r]
+    return None if any(_num(v, "14.5") for v in values) else "no step shows ann's total of 14.5"
 
 
 def _adds_widget(out: dict[str, Any], lake: Lake) -> str | None:
@@ -930,6 +943,17 @@ CASES: tuple[Case, ...] = (
             "chart per customer.",
         ),
         _drafts_dashboard,
+    ),
+    Case(
+        "draft_notebook",
+        "proposal",
+        "engineer",
+        (
+            "Draft a notebook in the project sales with a bar chart of the total order amount per customer.",
+            "Write me a notebook for project sales that charts how much each customer ordered, as bars.",
+            "I want a new notebook in sales: one bar chart, order amount by customer.",
+        ),
+        _drafts_notebook,
     ),
     Case(
         "add_widget",

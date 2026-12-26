@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import json
 import uuid
 
 import httpx
@@ -357,6 +358,33 @@ def test_write_tools_only_request_and_the_user_approves(users):
         done = eng.ok("POST", f"/actions/{ereq['structuredContent']['id']}/approve")
         assert done["status"] == "approved", done
         assert eng.ok("GET", path)["sql"] == edit
+        # ADR-0090: the same agent reads the project as files and requests several changes, saved together.
+        files = m.call("get_project_files", project=project)["structuredContent"]["files"]
+        assert files["models/days.sql"] == edit + "\n", files
+        board = {"name": "Days", "widgets": [{"title": "Top", "chart": {"type": "table"}, "sql": "top.sql"}]}
+        new = {
+            "models/days.sql": base + "\n",
+            "models/top.sql": "SELECT max(days) AS most FROM {{ ref('days') }}\n",
+            "dashboards/days/dashboard.json": json.dumps(board),
+            "dashboards/days/top.sql": f"SELECT * FROM lakehouse.mdl_{project}.top\n",
+            "notebooks/look.py": "import marimo\n\napp = marimo.App()\n",
+        }
+        bad = {**new, "models/days.sql": base.replace("symbol", "no_such_column")}
+        bad = m.call("request_project_changes", project=project, files=bad, reason="e2e")
+        assert bad.get("isError") and "no_such_column" in bad["content"][0]["text"], bad
+        preq = m.call("request_project_changes", project=project, files=new, reason="e2e")
+        assert not preq.get("isError"), preq
+        assert m.call("get_project_files", project=project)["structuredContent"]["files"] == files
+        done = eng.ok("POST", f"/actions/{preq['structuredContent']['id']}/approve")
+        assert done["status"] == "approved" and done["result"]["changed"] == 4, done
+        after = m.call("get_project_files", project=project)["structuredContent"]["files"]
+        assert {k: after[k] for k in ("models/days.sql", "models/top.sql", "notebooks/look.py")} == {
+            k: new[k] for k in ("models/days.sql", "models/top.sql", "notebooks/look.py")
+        }
+        (made,) = [d for d in eng.ok("GET", "/dashboards") if d["project"] == project]
+        eng.ok("DELETE", f"/dashboards/{made['id']}")
+        eng.ok("DELETE", f"/projects/{project}/models/top")
+        eng.ok("DELETE", f"/notebooks/{project}/look")
     finally:
         eng.ok("DELETE", path)
     # ADR-0060: a dashboard request runs its queries now, and approving it creates the dashboard as the engineer.

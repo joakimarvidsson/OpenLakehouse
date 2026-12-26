@@ -1070,6 +1070,14 @@ export type AgentProposal =
       /** Current text of what changes, by column; "" is the table itself. */
       base: Record<string, string>;
     }
+  | {
+      kind: "notebook";
+      project: string;
+      name: string;
+      title: string;
+      steps: { title: string; text: string; sql: string; chart: ChartSpec }[];
+      source: string;
+    }
   | { kind: "dashboard"; name: string; description: string; widgets: (WidgetIn & { sql: string })[] };
 
 /** A note the user saved for the workspace agent (ADR-0057). */
@@ -1214,7 +1222,7 @@ export interface OAuthAuthorizeCheck {
 /** A change a connected app asked for through an MCP write tool (ADR-0052). */
 export interface ActionRequest {
   id: string;
-  kind: "pipeline_run" | "table_docs" | "schedule" | "model_tests" | "sql_model" | "model_edit" | "dashboard";
+  kind: "pipeline_run" | "table_docs" | "schedule" | "model_tests" | "sql_model" | "model_edit" | "dashboard" | "project_files";
   client: string;
   requester: string;
   payload: Record<string, unknown>;

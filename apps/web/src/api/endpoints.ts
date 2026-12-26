@@ -301,7 +301,7 @@ export const api = {
   notebookTemplates: () => request<NotebookTemplate[]>("/notebook-templates"),
   notebooks: (project: string) => request<NotebookFile[]>(`/notebooks/${enc(project)}`),
   notebook: (project: string, name: string) => request<NotebookDetail>(`/notebooks/${enc(project)}/${enc(name)}`),
-  createNotebook: (project: string, body: { name: string; template?: string }) =>
+  createNotebook: (project: string, body: { name: string; template?: string; source?: string }) =>
     request<NotebookFile>(`/notebooks/${enc(project)}`, { method: "POST", body }),
   renameNotebook: (project: string, name: string, to: string) =>
     request<NotebookFile>(`/notebooks/${enc(project)}/${enc(name)}/rename`, { method: "POST", body: { to } }),
@@ -361,6 +361,7 @@ export const api = {
   oauthCheck: (params: Record<string, string>) => request<OAuthAuthorizeCheck>("/oauth/authorize", { query: params }),
   oauthDecide: (params: Record<string, string>, approve: boolean) =>
     request<{ redirect: string }>("/oauth/authorize", { method: "POST", body: { params, approve } }),
+  waitingActions: () => request<{ count: number }>("/actions/waiting"),
   actions: (status?: ActionRequest["status"]) => request<ActionRequest[]>("/actions", { query: { status } }),
   approveAction: (id: string, alwaysAllow = false) =>
     request<ActionRequest>(`/actions/${enc(id)}/approve`, { method: "POST", body: alwaysAllow ? { always_allow: true } : undefined }),

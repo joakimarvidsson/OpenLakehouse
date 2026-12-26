@@ -3,6 +3,8 @@ checked when made, nothing happens until the requester approves in the workspace
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 import pyarrow as pa
 import pytest
 from fastapi.testclient import TestClient
@@ -255,6 +257,39 @@ def test_pending_requests_are_capped(env, monkeypatch):
     assert r["isError"] and "waiting for approval" in r["content"][0]["text"]
 
 
+def test_waiting_requests_are_counted_and_never_hidden_behind_newer_ones(env):
+    from openlakehouse.db import ActionRequest, session_scope
+
+    c = env["client"]
+
+    def count(user="ana"):
+        return c.get("/api/actions/waiting", headers=auth(env, user)).json()["count"]
+
+    tok = connect(env)
+    first = _run_req(env, tok)
+    assert (count(), count("eve")) == (1, 0)
+    with session_scope() as db:
+        old = db.get(ActionRequest, first["id"])
+        for _ in range(60):  # such as runs that a rule approved
+            db.add(
+                ActionRequest(
+                    requester_id=old.requester_id,
+                    requester="ana",
+                    client="x",
+                    kind="pipeline_run",
+                    status="approved",
+                    expires_at=old.expires_at,
+                )
+            )
+        db.commit()
+    assert [r["id"] for r in c.get("/api/actions?status=pending", headers=auth(env)).json()] == [first["id"]]
+    with session_scope() as db:
+        db.get(ActionRequest, first["id"]).expires_at -= timedelta(days=30)
+        db.commit()
+    assert count() == 0
+    assert [r["id"] for r in c.get("/api/actions?status=expired", headers=auth(env)).json()] == [first["id"]]
+
+
 # ---- more request kinds (ADR-0054) -----------------------------------------------------------------------------------
 
 
@@ -313,7 +348,7 @@ def test_schedule_requests_are_checked_when_made(env, args, msg):
     assert env["client"].get("/api/actions", headers=auth(env)).json() == []
 
 
-def _model(tests=None):
+def _model(tests=None, namespace="gld_markets"):
     from openlakehouse.db import Project, SqlModel, session_scope
 
     with session_scope() as db:
@@ -324,7 +359,7 @@ def _model(tests=None):
             SqlModel(
                 project_id=proj.id,
                 name="daily_close",
-                namespace="gld_markets",
+                namespace=namespace,
                 sql="SELECT symbol, close_usd FROM lakehouse.slv_markets.prices",
                 tests=tests or [{"type": "not_null", "column": "symbol", "warn_only": False}],
                 created_by="x",
