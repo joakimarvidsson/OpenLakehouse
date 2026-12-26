@@ -77,20 +77,13 @@ def test_a_valid_submit_request_is_still_refused_while_off(flag):
 
 @pytest.mark.parametrize(
     "params",
-    [
-        {"n_stocks": 1},
-        {"n_eras": 1},
-        {"n_eras": 5, "n_live_eras": 4},
-        {"n_features": 0},
-        {"n_stocks": 5000, "n_eras": 2000},
-        {"unknown": 1},
-    ],
+    [{"dates": 0}, {"dates": 1001}, {"version": "../v6"}, {"version": ""}, {"feature_set": "a b"}, {"unknown": 1}],
 )
 def test_medallion_refuses_out_of_bounds_parameters(params):
     with pytest.raises(ValueError):
         medallion_mod.medallion.resolve_params(params)
 
 
-def test_medallion_defaults_are_valid():
-    resolved = medallion_mod.medallion.resolve_params({})
-    assert resolved["n_stocks"] == 60 and resolved["inject_errors"] is True
+def test_a_schedule_from_before_1_19_still_works():
+    old = {"n_stocks": 60, "n_eras": 60, "n_live_eras": 4, "n_features": 20, "seed": 42, "inject_errors": True}
+    assert medallion_mod.medallion.resolve_params(old) == {"dates": 52, "feature_set": "small", "version": "v6.0"}

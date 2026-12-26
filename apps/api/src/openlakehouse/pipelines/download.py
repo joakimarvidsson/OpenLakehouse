@@ -18,6 +18,33 @@ def client(transport: httpx.BaseTransport | None = None, headers: dict[str, str]
     return httpx.Client(timeout=httpx.Timeout(120, connect=15), transport=transport, headers=headers)
 
 
+def ask(
+    http: httpx.Client,
+    url: str,
+    what: str,
+    wait_s: float = 1.0,
+    expected: tuple[int, ...] = (200,),
+    question: dict[str, Any] | None = None,
+    **options: Any,
+) -> httpx.Response:
+    """An answer with one of the ``expected`` status codes. ``what`` names the service in the message of an error. A
+    ``question`` goes as JSON in the body."""
+    problem = ""
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            r = http.request("GET" if question is None else "POST", url, json=question, **options)
+            if r.status_code in expected:
+                return r
+            problem = f"HTTP {r.status_code}: {r.text[:300]}"
+            if r.status_code != 429 and r.status_code < 500:
+                break
+        except httpx.TransportError as e:
+            problem = f"{type(e).__name__}: {e}"
+        if attempt < ATTEMPTS:
+            time.sleep(wait_s * 2**attempt)
+    raise SourceError(f"{what} at {httpx.URL(url).host} did not answer: {problem}")
+
+
 def get_text(
     http: httpx.Client,
     url: str,
@@ -27,21 +54,7 @@ def get_text(
     missing: str | None = None,
     question: dict[str, Any] | None = None,
 ) -> str:
-    """The body of the answer. ``what`` names the service in the message of an error, and ``missing`` is the answer when
-    the service has nothing at this address (404), where that is no error. A ``question`` goes as JSON in the body."""
-    problem = ""
-    for attempt in range(1, ATTEMPTS + 1):
-        try:
-            r = http.post(url, json=question) if question is not None else http.get(url, params=params)
-            if r.status_code == 200:
-                return r.text
-            if r.status_code == 404 and missing is not None:
-                return missing
-            problem = f"HTTP {r.status_code}: {r.text[:300]}"
-            if r.status_code != 429 and r.status_code < 500:
-                break
-        except httpx.TransportError as e:
-            problem = f"{type(e).__name__}: {e}"
-        if attempt < ATTEMPTS:
-            time.sleep(wait_s * 2**attempt)
-    raise SourceError(f"{what} at {httpx.URL(url).host} did not answer: {problem}")
+    """The body of the answer. ``missing`` is the answer when the service has nothing at this address (404), where that
+    is no error."""
+    r = ask(http, url, what, wait_s, (200,) if missing is None else (200, 404), question, params=params)
+    return missing if r.status_code == 404 and missing is not None else r.text

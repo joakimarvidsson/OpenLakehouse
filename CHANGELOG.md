@@ -19,6 +19,12 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   Hyperliquid. Gold has `gld_crypto.dim_coin` and `gld_crypto.fct_coin_day` with returns, volatility and funding. A dashboard **Crypto overview** shows it. It
   only reads public data: no key, no wallet, no orders. It needs access to `api.hyperliquid.xyz`.
 
+### Changed
+- **The Numerai pipeline loads the real tournament data** (ADR-0119): the newest 52 dates of version 6.0, downloaded by your installation, instead of generated rows. **Its first
+  run removes the generated rows** from the Numerai tables; their earlier snapshots stay until they expire. `era` is now the date and `id` is Numerai's ticker. Tables
+  and schedules keep their names. Train models again that learned from the generated rows. Numerai's terms apply to you. Submissions stay refused. It needs access
+  to `api-tournament.numer.ai` and the file store that it points to.
+
 ## [1.18.0] - 2026-12-26
 
 ### Added

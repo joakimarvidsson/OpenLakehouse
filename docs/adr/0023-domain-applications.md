@@ -1,6 +1,6 @@
 # 0023. Domain applications: Numerai Classic on synthetic data, submissions refused by default
 
-- Status: Accepted
+- Status: Accepted; ADR-0119 replaces the made-up rows of points 2 and 3 with Numerai's own data
 - Date: 2026-10-20
 - Refines: ADR-0013 (pipeline plugins), ADR-0011 (Pandera contracts), ADR-0022 (training and batch inference),
   ADR-0014 (catalog-enforced access). Financial safety gates in `ACCEPTANCE.md` apply from this milestone.

@@ -8,31 +8,29 @@ from __future__ import annotations
 
 from openlakehouse.quality import pa
 
-from .synthetic import DATA_TYPES
-
-ERA_PATTERN = r"^[0-9]{4}$"
-ID_PATTERN = r"^[A-Za-z0-9_.\-]{1,64}$"
+DATA_TYPES = ("train", "validation", "live")
+ERA_PATTERN = r"^\d{4}-\d{2}-\d{2}$"
 
 
-def _columns(names: list[str], feature_nullable: bool) -> dict:
-    cols = {
-        "id": pa.Column(str, [pa.Check.str_matches(ID_PATTERN)], nullable=False),
+def _columns(names: list[str], feature_check: pa.Check | None) -> dict:
+    return {
+        "id": pa.Column(str, pa.Check.str_length(1, 64), nullable=False),
         "era": pa.Column(str, [pa.Check.str_matches(ERA_PATTERN)], nullable=False),
         "data_type": pa.Column(str, pa.Check.isin(list(DATA_TYPES)), nullable=False),
         "target": pa.Column(float, pa.Check.in_range(0, 1), nullable=True),
+        **{f: pa.Column(float, feature_check, nullable=True) for f in names},
     }
-    for f in names:
-        cols[f] = pa.Column(float, pa.Check.in_range(0, 1), nullable=feature_nullable)
-    return cols
 
 
 def silver_contract(names: list[str]) -> pa.DataFrameSchema:
-    """Clean tournament rows: features in [0, 1], label in [0, 1] only on labelled eras, one row per (id, era)."""
+    """Clean tournament rows: a label in [0, 1] or none, never one on a live row, and one row per (id, era)."""
     return pa.DataFrameSchema(
-        _columns(names, feature_nullable=False),
+        _columns(names, None),
         unique=["id", "era"],
         checks=[
-            pa.Check(lambda df: (df["data_type"] == "live") | df["target"].notna(), name="labelled rows have a target"),
+            pa.Check(
+                lambda df: (df["data_type"] != "train") | df["target"].notna(), name="training rows have a target"
+            ),
             pa.Check(lambda df: (df["data_type"] != "live") | df["target"].isna(), name="live rows have no target"),
         ],
     )
@@ -40,4 +38,4 @@ def silver_contract(names: list[str]) -> pa.DataFrameSchema:
 
 def gold_contract(names: list[str]) -> pa.DataFrameSchema:
     """Feature table: every feature is a per-era rank in [0, 1]; one row per (id, era)."""
-    return pa.DataFrameSchema(_columns(names, feature_nullable=False), unique=["id", "era"])
+    return pa.DataFrameSchema(_columns(names, pa.Check.in_range(0, 1)), unique=["id", "era"])

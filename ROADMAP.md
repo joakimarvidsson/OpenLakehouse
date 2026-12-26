@@ -66,7 +66,7 @@ torch build, GPU reservation). Remaining: an online feature store.
 
 ## M5 — Domain applications 🟡
 Done (ADR-0023): Numerai Classic plugin (`domains/numerai`) on synthetic Numerai-shaped data: `numerai_medallion` (Bronze, Silver with quarantine and Pandera contract, per-era rank features in Gold), training and batch scoring through the M4 pipelines, and `numerai_submit` refused on every path (flag `OLH_NUMERAI_SUBMISSIONS_ENABLED` off by default; no upload client). Tests: `tests/e2e/test_11_domains.py`, `tests/browser/test_domains.py`, `domains/numerai/tests`. Accepted lite and full on 2026-10-20.
-Remaining (follow-ups): Signals; Crypto (analytics only, no trading or wallet access); markets research beyond the reference pipeline; Numerai live ingestion with user-supplied credentials via the connector credential store (not started; needs a licence and terms review first).
+Remaining (follow-ups): Signals; Crypto (analytics only, no trading or wallet access); markets research beyond the reference pipeline.
 
 ## M6 — Governance and operations 🟡
 Part 1 (ADR-0024) done: service accounts and API tokens (hashed, role-capped, expiring, revocable, audited); a TLS
@@ -159,7 +159,7 @@ Done (ADR-0071): failed runs explained without asking. Tests: `test_failures.py`
 Done (ADR-0072): failing pipelines in one list. Tests: `test_failing_pipelines.py`, `FailingPipelines.test.tsx`.
 Done (ADR-0073): fixes for failed SQL models. Tests: `test_agent_models.py`, `RunDetail.test.tsx`.
 Done (ADR-0096): the assistant suggests metrics for a table. Tests: `test_metric_defs.py`, `Metrics.test.tsx`, e2e `test_17`.
-Next: Numerai data that each installation downloads itself, instead of generated rows.
+Done (ADR-0119): Numerai's real tournament data, downloaded by each installation. Tests: `domains/numerai/tests`, e2e `test_11`.
 Done (ADR-0118): daily prices and funding of crypto futures. Tests: `domains/crypto/tests`, e2e `test_34`, weekly `live-data.yml`.
 Done (ADR-0117): real yearly figures of US companies from the SEC. Tests: `domains/filings/tests`, e2e `test_33`, weekly `live-data.yml`.
 Done (ADR-0116): real exchange rates instead of generated market prices. Tests: `domains/markets/tests`, e2e `test_01`, weekly `live-data.yml`.

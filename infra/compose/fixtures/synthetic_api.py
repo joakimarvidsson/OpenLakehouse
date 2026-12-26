@@ -12,6 +12,7 @@ Serves the same 250 generated records through several pagination styles plus two
   /sec/api/xbrl/frames/us-gaap/Assets/USD/CY2025Q4I.json, /sec/submissions/CIK0000320193.json
                                         real figures of 13 companies, recorded in sec_filings.json (ADR-0117)
   POST /hyperliquid                     coins, candles and funding rates, a few written by hand (ADR-0118)
+  POST /numerai, /numerai-files/v6.0/   Numerai's API and files, a few rows written by hand (ADR-0119)
   /files/items.csv, /files/items.jsonl  the first 120 records as files
 """
 
@@ -28,6 +29,7 @@ N = 250
 NOAA = Path(__file__).with_name("noaa_daily.csv")
 ECB = Path(__file__).with_name("ecb_rates.csv")
 SEC = Path(__file__).with_name("sec_filings.json")
+NUMERAI = Path(__file__).with_name("numerai_example.json")
 HYPERLIQUID = Path(__file__).with_name("hyperliquid_example.json")
 CATEGORIES = ("alpha", "beta", "gamma", "delta")
 
@@ -62,9 +64,12 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, json.dumps(obj).encode(), headers=headers)
 
     def do_POST(self):  # noqa: N802
+        ask = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if urlparse(self.path).path == "/numerai":
+            name = ask["variables"]["filename"]
+            return self._json({"data": {"dataset": f"http://{self.headers['Host']}/numerai-files/{name}"}})
         if urlparse(self.path).path != "/hyperliquid":
             return self._send(404, b"not found", "text/plain")
-        ask = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         known, req = json.loads(HYPERLIQUID.read_text()), ask.get("req", ask)
 
         def of_coin(rows, name, time):
@@ -116,6 +121,20 @@ class Handler(BaseHTTPRequestHandler):
             wanted = u.path.split(".")[1].split("+")
             hit = [r for r in rows if r[:3] in wanted and q["startPeriod"] <= r[8:18] <= q["endPeriod"]]
             return self._send(200, "".join([head, *hit] if hit else []).encode(), "text/csv")
+        if u.path.startswith("/numerai-files/v6.0/"):
+            known, name = json.loads(NUMERAI.read_text()), u.path.rsplit("/", 1)[1]
+            if name == "features.json":
+                return self._json(known["features"])
+            body = bytes.fromhex(known["files"][name.removesuffix(".parquet")])
+            first, last = self.headers["Range"].removeprefix("bytes=").split("-")
+            start = int(first) if first else max(0, len(body) - int(last))
+            end = min(int(last) + 1, len(body)) if first and last else len(body)
+            self.send_response(206)
+            self.send_header("Content-Range", f"bytes {start}-{end - 1}/{len(body)}")
+            self.send_header("Content-Length", str(end - start))
+            self.end_headers()
+            self.wfile.write(body[start:end])
+            return None
         if u.path.startswith("/sec/"):
             known = json.loads(SEC.read_text())
             name = u.path.removesuffix(".json")
