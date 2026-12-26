@@ -24,8 +24,9 @@ import re
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeVar
 
 import duckdb
 
@@ -37,6 +38,7 @@ if TYPE_CHECKING:
     from ..security import Principal
 
 log = logging.getLogger(__name__)
+T = TypeVar("T")
 
 CATALOG_ALIAS = "lakehouse"
 
@@ -265,6 +267,9 @@ class QueryService:
     """Process-wide registry of engines and running queries."""
 
     RECYCLE_S = 20 * 60
+    # DuckDB remembers which schemas the catalog has. An answer that a table does not exist counts only when it comes
+    # from an engine that is younger than this.
+    FRESH_S = 3
     # Per-caller engines (ADR-0035) are kept for the most recently active callers only.
     MAX_USER_ENGINES = 16
 
@@ -308,6 +313,29 @@ class QueryService:
             return self._user_engine(principal, access, environment)
         return self._engine(access, environment)
 
+    def _renew(self, old: _Engine) -> bool:
+        """Let go of an engine that may not know the newest schemas. Not of one that was just opened: its answer is
+        right, and queries with a wrong name must not open one engine after the other."""
+        with self._lock:
+            for engines in (self._engines, self._user_engines):
+                for key in [k for k, eng in engines.items() if eng is old]:
+                    if time.time() - old.created < self.FRESH_S:
+                        return False
+                    del engines[key]
+                    return True
+        return False
+
+    def _ask(self, ask: Callable[[_Engine], T], access: Access, environment: str, principal: Principal | None) -> T:
+        """Ask an engine. When it does not know a name, ask a new one once: a pipeline may have made the table a moment
+        ago. Names are looked up before anything runs, so nothing runs twice."""
+        engine = self._for(access, environment, principal)
+        try:
+            return ask(engine)
+        except duckdb.CatalogException as e:
+            if "does not exist" not in str(e) or not self._renew(engine):
+                raise
+        return ask(self._for(access, environment, principal))
+
     def forget_owner(self, owner_id: str) -> None:
         with self._lock:
             for key in [k for k in self._user_engines if k[0] == owner_id]:
@@ -318,11 +346,23 @@ class QueryService:
             self._engines.clear()
             self._user_engines.clear()
 
-    def cursor(
-        self, access: Access, environment: str = "prod", principal: Principal | None = None
-    ) -> duckdb.DuckDBPyConnection:
-        """A raw cursor for trusted internal callers (pipelines, profiling). Not exposed to users."""
-        return self._for(access, environment, principal).cursor()
+    def use(
+        self,
+        fn: Callable[[duckdb.DuckDBPyConnection], T],
+        access: Access,
+        environment: str = "prod",
+        principal: Principal | None = None,
+    ) -> T:
+        """Call ``fn`` with a raw cursor, for trusted internal callers (pipelines, profiling). Not exposed to users."""
+
+        def ask(engine: _Engine) -> T:
+            cur = engine.cursor()
+            try:
+                return fn(cur)
+            finally:
+                cur.close()
+
+        return self._ask(ask, access, environment, principal)
 
     def execute(
         self,
@@ -344,23 +384,26 @@ class QueryService:
             f"duckdb {stype}", query_id=qid, statement_type=stype, access=access, environment=environment
         ) as sp:
             sp.set_attribute("db.system.name", "duckdb")
-            result = self._execute(sql, qid, stype, access, limit, timeout_s, params, environment, principal)
+            result = self._ask(
+                lambda engine: self._execute(engine, sql, qid, stype, limit, timeout_s, params),
+                access,
+                environment,
+                principal,
+            )
             tracing.set_attrs(sp, rows=result.row_count, truncated=result.truncated)
             return result
 
     def _execute(
         self,
+        engine: _Engine,
         sql: str,
         qid: str,
         stype: str,
-        access: Access,
         limit: int,
         timeout_s: int | None,
         params: dict[str, Any] | None,
-        environment: str,
-        principal: Principal | None,
     ) -> QueryResult:
-        cur = self._for(access, environment, principal).cursor()
+        cur = engine.cursor()
         timer = threading.Timer(timeout_s or get_settings().query_timeout_s, cur.interrupt)
         with self._lock:
             self._running[qid] = cur
@@ -436,11 +479,8 @@ class QueryService:
         stype = check_allowed(sql, access)
         if stype != "select":
             raise SqlRejected("Only SELECT statements can be exported")
-        cur = self._for(access, environment, principal).cursor()
-        try:
-            return cur.sql(f"SELECT * FROM ({sql}) LIMIT {int(max_rows)}").to_arrow_table()
-        finally:
-            cur.close()
+        limited = f"SELECT * FROM ({sql}) LIMIT {int(max_rows)}"
+        return self.use(lambda cur: cur.sql(limited).to_arrow_table(), access, environment, principal)
 
     def cancel(self, query_id: str) -> bool:
         with self._lock:

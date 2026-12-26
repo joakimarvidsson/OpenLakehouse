@@ -23,6 +23,10 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   industrial production of 38 European countries, the EU and the euro area from Eurostat. Gold has the location dimension `gld_europe.dim_country`, `gld_europe.dim_indicator`,
   `gld_europe.fct_indicator_month` and `gld_europe.fct_country_month`. A dashboard **European economies** shows them. It needs access to `ec.europa.eu`.
 
+### Fixed
+- A dashboard that somebody opened before its data was loaded said for up to 20 minutes that the table does not exist, also after the pipeline had made it. The same could
+  happen in the SQL editor and to a pipeline. An unknown name is now looked up a second time with a new connection.
+
 ## [1.21.0] - 2026-12-26
 
 ### Added

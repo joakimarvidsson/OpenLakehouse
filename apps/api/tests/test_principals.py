@@ -233,3 +233,39 @@ def test_admin_lists_principals_without_secrets(polaris):
     (row,) = r.json()
     assert row["principal"] == "olh_u_u1" and row["principal_roles"] == ["olh_readers", "olh_writers"]
     assert "secret" not in r.text
+
+
+def test_a_table_that_was_just_made_is_found(monkeypatch):
+    """DuckDB remembers that a schema is not there. Somebody opens a dashboard, loads its data, and opens it again."""
+    import duckdb
+    from openlakehouse.lakehouse import query
+
+    schemas, opened = [], []
+
+    def open_engine(self):
+        self.con = duckdb.connect()
+        self.con.execute("ATTACH ':memory:' AS lakehouse")
+        for name in schemas:
+            self.con.execute(f"CREATE SCHEMA lakehouse.{name}")
+            self.con.execute(f"CREATE TABLE lakehouse.{name}.t AS SELECT 7 AS n")
+        opened.append(self)
+
+    monkeypatch.setattr(query._Engine, "open", open_engine)
+    svc = query.QueryService()
+    ask = "SELECT n FROM lakehouse.gld_new.t"
+    uses = (
+        lambda: svc.execute(ask, "read", 10).rows,
+        lambda: svc.use(lambda cur: cur.execute(ask).fetchall(), "read"),
+        lambda: svc.export_arrow(ask, "read", 10).to_pylist(),
+    )
+    for use, want in zip(uses, ([[7]], [(7,)], [{"n": 7}]), strict=True):
+        schemas.clear()
+        svc.reset()
+        for _ in range(3):
+            with pytest.raises(duckdb.CatalogException, match="does not exist"):
+                use()  # the engine is new, so a wrong name does not open another one
+        before = len(opened)
+        schemas.append("gld_new")
+        opened[-1].created -= svc.FRESH_S
+        assert use() == want and len(opened) == before + 1
+        assert use() == want and len(opened) == before + 1
