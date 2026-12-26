@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from openlakehouse.evals import Lake
 from test_agent import ScriptedModel, call
 
 SQL_TOP = "SELECT customer, sum(amount) AS total FROM lakehouse.gld_sales.fct_orders GROUP BY 1 ORDER BY 2 DESC LIMIT 1"
@@ -239,6 +240,10 @@ GOOD = {
     "forecast_metric": [
         call("forecast_metric", {"metric": "signups", "period": "month", "periods": 2}),
         {"content": "About 50 signups next month. It is an estimate from the past."},
+    ],
+    "checked_query": [
+        call("run_sql", {"sql": Lake.ACTIVE.sql}),
+        {"content": "There is 1 active customer."},
     ],
     "metric_goal": [
         call("propose_metric", {"name": "visits", "goal": {"period": "month", "value": 200}}),

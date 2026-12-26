@@ -26,6 +26,8 @@ class ScriptedModel:
 
             def do_POST(self):  # noqa: N802
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                if self.path.endswith("/embeddings"):  # a chat model only
+                    return self.send_error(404)
                 model.requests.append(body)
                 msg = model.script.pop(0) if model.script else {"content": "done"}
                 msg = {"role": "assistant", **msg}

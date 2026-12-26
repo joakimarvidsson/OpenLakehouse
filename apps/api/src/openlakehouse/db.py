@@ -231,6 +231,10 @@ class SavedQuery(Base):
     created_by: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The question it answers, once an engineer confirmed that it does (ADR-0113).
+    question: Mapped[str | None] = mapped_column(Text, nullable=True)
+    checked_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class AgentConversation(Base):

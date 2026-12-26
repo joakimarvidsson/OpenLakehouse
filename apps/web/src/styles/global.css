@@ -1728,6 +1728,9 @@ table.grid tbody tr:hover td {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.saved-question {
+  padding: 4px 8px 8px;
+}
 .saved-row {
   display: flex;
   gap: 4px;

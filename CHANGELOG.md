@@ -9,6 +9,14 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.18.0] - 2026-12-26
+
+### Added
+- **Checked answers** (ADR-0113). When the assistant got something right, an engineer clicks **This is right, use it from now on**, or picks a saved query
+  in the SQL editor and writes the question it answers. The assistant then uses that query for everybody who asks the same, and the answer says who
+  checked it. Good for what the tables do not say, such as which customers count as active. The Saved panel shows checked
+  queries that stopped working, for example since a column was renamed. Connected apps have the tool `find_checked_queries`.
+
 ## [1.17.0] - 2026-12-26
 
 ### Changed

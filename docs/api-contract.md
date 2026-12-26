@@ -120,8 +120,11 @@ Tokens authenticate like a bearer session: `Authorization: Bearer olh_<id>_<secr
 - `POST /sql/{query_id}/cancel` → `{cancelled:bool}` (owner or admin; works for both engines; Trino queries are
   cancelled on the coordinator)
 - `GET /sql/history?limit=50` → `[QueryHistory = {id, sql, status:"running"|"succeeded"|"failed"|"cancelled", engine, elapsed_ms, row_count, error, username, started_at}]`
-- `GET /sql/saved` → `[{id, name, sql, description, created_by, created_at, updated_at}]`; `POST /sql/saved` `{name, sql, description?}`;
+- `GET /sql/saved` → `[{id, name, sql, description, created_by, created_at, updated_at, question, checked_by, checked_at}]`; `POST /sql/saved` `{name, sql, description?}`;
   `PATCH /sql/saved/{id}` `{name?, sql?, description?}` (owner or admin); `DELETE /sql/saved/{id}`
+- `PUT /sql/saved/{id}/question` `{question}` and `DELETE /sql/saved/{id}/question` (engineer+): confirm or stop that the query answers a question
+  (ADR-0113). 422 says why a query cannot be confirmed. New SQL clears it. `GET /sql/saved/broken` (engineer+)
+  lists `{id, question, error}` of those that the engine cannot plan any more. Agent turns have `checked: [{id, name, question, checked_by}]`
 - `POST /sql/export` `{sql, format:"csv"|"parquet"}` → file download (Content-Disposition) — runs on DuckDB
 - `GET /sql/schema` → `{catalog:"lakehouse", tables:[{namespace, table, columns:[{name, type}]}]}` (for autocomplete)
 

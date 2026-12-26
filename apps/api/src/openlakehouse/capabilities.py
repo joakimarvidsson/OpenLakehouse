@@ -86,6 +86,13 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "assistant",
+        "Checked answers",
+        "implemented",
+        "M9",
+        "An engineer confirms the query for a question; the assistant uses it and says so (ADR-0113)",
+    ),
+    _c(
+        "assistant",
         "Ask from the Home page",
         "implemented",
         "M9",

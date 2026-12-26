@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
-from .. import integrations, metrics
+from .. import checked, integrations, metrics
 from ..config import get_settings
 from ..db import QueryHistory, SavedQuery, get_db, session_scope, utcnow
 from ..lakehouse.catalog import access_for, principal_catalog
@@ -23,7 +23,7 @@ from ..lakehouse.query import CATALOG_ALIAS, SqlRejected, query_service
 from ..lakehouse.restricted import visible_tables, why_denied
 from ..lakehouse.trino_engine import READ_STATEMENT_TYPES, TrinoFailure, trino_service
 from ..schemas import QueryHistoryOut, history_out
-from ..security import Analyst, audit
+from ..security import Analyst, Engineer, audit
 
 router = APIRouter(prefix="/sql", tags=["sql"])
 
@@ -194,7 +194,14 @@ def _saved(s: SavedQuery) -> dict[str, Any]:
         "created_by": s.created_by,
         "created_at": s.created_at,
         "updated_at": s.updated_at,
+        "question": s.question,
+        "checked_by": s.checked_by,
+        "checked_at": s.checked_at,
     }
+
+
+def _unchecked(s: SavedQuery) -> None:
+    s.question = s.checked_by = s.checked_at = None
 
 
 @router.get("/saved")
@@ -221,18 +228,60 @@ def update_saved(
     saved_id: str, body: SavedPatch, p: Analyst, db: Annotated[Session, Depends(get_db)]
 ) -> dict[str, Any]:
     """Owner (or admin) edits a saved query. Dashboards that use it pick the new SQL up at their next refresh,
-    where it is checked again (ADR-0020)."""
+    where it is checked again (ADR-0020). New SQL is no longer the checked answer to a question (ADR-0113)."""
     s = db.get(SavedQuery, saved_id)
     if s is None:
         raise HTTPException(404, "Not found")
     if s.created_by != p.username and not p.has_role("admin"):
         raise HTTPException(403, "Only the owner or an admin can change a saved query")
+    if body.sql is not None and checked.plain(body.sql) != checked.plain(s.sql):
+        _unchecked(s)
     for k, v in body.model_dump(exclude_unset=True).items():
         if v is not None:
             setattr(s, k, v)
     s.updated_at = utcnow()
     db.commit()
     audit("sql.saved.update", "allowed", p.username, f"saved query {s.id}", s.name)
+    return _saved(s)
+
+
+@router.get("/saved/broken")
+def broken_saved(p: Engineer) -> list[dict[str, str]]:
+    """Checked queries that the engine cannot plan any more (ADR-0113)."""
+    return checked.broken(p)
+
+
+class QuestionIn(BaseModel):
+    question: str = Field(min_length=1, max_length=1000, description="The question that the query answers")
+
+
+@router.put("/saved/{saved_id}/question")
+def check_saved(
+    saved_id: str, body: QuestionIn, p: Engineer, db: Annotated[Session, Depends(get_db)]
+) -> dict[str, Any]:
+    """Confirm that a saved query is the right way to answer a question. The assistant then uses it (ADR-0113)."""
+    s = db.get(SavedQuery, saved_id)
+    if s is None:
+        raise HTTPException(404, "Not found")
+    try:
+        s.question = checked.check(p, body.question, s.sql)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None
+    s.checked_by, s.checked_at = p.username, utcnow()
+    db.commit()
+    audit("sql.saved.check", "allowed", p.username, f"saved query {s.id}", s.question)
+    return _saved(s)
+
+
+@router.delete("/saved/{saved_id}/question")
+def uncheck_saved(saved_id: str, p: Engineer, db: Annotated[Session, Depends(get_db)]) -> dict[str, Any]:
+    """The assistant stops using the query. The saved query stays."""
+    s = db.get(SavedQuery, saved_id)
+    if s is None:
+        raise HTTPException(404, "Not found")
+    _unchecked(s)
+    db.commit()
+    audit("sql.saved.uncheck", "allowed", p.username, f"saved query {s.id}", s.name)
     return _saved(s)
 
 

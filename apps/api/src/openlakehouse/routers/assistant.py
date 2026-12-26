@@ -161,7 +161,7 @@ def _save(db: Session, body: AgentIn, p, question: str, out: dict[str, Any]) -> 
     else:
         c = AgentConversation(owner_id=p.id, title=" ".join(question.split())[:200], messages=[], created_at=now)
         db.add(c)
-    reply = {k: out[k] for k in ("steps", "proposals", "model", "provider", "unverified")}
+    reply = {k: out[k] for k in ("steps", "proposals", "model", "provider", "unverified", "checked")}
     c.messages = [
         *c.messages,
         {"role": "user", "content": question},
