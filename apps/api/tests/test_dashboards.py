@@ -289,6 +289,7 @@ def test_template_is_created_on_demand(client):
         "national-debt",
         "european-economies",
         "electricity",
+        "central-banks",
         "farm-goods",
         "food-and-prices",
         "commodities-overview",

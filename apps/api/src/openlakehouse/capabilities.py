@@ -383,6 +383,15 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: policy rates of central banks and inflation",
+        "implemented",
+        "M9",
+        "central_banks_medallion: rates of 49 central banks by day and inflation of 63 countries by month from the "
+        "Bank for International Settlements, gld_central_banks.dim_country, fct_rate_change and fct_country_month, "
+        "dashboard template (ADR-0137)",
+    ),
+    _c(
+        "domains",
         "Real data: farm goods by country from the USDA",
         "implemented",
         "M9",
