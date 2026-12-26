@@ -27,6 +27,7 @@ domains/debt        Debt plugin (the US national debt by day and by kind of secu
 domains/europe      Europe plugin (monthly prices, jobs, interest and industry from Eurostat, location dimension)
 domains/electricity Electricity plugin (what every country makes its electricity from, from Ember, location dimension)
 domains/centralbanks Central banks plugin (policy rates and inflation of the Bank for International Settlements, location dimension)
+domains/banks       US banks plugin (banks, quarters and failures of the FDIC, location dimensions of banks and states)
 domains/countries   Countries plugin (real yearly figures of the World Bank, location dimension)
 domains/filings     Company filings plugin (real yearly and quarterly figures from the SEC, company dimension)
 domains/weather     Weather plugin (real daily measurements from NOAA, location dimension)

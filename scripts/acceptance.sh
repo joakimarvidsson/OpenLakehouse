@@ -70,6 +70,7 @@ OLH_DEBT_URL=http://synthetic-api:8000/debt
 OLH_EUROSTAT_URL=http://synthetic-api:8000/eurostat
 OLH_ELECTRICITY_URL=http://synthetic-api:8000/ember
 OLH_BIS_URL=http://synthetic-api:8000/bis
+OLH_FDIC_URL=http://synthetic-api:8000/fdic
 OLH_USDA_PSD_URL=http://synthetic-api:8000/usda/psd_alldata_csv.zip
 OLH_HYPERLIQUID_URL=http://synthetic-api:8000/hyperliquid
 OLH_SEC_URL=http://synthetic-api:8000/sec

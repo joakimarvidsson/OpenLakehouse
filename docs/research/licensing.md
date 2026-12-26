@@ -166,6 +166,10 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - The World Bank's metadata names the licence of each figure. Military spending has the terms of SIPRI, so we left it out.
 - No new dependency: `openlakehouse-countries` uses `openlakehouse-api` and `httpx`, already in use.
 
+### Banks of the United States (2026-12-26, ADR-0140)
+- Banks, their quarters and failures of the Federal Deposit Insurance Corporation: a work of the United States government, listed as
+  [public domain](https://catalog.data.gov/dataset/fdic-bankfind-suite-api) in the catalogue of its data. No key. Rows of 82 banks and 599 failures are in the repository for tests.
+
 ### Central banks (2026-12-26, ADR-0137)
 - Policy rates and consumer prices of the Bank for International Settlements under its [terms of permitted use](https://data.bis.org/help/legal): unrestricted when the BIS is
   named, nothing suggests its endorsement, and a paid product does not cost more because of them. The rows of twelve countries since 2015 are in the repository for tests

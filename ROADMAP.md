@@ -160,6 +160,7 @@ Done (ADR-0072): failing pipelines in one list. Tests: `test_failing_pipelines.p
 Done (ADR-0073): fixes for failed SQL models. Tests: `test_agent_models.py`, `RunDetail.test.tsx`.
 Done (ADR-0096): the assistant suggests metrics for a table. Tests: `test_metric_defs.py`, `Metrics.test.tsx`, e2e `test_17`.
 Done (ADR-0137): policy rates and inflation from the Bank for International Settlements. Tests: `domains/centralbanks/tests`, e2e `test_44`, weekly `live-data.yml`.
+Done (ADR-0140): banks of the United States and their failures from the FDIC. Tests: `domains/banks/tests`, e2e `test_45`, weekly `live-data.yml`.
 Done (ADR-0135): electricity of every country from Ember. Tests: `domains/electricity/tests`, e2e `test_43`, weekly `live-data.yml`.
 Done (ADR-0134): tables say how they join. Tests: `test_joins.py`, `TableJoins.test.tsx`, e2e `test_42_joins.py`.
 Done (ADR-0133): maps of countries on dashboards. Tests: `worldMap.test.ts`, `Dashboards.test.tsx`, browser `test_real_data.py`.

@@ -73,6 +73,11 @@ TEMPLATES = [
         "description": "Policy rates of central banks, every raise and cut, and inflation (central_banks_medallion).",
     },
     {
+        "name": "us-banks",
+        "title": "Banks of the United States",
+        "description": "Deposits, hidden losses and failures of American banks (us_banks_medallion).",
+    },
+    {
         "name": "farm-goods",
         "title": "Farm goods",
         "description": "Harvests, trade and stocks by country from the US Department of Agriculture "

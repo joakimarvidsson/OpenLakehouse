@@ -9,10 +9,19 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.25.0] - 2026-12-26
+
+### Added
+- **Banks of the United States** (ADR-0140). The new pipeline **US banks: Bronze → Silver → Gold** loads every American bank with its city and coordinates, the figures of insured
+  banks by quarter since 2015, and every failure since 1934, from the Federal Deposit Insurance Corporation. Gold has the dimensions `dim_bank` and `dim_state`, deposits, bad
+  loans, profit and the losses that the books do not show in `fct_bank_quarter`, and `fct_bank_failure`. With a dashboard template.
+
 ### Changed
 - **The assistant needs fewer steps** (ADR-0138). Its table search brings the columns of the best tables and how they join, so that it can write the query at once.
 - **Queries that mix years are noticed** (ADR-0139). A query that joins two tables with yearly, monthly or daily rows, and does not say which year of one of them it wants, gets a
   note with the condition to add. Before, wheat per inhabitant in 2024 could come out with the population of 1960.
+- **Missing data is always one click away** (ADR-0124). When the assistant's model gives up on a question that an installed pipeline could answer, engineers get the run to approve,
+  also when the model does not name the pipeline.
 
 ## [1.24.0] - 2026-12-26
 

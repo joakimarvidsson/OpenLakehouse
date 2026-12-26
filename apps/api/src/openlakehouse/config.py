@@ -140,6 +140,8 @@ class Settings(BaseSettings):
     electricity_url: str = "https://files.ember-energy.org/public-downloads/generation/outputs"
     # Policy rates and consumer prices of the Bank for International Settlements (ADR-0137), two files again.
     bis_url: str = "https://data.bis.org/static/bulk"
+    # Banks of the United States, their quarters and failures, from the FDIC (ADR-0140). The pipeline adds the table.
+    fdic_url: str = "https://api.fdic.gov/banks"
     # Yield curves of the euro area from the ECB (ADR-0126). The pipeline adds the series and the days.
     euro_yields_url: str = "https://data-api.ecb.europa.eu/service/data/YC"
     # Daily interest rates of the US Treasury (ADR-0123). The pipeline adds the year and the kind of rate.

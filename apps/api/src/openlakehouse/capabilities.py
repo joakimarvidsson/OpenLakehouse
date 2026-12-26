@@ -392,6 +392,15 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: banks of the United States and their failures",
+        "implemented",
+        "M9",
+        "us_banks_medallion: 27,839 banks with their places, figures of insured banks by quarter since 2015 and every "
+        "failure since 1934 from the FDIC, gld_us_banks.dim_bank, dim_state, fct_bank_quarter and fct_bank_failure, "
+        "dashboard template (ADR-0140)",
+    ),
+    _c(
+        "domains",
         "Real data: farm goods by country from the USDA",
         "implemented",
         "M9",
