@@ -2,11 +2,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { errorMessage } from "../api/client";
 import { api } from "../api/endpoints";
+import type { Group } from "../api/types";
 import { fmtDate } from "../lib/format";
 import { Card, Dialog, EmptyState, QueryView } from "./ui";
 
-/** The people a restricted schema is shared with (ADR-0110). */
-function SharedWith({ schema, people, canEdit, onDone }: { schema: string; people: string[]; canEdit: boolean; onDone: () => void }) {
+const members = (g: Group) => `${g.members} ${g.members === 1 ? "member" : "members"}`;
+
+/** The people (ADR-0110) and groups (ADR-0114) a restricted schema is shared with. */
+function SharedWith({ schema, people, groups, canEdit, onDone }: { schema: string; people: string[]; groups: Group[]; canEdit: boolean; onDone: () => void }) {
   const [name, setName] = useState("");
   const users = useQuery({ queryKey: ["users"], queryFn: api.users, enabled: canEdit });
   const share = useMutation({
@@ -15,17 +18,32 @@ function SharedWith({ schema, people, canEdit, onDone }: { schema: string; peopl
     onSettled: onDone, // a share can be saved without being in force yet
   });
   const stop = useMutation({ mutationFn: (who: string) => api.unshareSchema(schema, who), onSettled: onDone });
+  const all = useQuery({ queryKey: ["groups"], queryFn: api.groups, enabled: canEdit });
+  const shareGroup = useMutation({ mutationFn: (id: string) => api.shareSchemaWithGroup(schema, id), onSettled: onDone });
+  const stopGroup = useMutation({ mutationFn: (id: string) => api.unshareSchemaWithGroup(schema, id), onSettled: onDone });
+  const others = (all.data ?? []).filter((g) => !groups.some((x) => x.id === g.id));
   const could = (users.data ?? []).filter((u) => !u.disabled && (u.role === "viewer" || u.role === "analyst") && !people.includes(u.username));
-  const error = share.error ?? stop.error;
-  if (!canEdit && people.length === 0) return null;
+  const error = share.error ?? stop.error ?? shareGroup.error ?? stopGroup.error;
+  const nobody = people.length + groups.length === 0;
+  if (!canEdit && nobody) return null;
   return (
     <div className="row-wrap small" data-testid={`shared-${schema}`}>
-      <span className="muted">{people.length ? "Shared with" : "Shared with nobody."}</span>
+      <span className="muted">{nobody ? "Shared with nobody." : "Shared with"}</span>
       {people.map((who) => (
-        <span key={who} className="badge badge-muted">
+        <span key={who} className="badge badge-muted" style={{ textTransform: "none" }}>
           {who}
           {canEdit && (
             <button type="button" className="btn btn-ghost btn-xs btn-icon" aria-label={`Stop sharing ${schema} with ${who}`} disabled={stop.isPending} onClick={() => stop.mutate(who)}>
+              ×
+            </button>
+          )}
+        </span>
+      ))}
+      {groups.map((g) => (
+        <span key={g.id} className="badge badge-muted" style={{ textTransform: "none" }}>
+          group {g.name} ({members(g)})
+          {canEdit && (
+            <button type="button" className="btn btn-ghost btn-xs btn-icon" aria-label={`Stop sharing ${schema} with the group ${g.name}`} disabled={stopGroup.isPending} onClick={() => stopGroup.mutate(g.id)}>
               ×
             </button>
           )}
@@ -56,6 +74,24 @@ function SharedWith({ schema, people, canEdit, onDone }: { schema: string; peopl
             Share
           </button>
         </form>
+      )}
+      {canEdit && others.length > 0 && (
+        <select
+          value=""
+          onChange={(e) => shareGroup.mutate(e.target.value)}
+          disabled={shareGroup.isPending}
+          aria-label={`Share ${schema} with a group`}
+          data-testid={`share-group-${schema}`}
+        >
+          <option value="" disabled>
+            Share with a group
+          </option>
+          {others.map((g) => (
+            <option key={g.id} value={g.id}>
+              {g.name} ({members(g)})
+            </option>
+          ))}
+        </select>
       )}
       {error && (
         <span className="err" role="alert">
@@ -95,7 +131,7 @@ export function RestrictedSchemas({ canEdit }: { canEdit: boolean }) {
     <Card title="Restricted schemas">
       <p className="muted small">
         Only engineers and admins can read the tables of a restricted schema, in every environment and with every engine. Its name stays
-        visible. You can share it with chosen viewers and analysts, who then read it in the Data Explorer, the SQL editor and metrics.
+        visible. You can share it with chosen viewers and analysts, or with a group from your identity provider, who then read it in the Data Explorer, the SQL editor and metrics.
         The assistant, connected apps, notebooks and dashboards never show it to them. To share a part of it, build a table in another
         schema with a SQL model.
       </p>
@@ -118,7 +154,7 @@ export function RestrictedSchemas({ canEdit }: { canEdit: boolean }) {
                       Remove restriction
                     </button>
                   )}
-                  <SharedWith schema={r.name} people={r.people ?? []} canEdit={canEdit} onDone={done} />
+                  <SharedWith schema={r.name} people={r.people ?? []} groups={r.groups ?? []} canEdit={canEdit} onDone={done} />
                 </li>
               ))}
             </ul>

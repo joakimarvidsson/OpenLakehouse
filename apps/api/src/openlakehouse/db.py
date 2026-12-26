@@ -701,6 +701,18 @@ class SchemaShare(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class SchemaGroupShare(Base):
+    """A provisioned group whose members may read a restricted schema (ADR-0114)."""
+
+    __tablename__ = "schema_group_shares"
+    schema: Mapped[str] = mapped_column(ForeignKey("restricted_schemas.name", ondelete="CASCADE"), primary_key=True)
+    group_id: Mapped[str] = mapped_column(
+        ForeignKey("scim_groups.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    created_by: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class AssetVersion(Base):
     """What a SQL model, dashboard or notebook was before a change replaced it (ADR-0084, ADR-0088). ``asset`` is
     ``project_id/name`` for a model or notebook and the id of a dashboard, so that they survive

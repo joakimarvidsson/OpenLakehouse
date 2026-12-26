@@ -23,7 +23,7 @@ from typing import Literal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..db import CatalogPrincipal, SchemaShare, session_scope, utcnow
+from ..db import CatalogPrincipal, SchemaGroupShare, SchemaShare, ScimGroupMember, session_scope, utcnow
 from ..security import ROLE_RANK, Principal, decrypt_secret, encrypt_secret
 from .polaris import READERS_ROLE, WRITERS_ROLE, ClientCredential, PolarisAdmin, share_role
 
@@ -55,9 +55,15 @@ def wanted_roles(role: str) -> list[str]:
 
 
 def shared_roles(db: Session, owner_id: str) -> list[str]:
-    """The Polaris roles of the restricted schemas that were shared with this person (ADR-0110)."""
-    rows = db.scalars(select(SchemaShare.schema).where(SchemaShare.user_id == owner_id).order_by(SchemaShare.schema))
-    return [share_role(ns) for ns in rows]
+    """The Polaris roles of the restricted schemas that were shared with this person (ADR-0110) or with a group
+    that they are in now (ADR-0114)."""
+    own = select(SchemaShare.schema).where(SchemaShare.user_id == owner_id)
+    by_group = (
+        select(SchemaGroupShare.schema)
+        .join(ScimGroupMember, ScimGroupMember.group_id == SchemaGroupShare.group_id)
+        .where(ScimGroupMember.user_id == owner_id)
+    )
+    return [share_role(ns) for ns in sorted({*db.scalars(own), *db.scalars(by_group)})]
 
 
 def scope_for(access: Access, shared: Sequence[str] = ()) -> str:
@@ -181,3 +187,5 @@ def access_changed(owner_id: str, username: str, role: str | None) -> None:
     except Exception as e:  # noqa: BLE001
         log.exception("could not update the Polaris principal of %s", username)
         audit("catalog.principal.sync", "failed", None, principal_name(owner_id), f"{username}: {e}"[:500])
+    finally:
+        _forget(owner_id)  # whatever Polaris said: the next session asks for the roles that hold now

@@ -40,9 +40,47 @@ def test_scim_requires_its_token():
     assert r.json()["schemas"] == ["urn:ietf:params:scim:api:messages:2.0:Error"]
 
 
+def share_with_group(admin: Api, eng: Api, member: Api, uid: str) -> None:
+    """ADR-0114: Polaris lets the members of a group read a restricted schema, as long as they are in it."""
+    ns = "gld_e2e_group"
+    group = scim("POST", "/Groups", json={"displayName": "e2e-hr", "members": [{"value": uid}]}).json()["id"]
+    share = f"/catalog/restricted-schemas/{ns}/groups/{group}"
+
+    def sql(api: Api, text: str) -> httpx.Response:
+        return api.post("/sql/execute", json={"sql": text})
+
+    def move(op: str, **kw) -> None:
+        r = scim("PATCH", f"/Groups/{group}", json={"Operations": [{"op": op, **kw}]})
+        assert r.status_code == 200, r.text
+
+    assert eng.post("/catalog/namespaces", json={"name": ns}).status_code in (201, 409)
+    for text in (f"CREATE TABLE lakehouse.{ns}.pay (pay INTEGER)", f"INSERT INTO lakehouse.{ns}.pay VALUES (4242)"):
+        r = sql(eng, text)
+        assert r.status_code == 200, r.text
+    read = f"SELECT pay FROM lakehouse.{ns}.pay"
+    try:
+        admin.ok("PUT", f"/catalog/restricted-schemas/{ns}", json={"reason": "e2e"})
+        assert sql(member, read).status_code == 403
+        assert group in {g["id"] for g in admin.ok("GET", "/catalog/groups")}
+        got = admin.ok("PUT", share)
+        assert [[g["id"] for g in r["groups"]] for r in got if r["name"] == ns] == [[group]]
+        assert sql(member, read).json()["rows"] == [[4242]]
+        move("remove", path=f'members[value eq "{uid}"]')
+        assert sql(member, read).status_code == 403
+        assert sql(member, "SELECT 1 AS n").status_code == 200  # still an analyst
+        move("add", path="members", value=[{"value": uid}])
+        assert sql(member, read).json()["rows"] == [[4242]]
+        admin.ok("DELETE", share)
+        assert sql(member, read).status_code == 403
+    finally:
+        scim("DELETE", f"/Groups/{group}")
+        admin.delete(f"/catalog/restricted-schemas/{ns}")
+        sql(eng, f"DROP TABLE IF EXISTS lakehouse.{ns}.pay")
+
+
 @needs_scim
 @needs_sso
-def test_provision_bind_on_sso_and_deprovision(admin):
+def test_provision_bind_on_sso_and_deprovision(admin, users):
     created = scim("POST", "/Users", json={"userName": "sso-scim", "externalId": "kc-sso-scim", "active": True})
     assert created.status_code == 201, created.text
     uid = created.json()["id"]
@@ -60,6 +98,7 @@ def test_provision_bind_on_sso_and_deprovision(admin):
     token = sso_login("sso-scim", "sso-scim-pw")["sso_token"]
     me = Api(token).ok("GET", "/auth/me")
     assert me["id"] == uid and me["role"] == "analyst"
+    share_with_group(admin, users["engineer"], Api(token), uid)
 
     # Deactivation in the provider ends the session at once.
     ops = [{"op": "replace", "path": "active", "value": False}]

@@ -84,6 +84,7 @@ import type {
   ServiceAccount,
   Project,
   ProjectImport,
+  Group,
   RestrictedSchema,
   ProjectTemplate,
   QualityCheck,
@@ -154,6 +155,11 @@ export const api = {
     request<RestrictedSchema[]>(`/catalog/restricted-schemas/${enc(ns)}/people/${enc(username)}`, { method: "PUT" }),
   unshareSchema: (ns: string, username: string) =>
     request<RestrictedSchema[]>(`/catalog/restricted-schemas/${enc(ns)}/people/${enc(username)}`, { method: "DELETE" }),
+  groups: () => request<Group[]>("/catalog/groups"),
+  shareSchemaWithGroup: (ns: string, id: string) =>
+    request<RestrictedSchema[]>(`/catalog/restricted-schemas/${enc(ns)}/groups/${enc(id)}`, { method: "PUT" }),
+  unshareSchemaWithGroup: (ns: string, id: string) =>
+    request<RestrictedSchema[]>(`/catalog/restricted-schemas/${enc(ns)}/groups/${enc(id)}`, { method: "DELETE" }),
   tables: (ns: string, env?: string) =>
     request<TableRef[]>(`/catalog/namespaces/${enc(ns)}/tables`, { query: { environment: envQuery(env) } }),
   table: (ns: string, table: string, env?: string) =>

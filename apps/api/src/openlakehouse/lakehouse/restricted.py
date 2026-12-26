@@ -8,7 +8,8 @@ not be read by readers yet, so a mistake here hides data rather than showing it.
 A restriction holds in every environment, because tables are copied between them.
 
 An admin can share a restricted schema with people (ADR-0110). It then has a role of its own, which reads that schema
-and nothing else, and ``principals`` gives that role to their own Polaris principals.
+and nothing else, and ``principals`` gives that role to their own Polaris principals. The same holds for the members of
+a group that the identity provider keeps up to date (ADR-0114).
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ from typing import Any
 from sqlalchemy import select
 
 from ..config import get_settings
-from ..db import RestrictedSchema, SchemaShare, session_scope
+from ..db import RestrictedSchema, SchemaGroupShare, SchemaShare, session_scope
 from . import principals
 from .polaris import READER_CATALOG_ROLE, READER_DATA_PRIVILEGES, SHARE_PREFIX, PolarisAdmin, share_role
 
@@ -37,9 +38,11 @@ def names() -> set[str]:
 
 
 def shared() -> set[str]:
-    """The restricted schemas that are shared with somebody."""
+    """The restricted schemas that are shared with somebody or with a group."""
     with session_scope() as db:
-        return set(db.scalars(select(SchemaShare.schema).join(RestrictedSchema)))
+        return {
+            ns for t in (SchemaShare, SchemaGroupShare) for ns in db.scalars(select(t.schema).join(RestrictedSchema))
+        }
 
 
 def _sync_shares(admin: PolarisAdmin, schemas: dict[str, list[str]]) -> int:

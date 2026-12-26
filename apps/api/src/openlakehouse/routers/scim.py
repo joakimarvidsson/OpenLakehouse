@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from .. import oidc
 from ..config import get_settings
-from ..db import ScimGroup, ScimGroupMember, User, get_db
+from ..db import SchemaGroupShare, ScimGroup, ScimGroupMember, User, get_db
 from ..lakehouse import principals
 from ..security import ROLE_RANK, ROLES, audit, revoke_sessions
 
@@ -104,8 +104,9 @@ def role_for(db: Session, user: User) -> str | None:
     return default if default in ROLES else None
 
 
-def apply_access(db: Session, user: User, actor: str = "scim") -> None:
-    """Recompute role and enabled state of a SCIM user; end sessions and catalog access when it loses either."""
+def apply_access(db: Session, user: User, actor: str = "scim", shares: bool = False) -> None:
+    """Recompute role and enabled state of a SCIM user; end sessions and catalog access when it loses either.
+    ``shares``: a group with access to a restricted schema gained or lost this user (ADR-0114)."""
     role = role_for(db, user)
     enabled = bool(user.scim_active) and role is not None
     was_enabled, old_role = not user.disabled, user.role
@@ -123,7 +124,9 @@ def apply_access(db: Session, user: User, actor: str = "scim") -> None:
             user.id,
             f"{actor}: role {old_role} -> {user.role}, enabled {was_enabled} -> {enabled}",
         )
-        principals.access_changed(user.id, user.username, user.role if enabled else None)
+    elif not (shares and enabled):
+        return
+    principals.access_changed(user.id, user.username, user.role if enabled else None)
 
 
 # ---- representations ---------------------------------------------------------------------------------------------
@@ -440,11 +443,15 @@ def _set_members(db: Session, group: ScimGroup, add: list[str], remove: list[str
     return current ^ target
 
 
-def _reapply(db: Session, user_ids: set[str], why: str) -> None:
+def _shared(db: Session, group_id: str) -> bool:
+    return db.scalar(select(SchemaGroupShare.schema).where(SchemaGroupShare.group_id == group_id).limit(1)) is not None
+
+
+def _reapply(db: Session, user_ids: set[str], why: str, shares: bool) -> None:
     for uid in sorted(user_ids):
         user = db.get(User, uid)
         if user is not None and user.scim_active is not None:
-            apply_access(db, user, why)
+            apply_access(db, user, why, shares)
 
 
 @router.get("/Groups")
@@ -474,7 +481,7 @@ async def create_group(_: Scim, request: Request, db: Db) -> JSONResponse:
     db.commit()
     audit("scim.group.create", "allowed", None, g.id, name)
     changed = _set_members(db, g, _member_ids(data.get("members")), [], replace=True)
-    _reapply(db, changed, f"group {name}")
+    _reapply(db, changed, f"group {name}", False)  # a new group has no shares yet
     resp = _ok(group_resource(db, g, _base(request)), 201)
     resp.headers["Location"] = f"{_base(request)}/Groups/{g.id}"
     return resp
@@ -497,7 +504,7 @@ async def replace_group(_: Scim, group_id: str, request: Request, db: Db) -> JSO
         db.commit()
     affected |= _set_members(db, g, _member_ids(data.get("members")), [], replace=True)
     audit("scim.group.update", "allowed", None, g.id, f"replace {g.display_name}")
-    _reapply(db, affected, f"group {g.display_name}")
+    _reapply(db, affected, f"group {g.display_name}", _shared(db, g.id))
     return _ok(group_resource(db, g, _base(request)))
 
 
@@ -506,29 +513,32 @@ async def patch_group(_: Scim, group_id: str, request: Request, db: Db) -> JSONR
     g = _get_group(db, group_id)
     data = await _body(request)
     affected: set[str] = set()
-    for kind, path, value in _operations(data):
-        p = (path or "").strip()
-        if p.lower() == "displayname" or (not p and isinstance(value, dict) and "displayName" in value):
-            new = value if isinstance(value, str) else value.get("displayName")
-            affected |= set(db.scalars(select(ScimGroupMember.user_id).where(ScimGroupMember.group_id == g.id)))
-            g.display_name = str(new).strip()[:256]
-            db.commit()
-            if not p and isinstance(value, dict) and "members" in value:
-                affected |= _set_members(db, g, _member_ids(value["members"]), [], replace=kind == "replace")
-            continue
-        m = re.match(r'^members(?:\[value eq "([^"]+)"\])?$', p, re.I) if p else None
-        if p and m is None:
-            continue
-        if kind == "remove":
-            ids = [m.group(1)] if m and m.group(1) else _member_ids(value)
-            if m and not m.group(1) and value is None:  # remove all members
-                ids = list(db.scalars(select(ScimGroupMember.user_id).where(ScimGroupMember.group_id == g.id)))
-            affected |= _set_members(db, g, [], ids, replace=False)
-        else:
-            members = value.get("members") if not p and isinstance(value, dict) else value
-            affected |= _set_members(db, g, _member_ids(members), [], replace=kind == "replace")
+    operations = _operations(data)
+    try:
+        for kind, path, value in operations:
+            p = (path or "").strip()
+            if p.lower() == "displayname" or (not p and isinstance(value, dict) and "displayName" in value):
+                new = value if isinstance(value, str) else value.get("displayName")
+                affected |= set(db.scalars(select(ScimGroupMember.user_id).where(ScimGroupMember.group_id == g.id)))
+                g.display_name = str(new).strip()[:256]
+                db.commit()
+                if not p and isinstance(value, dict) and "members" in value:
+                    affected |= _set_members(db, g, _member_ids(value["members"]), [], replace=kind == "replace")
+                continue
+            m = re.match(r'^members(?:\[value eq "([^"]+)"\])?$', p, re.I) if p else None
+            if p and m is None:
+                continue
+            if kind == "remove":
+                ids = [m.group(1)] if m and m.group(1) else _member_ids(value)
+                if m and not m.group(1) and value is None:  # remove all members
+                    ids = list(db.scalars(select(ScimGroupMember.user_id).where(ScimGroupMember.group_id == g.id)))
+                affected |= _set_members(db, g, [], ids, replace=False)
+            else:
+                members = value.get("members") if not p and isinstance(value, dict) else value
+                affected |= _set_members(db, g, _member_ids(members), [], replace=kind == "replace")
+    finally:  # what an operation changed holds, also when a later one is refused
+        _reapply(db, affected, f"group {g.display_name}", _shared(db, g.id))
     audit("scim.group.update", "allowed", None, g.id, f"patch {g.display_name}")
-    _reapply(db, affected, f"group {g.display_name}")
     return _ok(group_resource(db, g, _base(request)))
 
 
@@ -536,10 +546,11 @@ async def patch_group(_: Scim, group_id: str, request: Request, db: Db) -> JSONR
 def delete_group(_: Scim, group_id: str, db: Db) -> Response:
     g = _get_group(db, group_id)
     members = set(db.scalars(select(ScimGroupMember.user_id).where(ScimGroupMember.group_id == g.id)))
-    name = g.display_name
+    name, shares = g.display_name, _shared(db, g.id)
+    db.execute(delete(SchemaGroupShare).where(SchemaGroupShare.group_id == group_id))
     db.delete(g)
     db.execute(delete(ScimGroupMember).where(ScimGroupMember.group_id == group_id))
     db.commit()
     audit("scim.group.delete", "allowed", None, group_id, name)
-    _reapply(db, members, f"group {name} deleted")
+    _reapply(db, members, f"group {name} deleted", shares)
     return Response(status_code=204)
