@@ -29,4 +29,6 @@ the data [under CC0](https://catalog.data.gov/dataset/treasury-international-cap
 - A holding counts where the account is, not where the owner lives. Belgium, Luxembourg, the Cayman Islands and the United Kingdom hold much for others. The comments of the tables
   say so.
 - Holdings are of the last day of a month. Adding them up over months would be wrong, and the comments say that too.
+- In June 2021 the debt held abroad jumps by 374 billion dollars, four times as much as in any month around it, in many countries at once. We did not find the reason in the notes of
+  the Treasury, suspect a correction of the series, and keep the figures as they are.
 - **Rollback:** an earlier version does not know the pipeline. Its tables stay and can be deleted.
