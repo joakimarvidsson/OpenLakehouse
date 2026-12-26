@@ -55,8 +55,9 @@ WITH seen AS (
 SELECT s.company_id, coalesce(c.name, s.entity_name, s.company_id) AS name, c.ticker, c.exchange, c.sic, c.industry,
        upper(c.city) AS city, c.postal_code, l.state_code, l.state, l.region,
        CASE WHEN l.state_code IS NOT NULL THEN 'US' ELSE split_part(s.loc, '-', 1) END AS country_code,
-       c.incorporated_in, c.filer_category, s.first_year, s.last_year
+       c.incorporated_in, c.filer_category, s.first_year, s.last_year, f.filings_since
 FROM seen s LEFT JOIN companies c USING (company_id)
+     LEFT JOIN (SELECT company_id, min(filed_on) AS filings_since FROM filings GROUP BY 1) f USING (company_id)
      LEFT JOIN states l ON coalesce(s.loc, 'US-' || c.address_state) = 'US-' || l.state_code
 ORDER BY 1
 """
@@ -136,6 +137,53 @@ SELECT q.company_id, CAST(q.n // 4 AS INTEGER) AS calendar_year, CAST(q.n % 4 + 
            || replace(q.accession, '-', '') || '/' AS filing_url
 FROM quarterly q LEFT JOIN quarterly p ON p.company_id = q.company_id AND p.n = q.n - 4
 ORDER BY q.n, q.company_id
+"""
+
+_FOLDER = "'https://www.sec.gov/Archives/edgar/data/' || CAST(CAST(cik AS BIGINT) AS VARCHAR) || '/'"
+
+FILINGS_SQL = f"""
+SELECT cik AS company_id, accession, form, try_cast(filing_date AS DATE) AS filed_on,
+       try_cast(report_date AS DATE) AS reported_on, items, description,
+       {_FOLDER} || replace(accession, '-', '') || '/' || coalesce(document, '') AS filing_url,
+       filing_date, _batch_id, _ingested_at,
+       CASE WHEN NOT coalesce(regexp_full_match(accession, '\\d{{10}}-\\d{{2}}-\\d{{6}}'), false)
+            THEN 'unreadable number'
+            WHEN form IS NULL THEN 'no form'
+            WHEN filed_on IS NULL OR year(filed_on) < 1993 THEN 'unreadable date' END AS reason
+FROM filings_raw QUALIFY row_number() OVER (PARTITION BY cik, accession ORDER BY _ingested_at DESC) = 1
+"""
+
+# The SEC knows hundreds of forms. These kinds are what people ask for. An "/A" at the end is a correction.
+FILING_FACT_SQL = """
+SELECT company_id, accession, form,
+       CASE WHEN form IN ('10-K', '10-K/A', '10-KT', '20-F', '20-F/A', '40-F') THEN 'Annual report'
+            WHEN form IN ('10-Q', '10-Q/A', '10-QT') THEN 'Quarterly report'
+            WHEN form IN ('8-K', '8-K/A', '6-K', '6-K/A') THEN 'Event'
+            WHEN form IN ('3', '3/A', '4', '4/A', '5', '5/A') THEN 'Holdings and trades of insiders'
+            WHEN form IN ('144', '144/A') THEN 'Planned sale by an insider'
+            WHEN form LIKE 'DEF%14%' OR form LIKE 'PRE%14%' THEN 'Shareholder meeting'
+            WHEN form LIKE 'SC 13%' OR form LIKE 'SCHEDULE 13%' THEN 'Large shareholder'
+            WHEN form LIKE '424B%' OR form LIKE 'S-%' OR form LIKE 'F-%' OR form = 'FWP' THEN 'Offer of securities'
+            ELSE 'Other' END AS kind,
+       form LIKE '%/A' AS is_correction, filed_on, reported_on, description, filing_url
+FROM filings
+"""
+
+# One row for each number in a report of events. Before August 2004 there were other numbers, and they are left out.
+EVENT_FACT_SQL = """
+WITH split AS (
+    SELECT * EXCLUDE (items), trim(unnest(string_split(items, ','))) AS item_code
+    FROM filings WHERE form IN ('8-K', '8-K/A') AND items IS NOT NULL
+)
+SELECT DISTINCT company_id, accession, item_code, filed_on, reported_on, form LIKE '%/A' AS is_correction, filing_url
+FROM split WHERE regexp_full_match(item_code, '\\d\\.\\d\\d')
+"""
+
+# A number that is not on our list gets into the dimension all the same.
+DIM_EVENT_SQL = """
+SELECT coalesce(k.item_code, e.item_code) AS item_code, coalesce(k.event, 'Item ' || e.item_code) AS event,
+       coalesce(k.kind, 'Other') AS kind, coalesce(k.is_warning, false) AS is_warning
+FROM known_events k FULL JOIN (SELECT DISTINCT item_code FROM events) e USING (item_code)
 """
 
 LARGEST_SQL = """

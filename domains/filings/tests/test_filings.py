@@ -19,7 +19,7 @@ from openlakehouse_filings import source
 from pyiceberg.catalog.sql import SqlCatalog
 
 RECORDED = json.loads((Path(__file__).parents[3] / "infra/compose/fixtures/sec_filings.json").read_text())
-PARAMS = {"years": 2, "end_year": 2025, "details": 100, "quarters": True}
+PARAMS = {"years": 2, "end_year": 2025, "details": 100, "quarters": True, "filings": True}
 CONTACT = "Unit test test@example.com"
 APPLE, ACCENTURE = "0000320193", "0001467373"
 
@@ -72,13 +72,14 @@ def served(data, asked):
 def run(tmp_path, monkeypatch):
     cat = SqlCatalog("t", uri=f"sqlite:///{tmp_path}/c.db", warehouse=f"file://{tmp_path}/wh")
     monkeypatch.setattr(get_settings(), "sec_contact", CONTACT)
-    figures, companies = source.fetch_figures, source.fetch_companies
+    figures, companies, filings = source.fetch_figures, source.fetch_companies, source.fetch_filings
 
     def go(data=RECORDED, **params):
         asked = []
         how = {"transport": served(data, asked), "wait_s": 0, "pause_s": 0}
         monkeypatch.setattr(source, "fetch_figures", lambda *a: figures(*a, **how))
         monkeypatch.setattr(source, "fetch_companies", lambda *a: companies(*a, **how))
+        monkeypatch.setattr(source, "fetch_filings", lambda *a: filings(*a, **how))
         ctx = Ctx(cat, {**PARAMS, **params})
         ctx.out, ctx.asked = [s.fn(ctx) for s in mod.pipeline.steps], asked
         return ctx
@@ -179,8 +180,8 @@ def test_the_same_years_again_change_nothing(run):
     first = run()
     again = run()
     assert again.rows(q) == first.rows(q)
-    # The details are known, so the SEC is not asked for them again.
-    assert [len([r for r in c.asked if "submissions" in r.url.path]) for c in (first, again)] == [13, 0]
+    # The details are known, so the SEC is asked only for the filings again.
+    assert [len([r for r in c.asked if "submissions" in r.url.path]) for c in (first, again)] == [26, 13]
     one = run(years=1, details=0)
     assert one.rows(
         "SELECT calendar_year, count(*) FROM lakehouse.gld_filings.fct_company_year GROUP BY 1 ORDER BY 1"
@@ -254,6 +255,91 @@ def test_a_company_without_a_place_in_its_filings_gets_the_state_of_its_address(
     assert ctx.rows(f"{where}'{ACCENTURE}'") == [(None, None)]
 
 
+EVENTS = "lakehouse.gld_filings.fct_company_event"
+FILINGS = "lakehouse.gld_filings.fct_company_filing"
+
+
+def test_what_happened_to_a_company(run):  # ADR-0148
+    ctx = run()
+    joined = (
+        f"{EVENTS} e JOIN lakehouse.gld_filings.dim_event d USING (item_code) "
+        "JOIN lakehouse.gld_filings.dim_company c USING (company_id)"
+    )
+    # The attack on UnitedHealth's payment service, as it told the SEC on February 22, 2024, and two corrections.
+    assert ctx.rows(
+        f"SELECT c.ticker, e.filed_on, e.is_correction, d.is_warning FROM {joined} "
+        "WHERE d.event = 'Serious cybersecurity incident' ORDER BY 1, 2"
+    ) == [
+        ("MSFT", dt.date(2024, 1, 19), False, True),
+        ("MSFT", dt.date(2024, 3, 8), True, True),
+        ("UNH", dt.date(2024, 2, 22), False, True),
+        ("UNH", dt.date(2024, 3, 8), True, True),
+        ("UNH", dt.date(2024, 4, 24), True, True),
+    ]
+    assert ctx.rows(f"SELECT count(*) FROM {joined}") == ctx.rows(f"SELECT count(*) FROM {EVENTS}")
+    ((link,),) = ctx.rows(
+        f"SELECT filing_url FROM {EVENTS} WHERE accession = '0000731766-24-000045' AND item_code = '1.05'"
+    )
+    assert link.startswith("https://www.sec.gov/Archives/edgar/data/731766/000073176624000045/")
+    assert ctx.rows("SELECT count(*) FROM lakehouse.slv_filings.filing_rejects") == [(0,)]
+
+
+def test_every_filing_has_its_kind_and_company(run):  # ADR-0148
+    ctx = run()
+    kinds = dict(ctx.rows(f"SELECT kind, count(*) FROM {FILINGS} GROUP BY 1"))
+    assert {"Annual report", "Quarterly report", "Event", "Holdings and trades of insiders"} <= kinds.keys()
+    recorded = sum(len(c["filings"]["recent"]["form"]) for c in RECORDED["companies"].values())
+    assert sum(kinds.values()) == recorded
+    assert ctx.rows(
+        f"SELECT max(f.filed_on), any_value(c.filings_since) <= min(f.filed_on) FROM {FILINGS} f "
+        f"JOIN lakehouse.gld_filings.dim_company c USING (company_id) WHERE c.ticker = 'AAPL' AND f.form = '10-K'"
+    )[0][1]
+
+
+def test_only_new_filings_are_stored_again(run, data):  # ADR-0148
+    count = "SELECT count(*) FROM lakehouse.brz_filings.filings_raw"
+    before = run().rows(count)
+    assert run().rows(count) == before
+    recent = data["companies"][APPLE]["filings"]["recent"]
+    new = ("0000320193-27-000001", "8-K", "2027-01-04", "2027-01-02", "5.02,6.99", "x.htm", "8-K")
+    for values, value in zip(recent.values(), new, strict=True):
+        values.insert(0, value)
+    ctx = run(data)
+    assert ctx.rows(count) == [(before[0][0] + 1,)]
+    # A number that the SEC adds one day gets into the dimension by itself.
+    assert ctx.rows(
+        f"SELECT item_code, d.event FROM {EVENTS} JOIN lakehouse.gld_filings.dim_event d USING (item_code) "
+        "WHERE accession = '0000320193-27-000001' ORDER BY 1"
+    ) == [("5.02", "Directors or top managers left or came"), ("6.99", "Item 6.99")]
+
+
+@pytest.mark.parametrize(
+    "column, value, reason",
+    [
+        ("filingDate", "soon", "unreadable date"),
+        ("form", "", "no form"),
+        ("accessionNumber", "17", "unreadable number"),
+    ],
+)
+def test_bad_filings_are_set_aside(run, data, column, value, reason):  # ADR-0148
+    data["companies"][APPLE]["filings"]["recent"][column][0] = value
+    ctx = run(data)
+    assert ctx.rows("SELECT company_id, reason FROM lakehouse.slv_filings.filing_rejects") == [(APPLE, reason)]
+
+
+def test_filings_can_be_left_out_and_come_later(run):  # ADR-0148
+    ctx = run(filings=False)
+    assert ctx.rows(f"SELECT count(*) FROM {FILINGS}") == [(0,)]
+    assert ctx.rows("SELECT count(filings_since) FROM lakehouse.gld_filings.dim_company") == [(0,)]
+    assert run().rows(f"SELECT count(*) > 500 FROM {FILINGS}") == [(True,)]
+
+
+def test_an_unknown_list_of_filings_is_an_error(run, data):  # ADR-0148
+    del data["companies"][APPLE]["filings"]["recent"]["items"]
+    with pytest.raises(source.SourceError, match="another list of filings"):
+        run(data)
+
+
 def test_the_sec_learns_who_asks():
     assert source.headers(" Example Ltd data@example.com ") == {"User-Agent": "Example Ltd data@example.com"}
     for contact in (None, "", "Example Ltd", "data@example.com", "Example\nLtd data@example.com"):
@@ -266,7 +352,13 @@ def test_a_run_without_a_contact_is_refused_before_it_starts(monkeypatch):
     with pytest.raises(ValueError, match="Set OLH_SEC_CONTACT"):
         mod.pipeline.resolve_params({})
     monkeypatch.setattr(get_settings(), "sec_contact", CONTACT)
-    assert mod.pipeline.resolve_params({}) == {"years": 3, "end_year": None, "details": 300, "quarters": True}
+    assert mod.pipeline.resolve_params({}) == {
+        "years": 3,
+        "end_year": None,
+        "details": 300,
+        "quarters": True,
+        "filings": True,
+    }
     with pytest.raises(ValueError, match="details must be"):
         mod.pipeline.resolve_params({"details": 100_000})
 

@@ -144,7 +144,8 @@ Domain plugins (`domains/*`) register pipelines via the `openlakehouse.pipelines
 - `domains/weather` (ADR-0115): real daily weather of US cities from NOAA (`brz_weather` → `slv_weather` with values set aside → the star schema
   `gld_weather.dim_location` and `gld_weather.fct_daily_weather`).
 - `domains/filings` (ADR-0117): real yearly figures of US listed companies from the SEC (`brz_filings` → `slv_filings` with figures set aside → the
-  star schema `gld_filings.dim_company`, `gld_filings.fct_company_year` and `gld_filings.fct_company_quarter`, ADR-0130).
+  star schema `gld_filings.dim_company`, `gld_filings.fct_company_year` and `gld_filings.fct_company_quarter`, ADR-0130;
+  what happened to companies in `gld_filings.fct_company_filing`, `fct_company_event` and `dim_event`, ADR-0148).
 - `domains/crypto` (ADR-0118): daily prices and funding of futures on Hyperliquid, read only (`brz_crypto` → `slv_crypto` → the star schema
   `gld_crypto.dim_coin` and `gld_crypto.fct_coin_day`).
 - `domains/positions` (ADR-0120): who holds US futures, from the CFTC (`brz_positions` → `slv_positions` with rows set aside → the star schema

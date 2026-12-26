@@ -19,6 +19,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - **Auctions of US government debt** (ADR-0147). The pipeline **US national debt** also loads every auction since 1993 into `gld_debt.fct_auction`: yield, demand and the kinds of
   buyers, next to the auctions before. The dashboard **US national debt** shows them; make it again from its template to get them. An installation with this pipeline gets the
   auctions with its next run, which also needs access to `www.treasurydirect.gov`.
+- **What happens to companies** (ADR-0148). The pipeline **Company filings** also loads what the 300 largest companies filed with the SEC. `gld_filings.fct_company_event` says in plain
+  words what they reported and when, such as a new manager, a cyber attack or a bankruptcy, and `fct_company_filing` has every filing with its link. The dashboard **Companies
+  overview** shows it; make it again from its template. A run takes about two minutes longer; the parameter `filings` turns it off.
 
 ### Fixed
 - When two sources fit a question equally well, the assistant proposes the same one in every installation. Before, it depended on the order in which Python found the plugins.

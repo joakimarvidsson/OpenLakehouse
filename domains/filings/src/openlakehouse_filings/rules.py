@@ -40,3 +40,22 @@ QUARTER_CONTRACT = pa.DataFrameSchema(
     },
     unique=["company_id", "calendar_year", "calendar_quarter"],
 )
+
+FILING_CONTRACT = pa.DataFrameSchema(
+    {
+        "company_id": pa.Column(str, _ID, nullable=False),
+        "accession": pa.Column(str, pa.Check.str_matches(r"^\d{10}-\d{2}-\d{6}$"), nullable=False),
+        "form": pa.Column(str, nullable=False),
+        "filed_on": pa.Column(nullable=False),
+    },
+    unique=["company_id", "accession"],
+)
+
+EVENT_CONTRACT = pa.DataFrameSchema(
+    {
+        "company_id": pa.Column(str, _ID, nullable=False),
+        "item_code": pa.Column(str, pa.Check.str_matches(r"^\d\.\d\d$"), nullable=False),
+        "filed_on": pa.Column(nullable=False),
+    },
+    unique=["company_id", "accession", "item_code"],
+)
