@@ -24,7 +24,7 @@ from typing import Any
 import sqlglot
 from sqlglot import exp
 
-from . import actions, ai_columns, checked, drafts, grounding, llm, load_files, metric_defs, notebook_draft
+from . import actions, ai_columns, asked, checked, drafts, grounding, llm, load_files, metric_defs, notebook_draft
 from .config import get_settings
 from .routers import mcp
 from .security import Principal
@@ -1078,7 +1078,33 @@ def _written_otherwise(p: Principal, sql: str) -> list[str]:
             out.append(f"{column.sql('duckdb')} has {', '.join(map(repr, sorted(values)))}, and not {text!r}")
         elif not values and (codes := _codes_for(p, table, column.name, text)):
             out.append(f"{column.sql('duckdb')} holds codes: {', '.join(codes)}")
+        elif not values and (other := _in_another_column(p, table, column.name, text)):
+            out.append(other)
     return out
+
+
+def _columns(p: Principal, namespace: str, table: str) -> list[dict[str, Any]]:
+    about = mcp.call_tool(p, {"name": "describe_table", "arguments": {"namespace": namespace, "table": table}})
+    return [] if about["isError"] else about["structuredContent"]["schema"]
+
+
+def _in_another_column(p: Principal, table: exp.Table, column: str, text: str) -> str:
+    """The text is in another column of the same table (ADR-0151): 10-Year is a term, and no key of a security."""
+    others = [
+        exp.column(c["name"], quoted=True).sql("duckdb")
+        for c in _columns(p, table.db, table.name)
+        if str(c["type"]).lower() in ("string", "varchar") and c["name"].lower() != column.lower()
+    ][:12]
+    if len(text) < 3 or not others:
+        return ""
+    name = exp.table_(table.name, db=table.db, catalog=table.catalog or "lakehouse", quoted=True).sql("duckdb")
+    lit = exp.Literal.string(text.lower()).sql("duckdb")
+    found = [f"min({c}) FILTER (contains(lower({c}), {lit})) AS {c}" for c in others]
+    res = mcp.call_tool(p, {"name": "run_sql", "arguments": {"sql": f"SELECT {', '.join(found)} FROM {name}"}})
+    if res["isError"] or not res["structuredContent"]["rows"]:
+        return ""
+    hits = [f"{c} = {v!r}" for c, v in zip(others, res["structuredContent"]["rows"][0], strict=False) if v]
+    return f"{column} has no {text!r}, but the same table has {' and '.join(hits[:3])}" if hits else ""
 
 
 def _codes_for(p: Principal, table: exp.Table, column: str, text: str) -> list[str]:
@@ -1318,6 +1344,8 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn, question: s
             text += f"\nThese rows do not say which {', '.join(lost)} they are for: add it to the SELECT list."
         if other := _asked_group(p, question, sql):
             text += f"\nNote: {other}."
+        if other := asked.missed(question, sql, lambda ns, table: _columns(p, ns, table)):
+            text += f"\nDo not answer from this result yet: {other}."
     if not res["isError"] and name == "search_rows":
         found = res["structuredContent"]
         for row, source in zip(found["rows"], ai_columns.sources(found), strict=False):

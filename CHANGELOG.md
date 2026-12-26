@@ -17,6 +17,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - **What companies do with their money** (ADR-0149). `gld_filings.fct_company_year` also has investments, free cash flow, dividends, share buybacks, pay in shares, cash and long-term debt of
   every US listed company, and the dashboard **Companies overview** shows them. Run the pipeline **Company filings** once with as many `years` as you have, and make the dashboard again
   from its template.
+- **The assistant notices when a query answers another question** (ADR-0151), such as the biggest buyers of all years for "who sold the most in the last year", or a text in the wrong
+  column. Found by asking the small open model about the full real tables.
 
 ## [1.27.0] - 2026-12-26
 
