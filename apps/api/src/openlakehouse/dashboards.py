@@ -41,7 +41,7 @@ from .security import Principal, audit
 
 log = logging.getLogger(__name__)
 
-CHART_TYPES = ("table", "bar", "line", "area", "scatter", "kpi")
+CHART_TYPES = ("table", "bar", "line", "area", "scatter", "map", "kpi")
 AGGREGATIONS = ("none", "sum", "avg", "min", "max", "count")
 PARAM_TYPES = ("string", "number", "integer", "date", "boolean")
 PARAM_NAME = re.compile(r"[a-z][a-z0-9_]{0,31}")
@@ -49,7 +49,7 @@ FIELD = re.compile(r"[^\x00-\x1f]{1,128}")
 MAX_STRING_PARAM = 200
 GRID_COLUMNS = 12
 
-ChartType = Literal["table", "bar", "line", "area", "scatter", "kpi"]
+ChartType = Literal["table", "bar", "line", "area", "scatter", "map", "kpi"]
 Aggregation = Literal["none", "sum", "avg", "min", "max", "count"]
 ParamType = Literal["string", "number", "integer", "date", "boolean"]
 
@@ -88,6 +88,8 @@ class ChartSpec(BaseModel):
     def _shape(self) -> ChartSpec:
         if self.type in ("bar", "line", "area", "scatter") and (not self.x or not self.y):
             raise ValueError(f"a {self.type} chart needs an x field and at least one y field")
+        if self.type == "map" and (not self.x or len(self.y) != 1):
+            raise ValueError("a map needs an x field with countries (ISO codes or names) and one y field")
         if self.type == "kpi" and not self.y:
             raise ValueError("a kpi needs a value field (y)")
         return self
@@ -701,11 +703,18 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "position": {"x": 8, "y": 0, "w": 4, "h": 2},
             },
             {
+                "title": "Life expectancy (years)",
+                "sql": f"SELECT country_code, country_name, round(life_expectancy_years, 1) AS years {_COUNTRIES} "
+                "AND life_expectancy_years IS NOT NULL ORDER BY 3 DESC",
+                "chart": {"type": "map", "x": "country_code", "y": ["years"]},
+                "position": {"x": 0, "y": 2, "w": 12, "h": 6},
+            },
+            {
                 "title": "Largest economies (trillion US dollars)",
                 "sql": f"SELECT country_name, round(gdp_usd / 1e12, 2) AS trillion_usd {_COUNTRIES} "
                 "AND gdp_usd IS NOT NULL ORDER BY 2 DESC LIMIT 12",
                 "chart": {"type": "bar", "x": "country_name", "y": ["trillion_usd"]},
-                "position": {"x": 0, "y": 2, "w": 6, "h": 5},
+                "position": {"x": 0, "y": 8, "w": 6, "h": 5},
             },
             {
                 "title": "Richer countries live longer (dollars per person, years)",
@@ -713,7 +722,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 f"round(life_expectancy_years, 1) AS life_expectancy {_COUNTRIES} "
                 "AND gdp_per_person_ppp IS NOT NULL AND life_expectancy_years IS NOT NULL ORDER BY 2",
                 "chart": {"type": "scatter", "x": "dollars_per_person", "y": ["life_expectancy"]},
-                "position": {"x": 6, "y": 2, "w": 6, "h": 5},
+                "position": {"x": 6, "y": 8, "w": 6, "h": 5},
             },
             {
                 "title": "Growth and inflation of the country (% a year)",
@@ -721,14 +730,14 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "FROM lakehouse.gld_countries.fct_country_year JOIN lakehouse.gld_countries.dim_country "
                 "USING (country_code) WHERE country_name = $country ORDER BY 1",
                 "chart": {"type": "line", "x": "year", "y": ["growth", "inflation"]},
-                "position": {"x": 0, "y": 7, "w": 6, "h": 5},
+                "position": {"x": 0, "y": 13, "w": 6, "h": 5},
             },
             {
                 "title": "People by region (million)",
                 "sql": "SELECT region, round(sum(population) / 1e6) AS million "
                 f"{_COUNTRIES} GROUP BY 1 ORDER BY 2 DESC",
                 "chart": {"type": "bar", "x": "region", "y": ["million"]},
-                "position": {"x": 6, "y": 7, "w": 6, "h": 5},
+                "position": {"x": 6, "y": 13, "w": 6, "h": 5},
             },
             {
                 "title": "Countries",
@@ -737,7 +746,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "round(inflation_pct, 1) AS inflation_pct, round(unemployment_pct, 1) AS unemployment_pct, "
                 f"round(co2_tonnes_per_person, 1) AS co2_tonnes {_COUNTRIES} ORDER BY population DESC NULLS LAST",
                 "chart": {"type": "table"},
-                "position": {"x": 0, "y": 12, "w": 12, "h": 6},
+                "position": {"x": 0, "y": 18, "w": 12, "h": 6},
             },
         ],
     },
@@ -926,18 +935,26 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "position": {"x": 0, "y": 2, "w": 12, "h": 5},
             },
             {
+                "title": "Inflation in the EU and EFTA now (% in a year)",
+                "sql": f"SELECT country_code, c.country_name, arg_max(f.inflation_pct, f.month) AS percent {_EUROPE} "
+                "WHERE c.status IN ('EU member', 'EFTA member') AND f.inflation_pct IS NOT NULL "
+                "GROUP BY 1, 2 ORDER BY 3 DESC",
+                "chart": {"type": "map", "x": "country_code", "y": ["percent"]},
+                "position": {"x": 0, "y": 7, "w": 12, "h": 6},
+            },
+            {
                 "title": "Inflation by EU country now (% in a year)",
                 "sql": f"SELECT c.country_name, arg_max(f.inflation_pct, f.month) AS percent {_EUROPE} "
                 "WHERE c.status = 'EU member' AND f.inflation_pct IS NOT NULL GROUP BY 1 ORDER BY 2 DESC",
                 "chart": {"type": "bar", "x": "country_name", "y": ["percent"]},
-                "position": {"x": 0, "y": 7, "w": 6, "h": 5},
+                "position": {"x": 0, "y": 13, "w": 6, "h": 5},
             },
             {
                 "title": "Unemployment by EU country now (%)",
                 "sql": f"SELECT c.country_name, arg_max(f.unemployment_pct, f.month) AS percent {_EUROPE} "
                 "WHERE c.status = 'EU member' AND f.unemployment_pct IS NOT NULL GROUP BY 1 ORDER BY 2 DESC",
                 "chart": {"type": "bar", "x": "country_name", "y": ["percent"]},
-                "position": {"x": 6, "y": 7, "w": 6, "h": 5},
+                "position": {"x": 6, "y": 13, "w": 6, "h": 5},
             },
             {
                 "title": "What governments pay for about 10 years (% a year)",
@@ -945,7 +962,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "WHERE f.country_code IN ('DEU', 'FRA', 'ITA', 'ESP', 'GRC') AND f.bond_yield_pct IS NOT NULL "
                 "AND year(f.month) >= $from_year ORDER BY 1, 2",
                 "chart": {"type": "line", "x": "month", "y": ["bond_yield_pct"], "series": "country_name"},
-                "position": {"x": 0, "y": 12, "w": 12, "h": 5},
+                "position": {"x": 0, "y": 18, "w": 12, "h": 5},
             },
         ],
     },

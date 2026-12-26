@@ -233,7 +233,7 @@ Roles: viewer+ read; analyst+ create, edit/delete their own, refresh any; engine
   last_refresh_error, widgets:[Widget]}`; `PATCH /dashboards/{id}` (same fields, all optional); `DELETE` → 204
 - `POST /dashboards/{id}/widgets` `WidgetIn` → `Widget` (201); `PATCH /dashboards/{id}/widgets/{wid}`; `DELETE` → 204
   - `WidgetIn = {title, sql? | saved_query_id? | metric?:{name, by?, grain?, since?, until?, filters?}, engine:"duckdb"|"trino", chart:ChartSpec, position:{x:0..11, y, w:1..12, h:1..12}}`
-  - `ChartSpec = {type:"table"|"bar"|"line"|"area"|"scatter"|"kpi", x?, y:[field ≤ 8], series?, aggregation:"none"|"sum"|"avg"|
+  - `ChartSpec = {type:"table"|"bar"|"line"|"area"|"scatter"|"map"|"kpi", x?, y:[field ≤ 8], series?, aggregation:"none"|"sum"|"avg"|
     "min"|"max"|"count", stacked}`; `Widget = WidgetIn & {id, saved_query_name, updated_at}`
   - `Param = {name:[a-z][a-z0-9_]{0,31}, type:"string"|"number"|"integer"|"date"|"boolean", label?, default?, options?}`;
     widget SQL references parameters as `$name`; values are bound by the engine (prepared statement), never spliced.

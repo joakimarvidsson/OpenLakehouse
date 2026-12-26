@@ -60,4 +60,12 @@ describe("WidgetChart", () => {
     rerender(<WidgetChart spec={{ type: "bar", x: "day", y: ["n"], aggregation: "none" }} columns={cols} rows={[[1]]} />);
     expect(screen.getByTestId("widget-field-error")).toHaveTextContent("day");
   });
+
+  it("draws a map and names what is not on it", async () => {
+    const columns = [{ name: "country", type: "VARCHAR" }, ...cols];
+    const rows = [["SWE", 1], ["Norway", 2], ["World", 3]];
+    render(<WidgetChart spec={{ type: "map", x: "country", y: ["n"], aggregation: "none" }} columns={columns} rows={rows} />);
+    expect(await screen.findByRole("img", { name: "map of n by country" }, { timeout: 5000 })).toHaveAttribute("data-points", "2");
+    expect(screen.getByTestId("chart-not-on-map")).toHaveTextContent("Not on the map: World. The table shows all rows.");
+  });
 });

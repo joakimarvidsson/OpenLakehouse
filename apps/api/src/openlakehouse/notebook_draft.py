@@ -109,8 +109,8 @@ def _shown(step: dict[str, Any], data: str) -> str:
         return f"mo.stat({data}[{ys[0]!r}].iloc[0] if len({data}) else None, label={label!r}, bordered=True)"
     x = chart["x"]
     number = drafts.NUMERIC.search(step["types"].get(x, ""))
-    across = _field(x, step["types"], "O" if kind == "bar" and number else "")
-    mark = {"scatter": "point"}.get(kind, kind)
+    mark = {"scatter": "point", "map": "bar"}.get(kind, kind)  # maps are for dashboards
+    across = _field(x, step["types"], "O" if mark == "bar" and number else "")
     if len(ys) == 1:
         encode = f"x=alt.X({across!r}, title={x!r}), y=alt.Y({_field(ys[0], step['types'], 'Q')!r}, title={ys[0]!r})"
         base = f"alt.Chart({data}, title={title!r})"

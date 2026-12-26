@@ -1,16 +1,17 @@
 // Dashboard widget renderer (ADR-0020): Apache ECharts 6 (Apache-2.0), tree-shaken to the line/bar/scatter
 // charts and the components we use, canvas renderer. KPI and table widgets are plain React.
-import { BarChart, LineChart, ScatterChart } from "echarts/charts";
-import { GridComponent, LegendComponent, TooltipComponent } from "echarts/components";
+import { BarChart, LineChart, MapChart, ScatterChart } from "echarts/charts";
+import { GeoComponent, GridComponent, LegendComponent, TooltipComponent, VisualMapContinuousComponent } from "echarts/components";
 import * as echarts from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Cell, ChartSpec } from "../api/types";
 import { barLabels, categoryData, fmtKpi, kpiValue, missingFields, scatterData, SERIES_DARK, SERIES_LIGHT, type Column } from "../lib/charts";
 import { useTheme } from "../lib/theme";
+import { bounds, loadWorld, mapData, scale, type World } from "../lib/worldMap";
 import { ResultTable } from "./ResultTable";
 
-echarts.use([LineChart, BarChart, ScatterChart, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer]);
+echarts.use([LineChart, BarChart, ScatterChart, MapChart, GeoComponent, GridComponent, LegendComponent, TooltipComponent, VisualMapContinuousComponent, CanvasRenderer]);
 
 const INK = {
   light: { text: "#17202a", muted: "#5b6672", grid: "#e6e9ed", axis: "#c3c9d0", surface: "#ffffff" },
@@ -105,40 +106,150 @@ function buildOption(spec: ChartSpec, columns: Column[], rows: Cell[][], dark: b
   };
 }
 
-function EChart({ spec, columns, rows, quiet }: { spec: ChartSpec; columns: Column[]; rows: Cell[][]; quiet?: string[] }) {
-  const ref = useRef<HTMLDivElement>(null);
+/** Countries in the colour of their value (ADR-0133). Countries without one stay gray. */
+function mapOption(spec: ChartSpec, columns: Column[], rows: Cell[][], dark: boolean, world: World): { option: echarts.EChartsCoreOption; unknown: string[] } {
+  const ink = dark ? INK.dark : INK.light;
+  const d = mapData(spec, columns, rows, world);
+  const [topLeft, bottomRight] = bounds(world, d.values.map((v) => v.name));
+  const { min, max, colors } = scale(d.values.length ? d.values.map((v) => v.value) : [0], dark);
+  const titles = new Map(world.countries.map((c) => [c.properties.name, c.properties.title]));
+  const unit = echarts.format.encodeHTML(spec.y[0] ?? "");
+  return {
+    unknown: d.unknown,
+    option: {
+      animation: false,
+      textStyle: { color: ink.text, fontFamily: "inherit" },
+      tooltip: {
+        trigger: "item",
+        backgroundColor: ink.surface,
+        borderColor: ink.axis,
+        textStyle: { color: ink.text },
+        confine: true,
+        formatter: ({ name, value }: { name: string; value?: number }) =>
+          `${echarts.format.encodeHTML(titles.get(name) ?? name)}<br/>${unit}: <b>${typeof value === "number" && Number.isFinite(value) ? fmtKpi(value) : "no value"}</b>`,
+      },
+      visualMap: {
+        type: "continuous",
+        min,
+        max,
+        inRange: { color: colors },
+        orient: "horizontal",
+        left: 0,
+        bottom: 0,
+        itemWidth: 10,
+        itemHeight: 110,
+        calculable: false,
+        text: [fmtKpi(max), fmtKpi(min)],
+        textStyle: { color: ink.muted },
+      },
+      series: [
+        {
+          type: "map",
+          map: "world",
+          left: 0,
+          right: 0,
+          top: 0,
+          bottom: 24, // room for the legend
+          preserveAspect: "contain",
+          boundingCoords: [topLeft, bottomRight],
+          // Far from the equator, a degree to the east is shorter than one to the north.
+          aspectScale: Math.max(0.5, Math.cos((((topLeft[1] + bottomRight[1]) / 2) * Math.PI) / 180)),
+          selectedMode: false,
+          itemStyle: { areaColor: ink.grid, borderColor: ink.surface, borderWidth: 0.5 },
+          emphasis: { label: { show: false }, itemStyle: { areaColor: "inherit", borderColor: ink.text, borderWidth: 1.5 } },
+          data: d.values,
+        },
+      ],
+    },
+  };
+}
+
+function MapWidget({ spec, columns, rows }: { spec: ChartSpec; columns: Column[]; rows: Cell[][] }) {
   const { theme } = useTheme();
-  const built = useMemo(() => buildOption(spec, columns, rows, theme === "dark", quiet), [spec, columns, rows, theme, quiet]);
+  const [world, setWorld] = useState<World | null>(null);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const chart = echarts.init(el, undefined, { renderer: "canvas" });
-    chart.setOption(built.option);
-    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => chart.resize()) : null;
-    ro?.observe(el);
+    let here = true;
+    loadWorld()
+      .then((w) => {
+        echarts.registerMap("world", { type: "FeatureCollection", features: w.countries } as unknown as Parameters<typeof echarts.registerMap>[1]);
+        if (here) setWorld(w);
+      })
+      .catch(() => here && setFailed(true));
     return () => {
-      ro?.disconnect();
-      chart.dispose();
+      here = false;
     };
-  }, [built]);
-  const points = built.option.series ? (built.option.series as { data: unknown[] }[]).reduce((n, s) => n + s.data.length, 0) : 0;
+  }, []);
+  const built = useMemo(() => (world ? mapOption(spec, columns, rows, theme === "dark", world) : null), [spec, columns, rows, theme, world]);
+  if (failed) {
+    return (
+      <div className="err small" role="alert">
+        The map could not be loaded. Reload the page, or switch to the table.
+      </div>
+    );
+  }
+  if (!built) return <p className="muted small">Loading the map…</p>;
   return (
     <>
-      <div
-        ref={ref}
-        className="chart-canvas"
-        data-testid="dashboard-chart"
-        data-chart-type={spec.type}
-        data-points={points}
-        role="img"
-        aria-label={`${spec.type} chart of ${spec.y.join(", ")} by ${spec.x ?? ""}${spec.series ? ` per ${spec.series}` : ""}`}
-      />
+      <Canvas spec={spec} option={built.option} />
+      {built.unknown.length > 0 && (
+        <p className="muted small chart-note" data-testid="chart-not-on-map">
+          Not on the map: {built.unknown.slice(0, 3).join(", ")}
+          {built.unknown.length > 3 && ` and ${built.unknown.length - 3} more`}. The table shows all rows.
+        </p>
+      )}
+    </>
+  );
+}
+
+function EChart({ spec, columns, rows, quiet }: { spec: ChartSpec; columns: Column[]; rows: Cell[][]; quiet?: string[] }) {
+  const { theme } = useTheme();
+  const built = useMemo(() => buildOption(spec, columns, rows, theme === "dark", quiet), [spec, columns, rows, theme, quiet]);
+  return (
+    <>
+      <Canvas spec={spec} option={built.option} />
       {built.hidden > 0 && (
         <p className="muted small chart-note" data-testid="chart-hidden-series">
           {built.hidden} more series not drawn (8 colours max). Narrow it with a parameter or switch to the table.
         </p>
       )}
     </>
+  );
+}
+
+function Canvas({ spec, option }: { spec: ChartSpec; option: echarts.EChartsCoreOption }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const chart = echarts.init(el, undefined, { renderer: "canvas" });
+    let drawn = false;
+    // A map cannot be drawn into nothing: a chart that is hidden waits until it has a size.
+    const draw = () => {
+      if (spec.type === "map" && !(el.clientWidth && el.clientHeight)) return;
+      chart.resize();
+      if (!drawn) chart.setOption(option);
+      drawn = true;
+    };
+    draw();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(draw) : null;
+    ro?.observe(el);
+    return () => {
+      ro?.disconnect();
+      chart.dispose();
+    };
+  }, [option, spec.type]);
+  const points = option.series ? (option.series as { data: unknown[] }[]).reduce((n, s) => n + s.data.length, 0) : 0;
+  return (
+    <div
+      ref={ref}
+      className="chart-canvas"
+      data-testid="dashboard-chart"
+      data-chart-type={spec.type}
+      data-points={points}
+      role="img"
+      aria-label={`${spec.type === "map" ? "map" : `${spec.type} chart`} of ${spec.y.join(", ")} by ${spec.x ?? ""}${spec.series ? ` per ${spec.series}` : ""}`}
+    />
   );
 }
 
@@ -167,5 +278,6 @@ export function WidgetChart({ spec, columns, rows, asTable, quiet }: { spec: Cha
       </div>
     );
   }
+  if (spec.type === "map") return <MapWidget spec={spec} columns={columns} rows={rows} />;
   return <EChart spec={spec} columns={columns} rows={rows} quiet={quiet} />;
 }

@@ -25,3 +25,22 @@ def test_a_loaded_source_leads_to_its_dashboard(page: Page, admin_password):
     expect(page.get_by_text("Debt (trillion dollars)")).to_be_visible()
     page.go_back()
     expect(page.get_by_test_id("source-numerai_medallion").get_by_role("link", name="Terms")).to_be_visible()
+
+
+def test_a_dashboard_draws_a_map_of_countries(page: Page, admin_password):  # ADR-0133
+    wrong: list[str] = []
+    page.on("pageerror", lambda e: wrong.append(str(e)))
+    login(page, ADMIN, admin_password)
+    page.get_by_test_id("nav-pipelines").click()
+    source = page.get_by_test_id("source-europe_medallion")
+    expect(source).to_be_visible()
+    if source.get_by_role("button", name="Load European economies").count():
+        source.get_by_role("button", name="Load European economies").click()
+    button = source.get_by_role("button", name="Open the dashboard of European economies")
+    expect(button).to_be_visible(timeout=60_000)
+    button.click()
+    chart = page.locator("[data-chart-type=map]")
+    chart.scroll_into_view_if_needed()
+    expect(chart).to_have_attribute("data-points", "30", timeout=30_000)  # the EU, Iceland, Norway and Switzerland
+    expect(chart.locator("canvas")).to_be_visible()
+    assert not wrong, wrong

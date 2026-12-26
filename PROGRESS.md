@@ -216,6 +216,7 @@ Step 94 (ADR-0130): `filings_medallion` also loads quarters (107,967 figures of 
 Step 95 (ADR-0131): `debt_medallion` also loads the interest of each month (199 months on 2026-12-26). `domains/debt/tests` (19), e2e `test_40`, weekly `live-data.yml`.
 Step 96 (ADR-0132): `europe_medallion` loads eleven monthly figures of 38 European countries (136,955 values on 2026-12-26). `domains/europe/tests` (14), e2e `test_41`,
 weekly `live-data.yml`.
+Step 97 (ADR-0133): the chart type `map` colours countries. `worldMap.test.ts` (6), `Dashboards.test.tsx`, browser `test_real_data.py`.
 
 Release 1.8.0 published 2026-12-26 (tag `v1.8.0`, release run 51869150403).
 Release 1.7.0 published 2026-12-25 (tag `v1.7.0`, release run 51852646896).

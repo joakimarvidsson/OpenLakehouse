@@ -22,6 +22,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - **European economies by month** (ADR-0132). The new pipeline **European economies: Bronze → Silver → Gold** loads inflation, unemployment, government bond yields and
   industrial production of 38 European countries, the EU and the euro area from Eurostat. Gold has the location dimension `gld_europe.dim_country`, `gld_europe.dim_indicator`,
   `gld_europe.fct_indicator_month` and `gld_europe.fct_country_month`. A dashboard **European economies** shows them. It needs access to `ec.europa.eu`.
+- **Maps on dashboards** (ADR-0133). The chart type **Map of countries** colours each country by a value. It finds countries by their ISO code or their English name, and no
+  map service is asked. New dashboards **Countries of the world** and **European economies** have one. Before you go back to an earlier version, change such widgets to bars.
 
 ### Fixed
 - A dashboard that somebody opened before its data was loaded said for up to 20 minutes that the table does not exist, also after the pipeline had made it. The same could
