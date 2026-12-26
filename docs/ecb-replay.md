@@ -1,0 +1,21 @@
+# Can a second delivery change historical exchange-rate features?
+
+Run the [replay](../scripts/ecb_replay.py) from the repository root with the workspace dependencies installed.
+
+```sh
+uv run --locked --offline python scripts/ecb_replay.py
+uv run --locked --offline pytest domains/markets/tests -q
+```
+
+The source is the European Central Bank's [recorded euro reference rates](../infra/compose/fixtures/ecb_rates.csv).
+Rates are unchanged. Arrival times and batch identifiers simulate two deliveries.
+Returns, volatility and labels are derived locally. No account, live feed or Docker stack is required.
+
+The second delivery arrives first in the input. The production SQL selects the newest delivery by ingestion time.
+3,780 delivered rows resolve to 1,890 observations across 15 currency pairs, with identical features after replay.
+
+Recomputing through 28 March 2024 alone preserves 945 historical rows when later observations arrive.
+The five trailing labels per currency mature, giving 75 newly available outcomes. The comparison allows
+absolute roundoff of 1e-12 only for rolling volatility and moving-average ratios. Other inputs and null
+positions must match exactly. This checks one historical cutoff and duplicate delivery in memory.
+It does not establish revision handling, publication-time availability or durable Iceberg recovery.
