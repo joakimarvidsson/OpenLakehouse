@@ -7,7 +7,16 @@ from openlakehouse.quality import pa
 
 from .countries import ISO3
 
-ITEMS = ["policy_rate_day", "policy_rate_month", "price_index", "inflation"]
+ITEMS = [
+    "policy_rate_day",
+    "policy_rate_month",
+    "price_index",
+    "inflation",
+    "house_index",
+    "house_index_real",
+    "house_change",
+    "house_change_real",
+]
 _COUNTRY = pa.Column(str, pa.Check.isin(sorted(ISO3.values())), nullable=False)
 
 SILVER_CONTRACT = pa.DataFrameSchema(
@@ -34,4 +43,13 @@ MONTH_CONTRACT = pa.DataFrameSchema(
         "price_index_2010": pa.Column(float, pa.Check.gt(0), nullable=True),
     },
     unique=["country_code", "month"],
+)
+QUARTER_CONTRACT = pa.DataFrameSchema(
+    {
+        "country_code": _COUNTRY,
+        "price_index_2010": pa.Column(float, pa.Check.gt(0), nullable=True),
+        "real_price_index_2010": pa.Column(float, pa.Check.gt(0), nullable=True),
+        "real_below_peak_pct": pa.Column(float, pa.Check.in_range(-100, 0), nullable=True),
+    },
+    unique=["country_code", "quarter_end"],
 )

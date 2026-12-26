@@ -1152,6 +1152,25 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 21, "w": 12, "h": 6},
             },
+            {
+                "title": "House prices after inflation, since a year ago (%)",
+                "sql": "SELECT f.country_code, c.country_name, arg_max(f.real_change_1y_pct, f.quarter_end) AS "
+                "percent, max(f.quarter_end) AS quarter_end FROM lakehouse.gld_central_banks.fct_country_quarter f "
+                "JOIN lakehouse.gld_central_banks.dim_country c USING (country_code) WHERE NOT c.is_group "
+                "AND f.real_change_1y_pct IS NOT NULL AND f.quarter_end >= current_date - INTERVAL 1 YEAR "
+                "GROUP BY 1, 2 ORDER BY 3 DESC",
+                "chart": {"type": "map", "x": "country_code", "y": ["percent"]},
+                "position": {"x": 0, "y": 27, "w": 6, "h": 6},
+            },
+            {
+                "title": "House prices of the chosen country (2010 = 100)",
+                "sql": "SELECT f.quarter_end, f.price_index_2010 AS house_prices, f.real_price_index_2010 AS "
+                "after_inflation FROM lakehouse.gld_central_banks.fct_country_quarter f "
+                "JOIN lakehouse.gld_central_banks.dim_country c USING (country_code) "
+                "WHERE c.country_name = $country ORDER BY 1",
+                "chart": {"type": "line", "x": "quarter_end", "y": ["house_prices", "after_inflation"]},
+                "position": {"x": 6, "y": 27, "w": 6, "h": 6},
+            },
         ],
     },
     "us-banks": {

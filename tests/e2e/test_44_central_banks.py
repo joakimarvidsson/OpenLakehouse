@@ -24,6 +24,19 @@ def test_a_decision_joins_to_its_country(users, rates):
     ) == [["Japan", "Bank of Japan", 1.25, 1.5, "raise"]]
 
 
+def test_house_prices_join_to_rates(users, rates):
+    ((name, change, rate),) = sql(
+        users["analyst"],
+        "SELECT c.country_name, q.real_change_1y_pct, m.policy_rate_pct "
+        "FROM lakehouse.gld_central_banks.fct_country_quarter q "
+        "JOIN lakehouse.gld_central_banks.dim_country c USING (country_code) "
+        "JOIN lakehouse.gld_central_banks.fct_country_month m ON m.country_code = q.country_code "
+        "AND m.month = date_trunc('month', q.quarter_end) "
+        "WHERE q.country_code = 'SWE' AND q.quarter_end = DATE '2026-09-30'",
+    )
+    assert name == "Sweden" and change is not None and rate is not None
+
+
 def test_the_ready_made_dashboard_shows_them(users, rates, suffix):
     eng = users["engineer"]
     board = eng.ok("POST", "/dashboard-templates/central-banks", json={"name": f"Central banks {suffix}"})

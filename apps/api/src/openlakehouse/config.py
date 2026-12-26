@@ -138,7 +138,7 @@ class Settings(BaseSettings):
     eurostat_url: str = "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data"
     # Electricity of every country by source from Ember (ADR-0135). The pipeline adds the names of the two files.
     electricity_url: str = "https://files.ember-energy.org/public-downloads/generation/outputs"
-    # Policy rates and consumer prices of the Bank for International Settlements (ADR-0137), two files again.
+    # Policy rates, consumer prices and house prices of the Bank for International Settlements (ADR-0137), three files.
     bis_url: str = "https://data.bis.org/static/bulk"
     # Banks of the United States, their quarters and failures, from the FDIC (ADR-0140). The pipeline adds the table.
     fdic_url: str = "https://api.fdic.gov/banks"

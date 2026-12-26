@@ -317,8 +317,8 @@ and new quarters two months after their end, so a schedule once a week fits; a f
 In a closed network, set `OLH_FHFA_URL` to a folder with `hpi_master.csv`. The dashboard template is **US house prices**.
 
 ## Central banks (ADR-0137)
-**Pipelines, Central banks: Bronze → Silver → Gold** loads two files from `data.bis.org`, without a key, in about 10 seconds. The BIS updates them every week or two, so a
-schedule once a week fits; a file that is loaded already is not stored again. In a closed network, set `OLH_BIS_URL` to a folder with both files. Inflation comes weeks after the
+**Pipelines, Central banks: Bronze → Silver → Gold** loads three files from `data.bis.org`, without a key, in about 10 seconds. The BIS updates them every week or two, so a
+schedule once a week fits; a file that is loaded already is not stored again. In a closed network, set `OLH_BIS_URL` to a folder with the three files. Inflation comes weeks after the
 rate, so the newest months have a rate and no inflation. When another country takes the euro, add it to `countries.py` of the plugin. Everybody who shows the figures has to name
 the Bank for International Settlements.
 

@@ -19,7 +19,7 @@ Serves the same 250 generated records through several pagination styles plus two
   /debt/v2/accounting/od/debt_to_penny?filter=record_date:gte:   what the US owes, 2024 to 2026 (ADR-0127)
   /eurostat/prc_hicp_minr   monthly figures of European economies since 2023 (ADR-0132)
   /ember/release_generation_yearly_global.csv   electricity of 10 countries and groups, from Ember (ADR-0135)
-  /bis/WS_CBPOL_csv_flat.zip   policy rates and consumer prices of 12 countries, from the BIS (ADR-0137)
+  /bis/WS_CBPOL_csv_flat.zip   policy rates, consumer and house prices of 12 countries, from the BIS (ADR-0137)
   /fdic/institutions, /fdic/financials, /fdic/failures   some 60 US banks since 2015, from the FDIC (ADR-0140)
   /fhfa/hpi_master.csv   house prices of some US states and cities, from the FHFA (ADR-0143)
   /ecb-yields/B.U2.EUR.4F.G_N_A.SV_C_YM.PY_10Y  the ECB's euro area yield curves, 2024 to 2026 (ADR-0126)

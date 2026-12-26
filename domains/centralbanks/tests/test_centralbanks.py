@@ -1,4 +1,5 @@
-"""The central banks pipeline on rows recorded from the BIS: twelve countries since 2015, values unchanged. ``live.py``
+"""The central banks pipeline on rows recorded from the BIS: twelve countries since 2015, and their house prices since
+2004, values unchanged. ``live.py``
 asks the BIS itself."""
 
 from __future__ import annotations
@@ -186,7 +187,7 @@ def test_an_edition_is_stored_once_and_a_newer_one_replaces_values(run):
     assert again.out[0].message == "these editions are loaded already" and again.rows(BUILT) == first.rows(BUILT)
     assert again.rows(count) == stored
     newer = run(swedish(",2026-12-14,2,", ",2026-12-14,2.25,"))
-    assert newer.rows(count) == [stored[0], (stored[1][0], 2 * stored[1][1])]  # only the file that changed
+    assert newer.rows(count) == [*stored[:2], (stored[2][0], 2 * stored[2][1])]  # only the file that changed
     assert [
         (str(d), x)
         for d, x in newer.rows(
@@ -220,7 +221,51 @@ def test_figures_that_contradict_those_of_the_bis_stop_the_run(run):
     wrong = edited("consumer_prices", lambda x: re.sub(r'(,JP: Japan,"628[^"]*",20[\d-]{5}),[^,]+,', r"\1,9,", x))
     with pytest.raises(DataQualityError, match="do not fit together"):
         run({**FILES, **{"consumer_prices": wrong["consumer_prices"]}})
+    wrong = edited(
+        "house_prices", lambda x: re.sub(r'(,US: United States,N[^"]*"628[^"]*",20[\d-]{2}-Q1),[^,]+,', r"\1,9,", x)
+    )
+    with pytest.raises(DataQualityError, match="do not fit together"):
+        run(wrong)
     assert Ctx(run.catalog, {}).rows(BUILT) == before
+
+
+def test_house_prices_are_those_of_the_bis(run):
+    ctx = run()
+    delivered = dict(
+        ctx.rows(
+            "SELECT split_part(price_kind, ':', 1) || split_part(unit, ':', 1), value::DOUBLE "
+            "FROM lakehouse.brz_central_banks.statistics_raw "
+            "WHERE dataset = 'house_prices' AND area = 'SE: Sweden' AND period = '2026-Q3'"
+        )
+    )
+    ((day, prices, change, real, real_change, below),) = ctx.rows(
+        f"SELECT * EXCLUDE (country_code) FROM {GOLD}.fct_country_quarter WHERE country_code = 'SWE' "
+        "ORDER BY quarter_end DESC LIMIT 1"
+    )
+    assert day == dt.date(2026, 9, 30) and below <= 0
+    assert delivered == {"N628": prices, "N771": change, "R628": real, "R771": real_change}
+    # Every quarter joins to its country. The world has house prices and no rate. A group without a code is left out.
+    ((facts,),) = ctx.rows(f"SELECT count(*) FROM {GOLD}.fct_country_quarter")
+    assert facts > 900 and ctx.rows(
+        f"SELECT count(*) FROM {GOLD}.fct_country_quarter JOIN {GOLD}.dim_country USING (country_code)"
+    ) == [(facts,)]
+    assert ctx.rows(
+        f"SELECT country_name, is_group, rate_country_code, last_house_quarter FROM {GOLD}.dim_country "
+        "WHERE country_code = 'WLD'"
+    ) == [("World", True, None, dt.date(2026, 6, 30))]
+
+
+def test_an_installation_without_house_prices_gets_them(run):
+    """1.24.0 had two files, and its Bronze table no column for the kind of price."""
+    first = run()
+    bronze = first.catalog.load_table("brz_central_banks.statistics_raw")
+    bronze.delete("dataset = 'house_prices'")
+    with bronze.update_schema(allow_incompatible_changes=True) as change:
+        change.delete_column("price_kind")
+    again = run()
+    assert again.out[0].message.endswith("rows: house_prices")
+    built = f"SELECT count(*), sum(real_price_index_2010) FROM {GOLD}.fct_country_quarter"
+    assert again.rows(built) == first.rows(built) and again.rows(BUILT) == first.rows(BUILT)
 
 
 def test_a_run_that_fails_leaves_gold_alone(run):
@@ -243,5 +288,5 @@ def test_an_unknown_format_is_an_error(monkeypatch):
 
 
 def test_every_country_has_a_code():
-    assert len(set(ISO3.values())) == len(ISO3) == 63
+    assert len(set(ISO3.values())) == len(ISO3) == 64
     assert len(EURO_SINCE) == 21 and set(EURO_SINCE) <= set(ISO3.values())
