@@ -21,7 +21,7 @@ flowchart LR
 | api | `openlakehouse/api` (python 3.13 slim) | 8000 | Control plane: auth, RBAC, catalog, SQL, pipelines, audit |
 | polaris | `apache/polaris:1.10.0` | 8181 | Iceberg REST catalog, RBAC, credential vending |
 | polaris-bootstrap | `apache/polaris-admin-tool:1.10.0` | – | One-shot realm/root bootstrap (idempotent) |
-| rustfs | `rustfs/rustfs:1.1.0` | 9000 (S3), 9001 (console) | Object storage for the warehouse bucket |
+| rustfs | `rustfs/rustfs:1.0.7` | 9000 (S3), 9001 (console) | Object storage for the warehouse bucket |
 | postgres | `postgres:17.12-alpine` | – (internal) | Metadata: `openlakehouse` (control plane), `polaris` (catalog), `mlflow` (tracking + registry) |
 | notebooks | `openlakehouse/notebooks` (python 3.13 slim + marimo 0.25.1) | – (via web, host `OLH_NOTEBOOK_PORT` 8082) | marimo editor + notebook agent; internal network only (ADR-0019) |
 | mlflow | `openlakehouse/mlflow` (python 3.13 slim + MLflow 3.19.0) | – (via web, host `OLH_MLFLOW_PORT` 8083) | Experiment tracking + model registry, artefact proxy to `s3://lakehouse/mlflow/`; internal `ml` network only (ADR-0022) |

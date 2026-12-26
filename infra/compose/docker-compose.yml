@@ -85,7 +85,7 @@ services:
 
   rustfs:
     <<: *restart
-    image: rustfs/rustfs:1.1.0
+    image: rustfs/rustfs:1.0.7
     environment:
       RUSTFS_ACCESS_KEY: ${OLH_S3_ROOT_USER:?run ./olh init}
       RUSTFS_SECRET_KEY: ${OLH_S3_ROOT_PASSWORD:?run ./olh init}
