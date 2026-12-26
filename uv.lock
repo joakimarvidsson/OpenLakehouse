@@ -41,6 +41,7 @@ members = [
     "openlakehouse-sdk",
     "openlakehouse-weather",
     "openlakehouse-workspace",
+    "openlakehouse-yields",
 ]
 
 [[package]]
@@ -2830,6 +2831,7 @@ dev = [
     { name = "openlakehouse-positions" },
     { name = "openlakehouse-sdk" },
     { name = "openlakehouse-weather" },
+    { name = "openlakehouse-yields" },
     { name = "playwright" },
     { name = "pytest" },
     { name = "ruff" },
@@ -2854,9 +2856,25 @@ dev = [
     { name = "openlakehouse-positions", editable = "domains/positions" },
     { name = "openlakehouse-sdk", editable = "packages/sdk-python" },
     { name = "openlakehouse-weather", editable = "domains/weather" },
+    { name = "openlakehouse-yields", editable = "domains/yields" },
     { name = "playwright", specifier = "==1.66.1" },
     { name = "pytest", specifier = "==9.2.0" },
     { name = "ruff", specifier = "==0.17.8" },
+]
+
+[[package]]
+name = "openlakehouse-yields"
+version = "1.20.0"
+source = { editable = "domains/yields" }
+dependencies = [
+    { name = "httpx" },
+    { name = "openlakehouse-api" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = "==0.29.0" },
+    { name = "openlakehouse-api", editable = "apps/api" },
 ]
 
 [[package]]

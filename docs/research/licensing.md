@@ -159,6 +159,12 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - The ECB allows free reuse of its statistics when it is named as the source, and changes to the figures are said
   ([copyright notice](https://www.ecb.europa.eu/services/using-our-site/disclaimer/html/index.en.html)). The table comments do both.
 
+### Interest rates (2026-12-26, ADR-0123)
+- Daily par yield curve rates and par real yield curve rates, US Department of the Treasury. The pipeline downloads them; the files of 2024 to 2026 are in the
+  repository for tests (`infra/compose/fixtures/treasury_rates.zip`, values unchanged).
+- Work of the US government has no copyright in the United States ([17 USC 105](https://www.law.cornell.edu/uscode/text/17/105)). The table comments name the source.
+- No new dependency: `openlakehouse-yields` uses `openlakehouse-api` and `httpx`, already in use.
+
 ### Farm goods (2026-12-26, ADR-0122)
 - Production, Supply and Distribution, US Department of Agriculture, Foreign Agricultural Service. The pipeline downloads it; the balances of five goods in eight
   countries since 2018 are in the repository for tests (`infra/compose/fixtures/usda_psd.zip`, a part of the edition of December 2026, values unchanged).

@@ -1,0 +1,23 @@
+[project]
+name = "openlakehouse-yields"
+version = "1.20.0"
+description = "OpenLakehouse domain plugin: daily interest rates of US government bonds from the US Treasury"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+dependencies = [
+  "openlakehouse-api",
+  "httpx==0.29.0",
+]
+
+[project.entry-points."openlakehouse.pipelines"]
+yields_medallion = "openlakehouse_yields.pipeline:pipeline"
+
+[build-system]
+requires = ["hatchling==1.32.4"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/openlakehouse_yields"]
+
+[tool.uv.sources]
+openlakehouse-api = { workspace = true }

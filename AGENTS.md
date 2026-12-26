@@ -22,6 +22,7 @@ domains/crypto      Crypto futures plugin (daily prices and funding from Hyperli
 domains/positions   Futures positions plugin (real weekly reports of the CFTC, market dimension)
 domains/commodities Commodity prices plugin (real monthly prices of the World Bank, commodity dimension)
 domains/agriculture Farm goods plugin (real harvests, trade and stocks of the USDA, country and product dimensions)
+domains/yields      Interest rates plugin (real daily rates of US government bonds, maturity dimension)
 domains/filings     Company filings plugin (real yearly figures from the SEC, company dimension)
 domains/weather     Weather plugin (real daily measurements from NOAA, location dimension)
 infra/compose       Docker Compose deployment (lite profile)

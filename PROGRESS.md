@@ -199,6 +199,8 @@ Step 85 (ADR-0121): `commodities_medallion` loads the World Bank's monthly price
 `domains/commodities/tests` (9), e2e `test_36` with a join to the futures positions, weekly `live-data.yml`. Bar charts name every bar (`charts.test.ts`).
 Step 86 (ADR-0122): `agriculture_medallion` loads the USDA's balances of farm goods (67,958 balances of 61 goods in 213 countries since 2000 on 2026-12-26).
 `domains/agriculture/tests` (16), e2e `test_37`, weekly `live-data.yml`.
+Step 87 (ADR-0123): `yields_medallion` loads the US Treasury's daily rates (128,301 rates of 19 maturities on 9,251 days on 2026-12-26).
+`domains/yields/tests` (12), e2e `test_38`, weekly `live-data.yml`.
 
 Release 1.8.0 published 2026-12-26 (tag `v1.8.0`, release run 51869150403).
 Release 1.7.0 published 2026-12-25 (tag `v1.7.0`, release run 51852646896).

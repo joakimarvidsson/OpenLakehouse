@@ -149,6 +149,8 @@ Domain plugins (`domains/*`) register pipelines via the `openlakehouse.pipelines
   `gld_crypto.dim_coin` and `gld_crypto.fct_coin_day`).
 - `domains/positions` (ADR-0120): who holds US futures, from the CFTC (`brz_positions` → `slv_positions` with rows set aside → the star schema
   `gld_positions.dim_market` and `gld_positions.fct_market_report`).
+- `domains/yields` (ADR-0123): daily interest rates of US government bonds from the US Treasury (`brz_yields` → `slv_yields` → `gld_yields.dim_maturity`,
+  `gld_yields.fct_rate_day` and the yield curve `gld_yields.fct_curve_day`).
 - `domains/agriculture` (ADR-0122): harvests, trade and stocks of farm goods from the USDA (`brz_agriculture` with every edition → `slv_agriculture` → the star
   schema `gld_agriculture.dim_country`, `gld_agriculture.dim_product` and `gld_agriculture.fct_product_country_year`, which joins to the commodity prices).
 - `domains/commodities` (ADR-0121): monthly prices of raw materials from the World Bank (`brz_commodities` with every edition → `slv_commodities` → the star
