@@ -128,6 +128,8 @@ class Settings(BaseSettings):
     bea_url: str = "https://apps.bea.gov/regional/zip"
     census_url: str = "https://www2.census.gov/programs-surveys/popest/datasets"
     fhfa_counties_url: str = "https://www.fhfa.gov/hpi/download/annual"
+    # Emissions of countries (ADR-0163), or a mirror of the folder.
+    emissions_url: str = "https://owid-public.owid.io/data/co2"
     # Storms in the USA and earthquakes worldwide (ADR-0161), or mirrors of the folder of files and of the service.
     storms_url: str = "https://www.ncei.noaa.gov/pub/data/swdi/stormevents/csvfiles"
     earthquakes_url: str = "https://earthquake.usgs.gov/fdsnws/event/1"

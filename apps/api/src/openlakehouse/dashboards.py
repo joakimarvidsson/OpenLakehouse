@@ -533,6 +533,18 @@ _COUNTIES_PEOPLE = (
     "JOIN lakehouse.gld_us_counties.dim_county d USING (county_code) "
     f"WHERE y.year = {_YEAR_OF_PEOPLE} AND y.moved_within_usa IS NOT NULL"
 )
+_EMISSIONS_YEAR = (
+    "(SELECT max(year) FROM lakehouse.gld_emissions.fct_area_year WHERE area_code = 'WORLD' AND co2_tonnes IS NOT NULL)"
+)
+_EMISSIONS_YEAR_OF_GASES = (
+    "(SELECT max(year) FROM lakehouse.gld_emissions.fct_area_year WHERE area_code = 'WORLD' "
+    "AND warming_celsius IS NOT NULL AND consumption_tonnes IS NOT NULL)"
+)
+_EMISSIONS_WORLD = f"FROM lakehouse.gld_emissions.fct_area_year WHERE area_code = 'WORLD' AND year = {_EMISSIONS_YEAR}"
+_EMISSIONS_COUNTRIES = (
+    "FROM lakehouse.gld_emissions.fct_area_year y JOIN lakehouse.gld_emissions.dim_area a USING (area_code) "
+    "WHERE a.kind = 'country'"
+)
 _HAZARDS_NOW = (
     "FROM lakehouse.gld_hazards.fct_twelve_months WHERE tornadoes_12m IS NOT NULL ORDER BY month_end DESC LIMIT 1"
 )
@@ -2214,6 +2226,80 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "ORDER BY 1 DESC NULLS LAST LIMIT 15",
                 "chart": {"type": "table"},
                 "position": {"x": 6, "y": 15, "w": 6, "h": 6},
+            },
+        ],
+    },
+    "emissions": {
+        "title": "Emissions of countries",
+        "pipeline": "emissions_medallion",
+        "description": "Who emits how much CO2, from what and for whom, since 1750 (needs the emissions_medallion "
+        "pipeline).",
+        "parameters": [],
+        "widgets": [
+            {
+                "title": "World (billion tonnes)",
+                "sql": f"SELECT round(co2_tonnes / 1e9, 1) AS billion_tonnes {_EMISSIONS_WORLD}",
+                "chart": {"type": "kpi", "y": ["billion_tonnes"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Change in a year (%)",
+                "sql": f"SELECT round(co2_change_pct, 1) AS percent {_EMISSIONS_WORLD}",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Per person (tonnes)",
+                "sql": f"SELECT round(co2_per_person_tonnes, 1) AS tonnes {_EMISSIONS_WORLD}",
+                "chart": {"type": "kpi", "y": ["tonnes"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Newest year",
+                "sql": f"SELECT strftime(year_end, '%b %Y') AS until {_EMISSIONS_WORLD}",
+                "chart": {"type": "kpi", "y": ["until"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "CO2 per person in the newest year (tonnes)",
+                "sql": f"SELECT a.country_code, y.co2_per_person_tonnes AS tonnes {_EMISSIONS_COUNTRIES} "
+                f"AND y.year = {_EMISSIONS_YEAR} AND y.co2_per_person_tonnes IS NOT NULL ORDER BY 2 DESC",
+                "chart": {"type": "map", "x": "country_code", "y": ["tonnes"]},
+                "position": {"x": 0, "y": 2, "w": 12, "h": 8},
+            },
+            {
+                "title": "CO2 of the world by source (billion tonnes)",
+                "sql": "SELECT year, source, round(tonnes / 1e9, 3) AS billion_tonnes FROM (UNPIVOT ("
+                "SELECT year, coal_tonnes AS coal, oil_tonnes AS oil, gas_tonnes AS gas, cement_tonnes AS cement, "
+                "flaring_tonnes + other_tonnes AS other FROM lakehouse.gld_emissions.fct_area_year "
+                "WHERE area_code = 'WORLD' AND year >= 1900) "
+                "ON coal, oil, gas, cement, other INTO NAME source VALUE tonnes) ORDER BY 1, 2",
+                "chart": {"type": "area", "x": "year", "y": ["billion_tonnes"], "series": "source", "stacked": True},
+                "position": {"x": 0, "y": 10, "w": 6, "h": 6},
+            },
+            {
+                "title": "The largest five today, since 1950 (billion tonnes)",
+                "sql": f"SELECT y.year, a.area_name, round(y.co2_tonnes / 1e9, 2) AS billion_tonnes "
+                f"{_EMISSIONS_COUNTRIES} AND y.year >= 1950 AND y.area_code IN (SELECT y.area_code "
+                f"{_EMISSIONS_COUNTRIES} AND y.year = {_EMISSIONS_YEAR} ORDER BY y.co2_tonnes DESC NULLS LAST LIMIT 5) "
+                "ORDER BY 1, 2",
+                "chart": {"type": "line", "x": "year", "y": ["billion_tonnes"], "series": "area_name"},
+                "position": {"x": 6, "y": 10, "w": 6, "h": 6},
+            },
+            {
+                "title": "Warming caused since 1850 (hundredths of °C)",
+                "sql": f"SELECT a.area_name, round(100 * y.warming_celsius, 1) AS hundredths {_EMISSIONS_COUNTRIES} "
+                f"AND y.year = {_EMISSIONS_YEAR_OF_GASES} AND y.warming_celsius IS NOT NULL ORDER BY 2 DESC LIMIT 10",
+                "chart": {"type": "bar", "x": "area_name", "y": ["hundredths"]},
+                "position": {"x": 0, "y": 16, "w": 6, "h": 6},
+            },
+            {
+                "title": "CO2 imported with goods (million tonnes)",
+                "sql": "SELECT a.area_name, round((y.consumption_tonnes - y.co2_tonnes) / 1e6) AS million_tonnes "
+                f"{_EMISSIONS_COUNTRIES} AND y.year = {_EMISSIONS_YEAR_OF_GASES} "
+                "AND y.consumption_tonnes IS NOT NULL ORDER BY 2 DESC LIMIT 10",
+                "chart": {"type": "bar", "x": "area_name", "y": ["million_tonnes"]},
+                "position": {"x": 6, "y": 16, "w": 6, "h": 6},
             },
         ],
     },

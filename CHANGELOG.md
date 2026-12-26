@@ -9,6 +9,11 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Added
+- **CO2 and greenhouse gases of every country since 1750** (ADR-0163). The new pipeline loads the Global Carbon Budget: emissions by fuel, per person and as a share of the world, what people consume
+  with imports, methane, land use and the warming that each country caused. With a location dimension of countries, the EU, the world, ships and planes that joins the countries. Without a key. With a
+  dashboard and a project template. It needs access to `owid-public.owid.io`.
+
 ## [1.32.0] - 2026-12-26
 
 ### Added

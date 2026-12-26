@@ -33,6 +33,7 @@ Serves the same 250 generated records through several pagination styles plus two
   /oecd/data/<table>/<key>   large economies and their forecasts, from the OECD (ADR-0159)
   /noaa/<file>, /usgs/query  storms in the USA and earthquakes, from NOAA and the USGS (ADR-0161)
   /bea/<table>.zip, /census/..., /fhfa-counties/...  US counties (BEA, Census Bureau, FHFA, ADR-0162)
+  /owid/owid-co2-data.csv  emissions of countries, from Our World in Data (Global Carbon Budget, ADR-0163)
   POST /usaspending/search/...          contracts of the US government in 2024 and 2025, from USAspending.gov (ADR-0153)
   POST /hyperliquid                     coins, open interest, candles and funding, a few written by hand (ADR-0118)
   POST /numerai, /numerai-files/v6.0/   Numerai's API and files, a few rows written by hand (ADR-0119)
@@ -70,6 +71,7 @@ CONTRACTS = Path(__file__).with_name("us_contracts.zip")
 CFPB = Path(__file__).with_name("cfpb_complaints.zip")
 OFR = Path(__file__).with_name("ofr_funding.zip")
 OECD = Path(__file__).with_name("oecd_economies.zip")
+EMISSIONS = Path(__file__).with_name("emissions.zip")
 COUNTIES = Path(__file__).with_name("us_counties.zip")
 HAZARDS = Path(__file__).with_name("noaa_usgs_hazards.zip")
 TIC = Path(__file__).with_name("treasury_holdings.zip")
@@ -267,6 +269,9 @@ class Handler(BaseHTTPRequestHandler):
         if u.path in ("/ofr/v1/series/dataset", "/ofr/hf/v1/series/dataset"):
             with zipfile.ZipFile(OFR) as z:
                 return self._send(200, z.read(f"{q['dataset']}.json"), "application/json")
+        if u.path == "/owid/owid-co2-data.csv":
+            with zipfile.ZipFile(EMISSIONS) as z:
+                return self._send(200, z.read("owid-co2-data.csv"), "text/csv")
         if u.path.startswith(("/bea/", "/census/", "/fhfa-counties/")):
             with zipfile.ZipFile(COUNTIES) as z:
                 if u.path.startswith("/fhfa-counties/"):

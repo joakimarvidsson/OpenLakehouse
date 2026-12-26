@@ -40,6 +40,7 @@ members = [
     "openlakehouse-debt",
     "openlakehouse-economies",
     "openlakehouse-electricity",
+    "openlakehouse-emissions",
     "openlakehouse-europe",
     "openlakehouse-filings",
     "openlakehouse-funding",
@@ -2777,6 +2778,21 @@ requires-dist = [
 ]
 
 [[package]]
+name = "openlakehouse-emissions"
+version = "1.32.0"
+source = { editable = "domains/emissions" }
+dependencies = [
+    { name = "httpx" },
+    { name = "openlakehouse-api" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = "==0.29.0" },
+    { name = "openlakehouse-api", editable = "apps/api" },
+]
+
+[[package]]
 name = "openlakehouse-europe"
 version = "1.32.0"
 source = { editable = "domains/europe" }
@@ -3057,6 +3073,7 @@ dev = [
     { name = "openlakehouse-debt" },
     { name = "openlakehouse-economies" },
     { name = "openlakehouse-electricity" },
+    { name = "openlakehouse-emissions" },
     { name = "openlakehouse-europe" },
     { name = "openlakehouse-filings" },
     { name = "openlakehouse-funding" },
@@ -3096,6 +3113,7 @@ dev = [
     { name = "openlakehouse-debt", editable = "domains/debt" },
     { name = "openlakehouse-economies", editable = "domains/economies" },
     { name = "openlakehouse-electricity", editable = "domains/electricity" },
+    { name = "openlakehouse-emissions", editable = "domains/emissions" },
     { name = "openlakehouse-europe", editable = "domains/europe" },
     { name = "openlakehouse-filings", editable = "domains/filings" },
     { name = "openlakehouse-funding", editable = "domains/funding" },
