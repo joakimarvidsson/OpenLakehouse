@@ -5,13 +5,13 @@ from __future__ import annotations
 
 from openlakehouse.quality import pa
 
-KEY = r"^(nominal|real)_\d+(\.\d+)?[my]$"
+KEY = r"^(nominal|real|euro_aaa|euro_all)_\d+(\.\d+)?[my]$"
 
 SILVER_CONTRACT = pa.DataFrameSchema(
     {
         "maturity_key": pa.Column(str, pa.Check.str_matches(KEY), nullable=False),
         "rate_date": pa.Column(nullable=False),
-        "curve": pa.Column(str, pa.Check.isin(["nominal", "real"]), nullable=False),
+        "curve": pa.Column(str, pa.Check.isin(["nominal", "real", "euro_aaa", "euro_all"]), nullable=False),
         "months": pa.Column(float, pa.Check.gt(0), nullable=False),
         "rate_pct": pa.Column(float, pa.Check.in_range(-10, 30), nullable=False),
     },

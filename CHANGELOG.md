@@ -16,8 +16,12 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   such as population, economic output, inflation and life expectancy. Gold has the location dimension `gld_countries.dim_country` (ISO codes, region, income group, capital,
   coordinates), `gld_countries.dim_indicator`, `gld_countries.fct_country_indicator` and `gld_countries.fct_country_year`. A dashboard **Countries of the world** shows it.
   It needs access to `api.worldbank.org`.
+- **Interest rates of the euro area** (ADR-0126). The pipeline **Interest rates: Bronze → Silver → Gold** also loads what euro area governments pay since 2004 from the
+  European Central Bank. `gld_yields.fct_curve_day` has the rates next to those of the US and the distance between them, and the dashboard **Interest rates** shows both.
+  It needs access to `data-api.ecb.europa.eu`. The parameter `euro_area: false` leaves it out.
 
 ### Changed
+- The assistant is told once more when it gives up on data that a pipeline could load, or names the pipeline without proposing to run it (ADR-0124).
 - The tooltip of a scatter plot says which point it is, and the name of the horizontal axis is no longer cut off.
 
 ## [1.20.0] - 2026-12-26
