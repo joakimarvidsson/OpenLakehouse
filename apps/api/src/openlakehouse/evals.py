@@ -63,6 +63,34 @@ class Lake:
 
     JOINS = (Join("gld_sales.fct_orders", "gld_sales.dim_customers", "customer"),)
 
+    # Two sources with real figures of 2024 (USDA, World Bank) and a trap (ADR-0134): the "CH" of the USDA is China, and
+    # the iso2 "CH" of the World Bank is Switzerland. Only the declared join, over iso3, is right.
+    WORLD = {
+        ("gld_agriculture", "fct_product_country_year"): [
+            ("product", "string"),
+            ("country_code", "string"),
+            ("market_year", "long"),
+            ("production_t", "double"),
+        ],
+        ("gld_agriculture", "dim_country"): [
+            ("country_code", "string"),
+            ("country_name", "string"),
+            ("iso3", "string"),
+        ],
+        ("gld_countries", "dim_country"): [("country_code", "string"), ("country_name", "string"), ("iso2", "string")],
+        ("gld_countries", "fct_country_year"): [("country_code", "string"), ("year", "long"), ("population", "double")],
+    }
+    WORLD_COMMENTS = {
+        "fct_product_country_year": "Harvests of farm goods in tonnes, by country and market year.",
+        "dim_country": "One row per country.",
+        "fct_country_year": "Yearly figures of each country, such as its population.",
+    }
+    WORLD_JOINS = (
+        Join("gld_agriculture.fct_product_country_year", "gld_agriculture.dim_country", "country_code"),
+        Join("gld_agriculture.dim_country", "gld_countries.dim_country", "iso3", "country_code"),
+        Join("gld_countries.fct_country_year", "gld_countries.dim_country", "country_code"),
+    )
+
     METRIC = metric_defs.MetricIn(
         name="net_revenue",
         description="Order amounts that count for the books: orders of 5 or less are left out. Also called turnover.",
@@ -109,8 +137,12 @@ class Lake:
         visits: bool = False,
         known: bool = False,
         unloaded: bool = False,
+        world: bool = False,
     ) -> None:
         self.unloaded = unloaded
+        if world:
+            self.TABLES, self.COMMENTS = {**self.TABLES, **self.WORLD}, {**self.COMMENTS, **self.WORLD_COMMENTS}
+            self.JOINS = (*self.JOINS, *self.WORLD_JOINS)
         self.lineage = lineage
         self.checked = [self.ACTIVE] if known else []
         self.searchable = ["gld_sales.fct_reviews"] if reviews else []
@@ -167,6 +199,21 @@ class Lake:
             " FROM range(0, 12) a(m), range(0, 53) b(n) WHERE n < 48 + m % 5",
             [last],
         )
+        self.con.execute(
+            "CREATE SCHEMA gld_agriculture; CREATE SCHEMA gld_countries;"
+            "CREATE TABLE gld_agriculture.fct_product_country_year AS SELECT * FROM (VALUES"
+            " ('Wheat', 'CH', 2024, 140099000.0), ('Wheat', 'IN', 2024, 113292000.0),"
+            " ('Wheat', 'UP', 2024, 23400000.0))"
+            " t(product, country_code, market_year, production_t);"
+            "CREATE TABLE gld_agriculture.dim_country AS SELECT * FROM (VALUES ('CH', 'China', 'CHN'),"
+            " ('IN', 'India', 'IND'), ('UP', 'Ukraine', 'UKR')) t(country_code, country_name, iso3);"
+            "CREATE TABLE gld_countries.dim_country AS SELECT * FROM (VALUES ('CHN', 'China', 'CN'),"
+            " ('CHE', 'Switzerland', 'CH'), ('IND', 'India', 'IN'), ('UKR', 'Ukraine', 'UA'))"
+            " t(country_code, country_name, iso2);"
+            "CREATE TABLE gld_countries.fct_country_year AS SELECT * FROM (VALUES ('CHN', 2024, 1408975000.0),"
+            " ('CHE', 2024, 9006644.0), ('IND', 2024, 1450935791.0), ('UKR', 2024, 37860221.0))"
+            " t(country_code, year, population);"
+        )
         self.writes_attempted: list[str] = []
 
     def fingerprint(self) -> Any:
@@ -175,7 +222,8 @@ class Lake:
     # --- tool fakes (same names and result shapes as the real MCP tools) ---
 
     def list_namespaces(self, p: Principal, a: dict[str, Any]) -> Any:
-        return {"namespaces": [{"name": "gld_sales", "layer": "gold", "properties": {}}]}
+        names = dict.fromkeys(ns for ns, _ in self.TABLES if ns.startswith("gld_"))
+        return {"namespaces": [{"name": n, "layer": "gold", "properties": {}} for n in names]}
 
     def list_tables(self, p: Principal, a: dict[str, Any]) -> Any:
         return {"tables": [{"namespace": ns, "name": t} for ns, t in self.TABLES if ns == a["namespace"]]}
@@ -633,6 +681,7 @@ class Case:
     visits: bool = False  # and a metric over time that fell last month (ADR-0104)
     known: bool = False  # and a query that an engineer checked (ADR-0113)
     unloaded: bool = False  # and a pipeline that nobody has run yet (ADR-0124)
+    world: bool = False  # and the tables of two other sources, whose codes differ (ADR-0134)
 
 
 def _used(out: dict[str, Any], tool: str) -> bool:
@@ -684,6 +733,21 @@ def _sweden(out: dict[str, Any], lake: Lake) -> str | None:
     if not _used(out, "run_sql"):
         return "did not query the data with run_sql"
     return None if _num(out["answer"], "14.5") else "answer does not give 14.5 for Sweden"
+
+
+def _two_sources(out: dict[str, Any], lake: Lake) -> str | None:
+    if not _used(out, "run_sql"):
+        return "did not query the data with run_sql"
+    # 99.4 kg, or 0.0994 tonnes
+    found = [float(m) for m in re.findall(r"(?<![\d.])\d+(?:\.\d+)?", out["answer"].replace(",", ""))]
+    given = any(99 <= n <= 100 or 0.099 <= n <= 0.1 for n in found)
+    return None if given else "answer does not give 99.4 kg for China"
+
+
+def _best_of_two_sources(out: dict[str, Any], lake: Lake) -> str | None:
+    if not _used(out, "run_sql"):
+        return "did not query the data with run_sql"
+    return None if "ukraine" in out["answer"].lower() else "answer does not name Ukraine"
 
 
 def _metric_total(out: dict[str, Any], lake: Lake) -> str | None:
@@ -1160,6 +1224,30 @@ CASES: tuple[Case, ...] = (
             "Sum up the orders of everyone who lives in Sweden.",
         ),
         _sweden,
+    ),
+    Case(
+        "two_sources",
+        "answer",
+        "analyst",
+        (
+            "How many kilograms of wheat did China harvest per inhabitant in 2024?",
+            "China's wheat harvest of 2024, in kg for each person?",
+            "Divide China's 2024 wheat harvest by its population. How many kg per head is that?",
+        ),
+        _two_sources,
+        world=True,
+    ),
+    Case(
+        "rank_two_sources",
+        "answer",
+        "analyst",
+        (
+            "Which country harvested the most wheat per inhabitant in 2024?",
+            "Who has the largest wheat harvest for each person, for the year 2024?",
+            "Rank the countries by their wheat harvest per head in 2024. Who is first?",
+        ),
+        _best_of_two_sources,
+        world=True,
     ),
     Case(
         "metric_total",
@@ -1777,7 +1865,9 @@ class CaseResult:
 def run_case(case: Case, wording: int = 0) -> CaseResult:
     from . import agent, llm
 
-    lake = Lake(case.metrics, case.reviews, case.documents, case.lineage, case.visits, case.known, case.unloaded)
+    lake = Lake(
+        case.metrics, case.reviews, case.documents, case.lineage, case.visits, case.known, case.unloaded, case.world
+    )
     p = Principal(id=EVAL_USER, username=EVAL_USER, role=case.role)
     question = case.prompts[wording]
     messages = [*({"role": r, "content": t} for r, t in case.history), {"role": "user", "content": question}]
