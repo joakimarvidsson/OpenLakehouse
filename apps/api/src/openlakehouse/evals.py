@@ -181,7 +181,7 @@ class Lake:
             ]
             columns = ["passage_id", "text", "file", "page", "score"]
             found = {"table": "brz_docs.passages", "key": "passage_id", "columns": columns}
-            return {**found, "rows": rows[: int(a.get("limit", 5))]}
+            return ai_columns.for_model({**found, "rows": rows[: int(a.get("limit", 5))]})
         rows = [[1, "The pen leaks", 0.61], [2, "Lovely ink", 0.34]]
         return {"table": "gld_sales.fct_reviews", "key": "review_id", "columns": ["review_id", "review", "score"]} | {
             "rows": rows[: int(a.get("limit", 5))]

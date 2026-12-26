@@ -19,6 +19,7 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ### Changed
 - When the assistant asks a metric without a time column for days or months, the error says how to ask instead.
+- When the assistant answers from documents, it is reminded to name the file and page next to the passages it found.
 
 ## [1.11.0] - 2026-12-26
 

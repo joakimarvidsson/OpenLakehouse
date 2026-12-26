@@ -473,6 +473,15 @@ def search(
     return {"table": source, "key": key, "columns": [key, *columns, "score"], "rows": res.rows}
 
 
+CITE = "Name the file of each row you use in your answer, and its page if it has one."
+
+
+def for_model(found: dict[str, Any]) -> dict[str, Any]:
+    """What ``search`` found, with a reminder to name the source when the rows come from documents. Small models follow
+    it next to the rows, where they forget it from the start of the conversation."""
+    return {**found, "note": CITE} if "file" in found["columns"] else found
+
+
 def _validate(params: dict[str, Any]) -> None:
     parse(params)
     if not 1 <= int(params.get("max_rows") or 0) <= 10_000:
