@@ -42,6 +42,11 @@ TEMPLATES = [
         "description": "Yearly figures of US listed companies from their filings with the SEC (filings_medallion).",
     },
     {
+        "name": "bank-complaints",
+        "title": "Complaints about banks and lenders",
+        "description": "What people complain about, by company, product and state (complaints_medallion).",
+    },
+    {
         "name": "countries",
         "title": "Countries of the world",
         "description": "Population, economy, health and energy of every country since 1960 (countries_medallion).",

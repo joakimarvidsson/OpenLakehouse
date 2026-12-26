@@ -296,6 +296,7 @@ def test_template_is_created_on_demand(client):
         "house-prices",
         "foreign-holders",
         "government-contracts",
+        "complaints",
         "farm-goods",
         "food-and-prices",
         "commodities-overview",

@@ -31,6 +31,7 @@ domains/banks       US banks plugin (banks, quarters and failures of the FDIC, l
 domains/housing     US house prices plugin (indexes of the FHFA for states and cities, location dimension)
 domains/holdings    foreign holders of US securities plugin (Treasury International Capital, location dimension)
 domains/contracts   US government contracts plugin (USAspending.gov, location dimension of states and countries)
+domains/complaints  Complaints about banks and lenders plugin (CFPB, location dimension of US states)
 domains/countries   Countries plugin (real yearly figures of the World Bank, location dimension)
 domains/filings     Company filings plugin (real yearly and quarterly figures from the SEC, company dimension)
 domains/weather     Weather plugin (real daily measurements from NOAA, location dimension)

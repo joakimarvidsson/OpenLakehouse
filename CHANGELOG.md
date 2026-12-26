@@ -9,6 +9,11 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Added
+- **Complaints about banks and lenders** (ADR-0156). The new pipeline loads how many people complained about US banks, credit bureaus, lenders and debt collectors since 2012, by company,
+  product, state, problem and quarter, from the Consumer Financial Protection Bureau, without a key. With a location dimension of states and their people, a dashboard and a project
+  template. It needs access to `www.consumerfinance.gov`.
+
 ## [1.29.0] - 2026-12-26
 
 ### Added

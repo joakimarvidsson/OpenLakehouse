@@ -170,6 +170,12 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - Banks, their quarters and failures of the Federal Deposit Insurance Corporation: a work of the United States government, listed as
   [public domain](https://catalog.data.gov/dataset/fdic-bankfind-suite-api) in the catalogue of its data. No key. Rows of 82 banks and 599 failures are in the repository for tests.
 
+### Complaints about banks and lenders (2026-12-26, ADR-0156)
+- The [consumer complaint database](https://www.consumerfinance.gov/data-research/consumer-complaints/) of the US Consumer Financial Protection Bureau: its service names CC0 as the licence in
+  each answer. No key. The numbers of 2024 and 2025 are in the repository for tests (`infra/compose/fixtures/cfpb_complaints.zip`, unchanged, without what people wrote).
+- The people of each state on 1 July 2025: [US Census Bureau](https://www2.census.gov/programs-surveys/popest/datasets/2020-2025/state/totals/), a work of the US government.
+- No new dependency: `openlakehouse-complaints` uses `openlakehouse-api` and `httpx`, already in use.
+
 ### US government contracts (2026-12-26, ADR-0153)
 - Sums of contracts from [USAspending.gov](https://www.usaspending.gov), the site of the US Department of the Treasury that the DATA Act requires: works of the US government. No key.
 - Dun & Bradstreet's numbers of companies (DUNS), and what is tied to them, are its property, with a [limited licence](https://www.fpds.gov/help/DnB.htm). The site still

@@ -18,8 +18,9 @@ LOADED = {
     "house_prices_medallion": "gld_house_prices",
     "foreign_holdings_medallion": "gld_foreign_holdings",
     "contracts_medallion": "gld_contracts",
+    "complaints_medallion": "gld_complaints",
 }
-PARAMS = {"contracts_medallion": {"years": 2, "end_year": 2025}}  # the recorded years
+PARAMS = dict.fromkeys(("contracts_medallion", "complaints_medallion"), {"years": 2, "end_year": 2025})  # as recorded
 
 
 @pytest.fixture(scope="module")
@@ -87,6 +88,9 @@ def test_every_join_finds_its_rows(users, loaded):
         ("gld_contracts.fct_company_year", "gld_contracts.dim_company"),
         ("gld_contracts.dim_place", "gld_countries.dim_country"),
         ("gld_contracts.dim_place", "gld_us_banks.dim_state"),
+        ("gld_complaints.fct_company_quarter", "gld_complaints.dim_company"),
+        ("gld_complaints.fct_state_quarter", "gld_complaints.dim_state"),
+        ("gld_complaints.dim_state", "gld_us_banks.dim_state"),
     } <= checked
 
 
