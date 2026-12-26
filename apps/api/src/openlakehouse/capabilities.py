@@ -338,7 +338,7 @@ CAPABILITIES: list[dict[str, Any]] = [
         "List of all real data, loaded with one click",
         "implemented",
         "M9",
-        "card Real data on the home page and under Pipelines, GET /pipelines/sources, opens the dashboard (ADR-0128)",
+        "card Real data on Home and Pipelines, GET /pipelines/sources, questions for the assistant (ADR-0128)",
     ),
     _c(
         "domains",

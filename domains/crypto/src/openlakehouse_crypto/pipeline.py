@@ -347,6 +347,7 @@ pipeline = Pipeline(
     description="Loads daily prices and hourly funding rates of the most traded perpetual futures on Hyperliquid, and "
     "builds a coin dimension and a daily fact table in Gold. It only reads public data: no key, no wallet, no orders.",
     domain="crypto",
+    example="Which coins had the highest funding rate in the last week?",
     refresh=Refresh("20 0 * * *", params={"days": 90}),
     topics=(
         "crypto",

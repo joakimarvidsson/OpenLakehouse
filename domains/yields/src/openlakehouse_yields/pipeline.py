@@ -318,6 +318,7 @@ pipeline = Pipeline(
     "the euro area since 2004 from the European Central Bank, and builds a dimension of maturities, the daily rates, "
     "and the yield curve with expected inflation in Gold.",
     domain="yields",
+    example="Is the yield curve inverted in the US or in the euro area?",
     refresh=Refresh("0 23 * * 1-5", params={"from_year": None}),
     topics=(
         "interest rate",

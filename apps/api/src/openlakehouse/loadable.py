@@ -122,6 +122,7 @@ def sources(db: Session) -> list[dict[str, Any]]:
                 "run_id": last.id if last else None,
                 "loaded_at": loaded.finished_at if loaded and there else None,
                 "dashboard_template": boards.get(p.name),
+                "example": p.example,
                 "refresh": _plan(p, loaded),
                 "schedule": {
                     "id": plan.id,

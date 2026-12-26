@@ -306,6 +306,7 @@ medallion = Pipeline(
     "(https://numer.ai/terms) apply to you: do not pass the data on. Train and score with train_tabular and "
     "batch_inference on gld_numerai.fct_tournament_features. Nothing is submitted.",
     domain="numerai",
+    example="How many stocks does each of the newest dates of the Numerai data have?",
     refresh=Refresh("0 15 * * 6"),
     topics=("numerai", "tournament data"),
     terms="https://numer.ai/terms",

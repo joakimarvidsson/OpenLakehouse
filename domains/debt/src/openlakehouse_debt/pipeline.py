@@ -302,6 +302,7 @@ pipeline = Pipeline(
     "kind of security since 2001, and builds a dimension of securities, the debt with its changes, and its "
     "interest in Gold.",
     domain="debt",
+    example="How much did the US national debt grow in the last year?",
     refresh=Refresh("0 22 * * 1-5", params={"from_year": None}),
     topics=(
         "national debt",

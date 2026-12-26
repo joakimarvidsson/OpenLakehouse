@@ -264,6 +264,7 @@ pipeline = Pipeline(
     description="Loads the World Bank's monthly prices of about 70 raw materials since 1960, from crude oil and wheat "
     "to copper and gold, and builds a commodity dimension and a monthly fact table in Gold.",
     domain="commodities",
+    example="How did the gold price and the copper price change over the last year?",
     refresh=Refresh("10 7 * * 1"),
     topics=(
         "commodity",

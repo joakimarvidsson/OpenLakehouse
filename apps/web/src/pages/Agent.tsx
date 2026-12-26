@@ -625,6 +625,25 @@ function History({
   );
 }
 
+/** Questions that the loaded real data answers, for a conversation that has not begun (ADR-0128). */
+function Ideas({ onAsk }: { onAsk: (q: string) => void }) {
+  const q = useQuery({ queryKey: ["data-sources"], queryFn: api.dataSources, retry: false, staleTime: 60_000 });
+  const ideas = (q.data ?? []).filter((s) => s.state === "loaded" && s.example).slice(0, 6);
+  if (ideas.length === 0) return null;
+  return (
+    <div className="stack" data-testid="agent-ideas">
+      <p className="muted small">Questions that your data answers:</p>
+      <div className="row-wrap">
+        {ideas.map((s) => (
+          <button key={s.pipeline} type="button" className="btn btn-sm" onClick={() => onAsk(s.example!)}>
+            {s.example}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /**
  * Workspace agent (ADR-0045): a chat that looks things up with the platform's read-only tools as the signed-in
  * user. It never changes anything; queries and pipeline runs come back as proposals the user carries out.
@@ -764,6 +783,7 @@ export default function AgentPage() {
                         )}
                       </div>
                     ))}
+                    {entries.length === 0 && !ask.isPending && <Ideas onAsk={send} />}
                     {ask.isPending && (
                       <div className="agent-live small muted" data-testid="agent-live">
                         <Spinner label={live.length ? `Working (${live.length} step${live.length === 1 ? "" : "s"})` : "Thinking"} />

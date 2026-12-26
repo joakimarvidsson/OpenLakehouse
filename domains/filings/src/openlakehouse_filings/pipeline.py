@@ -372,6 +372,7 @@ pipeline = Pipeline(
     "profit, cash flow, assets), and builds a company dimension with state and industry and a fact table in Gold. The "
     "SEC wants to know who asks: set OLH_SEC_CONTACT first.",
     domain="filings",
+    example="Which ten listed companies have the highest net income?",
     refresh=Refresh("0 5 * * 0", params={"end_year": None}),
     topics=(
         "the sec",
