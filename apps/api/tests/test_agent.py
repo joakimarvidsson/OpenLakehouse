@@ -524,3 +524,18 @@ def test_a_call_that_already_worked_is_not_worth_repeating(env):
     assert SAME_CALL not in first and second == f"{first}\n{SAME_CALL}"
     assert proposed.startswith("Proposed.") and "already proposed" in again
     assert [p["title"] for p in out["proposals"]] == ["One"]  # one card, not two
+
+
+def test_a_table_without_its_catalog_is_understood():  # ADR-0148
+    from openlakehouse.agent import _with_catalog
+
+    sql = "SELECT c.name, sum(f.usd) -- by country\nFROM gld_a.fct f JOIN \"gld_a\".dim c USING (code) WHERE x = 'gld_a.fct'"
+    right = sql.replace("FROM gld_a", "FROM lakehouse.gld_a").replace('JOIN "', 'JOIN lakehouse."')
+    assert _with_catalog(sql) == right == _with_catalog(right)
+    for same in (
+        "WITH t AS (SELECT 1 AS a) SELECT * FROM t",
+        "SELECT * FROM information_schema.tables",
+        "SELECT x FROM lakehouse.a.t t, t.items",  # a list in a column, not a table
+        "SELECT FROM WHERE (",
+    ):
+        assert _with_catalog(same) == same
