@@ -16,6 +16,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - **Large economies and their forecasts** (ADR-0159). The new pipeline loads inflation, unemployment, interest rates, growth, trade, share prices and confidence of 51 countries by month and
   quarter since 2000, and what the OECD expects for the next two years, with a location dimension of countries and groups such as the euro area. Without a key. With a dashboard and a
   project template. It needs access to `sdmx.oecd.org`.
+- **What is new in the data** (ADR-0160). The home page shows the newest value of numbers that people follow, such as interest rates, inflation, prices and debt, and what stands out:
+  "the highest since Mar 1995", "a bigger fall than 97% of the changes before". The assistant answers "What is new in our data?" from the same numbers, and connected AI tools have
+  `whats_new`. A plugin names such numbers in `Pipeline.headlines`.
 
 ## [1.30.0] - 2026-12-26
 

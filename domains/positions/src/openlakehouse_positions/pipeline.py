@@ -24,6 +24,7 @@ from openlakehouse.config import get_settings
 from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_table, set_properties
 from openlakehouse.pipelines.base import (
     DataQualityError,
+    Headline,
     Join,
     Param,
     Pipeline,
@@ -274,6 +275,24 @@ pipeline = Pipeline(
     domain="positions",
     example="In which commodity futures do hedge funds hold the largest net long positions?",
     refresh=Refresh("0 6 * * 6", params={"weeks": 8}),
+    headlines=(
+        Headline(
+            "Net bets of large speculators on gold",
+            "gld_positions.fct_market_report",
+            "noncommercial_net",
+            "report_date",
+            "contracts",
+            "market_code = '088691'",
+        ),
+        Headline(
+            "Net bets of large speculators on Bitcoin",
+            "gld_positions.fct_market_report",
+            "noncommercial_net",
+            "report_date",
+            "contracts",
+            "market_code = '133741'",
+        ),
+    ),
     joins=(Join(FACT, DIM_MARKET, "market_code"),),
     topics=(
         "futures position",

@@ -29,6 +29,7 @@ from openlakehouse.config import get_settings
 from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_table, set_properties
 from openlakehouse.pipelines.base import (
     DataQualityError,
+    Headline,
     Join,
     Param,
     Pipeline,
@@ -366,6 +367,17 @@ pipeline = Pipeline(
     domain="markets",
     example="Which exchange rates moved the most against the euro in the last month?",
     refresh=Refresh("0 17 * * 1-5", "Europe/Berlin", {"days": 14}),
+    headlines=(
+        Headline(
+            "Euro in US dollars",
+            "gld_markets.fct_daily_features",
+            "close",
+            "trade_date",
+            "USD",
+            "symbol = 'EURUSD'",
+            digits=4,
+        ),
+    ),
     joins=(Join(FEATURES, DIM_SYMBOL, "symbol"),),
     topics=("exchange rate", "currency rate", "fx", "euro rate", "eur usd", "eurusd", "foreign exchange", "ecb"),
     params=[

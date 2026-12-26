@@ -20,7 +20,16 @@ import duckdb
 import pyarrow as pa
 from openlakehouse.config import get_settings
 from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_table
-from openlakehouse.pipelines.base import DataQualityError, Join, Pipeline, Refresh, Step, StepContext, StepOutcome
+from openlakehouse.pipelines.base import (
+    DataQualityError,
+    Headline,
+    Join,
+    Pipeline,
+    Refresh,
+    Step,
+    StepContext,
+    StepOutcome,
+)
 from openlakehouse.quality import validate
 from pyiceberg.schema import Schema
 from pyiceberg.types import BooleanType, DateType, DoubleType, NestedField, StringType, TimestamptzType
@@ -312,6 +321,24 @@ pipeline = Pipeline(
     domain="holdings",
     example="Which foreign holders of US government debt sold the most in the last year?",
     refresh=Refresh("50 8 * * 3"),
+    headlines=(
+        Headline(
+            "US government debt held abroad",
+            "gld_foreign_holdings.fct_country_month",
+            "treasuries_usd",
+            "month_end",
+            "USD",
+            "country_code = 'WLD'",
+        ),
+        Headline(
+            "US government debt held by China",
+            "gld_foreign_holdings.fct_country_month",
+            "treasuries_usd",
+            "month_end",
+            "USD",
+            "country_code = 'CHN'",
+        ),
+    ),
     joins=(
         Join(MONTH, DIM_COUNTRY, "country_code"),
         Join(DIM_COUNTRY, "gld_countries.dim_country", "country_code"),

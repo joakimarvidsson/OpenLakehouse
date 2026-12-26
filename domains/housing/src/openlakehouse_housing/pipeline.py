@@ -21,7 +21,16 @@ import duckdb
 import pyarrow as pa
 from openlakehouse.config import get_settings
 from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_table
-from openlakehouse.pipelines.base import DataQualityError, Join, Pipeline, Refresh, Step, StepContext, StepOutcome
+from openlakehouse.pipelines.base import (
+    DataQualityError,
+    Headline,
+    Join,
+    Pipeline,
+    Refresh,
+    Step,
+    StepContext,
+    StepOutcome,
+)
 from openlakehouse.quality import validate
 from pyiceberg.schema import Schema
 from pyiceberg.types import BooleanType, DateType, DoubleType, NestedField, StringType, TimestamptzType
@@ -292,6 +301,16 @@ pipeline = Pipeline(
     domain="housing",
     example="In which states did house prices rise most in the last year?",
     refresh=Refresh("40 8 * * 3"),
+    headlines=(
+        Headline(
+            "US house prices, change in a year",
+            "gld_house_prices.fct_place_month",
+            "change_1y_pct",
+            "month_end",
+            "%",
+            "place_code = 'USA'",
+        ),
+    ),
     joins=(
         Join(QUARTER, DIM_PLACE, "place_code"),
         Join(MONTH, DIM_PLACE, "place_code"),

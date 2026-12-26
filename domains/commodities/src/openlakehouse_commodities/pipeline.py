@@ -21,7 +21,16 @@ import duckdb
 import pyarrow as pa
 from openlakehouse.config import get_settings
 from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_table
-from openlakehouse.pipelines.base import DataQualityError, Join, Pipeline, Refresh, Step, StepContext, StepOutcome
+from openlakehouse.pipelines.base import (
+    DataQualityError,
+    Headline,
+    Join,
+    Pipeline,
+    Refresh,
+    Step,
+    StepContext,
+    StepOutcome,
+)
 from openlakehouse.quality import validate
 from pyiceberg.schema import Schema
 from pyiceberg.types import DateType, DoubleType, LongType, NestedField, StringType, TimestamptzType
@@ -266,6 +275,48 @@ pipeline = Pipeline(
     domain="commodities",
     example="How did the gold price and the copper price change over the last year?",
     refresh=Refresh("10 7 * * 1"),
+    headlines=(
+        Headline(
+            "Price of gold",
+            "gld_commodities.fct_commodity_month",
+            "price",
+            "month",
+            "USD per ounce",
+            "commodity = 'gold'",
+        ),
+        Headline(
+            "Price of Brent oil",
+            "gld_commodities.fct_commodity_month",
+            "price",
+            "month",
+            "USD per barrel",
+            "commodity = 'crude_oil_brent'",
+        ),
+        Headline(
+            "Price of copper",
+            "gld_commodities.fct_commodity_month",
+            "price",
+            "month",
+            "USD per tonne",
+            "commodity = 'copper'",
+        ),
+        Headline(
+            "Price of wheat",
+            "gld_commodities.fct_commodity_month",
+            "price",
+            "month",
+            "USD per tonne",
+            "commodity = 'wheat_us_hrw'",
+        ),
+        Headline(
+            "Price of coffee (arabica)",
+            "gld_commodities.fct_commodity_month",
+            "price",
+            "month",
+            "USD per kg",
+            "commodity = 'coffee_arabica'",
+        ),
+    ),
     joins=(
         Join(FACT, DIM_COMMODITY, "commodity"),
         Join(DIM_COMMODITY, "gld_positions.dim_market", "futures_market_code", "market_code"),

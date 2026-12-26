@@ -23,7 +23,16 @@ import duckdb
 import pyarrow as pa
 from openlakehouse.config import get_settings
 from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_table
-from openlakehouse.pipelines.base import DataQualityError, Join, Pipeline, Refresh, Step, StepContext, StepOutcome
+from openlakehouse.pipelines.base import (
+    DataQualityError,
+    Headline,
+    Join,
+    Pipeline,
+    Refresh,
+    Step,
+    StepContext,
+    StepOutcome,
+)
 from openlakehouse.quality import validate
 from pyiceberg.schema import Schema
 from pyiceberg.types import (
@@ -366,6 +375,26 @@ pipeline = Pipeline(
     domain="centralbanks",
     example="Which central banks raised their interest rate this year?",
     refresh=Refresh("20 8 * * 3"),
+    headlines=(
+        Headline(
+            "Interest rate of the US central bank",
+            "gld_central_banks.fct_country_month",
+            "policy_rate_pct",
+            "month",
+            "%",
+            "country_code = 'USA'",
+            digits=2,
+        ),
+        Headline(
+            "Interest rate of the central bank of Japan",
+            "gld_central_banks.fct_country_month",
+            "policy_rate_pct",
+            "month",
+            "%",
+            "country_code = 'JPN'",
+            digits=2,
+        ),
+    ),
     joins=(
         Join(CHANGE, DIM_COUNTRY, "country_code"),
         Join(MONTH, DIM_COUNTRY, "country_code"),

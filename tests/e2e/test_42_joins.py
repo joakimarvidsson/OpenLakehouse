@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from openlakehouse.pipelines.execution import discover_pipelines
 
 LOADED = {
     "debt_medallion": "gld_debt",
@@ -117,6 +118,29 @@ def test_an_assistant_is_told_with_the_columns(users, loaded):
         "table_column": "country_code",
         "matches": "one",
     } in found["joins"]
+
+
+def test_every_headline_has_one_value_for_each_period(users, loaded):
+    """The numbers of "What is new in the data" (ADR-0160). A name that is not in the table would give no rows."""
+    api = users["analyst"]
+    heads = [h for name, p in discover_pipelines().items() if name in LOADED for h in p.headlines]
+    assert len(heads) >= 25
+    for h in heads:
+        ((rows, periods),) = sql(
+            api,
+            f"SELECT count({h.value}), count(DISTINCT {h.period}) FROM lakehouse.{h.table} "
+            f"WHERE ({h.where}) AND {h.value} IS NOT NULL",
+        )
+        assert rows == periods > 0, h
+
+
+def test_the_unusual_news_come_first(users, loaded):
+    found = users["analyst"].ok("GET", "/pipelines/news?limit=50")
+    assert found and [n["score"] for n in found] == sorted((n["score"] for n in found), reverse=True)
+    (japan,) = users["analyst"].ok("GET", "/pipelines/news?topic=central bank of Japan")
+    assert japan["title"] == "Interest rate of the central bank of Japan" and japan["shown"].endswith("%")
+    told = ask(users["analyst"], "whats_new", topic="central bank of Japan")["news"]
+    assert [n["summary"] for n in told] == [japan["summary"]]
 
 
 def test_an_assistant_that_mixes_up_codes_is_told(users, loaded):

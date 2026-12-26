@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -8,11 +8,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session, selectinload
 
-from .. import loadable
+from .. import loadable, news
+from ..config import PROD
 from ..db import PipelineRun, RunExplanation, RunLog, get_db, utcnow
 from ..pipelines.runner import runner
 from ..schemas import ExplanationOut, FailingPipeline, RunOut, run_out
-from ..security import Engineer, Viewer, audit
+from ..security import Analyst, Engineer, Viewer, audit
 
 router = APIRouter(prefix="/pipelines", tags=["pipelines"])
 
@@ -82,6 +83,40 @@ class DataSource(BaseModel):
 def data_sources(p: Viewer, db: Annotated[Session, Depends(get_db)]) -> list[dict[str, Any]]:
     """The real data that this installation can load, and what is loaded already (ADR-0128)."""
     return loadable.sources(db)
+
+
+class NewsItem(BaseModel):
+    pipeline: str
+    title: str
+    value: float
+    shown: str = Field(description="The value for people, such as 41.6 trillion USD")
+    unit: str
+    period: date = Field(description="What the value is about, as in the table")
+    when: str = Field(description="The same for people, such as Nov 2026")
+    before: float
+    change: float
+    change_shown: str
+    year_before: float | None
+    year_before_shown: str | None
+    notes: list[str] = Field(description="What stands out, such as: the highest since Mar 2008")
+    score: float = Field(description="How unusual it is, from 0 to 1")
+    table: str
+    summary: str
+    recent: list[float] = Field(description="The last 24 values, for a small chart")
+
+
+@router.get("/news", response_model=list[NewsItem])
+def whats_new(
+    p: Analyst,
+    db: Annotated[Session, Depends(get_db)],
+    topic: str = Query("", max_length=200),
+    limit: int = Query(8, ge=1, le=50),
+) -> list[dict[str, Any]]:
+    """The newest values of the numbers that people follow, the most unusual first (ADR-0160). Only from tables that
+    the caller may read."""
+    from . import catalog
+
+    return news.latest(db, lambda tables: catalog.seen_by(p, PROD, tables), topic, limit)
 
 
 class RunIn(BaseModel):

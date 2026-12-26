@@ -7,6 +7,7 @@ import { FailingPipelines } from "../components/FailingPipelines";
 import type { Overview } from "../api/types";
 import { ServiceList } from "../components/Health";
 import { Icon } from "../components/Icon";
+import { News } from "../components/News";
 import { QualityIssues } from "../components/QualityIssues";
 import { ScheduledAnswers } from "../components/ScheduledAnswers";
 import { RealData } from "../components/RealData";
@@ -40,6 +41,7 @@ export default function HomePage() {
       <PageHeader title={`Welcome, ${user.display_name || user.username}`} subtitle="Platform overview" />
       <div className="grid-home">
         <HomeAsk />
+        <News />
         <RealData untilLoaded />
         <Card
           title="Platform health"

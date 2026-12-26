@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { api } from "../api/endpoints";
 import { hasRole, useUser } from "../lib/auth";
+import { useNews } from "./News";
 import { GoalProgress } from "./MetricGoal";
 import { Card } from "./ui";
 
@@ -19,11 +20,13 @@ export function HomeAsk() {
   const navigate = useNavigate();
   const status = useQuery({ queryKey: ["assistant-status"], queryFn: api.assistantStatus, staleTime: 60_000, retry: false });
   const metrics = useMetrics();
+  const news = useNews();
   const [text, setText] = useState("");
   if (!status.data?.configured) return null;
   const ask = (q: string) => void navigate("/assistant", { state: { ask: q } });
   const timed = hasRole(user, "analyst") ? metrics.filter((m) => m.time_column) : [];
   const ideas = [
+    ...(news.length ? ["What is new in the data?"] : []),
     ...(timed.length ? ["Is anything unusual this week?"] : []),
     ...(timed.some((m) => m.goal) ? ["Are we on track to reach our goals?"] : []),
     ...(timed[0] ? [`What will ${timed[0].name} be next month?`] : []),

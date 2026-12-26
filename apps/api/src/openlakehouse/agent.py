@@ -24,7 +24,7 @@ from typing import Any
 import sqlglot
 from sqlglot import exp
 
-from . import actions, ai_columns, asked, checked, drafts, grounding, llm, load_files, metric_defs, notebook_draft
+from . import actions, ai_columns, asked, checked, drafts, grounding, llm, load_files, metric_defs, news, notebook_draft
 from .config import get_settings
 from .routers import mcp
 from .security import Principal
@@ -37,6 +37,7 @@ ROW_TOOLS = {
     "explain_metric_change",
     "review_metrics",
     "forecast_metric",
+    "whats_new",
     "preview_table",
     "profile_table",
 }  # results hold table values: local model only
@@ -535,6 +536,13 @@ SAYS_REVIEW = re.compile(
 )
 REVIEW_TOOLS = {"review_metrics"}
 # And for what comes next (ADR-0109).
+SAYS_NEWS = re.compile(
+    r"\b(news|what('s| is| has| are)? (new|happen\w*|changed|going on)|(anything|something|everything) (new|special|"
+    r"interesting|unusual|changed?)|newest|latest|lately|recent(ly)?|highlights?|briefing|stands? out|unusual\w*|"
+    r"records?|highest|lowest|since (when|\d{4}|the)|catch me up|up to date)\b",
+    re.I,
+)
+NEWS_TOOLS = {"whats_new"}
 SAYS_NEXT = re.compile(
     r"\b(forecast\w*|predict\w*|project(ed|ion|ions)|expect\w*|estimat\w*|outlook|will|going to|likely|probabl[ey]|"
     r"next (few |\d+ )?(days?|weeks?|months?|quarters?)|coming|upcoming|(by|at) the end of|on track|future|tomorrow)\b",
@@ -674,6 +682,11 @@ When asked how the numbers or metrics are doing in general, whether anything is 
 reached, call review_metrics once. Start with the unusual ones, and give their values with what is usual for them. For
 a goal, say what it is, how much there is so far, and what is expected at the end.
 """
+NEWS_HEADER = """
+When asked what is new, what happened or what stands out in the data, call whats_new once, with a topic if the user
+named one. Tell the most unusual ones first, each with its value, its month or day, and what makes it stand out, in the
+words of the summary. Do not say why it happened: the data does not tell. For the rest, query the tables.
+"""
 NEXT_HEADER = """\
 When asked what a metric will be, call forecast_metric once. Give the value for the period that was asked about with its
 range, and say how far off such forecasts were. It is an estimate from the past, so do not promise it.
@@ -713,6 +726,8 @@ def tool_specs(p: Principal, about: str = "") -> list[dict[str, Any]]:
         hidden = hidden | REVIEW_TOOLS
     if "query_metric" in hidden or not SAYS_NEXT.search(about):
         hidden = hidden | NEXT_TOOLS
+    if not SAYS_NEWS.search(about) or not news.loaded():
+        hidden = hidden | NEWS_TOOLS
     specs = [
         {"type": "function", "function": {"name": t.name, "description": t.description, "parameters": t.input_schema}}
         for t in mcp.visible_tools(p)
@@ -1400,6 +1415,8 @@ def _system(p: Principal, tools: list[dict[str, Any]]) -> str:
         system += CHANGE_HEADER
     if "review_metrics" not in missing:
         system += REVIEW_HEADER
+    if "whats_new" not in missing:
+        system += NEWS_HEADER
     if "forecast_metric" not in missing:
         system += NEXT_HEADER
     if "search_rows" not in missing:

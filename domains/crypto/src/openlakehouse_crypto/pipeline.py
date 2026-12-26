@@ -28,6 +28,7 @@ from openlakehouse.config import get_settings
 from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_table, set_properties
 from openlakehouse.pipelines.base import (
     DataQualityError,
+    Headline,
     Join,
     Param,
     Pipeline,
@@ -468,6 +469,10 @@ pipeline = Pipeline(
     domain="crypto",
     example="Which coins had the highest funding rate in the last week?",
     refresh=Refresh("20 0 * * *", params={"days": 90}),
+    headlines=(
+        Headline("Price of Bitcoin", "gld_crypto.fct_coin_day", "close", "trade_date", "USD", "coin = 'BTC'"),
+        Headline("Price of Ether", "gld_crypto.fct_coin_day", "close", "trade_date", "USD", "coin = 'ETH'"),
+    ),
     joins=(
         Join(FACT, DIM_COIN, "coin"),
         Join(SNAPSHOT, DIM_COIN, "coin"),

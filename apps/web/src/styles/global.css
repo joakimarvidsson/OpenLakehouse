@@ -2173,3 +2173,30 @@ table.list tr.selected td {
 .home-ideas {
   margin-top: var(--sp-3);
 }
+
+/* What is new in the data (ADR-0160) */
+.news {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 16px 24px;
+}
+.news li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.news-value {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.15rem;
+}
+.news-value .spark {
+  color: var(--accent);
+}
+.news-note {
+  font-weight: 600;
+}

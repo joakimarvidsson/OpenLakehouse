@@ -90,6 +90,7 @@ import type {
   ProjectTemplate,
   QualityCheck,
   FailingPipeline,
+  NewsItem,
   QualityIssue,
   QueryHistory,
   ResultSet,
@@ -172,6 +173,7 @@ export const api = {
     }),
   profile: (ns: string, table: string, env?: string) =>
     request<TableProfile>(`${tablePath(ns, table)}/profile`, { query: { environment: envQuery(env) } }),
+  news: () => request<NewsItem[]>("/pipelines/news", { query: { limit: 50 } }),
   qualityIssues: () => request<QualityIssue[]>("/catalog/quality-issues"),
   quality: (ns: string, table: string, env?: string) =>
     request<QualityCheck[]>(`${tablePath(ns, table)}/quality`, { query: { environment: envQuery(env) } }),

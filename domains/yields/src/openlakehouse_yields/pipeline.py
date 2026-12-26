@@ -25,6 +25,7 @@ from openlakehouse.config import get_settings
 from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_table, set_properties
 from openlakehouse.pipelines.base import (
     DataQualityError,
+    Headline,
     Join,
     Param,
     Pipeline,
@@ -329,6 +330,22 @@ pipeline = Pipeline(
     domain="yields",
     example="Is the yield curve inverted in the US or in the euro area?",
     refresh=Refresh("0 23 * * 1-5", params={"from_year": None}),
+    headlines=(
+        Headline(
+            "Yield of ten-year US government debt", "gld_yields.fct_curve_day", "rate_10y", "rate_date", "%", digits=2
+        ),
+        Headline(
+            "Yield of thirty-year US government debt",
+            "gld_yields.fct_curve_day",
+            "rate_30y",
+            "rate_date",
+            "%",
+            digits=2,
+        ),
+        Headline(
+            "Yield of ten-year euro government debt", "gld_yields.fct_curve_day", "euro_10y", "rate_date", "%", digits=2
+        ),
+    ),
     joins=(Join(FACT, DIM_MATURITY, "maturity_key"),),
     topics=(
         "interest rate",

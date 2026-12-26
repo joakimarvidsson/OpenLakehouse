@@ -21,7 +21,16 @@ import duckdb
 import pyarrow as pa
 from openlakehouse.config import get_settings
 from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_table
-from openlakehouse.pipelines.base import DataQualityError, Join, Pipeline, Refresh, Step, StepContext, StepOutcome
+from openlakehouse.pipelines.base import (
+    DataQualityError,
+    Headline,
+    Join,
+    Pipeline,
+    Refresh,
+    Step,
+    StepContext,
+    StepOutcome,
+)
 from openlakehouse.quality import validate
 from pyiceberg.schema import Schema
 from pyiceberg.types import (
@@ -374,6 +383,25 @@ pipeline = Pipeline(
     domain="funding",
     example="Which hedge fund strategy borrows the most for each dollar of its investors?",
     refresh=Refresh("30 22 * * 1-5"),
+    headlines=(
+        Headline(
+            "Debt of US hedge funds",
+            "gld_funding.fct_strategy_quarter",
+            "borrowing_usd",
+            "quarter_end",
+            "USD",
+            "strategy_key = 'all'",
+        ),
+        Headline(
+            "Overnight rate in the US repo market",
+            "gld_funding.fct_repo_day",
+            "rate_pct",
+            "day",
+            "%",
+            "market_key = 'dvp' AND part = 'Overnight'",
+            digits=2,
+        ),
+    ),
     joins=(
         Join(STRATEGY, DIM_STRATEGY, "strategy_key"),
         Join(REPO, DIM_MARKET, "market_key"),

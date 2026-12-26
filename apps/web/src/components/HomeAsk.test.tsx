@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { HomeAsk, HomeGoals } from "./HomeAsk";
 
 let role = "analyst";
+let news: object[] = [];
 vi.mock("../lib/auth", async (load) => ({ ...(await load<object>()), useUser: () => ({ username: "ann", role }) }));
 
 afterEach(() => vi.unstubAllGlobals());
@@ -24,7 +25,7 @@ function show(metrics: object[], configured = true) {
     vi.fn(async (url: string) => {
       urls.push(url);
       const name = url.match(/definitions\/(\w+)\/goal/)?.[1];
-      const body = url.includes("/assistant/status") ? { configured } : name ? { ...progress, metric: name } : metrics;
+      const body = url.includes("/pipelines/news") ? news : url.includes("/assistant/status") ? { configured } : name ? { ...progress, metric: name } : metrics;
       return new Response(JSON.stringify(body), { status: name === "broken" ? 400 : 200 });
     }),
   );
@@ -73,4 +74,12 @@ it("shows nothing without an assistant and without goals", async () => {
   await vi.waitFor(() => expect(urls.length).toBeGreaterThan(1));
   expect(screen.queryByTestId("home-ask")).toBeNull();
   expect(screen.queryByTestId("home-goals")).toBeNull();
+});
+
+it("asks what is new once there is news", async () => {
+  role = "analyst";
+  news = [{ title: "Price of gold" }];
+  show([]);
+  expect(await screen.findByRole("button", { name: "What is new in the data?" })).toBeInTheDocument();
+  news = [];
 });

@@ -29,6 +29,7 @@ from openlakehouse.config import get_settings
 from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_table, set_properties
 from openlakehouse.pipelines.base import (
     DataQualityError,
+    Headline,
     Join,
     Param,
     Pipeline,
@@ -494,6 +495,16 @@ pipeline = Pipeline(
     domain="debt",
     example="How much did the US national debt grow in the last year?",
     refresh=Refresh("0 22 * * 1-5", params={"from_year": None}),
+    headlines=(
+        Headline("Debt of the US government", "gld_debt.fct_debt_day", "total_usd", "record_date", "USD"),
+        Headline(
+            "Interest that the US government paid in twelve months",
+            "gld_debt.fct_interest_month",
+            "interest_12m_usd",
+            "month_end",
+            "USD",
+        ),
+    ),
     joins=(Join(FACT_MONTH, DIM_SECURITY, "security_key"), Join(FACT_AUCTION, DIM_SECURITY, "security_key")),
     topics=(
         "national debt",

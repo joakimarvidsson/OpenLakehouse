@@ -22,7 +22,16 @@ import duckdb
 import pyarrow as pa
 from openlakehouse.config import get_settings
 from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_table
-from openlakehouse.pipelines.base import DataQualityError, Join, Pipeline, Refresh, Step, StepContext, StepOutcome
+from openlakehouse.pipelines.base import (
+    DataQualityError,
+    Headline,
+    Join,
+    Pipeline,
+    Refresh,
+    Step,
+    StepContext,
+    StepOutcome,
+)
 from openlakehouse.quality import validate
 from pyiceberg.schema import Schema
 from pyiceberg.types import (
@@ -377,6 +386,24 @@ pipeline = Pipeline(
     domain="electricity",
     example="Which countries make the largest share of their electricity from solar?",
     refresh=Refresh("0 8 * * 1,4"),
+    headlines=(
+        Headline(
+            "Clean electricity in the USA",
+            "gld_electricity.fct_country_month",
+            "clean_pct",
+            "month",
+            "%",
+            "country_code = 'USA'",
+        ),
+        Headline(
+            "Electricity from sun and wind in the USA",
+            "gld_electricity.fct_country_month",
+            "solar_wind_pct",
+            "month",
+            "%",
+            "country_code = 'USA'",
+        ),
+    ),
     joins=(
         *(Join(t, DIM_COUNTRY, "country_code") for t in (SOURCE_YEAR, SOURCE_MONTH, COUNTRY_YEAR, COUNTRY_MONTH)),
         *(Join(t, DIM_SOURCE, "source_key") for t in (SOURCE_YEAR, SOURCE_MONTH)),
