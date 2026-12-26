@@ -170,6 +170,12 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - Banks, their quarters and failures of the Federal Deposit Insurance Corporation: a work of the United States government, listed as
   [public domain](https://catalog.data.gov/dataset/fdic-bankfind-suite-api) in the catalogue of its data. No key. Rows of 82 banks and 599 failures are in the repository for tests.
 
+### Foreign holders of US securities (2026-12-26, ADR-0146)
+- The Treasury International Capital data of the US Department of the Treasury, a work of the US government,
+  [listed under CC0](https://catalog.data.gov/dataset/treasury-international-capital-tic-u-s-transactions-with-foreign-residents-in-longterm-sec/resource/e89c7fd9-139a-4c41-a503-2a712d1b6d98)
+  in its catalogue. No key. The rows since August 2025 are in the repository for tests (`infra/compose/fixtures/treasury_holdings.zip`, edition of December 2026, values unchanged).
+- No new dependency: `openlakehouse-holdings` uses `openlakehouse-api` and `httpx`, already in use.
+
 ### US house prices (2026-12-26, ADR-0143)
 - The house price indexes of the Federal Housing Finance Agency, a work of the US government, [listed under CC0](https://catalog.data.gov/search?q=fhfa+house+price+index) in its
   catalogue. No key. "FHFA HPI" is a [trademark](https://www.fhfa.gov/faqs/hpi), so we name the agency only as the source. The rows of ten states and eight cities since 1995 and

@@ -45,6 +45,9 @@ def installed(monkeypatch):
         ("Which bank failures cost the most?", "us_banks_medallion"),
         ("Which American banks have many uninsured deposits?", "us_banks_medallion"),
         ("In which states did house prices rise most?", "house_prices_medallion"),
+        ("Which foreign holders of treasuries sold the most?", "foreign_holdings_medallion"),
+        ("Which countries hold the most US government debt?", "foreign_holdings_medallion"),
+        ("How much US debt does China hold? Which country holds the most?", "foreign_holdings_medallion"),
         ("How far did home prices fall after 2007?", "house_prices_medallion"),
     ],
 )

@@ -13,6 +13,7 @@ LOADED = {
     "central_banks_medallion": "gld_central_banks",
     "us_banks_medallion": "gld_us_banks",
     "house_prices_medallion": "gld_house_prices",
+    "foreign_holdings_medallion": "gld_foreign_holdings",
 }
 
 
@@ -68,6 +69,8 @@ def test_every_join_finds_its_rows(users, loaded):
         ("gld_us_banks.dim_bank", "gld_us_banks.dim_state"),
         ("gld_house_prices.fct_place_quarter", "gld_house_prices.dim_place"),
         ("gld_house_prices.dim_place", "gld_us_banks.dim_state"),
+        ("gld_foreign_holdings.fct_country_month", "gld_foreign_holdings.dim_country"),
+        ("gld_foreign_holdings.dim_country", "gld_countries.dim_country"),
     } <= checked
 
 

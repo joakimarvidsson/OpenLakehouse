@@ -410,6 +410,15 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: foreign holders of US securities",
+        "implemented",
+        "M9",
+        "foreign_holdings_medallion: what 80 countries hold of US government debt, American stocks and bonds, and "
+        "Americans of theirs, by month since 2020 from the US Treasury, gld_foreign_holdings.dim_country, "
+        "fct_country_month and fct_sector_month, dashboard template (ADR-0146)",
+    ),
+    _c(
+        "domains",
         "Real data: farm goods by country from the USDA",
         "implemented",
         "M9",

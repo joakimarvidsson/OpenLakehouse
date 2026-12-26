@@ -163,6 +163,8 @@ Domain plugins (`domains/*`) register pipelines via the `openlakehouse.pipelines
   `gld_us_banks.fct_bank_quarter` and `fct_bank_failure`).
 - `domains/housing` (ADR-0143): house prices of US states and cities from the FHFA (`brz_house_prices` → `slv_house_prices` → `gld_house_prices.dim_place`,
   `gld_house_prices.fct_place_quarter` and `fct_place_month`).
+- `domains/holdings` (ADR-0146): who abroad holds American securities, from the US Treasury (`brz_foreign_holdings` → `slv_foreign_holdings` →
+  `gld_foreign_holdings.dim_country`, `gld_foreign_holdings.fct_country_month` and `fct_sector_month`).
 - `domains/yields` (ADR-0123, ADR-0126): daily interest rates of government bonds from the US Treasury and the ECB (`brz_yields` → `slv_yields` → `gld_yields.dim_maturity`,
   `gld_yields.fct_rate_day` and the yield curve `gld_yields.fct_curve_day`).
 - `domains/agriculture` (ADR-0122): harvests, trade and stocks of farm goods from the USDA (`brz_agriculture` with every edition → `slv_agriculture` → the star

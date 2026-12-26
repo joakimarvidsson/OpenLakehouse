@@ -30,7 +30,7 @@ def test_the_ready_made_dashboard_shows_them(users, prices, suffix):
     results = eng.ok("POST", f"/dashboards/{board['id']}/refresh", json={})["results"]
     assert {r["status"] for r in results.values()} == {"ok"}, results
     widgets = {w["title"]: w for w in board["widgets"]}
-    assert results[widgets["United States, since a year ago (%)"]["id"]]["rows"] == [[2.93]]
+    assert results[widgets["US, since a year ago (%)"]["id"]]["rows"] == [[2.93]]
     states = widgets["House prices since a year ago (%)"]
     assert states["chart"]["places"] == "us_states"
     assert {"CA", "TX", "DC"} <= {r[0] for r in results[states["id"]]["rows"]}
