@@ -257,3 +257,17 @@ export function suggestScheduleName(f: Pick<IngestForm, "namespace" | "table">):
   const t = f.table.trim();
   return ns && t ? `ingest-${ns}-${t}`.slice(0, 128) : "";
 }
+
+/** A landing folder for files added in the chat, such as uploads/20261226-051233-407. */
+export function uploadFolder(now: Date): string {
+  const t = now.toISOString().replace(/[-:]/g, "");
+  return `uploads/${t.slice(0, 8)}-${t.slice(9, 15)}-${t.slice(16, 19)}`;
+}
+
+/** What to ask the assistant about files that were just uploaded to one folder. */
+export function loadMessage(paths: string[]): string {
+  const [first = ""] = paths;
+  if (paths.length === 1) return `Load the file ${first} into a table.`;
+  const names = paths.map((p) => p.slice(p.lastIndexOf("/") + 1)).join(", ");
+  return `Load the files in ${first.slice(0, first.lastIndexOf("/"))} into a table: ${names}`;
+}

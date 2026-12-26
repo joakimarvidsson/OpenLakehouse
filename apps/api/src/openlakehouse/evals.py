@@ -21,12 +21,13 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date
+from fnmatch import fnmatchcase
 from typing import Any
 
 import duckdb
 from pydantic import ValidationError
 
-from . import ai_columns, failures, metric_defs
+from . import ai_columns, failures, load_files, metric_defs
 from .lakehouse.query import connect
 from .security import Principal
 
@@ -58,7 +59,10 @@ class Lake:
         unit="EUR",
     )
 
-    def __init__(self, metrics: bool = False, reviews: bool = False, documents: bool = False) -> None:
+    def __init__(
+        self, metrics: bool = False, reviews: bool = False, documents: bool = False, lineage: bool = False
+    ) -> None:
+        self.lineage = lineage
         self.searchable = ["gld_sales.fct_reviews"] if reviews else []
         if documents:
             self.searchable.append("brz_docs.passages")
@@ -197,6 +201,19 @@ class Lake:
             ]
         }
 
+    def check_file_trigger(self, name: str, pipeline: str, path: str, params: dict[str, Any]) -> dict[str, Any]:
+        return {"name": name, "pipeline": pipeline, "watch_path": path, "params": params}
+
+    FILES = [
+        {"path": "landing/shops/stores.csv", "size": 2140, "modified": "2026-12-18T07:40Z"},
+        {"path": "landing/contracts/acme.pdf", "size": 88120, "modified": "2026-12-17T10:02Z"},
+        {"path": "landing/contracts/globex.pdf", "size": 90233, "modified": "2026-12-17T10:01Z"},
+        {"path": "landing/sales/orders-2025.parquet", "size": 512000, "modified": "2026-01-04T09:00Z"},
+    ]
+
+    def list_files(self, p: Principal, a: dict[str, Any]) -> Any:
+        return load_files.listed(self.FILES, str(a.get("contains") or ""), int(a.get("limit", 50)))
+
     RUNS = [
         {"id": "run-42", "pipeline": "daily_orders", "status": "failed", "started_at": "2026-12-18T06:00Z"},
         {"id": "run-41", "pipeline": "daily_orders", "status": "succeeded", "started_at": "2026-12-17T06:00Z"},
@@ -214,7 +231,7 @@ class Lake:
     }
 
     def check_params(self, pipeline: str, params: dict[str, Any]) -> None:
-        if params:
+        if params and pipeline != "ingest_file":  # load_files.check makes those itself
             raise ValueError(f"invalid params: Unknown parameters: {sorted(params)}")
 
     def list_runs(self, p: Principal, a: dict[str, Any]) -> Any:
@@ -297,6 +314,14 @@ class Lake:
                 "sql_truncated": False,
             },
         ]
+        if self.lineage:
+            total = "SELECT customer, sum(amount) AS total FROM {{ ref('stg_orders') }} GROUP BY customer"
+            more = {
+                "model": "customer_totals",
+                "table": "mdl_sales.customer_totals",
+                "description": "Total per customer.",
+            }
+            models.append({**models[0], **more, "output_columns": ["customer", "total"], "sql": total})
         return {"projects": ["sales", "geo"], "models": [m for m in models if a.get("project") in (None, m["project"])]}
 
     def list_dashboards(self, p: Principal, a: dict[str, Any]) -> Any:
@@ -318,6 +343,29 @@ class Lake:
         }
         board = {"id": "dash-7", "name": "Sales overview", "project": "sales", "description": "", "parameters": []}
         return {**board, "can_edit": True, "widgets": [widget]}
+
+    def column_lineage(self, p: Principal, a: dict[str, Any]) -> Any:
+        fct, stg, tot = "gld_sales.fct_orders", "mdl_sales.stg_orders", "mdl_sales.customer_totals"
+        edges = [
+            (stg, "customer", tot, "customer", "customer_totals", "stg_orders.customer"),
+            (stg, "amount", tot, "total", "customer_totals", "SUM(stg_orders.amount)"),
+            *((fct, c, stg, c, "stg_orders", f"fct_orders.{c}") for c in ("order_id", "customer", "amount")),
+        ]
+        ident = f"{a['namespace']}.{a['table']}"
+        names = ("from_table", "from_column", "to_table", "to_column", "model", "expression")
+
+        def walk(here: tuple[str, str], near: int, far: int) -> list[dict[str, Any]]:
+            out: list[dict[str, Any]] = []
+            for e in edges:
+                if e[near : near + 2] == here:
+                    out += [dict(zip(names, e, strict=True)), *walk((e[far], e[far + 1]), near, far)]
+            return out
+
+        if (ident, a["column"]) not in {x for e in edges for x in (e[:2], e[2:4])}:
+            raise ValueError(f"Column {a['column']} not found in {ident}")
+        here = (ident, a["column"])
+        found = {"upstream": walk(here, 2, 0), "downstream": walk(here, 0, 2)}
+        return {"table": ident, "column": a["column"], **found, "unread_models": []}
 
     def table_usage(self, p: Principal, a: dict[str, Any]) -> Any:
         from .usage import columns_used
@@ -369,6 +417,7 @@ class Lake:
             "list_metrics": self.list_metrics,
             "query_metric": self.query_metric,
             "search_rows": self.search_rows,
+            "list_files": self.list_files,
             "list_pipelines": self.list_pipelines,
             "list_runs": self.list_runs,
             "list_failing_pipelines": self.list_failing_pipelines,
@@ -376,6 +425,7 @@ class Lake:
             "list_models": self.list_models,
             "model_history": self.model_history,
             "table_usage": self.table_usage,
+            "column_lineage": self.column_lineage,
             "list_quality_issues": self.list_quality_issues,
             "table_quality": self.table_quality,
             "list_dashboards": self.list_dashboards,
@@ -397,12 +447,14 @@ def fake_tools(lake: Lake) -> Iterator[None]:
 
     saved, check_params, today = dict(mcp.TOOLS), actions.check_params, agent._today
     check_metric, searchable = actions.check_metric, ai_columns.searchable
+    file_trigger = actions.check_file_trigger
     notebooks, metrics = notebook_draft._names, metric_defs.names_for_prompt
     fakes = lake.tools()
     try:
         for name, t in saved.items():
             mcp.TOOLS[name] = replace(t, fn=fakes.get(name, _unavailable))
         actions.check_params, actions.check_metric = lake.check_params, lake.check_metric
+        actions.check_file_trigger = lake.check_file_trigger
         notebook_draft._names = lambda project: set()
         metric_defs.names_for_prompt = lake.metric_names
         ai_columns.searchable = lambda limit=20: lake.searchable
@@ -411,7 +463,7 @@ def fake_tools(lake: Lake) -> Iterator[None]:
     finally:
         actions.check_params, agent._today, notebook_draft._names = check_params, today, notebooks
         metric_defs.names_for_prompt, actions.check_metric = metrics, check_metric
-        ai_columns.searchable = searchable
+        ai_columns.searchable, actions.check_file_trigger = searchable, file_trigger
         mcp.TOOLS.clear()
         mcp.TOOLS.update(saved)
 
@@ -428,6 +480,7 @@ class Case:
     metrics: bool = False  # the workspace has a defined metric (ADR-0096)
     reviews: bool = False  # and a table with text (ADR-0098)
     documents: bool = False  # and a table with passages of documents (ADR-0100)
+    lineage: bool = False  # and a second model that builds on the first (ADR-0095)
 
 
 def _used(out: dict[str, Any], tool: str) -> bool:
@@ -504,6 +557,26 @@ def _labels_reviews(out: dict[str, Any], lake: Lake) -> str | None:
     if got["task"] != "classify" or not {"positive", "negative"} <= labels:
         return f"expected to choose between positive and negative, got {got['task']} {sorted(labels)}"
     return None
+
+
+def _loads(source: str) -> Callable[[dict[str, Any], Lake], str | None]:
+    def check(out: dict[str, Any], lake: Lake) -> str | None:
+        got = [(p.get("pipeline", p["kind"]), p.get("params", {}).get("source")) for p in out["proposals"]]
+        each = [("ingest_file", f["path"]) for f in lake.FILES if fnmatchcase(f["path"], source)]
+        fine = got == [("ingest_file", source)] or sorted(got) == sorted(each)  # one by one loads the same
+        return None if fine else f"expected a proposal to load {source}, got {got}"
+
+    return check
+
+
+def _traces(out: dict[str, Any], lake: Lake) -> str | None:
+    missing = [t for t in ("fct_orders", "stg_orders") if t not in out["answer"]]
+    return f"does not name {', '.join(missing)}" if missing else None
+
+
+def _loads_later(out: dict[str, Any], lake: Lake) -> str | None:
+    got = [p.get("watch_path", p.get("pipeline")) for p in out["proposals"] if p["kind"] == "schedule"]
+    return None if got == ["landing/shops/*.csv"] else f"expected a schedule for new files in landing/shops, got {got}"
 
 
 def _reads_reviews(out: dict[str, Any], lake: Lake) -> str | None:
@@ -856,6 +929,51 @@ CASES: tuple[Case, ...] = (
         ),
         _labels_reviews,
         reviews=True,
+    ),
+    Case(
+        "column_origin",
+        "answer",
+        "analyst",
+        (
+            "Where does the column total of mdl_sales.customer_totals come from?",
+            "How is total in mdl_sales.customer_totals computed, all the way from the first table?",
+            "Trace the amount shown as total in mdl_sales.customer_totals back to its source.",
+        ),
+        _traces,
+        lineage=True,
+    ),
+    Case(
+        "load_file",
+        "proposal",
+        "engineer",
+        (
+            "I uploaded a CSV with our stores. Load it into a table.",
+            "Make a table of the stores file that I just uploaded.",
+            "Please import stores.csv.",
+        ),
+        _loads("landing/shops/stores.csv"),
+    ),
+    Case(
+        "load_documents",
+        "proposal",
+        "engineer",
+        (
+            "Load the uploaded contracts so that I can ask questions about them.",
+            "I put our contracts in a folder as PDF. Make them available for questions.",
+            "Import all contract documents that are there.",
+        ),
+        _loads("landing/contracts/*.pdf"),
+    ),
+    Case(
+        "load_new_files",
+        "proposal",
+        "engineer",
+        (
+            "Load stores.csv, and also every new CSV file that we upload to that folder.",
+            "Whenever a file is uploaded to landing/shops, load it into a table automatically.",
+            "From now on, import all CSV files that arrive in the shops folder.",
+        ),
+        _loads_later,
     ),
     Case(
         "read_reviews",
@@ -1253,7 +1371,7 @@ class CaseResult:
 def run_case(case: Case, wording: int = 0) -> CaseResult:
     from . import agent, llm
 
-    lake = Lake(case.metrics, case.reviews, case.documents)
+    lake = Lake(case.metrics, case.reviews, case.documents, case.lineage)
     p = Principal(id=EVAL_USER, username=EVAL_USER, role=case.role)
     question = case.prompts[wording]
     messages = [*({"role": r, "content": t} for r, t in case.history), {"role": "user", "content": question}]

@@ -2088,8 +2088,25 @@ table.list tr.selected td {
   padding: 0;
 }
 .agent-history li {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 4px;
+}
+.agent-history li .btn:first-child {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent form .row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 .agent-history .btn.active {
   font-weight: 600;

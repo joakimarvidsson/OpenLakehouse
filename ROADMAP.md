@@ -159,6 +159,7 @@ Done (ADR-0071): failed runs explained without asking. Tests: `test_failures.py`
 Done (ADR-0072): failing pipelines in one list. Tests: `test_failing_pipelines.py`, `FailingPipelines.test.tsx`.
 Done (ADR-0073): fixes for failed SQL models. Tests: `test_agent_models.py`, `RunDetail.test.tsx`.
 Done (ADR-0096): the assistant suggests metrics for a table. Tests: `test_metric_defs.py`, `Metrics.test.tsx`, e2e `test_17`.
+Done (ADR-0102): files loaded by asking the assistant. Tests: `test_load_files.py`, `Agent.test.tsx`, e2e `test_31`.
 Done (ADR-0101): scans and pictures read by a local model. Tests: `test_connectors_documents.py`, `test_llm.py`, e2e `test_31`.
 Done (ADR-0100): documents as rows, so that the assistant answers from them. Tests: `test_connectors_documents.py`, e2e `test_31`.
 Done (ADR-0099): rows found by meaning. Tests: `test_ai_columns.py`, `RowSearch.test.tsx`, e2e `test_30`.

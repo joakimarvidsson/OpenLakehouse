@@ -33,13 +33,14 @@ from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import ValidationError
 from sqlalchemy import select
 
-from .. import __version__, ai_columns, metric_defs, oauth
+from .. import __version__, ai_columns, load_files, metric_defs, oauth
 from ..config import PROD, get_settings
 from ..db import MetricDef, QueryHistory, RunLog, session_scope
 from ..drafts import WIDGETS_SCHEMA
 from ..lakehouse.query import SqlRejected, query_service
 from ..security import Principal, audit, current_principal
 from . import catalog as catalog_routes
+from . import files as file_routes
 from . import pipelines as pipeline_routes
 
 log = logging.getLogger(__name__)
@@ -185,6 +186,11 @@ def _table_usage(p: Principal, a: dict[str, Any]) -> Any:
 def _column_lineage(p: Principal, a: dict[str, Any]) -> Any:
     with session_scope() as db:
         return catalog_routes.column_lineage(a["namespace"], a["table"], reader(p), db, a["column"])
+
+
+def _list_files(p: Principal, a: dict[str, Any]) -> Any:
+    files = file_routes.list_landing(reader(p))
+    return _dump(load_files.listed(files, str(a.get("contains") or ""), int(a.get("limit", 50))))
 
 
 def _list_pipelines(p: Principal, a: dict[str, Any]) -> Any:
@@ -898,6 +904,20 @@ TOOLS: dict[str, Tool] = {
                 ["namespace", "table", "column"],
             ),
             _column_lineage,
+        ),
+        Tool(
+            "list_files",
+            "List uploaded files",
+            "Files that were uploaded to the landing zone and can be loaded into a table, newest first: path, size, "
+            "time and format. The contents are not read.",
+            "engineer",
+            _obj(
+                {
+                    "contains": {"type": "string", "maxLength": 128, "description": "Part of the path"},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 1000},
+                }
+            ),
+            _list_files,
         ),
         Tool(
             "list_pipelines",

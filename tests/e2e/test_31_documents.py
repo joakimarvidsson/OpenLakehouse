@@ -65,6 +65,35 @@ def test_a_picture_is_read_by_the_model(users, suffix):  # ADR-0101
             eng.post("/sql/execute", json={"sql": f"DROP TABLE IF EXISTS lakehouse.{ns}.{t}"})
 
 
+def test_the_assistant_proposes_loading_an_uploaded_file(users, suffix):  # ADR-0102
+    if not os.environ.get("OLH_ASSISTANT_URL"):
+        pytest.skip("no model for this stack")
+    eng, ns = users["engineer"], f"brz_e2e_load_{suffix}"
+    files = {"file": ("stores.csv", b"id,city\n1,Oslo\n2,Lund\n")}
+    path = eng.c.post("/files/landing", files=files, data={"folder": f"e2e_load_{suffix}"}).json()["path"]
+    ask = {"messages": [{"role": "user", "content": f"Load the file {path} into {ns}.stores"}]}
+    try:
+        out = eng.ok("POST", "/assistant/agent", json=ask)
+        assert [p["kind"] for p in out["proposals"]] == ["pipeline_run"], out
+        proposal = out["proposals"][0]
+        assert proposal["pipeline"] == "ingest_file" and proposal["params"]["source"] == path
+        assert proposal["reason"] == f"Load 1 file (stores.csv) into a new table {ns}.stores."
+        run = eng.ok("POST", "/pipelines/ingest_file/runs", json={"params": proposal["params"]})
+        assert eng.assert_succeeded(run["id"])["steps"][0]["rows_out"] == 2
+        again = eng.ok("POST", "/assistant/agent", json=ask)["proposals"][0]
+        assert "added to its rows" in again["reason"]
+        assert users["analyst"].ok("POST", "/assistant/agent", json=ask)["proposals"] == []
+        ask["messages"][0]["content"] += " and every new one"
+        trigger = eng.ok("POST", "/assistant/agent", json=ask)["proposals"][1]
+        body = {k: trigger[k] for k in ("name", "pipeline", "watch_path", "params")}
+        assert trigger["kind"] == "schedule" and trigger["watch_path"] == f"landing/e2e_load_{suffix}/*.csv"
+        schedule = eng.ok("POST", "/schedules", json={**body, "name": f"e2e load {suffix}", "enabled": False})
+        assert schedule["trigger_type"] == "file"
+        assert eng.c.delete(f"/schedules/{schedule['id']}").status_code < 300
+    finally:
+        eng.post("/sql/execute", json={"sql": f"DROP TABLE IF EXISTS lakehouse.{ns}.stores"})
+
+
 def test_documents_are_loaded_and_found(users, suffix):
     eng, ana, ns = users["engineer"], users["analyst"], f"brz_e2e_docs_{suffix}"
 

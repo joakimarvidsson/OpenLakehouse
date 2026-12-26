@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -393,6 +393,22 @@ describe("Assistant (workspace agent)", () => {
     },
     {
       proposal: {
+        kind: "schedule",
+        name: "Load stores",
+        pipeline: "ingest_file",
+        cron: "",
+        timezone: "UTC",
+        params: { target_table: "stores" },
+        next_run_at: null,
+        watch_path: "landing/shops/*.csv",
+      },
+      shown: "Load each new file",
+      button: "Create schedule",
+      request: ["POST", "/api/schedules"],
+      body: { name: "Load stores", pipeline: "ingest_file", watch_path: "landing/shops/*.csv", params: { target_table: "stores" } },
+    },
+    {
+      proposal: {
         kind: "model_tests",
         project: "sales",
         model: "stg_orders",
@@ -526,6 +542,35 @@ describe("Assistant (workspace agent)", () => {
     );
     renderPage(`/assistant?q=${encodeURIComponent("Why did run r1 fail?")}`);
     expect(await screen.findByTestId("agent-input")).toHaveValue("Why did run r1 fail?");
+  });
+
+  it("uploads files for an engineer and asks to load them", async () => {
+    const folders: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.includes("/assistant/status")) return json(STATUS);
+        if (url.includes("/files/landing") && init?.method === "POST") {
+          const body = init.body as FormData;
+          folders.push(String(body.get("folder")));
+          return json({ path: `landing/${body.get("folder")}/${(body.get("file") as File).name}`, size: 3 }, 201);
+        }
+        return json([]);
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage();
+    await user.type(await screen.findByTestId("agent-input"), "New data.");
+    await user.upload(screen.getByTestId("agent-files"), [new File(["a"], "a.csv"), new File(["b"], "b.csv")]);
+    await waitFor(() => expect(screen.getByTestId("agent-input")).toHaveValue(`New data.\nLoad the files in landing/${folders[0]} into a table: a.csv, b.csv`));
+    expect(folders).toHaveLength(2);
+    expect(folders[0]).toBe(folders[1]);
+    cleanup();
+
+    role.current = "analyst";
+    renderPage();
+    await screen.findByTestId("agent-input");
+    expect(screen.queryByTestId("agent-files")).toBeNull();
   });
 
   it("explains how to enable it when no model is configured", async () => {

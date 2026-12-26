@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bronzeNamespace, buildIngestParams, emptyIngestForm, IngestFormError, isDocument, paginatorOptionsJson, suggestScheduleName, type IngestForm } from "./ingest";
+import { bronzeNamespace, buildIngestParams, emptyIngestForm, IngestFormError, isDocument, loadMessage, paginatorOptionsJson, suggestScheduleName, uploadFolder, type IngestForm } from "./ingest";
 
 const form = (over: Partial<IngestForm>): IngestForm => ({ ...emptyIngestForm(), namespace: "brz_sales", table: "orders", ...over });
 
@@ -27,6 +27,14 @@ describe("buildIngestParams", () => {
     expect(build({ fileSource: "landing/a/terms.pdf" })).toBe(true);
     expect(build({ fileSource: "landing/a/terms.pdf", searchable: false })).toBeUndefined();
     expect(build({ fileSource: "landing/a/x.csv" })).toBeUndefined();
+  });
+
+  it("asks for files that were added in the chat", () => {
+    expect(uploadFolder(new Date("2026-12-26T05:12:33.407Z"))).toBe("uploads/20261226-051233-407");
+    expect(loadMessage(["landing/uploads/x/a.csv"])).toBe("Load the file landing/uploads/x/a.csv into a table.");
+    expect(loadMessage(["landing/uploads/x/a.csv", "landing/uploads/x/b.csv"])).toBe(
+      "Load the files in landing/uploads/x into a table: a.csv, b.csv",
+    );
   });
 
   it("builds ingest_file params for a landing file without a connection", () => {

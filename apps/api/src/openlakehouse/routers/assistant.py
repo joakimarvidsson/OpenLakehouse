@@ -52,6 +52,8 @@ def status(p: Viewer) -> dict[str, Any]:
     first = chain[0] if chain else None
     cloud = [c.name for c in chain if not c.local]
     sends = "your question and the schemas (names and types) of tables you can read; never table rows"
+    if p.has_role("engineer"):
+        sends += " or the contents of files, only their names"
     if cloud:
         sends += f". Cloud fallbacks ({', '.join(cloud)}) receive the same when the local model is unavailable"
     return {

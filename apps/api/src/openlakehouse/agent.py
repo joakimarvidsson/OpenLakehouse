@@ -24,7 +24,7 @@ from typing import Any
 import sqlglot
 from sqlglot import exp
 
-from . import actions, ai_columns, drafts, grounding, llm, metric_defs, notebook_draft
+from . import actions, ai_columns, drafts, grounding, llm, load_files, metric_defs, notebook_draft
 from .config import get_settings
 from .routers import mcp
 from .security import Principal
@@ -80,6 +80,10 @@ Rules:
   the aggregate, the columns to split it by and its time column.
 - When the user wants every row of a table labelled, or values or a short text taken from the text in each row, look at
   the table with describe_table, then call propose_ai_columns. Do not write the labels yourself.
+- When the user wants uploaded files or documents loaded into a table, look at list_files, then call
+  propose_load_files right away with the path. Never ask for a table name: without one, the table is named after the
+  file, and the user sees the name before anything is loaded. For all files of a folder, call it once with the folder.
+  When they want new, future or every uploaded file loaded too, set new_files_too to true in that call.
 - To explain a pipeline run, especially a failed one, call get_run and read its step errors and last log lines;
   say what failed, the likely cause, and what to check or change.
 - To fix a failed run of the pipeline sql_models, read the error with get_run and the model with list_models, look up
@@ -91,6 +95,8 @@ Rules:
   table_quality, table_lineage and the run; say which check failed, observed against expected, and where to look.
 - Before you say what a change to a table or column would break, or who uses it, call table_usage; name every model,
   dashboard and saved query it returns.
+- When asked where the value of a column comes from or what is computed from it, call column_lineage once. Follow its
+  steps to the first table, and name every table and expression on the way.
 - Be brief and concrete: answer in a few sentences or a small table, and say which tables you used.
 - When the user states a lasting preference or fact about their work (units, currencies, the tables or namespaces
   they mean by a name, how they like answers), call propose_memory with one short note; the user decides whether
@@ -435,6 +441,54 @@ PROPOSE_AI_COLUMNS = {
         },
     },
 }
+# Likewise for files that were uploaded (ADR-0102).
+SAYS_FILE = re.compile(
+    r"\b(files?|documents|(this|that|the|a|my|our) document|pdfs?|csvs?|jsonl?|parquet|docx|folders?|landing|upload\w*|"
+    r"import\w*|ingest\w*)\b",
+    re.I,
+)
+FILE_TOOLS = {"list_files"}
+# And for where a value comes from (ADR-0095).
+SAYS_ORIGIN = re.compile(
+    r"\b(lineage|(com(e|es|ing)|came) from|origin\w*|deriv\w*|computed|calculated|upstream|downstream|"
+    r"trac(e|es|ed|ing)|fe(d|ed|eds) (by|from|into)|goes into)\b",
+    re.I,
+)
+ORIGIN_TOOLS = {"column_lineage"}
+PROPOSE_LOAD_FILES = {
+    "type": "function",
+    "function": {
+        "name": "propose_load_files",
+        "description": "Propose loading uploaded files into a Bronze table: CSV, JSON and Parquet as rows, documents "
+        "such as PDF as one row per passage. The user must start it; this call loads nothing.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "description": "From list_files: one file, a folder for all its files, or a pattern such as "
+                    "landing/sales/2026-*.csv",
+                },
+                "table": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "Only if the user named one: brz_<area>.<table>. Else it is named after the file",
+                },
+                "mode": {
+                    "type": "string",
+                    "enum": ["append", "replace"],
+                    "description": "replace only if the user wants the rows that are there now gone",
+                },
+                "new_files_too": {
+                    "type": "boolean",
+                    "description": "true only if the user also wants files loaded that are uploaded there later",
+                },
+            },
+            "required": ["path"],
+        },
+    },
+}
 # Changes only an engineer may make: tool -> (proposal kind, its check, what the model is told)
 ENGINEER_DRAFTS: dict[str, tuple[str, Callable[[Principal, dict[str, Any]], dict[str, Any]], str]] = {
     "propose_model": (
@@ -514,7 +568,7 @@ def memories_of(user_id: str) -> list[str]:
 
 
 # For coding agents that work on files (ADR-0090). The assistant has list_models, get_dashboard and its proposals.
-NOT_OFFERED = {"get_project_files", "column_lineage"}
+NOT_OFFERED = {"get_project_files"}
 # Offered once a metric exists (ADR-0096), so that a workspace without any keeps its shorter prompt.
 METRIC_TOOLS = {"list_metrics", "query_metric"}
 METRICS_HEADER = """
@@ -537,6 +591,10 @@ def tool_specs(p: Principal, about: str = "") -> list[dict[str, Any]]:
     hidden = NOT_OFFERED if metric_defs.names_for_prompt(1) else NOT_OFFERED | METRIC_TOOLS
     if not ai_columns.searchable(1):
         hidden = hidden | {"search_rows"}
+    if not SAYS_FILE.search(about):
+        hidden = hidden | FILE_TOOLS
+    if not SAYS_ORIGIN.search(about):
+        hidden = hidden | ORIGIN_TOOLS
     specs = [
         {"type": "function", "function": {"name": t.name, "description": t.description, "parameters": t.input_schema}}
         for t in mcp.visible_tools(p)
@@ -560,11 +618,15 @@ def tool_specs(p: Principal, about: str = "") -> list[dict[str, Any]]:
             specs.append(PROPOSE_METRIC)
         if SAYS_TEXT.search(about):
             specs.append(PROPOSE_AI_COLUMNS)
+        if SAYS_FILE.search(about):
+            specs.append(PROPOSE_LOAD_FILES)
     return specs
 
 
 def _all_tool_names() -> set[str]:
-    return set(mcp.TOOLS) | {t["function"]["name"] for t in tool_specs(Principal("", "", "admin"), "label metric")}
+    return set(mcp.TOOLS) | {
+        t["function"]["name"] for t in tool_specs(Principal("", "", "admin"), "label metric file lineage")
+    }
 
 
 def _args(call: dict[str, Any]) -> tuple[str, dict[str, Any]]:
@@ -604,6 +666,13 @@ def _propose(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> str:
         reason = str(args.get("reason") or "")[:300]
         turn.proposals.append({"kind": "pipeline_run", "pipeline": pipeline, "params": params, "reason": reason})
         return "Proposed. The run starts only if the user approves it."
+    if name == "propose_load_files" and p.has_role("engineer"):
+        try:
+            found = load_files.check(p, args)
+            turn.proposals.extend(x for x in found if x not in turn.proposals)
+        except ValueError as e:
+            return f"Error: {e}"
+        return "Proposed. Nothing is loaded until the user starts the run, or creates the schedule for new files."
     if name in ENGINEER_DRAFTS and p.has_role("engineer"):
         kind, check, ok = ENGINEER_DRAFTS[name]
         return _draft(turn, kind, lambda: check(p, args), ok)
