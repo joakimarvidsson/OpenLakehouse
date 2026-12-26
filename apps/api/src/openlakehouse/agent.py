@@ -941,6 +941,36 @@ def _asked_group(p: Principal, question: str, sql: str) -> str:
     return ""
 
 
+def _written_otherwise(p: Principal, sql: str) -> list[str]:
+    """The texts that a query asks for and that its tables write in another way, such as wheat for Wheat (ADR-0136).
+    Looked up as the user, for three filters at most."""
+    try:
+        tree = sqlglot.parse_one(sql, read="duckdb")
+    except sqlglot.errors.SqlglotError:
+        return []
+    tables = {t.alias_or_name.lower(): t for t in tree.find_all(exp.Table) if t.db}
+    asked: list[tuple[exp.Column, str]] = []
+    for f in tree.find_all(exp.EQ, exp.In, exp.Like):
+        texts = f.expressions if isinstance(f, exp.In) else [f.expression]
+        if isinstance(f.this, exp.Column):
+            asked += [(f.this, x.this.strip("%")) for x in texts if isinstance(x, exp.Literal) and x.is_string]
+    out = []
+    for column, text in asked[:3]:
+        table = tables.get(column.table.lower()) if column.table else None
+        if table is None and len(tables) == 1:
+            table = next(iter(tables.values()))
+        if table is None or not text:
+            continue
+        name = exp.table_(table.name, db=table.db, catalog=table.catalog or "lakehouse", quoted=True).sql("duckdb")
+        col, lit = exp.column(column.name, quoted=True).sql("duckdb"), exp.Literal.string(text.lower()).sql("duckdb")
+        like = f"SELECT DISTINCT {col} AS v FROM {name} WHERE contains(lower(CAST({col} AS VARCHAR)), {lit}) LIMIT 6"
+        res = mcp.call_tool(p, {"name": "run_sql", "arguments": {"sql": like, "limit": 6}})
+        values = [] if res["isError"] else [str(r[0]) for r in res["structuredContent"]["rows"]]
+        if values and not {t for c, t in asked if c == column} & set(values):
+            out.append(f"{column.sql('duckdb')} has {', '.join(map(repr, sorted(values)))}, and not {text!r}")
+    return out
+
+
 def _nothing_matched(p: Principal, sql: str) -> str:
     """What to say about a query without values. A filter on text may look in the wrong table (ADR-0083): the customer
     is not called Sweden, but another table says who lives there."""
@@ -949,6 +979,8 @@ def _nothing_matched(p: Principal, sql: str) -> str:
         tree = sqlglot.parse_one(sql, read="duckdb")
     except sqlglot.errors.SqlglotError:
         tree = None
+    if other := _written_otherwise(p, sql):
+        return f"\nThis result holds no values: {'; '.join(other)}. Correct the query and run it again."
     if tree is not None:
         read = {f"{t.db}.{t.name}".lower() for t in tree.find_all(exp.Table)}
         for f in tree.find_all(exp.EQ, exp.Like, exp.ILike):
@@ -1052,6 +1084,8 @@ def _query_hint(p: Principal, error: str, sql: str) -> str:
             f"\nIf the FROM clause gives {m.group(1)} an alias, columns need that alias: with FROM {m.group(1)} t, "
             f"write t.column, not {m.group(1)}.column."
         )
+    if "returns no rows" in error and (other := _written_otherwise(p, sql)):
+        return f"\n{'; '.join(other)}."
     m = NO_COLUMN.search(error)
     column = (m.group(1) or m.group(2)).split(".")[-1] if m else ""
     found = _tables_with(p, column)
@@ -1113,6 +1147,8 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn, question: s
         text += _query_hint(p, text, str(args.get("sql") or ""))
     if not res["isError"] and name == "run_sql" and (wrong := res["structuredContent"].get("note")):
         text += f"\nDo not use this result. {wrong}."  # it is in the JSON too, but small models read the end (ADR-0134)
+        if _no_values(res["structuredContent"]) and (other := _written_otherwise(p, sql)):
+            text += f" And {'; '.join(other)}."
     elif not res["isError"] and name == "run_sql" and _no_values(res["structuredContent"]):
         text += _nothing_matched(p, sql)
     elif not res["isError"] and name == "run_sql":

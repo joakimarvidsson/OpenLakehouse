@@ -9,6 +9,10 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Added
+- **The assistant finds values that are written differently** (ADR-0136). When a query finds nothing because it asks for `wheat` and the table has `Wheat`, the assistant is told
+  which values the table has, and asks again.
+
 ## [1.23.0] - 2026-12-26
 
 ### Added
