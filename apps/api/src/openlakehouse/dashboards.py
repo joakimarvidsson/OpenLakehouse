@@ -489,7 +489,71 @@ def fire_due_refreshes(now: datetime | None = None) -> list[str]:
 _MARKETS_FILTER = "trade_date BETWEEN $start_date AND $end_date AND ($symbol = '' OR symbol = $symbol)"
 _FEATURES = "lakehouse.gld_markets.fct_daily_features"
 
+_WEATHER = (
+    "FROM lakehouse.gld_weather.fct_daily_weather w JOIN lakehouse.gld_weather.dim_location l USING (location_id) "
+    "WHERE w.observed_on BETWEEN $start_date AND $end_date AND ($region = '' OR l.region = $region)"
+)
+
 TEMPLATES: dict[str, dict[str, Any]] = {
+    "weather-overview": {
+        "title": "Weather overview",
+        "description": "Temperature and rain of US cities by region and place, from real NOAA measurements (needs the "
+        "weather_medallion pipeline).",
+        "parameters": [
+            {"name": "start_date", "type": "date", "label": "From", "default": "2000-01-01"},
+            {"name": "end_date", "type": "date", "label": "To", "default": "2099-12-31"},
+            {"name": "region", "type": "string", "label": "Region (empty = all)", "default": ""},
+        ],
+        "widgets": [
+            {
+                "title": "Locations",
+                "sql": f"SELECT count(DISTINCT location_id) AS locations {_WEATHER}",
+                "chart": {"type": "kpi", "y": ["locations"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Newest day",
+                "sql": f"SELECT CAST(max(w.observed_on) AS VARCHAR) AS newest_day {_WEATHER}",
+                "chart": {"type": "kpi", "y": ["newest_day"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Average temperature (°C)",
+                "sql": f"SELECT round(avg(w.tmean_c), 1) AS avg_c {_WEATHER}",
+                "chart": {"type": "kpi", "y": ["avg_c"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Wet days (%)",
+                "sql": f"SELECT round(100 * avg(CAST(w.is_wet_day AS INTEGER)), 1) AS wet_days_pct {_WEATHER}",
+                "chart": {"type": "kpi", "y": ["wet_days_pct"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Temperature by region (°C, 7-day average)",
+                "sql": f"SELECT w.observed_on, l.region, round(avg(w.tmean_7d_c), 1) AS temperature_c {_WEATHER} "
+                "AND w.tmean_7d_c IS NOT NULL GROUP BY ALL ORDER BY 1, 2",
+                "chart": {"type": "line", "x": "observed_on", "y": ["temperature_c"], "series": "region"},
+                "position": {"x": 0, "y": 2, "w": 12, "h": 5},
+            },
+            {
+                "title": "Most rain and melted snow (mm)",
+                "sql": "SELECT concat_ws(', ', l.city, l.state_code) AS place, "
+                f"round(sum(w.precipitation_mm)) AS precipitation_mm {_WEATHER} "
+                "GROUP BY l.location_id, l.city, l.state_code ORDER BY 2 DESC NULLS LAST LIMIT 12",
+                "chart": {"type": "bar", "x": "place", "y": ["precipitation_mm"]},
+                "position": {"x": 0, "y": 7, "w": 6, "h": 5},
+            },
+            {
+                "title": "Locations and their extremes",
+                "sql": "SELECT l.city, l.state, l.elevation_m, max(w.tmax_c) AS hottest_c, min(w.tmin_c) AS coldest_c, "
+                f"round(sum(w.heating_degree_days)) AS heating_degree_days {_WEATHER} "
+                "GROUP BY l.location_id, l.city, l.state, l.elevation_m ORDER BY hottest_c DESC NULLS LAST",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 7, "w": 6, "h": 5},
+            },
+        ],
+    },
     "markets-overview": {
         "title": "Markets overview",
         "description": "KPIs, close prices by symbol, the cross-sectional distribution of daily returns and a "
@@ -547,5 +611,5 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "position": {"x": 6, "y": 7, "w": 6, "h": 5},
             },
         ],
-    }
+    },
 }

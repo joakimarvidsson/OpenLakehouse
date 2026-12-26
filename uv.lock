@@ -34,6 +34,7 @@ members = [
     "openlakehouse-numerai",
     "openlakehouse-orchestration-dagster",
     "openlakehouse-sdk",
+    "openlakehouse-weather",
     "openlakehouse-workspace",
 ]
 
@@ -2702,6 +2703,21 @@ requires-dist = [
 provides-extras = ["arrow"]
 
 [[package]]
+name = "openlakehouse-weather"
+version = "1.18.0"
+source = { editable = "domains/weather" }
+dependencies = [
+    { name = "httpx" },
+    { name = "openlakehouse-api" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = "==0.29.0" },
+    { name = "openlakehouse-api", editable = "apps/api" },
+]
+
+[[package]]
 name = "openlakehouse-workspace"
 version = "1.18.0"
 source = { virtual = "." }
@@ -2717,6 +2733,7 @@ dev = [
     { name = "openlakehouse-numerai" },
     { name = "openlakehouse-orchestration-dagster" },
     { name = "openlakehouse-sdk" },
+    { name = "openlakehouse-weather" },
     { name = "playwright" },
     { name = "pytest" },
     { name = "ruff" },
@@ -2735,6 +2752,7 @@ dev = [
     { name = "openlakehouse-numerai", editable = "domains/numerai" },
     { name = "openlakehouse-orchestration-dagster", editable = "packages/orchestration-dagster" },
     { name = "openlakehouse-sdk", editable = "packages/sdk-python" },
+    { name = "openlakehouse-weather", editable = "domains/weather" },
     { name = "playwright", specifier = "==1.66.1" },
     { name = "pytest", specifier = "==9.2.0" },
     { name = "ruff", specifier = "==0.17.8" },

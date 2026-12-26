@@ -288,6 +288,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real weather data with a location dimension",
+        "implemented",
+        "M9",
+        "weather_medallion: daily measurements of US cities from NOAA (public domain), values checked one by one, "
+        "gld_weather.dim_location and gld_weather.fct_daily_weather, dashboard template (ADR-0115)",
+    ),
+    _c(
+        "domains",
         "Numerai Classic (synthetic tournament data): medallion, training, batch scoring",
         "implemented",
         "M5",

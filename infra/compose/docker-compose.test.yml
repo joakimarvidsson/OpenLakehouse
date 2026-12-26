@@ -12,6 +12,7 @@ services:
     command: ["python", "/app/synthetic_api.py"]
     volumes:
       - ./fixtures/synthetic_api.py:/app/synthetic_api.py:ro
+      - ./fixtures/noaa_daily.csv:/app/noaa_daily.csv:ro
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/health')"]
       interval: 2s

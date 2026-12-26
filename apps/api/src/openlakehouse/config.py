@@ -113,6 +113,10 @@ class Settings(BaseSettings):
     # upload client, so the flag only changes the refusal reason. Off by default; never enable it in tests.
     numerai_submissions_enabled: bool = Field(False, description="Allow Numerai submission attempts (default off)")
 
+    # Weather (ADR-0115): where the daily measurements come from. Another address serves the same format, for example a
+    # mirror inside a closed network.
+    weather_url: str = "https://www.ncei.noaa.gov/access/services/data/v1"
+
     # Platform backups (ADR-0024): archives are encrypted with OLH_BACKUP_KEY (32 random bytes, urlsafe base64),
     # written to backup_dir (default <data_dir>/backups, a dedicated volume) and the newest backup_retention kept.
     backup_key: SecretStr | None = Field(None, description="Backup encryption key (never backed up with the archives)")

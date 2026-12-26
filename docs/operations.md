@@ -279,6 +279,15 @@ group: when your identity provider removes somebody, the access ends at once.
 To undo it, choose **Remove restriction**. Before downgrading to 1.6.0 or older, move restricted data elsewhere: those versions let
 everyone read it again.
 
+## Real weather data (ADR-0115)
+Start **Pipelines, Weather: Bronze → Silver → Gold**. The first run loads a year for 52 US cities from `www.ncei.noaa.gov` in under a minute. Then add a
+daily schedule with `days` = 30: NOAA is about ten days behind and corrects values later, and loading days again replaces them. For other
+places, give the ids of US stations (`USW…` or `USC…`) from NOAA's
+[station list](https://www.ncei.noaa.gov/pub/data/ghcn/daily/ghcnd-stations.txt). In a closed network, set `OLH_WEATHER_URL` to a mirror of the service.
+
+Values that are set aside are in `slv_weather.daily_rejects`, with the reason. To start again, delete the tables of `brz_weather`, `slv_weather` and
+`gld_weather`.
+
 ## Domain applications (ADR-0023)
 - Numerai Classic runs on synthetic Numerai-shaped data only (`numerai_medallion`). No Numerai data or credentials are
   used by any path in this release.

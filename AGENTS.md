@@ -18,6 +18,7 @@ Read `PROGRESS.md` first: it is the resume point (what is verified, what is next
 apps/api            FastAPI control plane (package `openlakehouse`)
 apps/web            React/TypeScript unified workspace
 domains/markets     Markets plugin (synthetic OHLCV medallion pipeline)
+domains/weather     Weather plugin (real daily measurements from NOAA, location dimension)
 infra/compose       Docker Compose deployment (lite profile)
 tests/e2e           End-to-end + security tests (run in a container on the platform network)
 tests/browser       Playwright browser tests

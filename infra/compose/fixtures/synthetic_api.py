@@ -7,6 +7,7 @@ Serves the same 250 generated records through several pagination styles plus two
   /v1/cursor/items?cursor=&limit=40     {"results": [...], "next_cursor": "c40" | null}
   /v1/link/items?page=1                 [...] with a `Link: <...>; rel="next"` header
   /v1/auth/items                        like /v1/page/items, requires `Authorization: Bearer olh-fixture-*`
+  /noaa?stations=&startDate=&endDate=   real NOAA measurements, recorded in noaa_daily.csv (ADR-0115)
   /files/items.csv, /files/items.jsonl  the first 120 records as files
 """
 
@@ -16,9 +17,11 @@ import csv
 import io
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 N = 250
+NOAA = Path(__file__).with_name("noaa_daily.csv")
 CATEGORIES = ("alpha", "beta", "gamma", "delta")
 
 
@@ -79,6 +82,11 @@ class Handler(BaseHTTPRequestHandler):
                 host = self.headers.get("Host", "synthetic-api:8000")
                 headers["Link"] = f'<http://{host}/v1/link/items?page={page + 1}>; rel="next"'
             return self._json(RECORDS[(page - 1) * per : page * per], headers)
+        if u.path == "/noaa":
+            head, *rows = NOAA.read_text().splitlines(keepends=True)
+            wanted = q["stations"].split(",")
+            hit = [r for r in rows if r[1:12] in wanted and q["startDate"] <= next(csv.reader([r]))[5] <= q["endDate"]]
+            return self._send(200, "".join([head, *hit]).encode(), "text/csv")
         if u.path == "/files/items.csv":
             buf = io.StringIO()
             w = csv.writer(buf)

@@ -183,6 +183,8 @@ Step 77 (ADR-0113): checked answers (`checked.py`, `CheckedAnswer.tsx`, tool `fi
 `CheckedAnswer.test.tsx`, e2e `test_17`.
 Step 78 (ADR-0114): share a restricted schema with a provisioned group (`schema_group_shares`). `test_schema_group_shares.py`,
 `RestrictedSchemas.test.tsx`, e2e `test_25`.
+Step 79 (ADR-0115): real daily weather from NOAA (`domains/weather`, `weather_medallion`, `gld_weather.dim_location`), dashboard
+`weather-overview`. `domains/weather/tests`, e2e `test_32`, weekly `live-data.yml`.
 
 Release 1.8.0 published 2026-12-26 (tag `v1.8.0`, release run 51869150403).
 Release 1.7.0 published 2026-12-25 (tag `v1.7.0`, release run 51852646896).

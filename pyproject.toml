@@ -9,7 +9,7 @@ dependencies = []
 package = false
 
 [tool.uv.workspace]
-members = ["apps/api", "domains/markets", "domains/numerai", "packages/sdk-python", "packages/connectors", "packages/orchestration-dagster", "packages/notebooks", "packages/ml"]
+members = ["apps/api", "domains/markets", "domains/numerai", "domains/weather", "packages/sdk-python", "packages/connectors", "packages/orchestration-dagster", "packages/notebooks", "packages/ml"]
 
 [dependency-groups]
 dev = [
@@ -20,6 +20,7 @@ dev = [
   "openlakehouse-api",
   "openlakehouse-markets",
   "openlakehouse-numerai",
+  "openlakehouse-weather",
   "openlakehouse-connectors",
   "openlakehouse-sdk",
   "openlakehouse-orchestration-dagster",
@@ -39,6 +40,7 @@ torch = [{ index = "pytorch-cpu", marker = "sys_platform != 'darwin'" }]
 openlakehouse-api = { workspace = true }
 openlakehouse-markets = { workspace = true }
 openlakehouse-numerai = { workspace = true }
+openlakehouse-weather = { workspace = true }
 openlakehouse-connectors = { workspace = true }
 openlakehouse-sdk = { workspace = true }
 openlakehouse-orchestration-dagster = { workspace = true }
@@ -62,6 +64,7 @@ testpaths = [
   "apps/api/tests",
   "domains/markets/tests",
   "domains/numerai/tests",
+  "domains/weather/tests",
   "packages/sdk-python/tests",
   "packages/connectors/tests",
   "packages/orchestration-dagster/tests",

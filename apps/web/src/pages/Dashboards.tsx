@@ -704,7 +704,7 @@ function DashboardList() {
         <QueryView q={list}>
           {(rows: DashboardSummary[]) =>
             rows.length === 0 ? (
-              <EmptyState title="No dashboards yet">{canCreate ? "Create one above or start from the Markets overview template." : "Analysts and engineers create dashboards."}</EmptyState>
+              <EmptyState title="No dashboards yet">{canCreate ? "Create one above or start from the Weather overview template." : "Analysts and engineers create dashboards."}</EmptyState>
             ) : (
               <div className="table-scroll">
                 <table className="list" data-testid="dashboards-table">
