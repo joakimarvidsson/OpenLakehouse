@@ -27,8 +27,8 @@ WIDGETS_SCHEMA: dict[str, Any] = {
         "properties": {
             "title": {"type": "string", "minLength": 1, "maxLength": 128},
             "sql": {"type": "string", "minLength": 1, "maxLength": 20000},
-            "chart": {"type": "string", "enum": ["kpi", "bar", "line", "area", "scatter", "table"]},
-            "x": {"type": "string", "description": "Column on the x axis (not for kpi or table)"},
+            "chart": {"type": "string", "enum": ["kpi", "bar", "line", "area", "scatter", "map", "table"]},
+            "x": {"type": "string", "description": "Column on the x axis; for a map, the countries"},
             "y": {
                 "type": "array",
                 "items": {"type": "string"},
@@ -220,7 +220,7 @@ def _chart_fields(chart: str, x: Any, y: Any, columns: list[dict[str, Any]]) -> 
     numbers = [c["name"] for c in columns if NUMERIC.search(str(c.get("type") or ""))]
     if chart == "kpi" and not y and len(names) == 1:
         return None, names
-    if chart in ("bar", "line", "area") and len(names) == 2 and len(numbers) == 1:
+    if chart in ("bar", "line", "area", "map") and len(names) == 2 and len(numbers) == 1:
         label = next(n for n in names if n not in numbers)
         if x in (None, "", label) and y in ([], numbers):
             return label, numbers

@@ -144,6 +144,7 @@ def test_a_draft_that_keeps_nothing_of_a_widget_is_added_beside_it(env):  # ADR-
         ("bar", None, ["total"], {"customer": "VARCHAR", "total": "DECIMAL(38,2)"}, ("customer", ["total"])),
         ("bar", "customer", ["revenue"], {"customer": "VARCHAR", "total": "DOUBLE"}, ("customer", ["revenue"])),
         ("bar", None, [], {"year": "INTEGER", "total": "DOUBLE"}, (None, [])),
+        ("map", None, [], {"country": "VARCHAR", "total": "DOUBLE"}, ("country", ["total"])),
         ("scatter", None, [], {"a": "VARCHAR", "b": "DOUBLE"}, (None, [])),
     ],
 )

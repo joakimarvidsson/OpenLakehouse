@@ -166,6 +166,10 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - The World Bank's metadata names the licence of each figure. Military spending has the terms of SIPRI, so we left it out.
 - No new dependency: `openlakehouse-countries` uses `openlakehouse-api` and `httpx`, already in use.
 
+### Maps (2026-12-26, ADR-0133)
+- `world-atlas` 2.0.2 (ISC): shapes of [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/), in the public domain. `i18n-iso-countries` 7.14.0 (MIT) with
+  `diacritics` 1.3.0 (MIT): only its table of ISO codes is used.
+
 ### European economies (2026-12-26, ADR-0132)
 - Eurostat, tables `prc_hicp_minr`, `une_rt_m`, `irt_lt_mcby_m` and `sts_inpr_m`. [Eurostat's terms](https://ec.europa.eu/eurostat/help/copyright-notice): free for commercial
   and other use when the source is named and changes are stated, but not the data of countries outside the EU, EFTA and the candidates. The pipeline leaves those out, and the

@@ -236,7 +236,7 @@ CAPABILITIES: list[dict[str, Any]] = [
         "Dashboards and visualisations",
         "implemented",
         "M3",
-        "Native dashboards: SQL/saved-query widgets (KPI, line, area, bar, scatter, table) rendered with "
+        "Native dashboards: SQL/saved-query widgets (KPI, line, area, bar, scatter, map, table) rendered with "
         "Apache ECharts, typed parameters bound by the engine, refresh as the viewer's role with a Postgres "
         "result cache and optional cron refresh; Markets overview template on demand (ADR-0020). Superset: "
         "optional future",

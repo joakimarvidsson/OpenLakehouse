@@ -900,7 +900,7 @@ export interface NotebookServerStatus {
 
 // ------------------------------------------------------------------ dashboards (ADR-0020)
 
-export type ChartType = "table" | "bar" | "line" | "area" | "scatter" | "kpi";
+export type ChartType = "table" | "bar" | "line" | "area" | "scatter" | "map" | "kpi";
 export type ChartAggregation = "none" | "sum" | "avg" | "min" | "max" | "count";
 
 export interface ChartSpec {

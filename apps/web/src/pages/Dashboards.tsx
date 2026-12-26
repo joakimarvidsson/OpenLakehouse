@@ -31,6 +31,7 @@ const CHART_TYPES: { id: ChartType; label: string }[] = [
   { id: "line", label: "Line" },
   { id: "area", label: "Area" },
   { id: "scatter", label: "Scatter" },
+  { id: "map", label: "Map of countries" },
   { id: "kpi", label: "KPI (single number)" },
 ];
 const AGGREGATIONS: ChartAggregation[] = ["none", "sum", "avg", "min", "max", "count"];
@@ -156,7 +157,7 @@ export function draftToWidget(d: Draft, nextY: number): WidgetIn {
         ? { name: d.metric, by: d.by ? [d.by] : [], grain: d.grain || null, since: d.since.trim() || null, until: d.until.trim() || null }
         : null,
     engine: d.source === "metric" ? "duckdb" : d.engine,
-    chart: { type: d.type, x: d.x || null, y, series: d.series || null, aggregation: d.aggregation },
+    chart: { type: d.type, x: d.x || null, y, series: (d.type !== "map" && d.series) || null, aggregation: d.aggregation },
     position: { x: 0, y: nextY, w: d.w, h: d.type === "kpi" ? Math.min(d.h, 2) : d.h },
   };
 }
@@ -335,17 +336,17 @@ function WidgetEditor({ dashboard, onDone }: { dashboard: Dashboard; onDone: () 
         </label>
         {d.type !== "table" && d.type !== "kpi" && (
           <label className="field">
-            <span>X</span>
+            <span>{d.type === "map" ? "Country (code or name)" : "X"}</span>
             <input value={d.x} onChange={(e) => set("x", e.target.value)} list="widget-cols" data-testid="widget-x" />
           </label>
         )}
         {d.type !== "table" && (
           <label className="field">
-            <span>{d.type === "kpi" ? "Value" : "Y (comma-separated)"}</span>
+            <span>{d.type === "kpi" || d.type === "map" ? "Value" : "Y (comma-separated)"}</span>
             <input value={d.y} onChange={(e) => set("y", e.target.value)} list="widget-cols" data-testid="widget-y" />
           </label>
         )}
-        {d.type !== "table" && d.type !== "kpi" && (
+        {!["table", "kpi", "map"].includes(d.type) && (
           <label className="field">
             <span>Series / colour</span>
             <input value={d.series} onChange={(e) => set("series", e.target.value)} list="widget-cols" data-testid="widget-series" />
