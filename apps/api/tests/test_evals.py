@@ -923,6 +923,33 @@ def test_a_search_for_data_that_is_not_loaded_names_the_pipeline(model):  # ADR-
         assert (expected in text) if expected else ("not_loaded_yet" not in text), (role, query, text)
 
 
+def test_an_answer_that_gives_up_on_data_that_can_be_loaded_goes_back_once(model):  # ADR-0124
+    """What bonsai-2:9b did: it gave up without a search, and it named the pipeline without a proposal."""
+    from openlakehouse import agent, evals
+    from openlakehouse.security import Principal
+
+    question = "What does a US government bond of 10 years pay?"
+    search = call("find_tables", {"query": "government bonds"})
+    named = {"content": "It is not loaded yet. The pipeline yields_medallion would load it."}
+    gave_up = {"content": "I have no financial data."}
+    load = call("propose_pipeline_run", {"pipeline": "yields_medallion", "reason": "x"})
+    for role, asked, script, back in (
+        ("engineer", question, [search, named, load, {"content": "Please approve."}], "Call propose_pipeline_run"),
+        ("engineer", question, [search, named, named], "Call propose_pipeline_run"),  # once, not for ever
+        ("analyst", question, [gave_up, {"content": "An engineer can load it."}], "an engineer can load it"),
+        ("analyst", question, [search, named], None),
+        ("analyst", "What is a primary key?", [{"content": "A column that names a row."}], None),
+    ):
+        model.requests.clear()
+        model.script.extend(script)
+        with evals.fake_tools(evals.Lake(unloaded=True)):
+            turn = agent.run(Principal("1", "u", role), [{"role": "user", "content": asked}])
+        assert not model.script and turn.answer == script[-1]["content"]
+        told = [m["content"] for m in model.requests[-1]["messages"] if m["role"] == "user"][1:]
+        assert len(told) == bool(back) and (not back or back in told[0]), (role, script, told)
+        assert len(turn.proposals) == (load in script)
+
+
 def test_a_query_instead_of_a_change_to_a_model_goes_back(model):  # ADR-0083
     from openlakehouse import agent, evals
     from openlakehouse.security import Principal
