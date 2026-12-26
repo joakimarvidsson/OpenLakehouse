@@ -34,7 +34,7 @@ from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import ValidationError
 from sqlalchemy import select
 
-from .. import __version__, ai_columns, load_files, metric_changes, metric_defs, metric_review, oauth
+from .. import __version__, ai_columns, load_files, metric_changes, metric_defs, metric_forecast, metric_review, oauth
 from ..config import PROD, get_settings
 from ..db import MetricDef, QueryHistory, RunLog, session_scope
 from ..drafts import WIDGETS_SCHEMA
@@ -302,6 +302,26 @@ def change_question(a: dict[str, Any]) -> metric_changes.ChangeQuery:
 
 def _explain_metric(p: Principal, a: dict[str, Any]) -> Any:
     return explain_metric(p, a["metric"], change_question(a))
+
+
+def forecast_metric(p: Principal, name: str, q: metric_forecast.ForecastQuery) -> dict[str, Any]:
+    with session_scope() as db:
+        m = metric_defs.definition(metric_defs.by_name(db, name))
+    return metric_forecast.forecast(p, m, q, datetime.now(UTC).date())
+
+
+def forecast_question(a: dict[str, Any]) -> metric_forecast.ForecastQuery:
+    """The question in a forecast_metric call. ValueError when it does not fit."""
+    try:
+        return metric_forecast.ForecastQuery.model_validate({k: v for k, v in a.items() if k != "metric"})
+    except ValidationError as e:
+        first = e.errors()[0]
+        raise ValueError(f"{'.'.join(str(x) for x in first['loc'])}: {first['msg']}") from None
+
+
+def _forecast_metric(p: Principal, a: dict[str, Any]) -> Any:
+    out = forecast_metric(p, a["metric"], forecast_question(a))
+    return out | {"history": out["history"][-5:]}  # the summary says from how many
 
 
 def review_metrics(p: Principal, period: metric_review.Period = "week") -> dict[str, Any]:
@@ -944,6 +964,28 @@ TOOLS: dict[str, Tool] = {
                 ["metric"],
             ),
             _query_metric,
+        ),
+        Tool(
+            "forecast_metric",
+            "Forecast a metric",
+            "What a defined metric will probably be in the coming days, weeks, months or quarters, from its own past, "
+            "with a range and how far off such forecasts were. The current period comes first. Start from the summary.",
+            "analyst",
+            _obj(
+                {
+                    "metric": {"type": "string", "description": "Its name, from list_metrics"},
+                    "period": {"type": "string", "enum": ["day", "week", "month", "quarter"]},
+                    "periods": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 60,
+                        "description": "How many, counted from the current one: 2 for next month",
+                    },
+                    "filters": METRIC_FILTERS,
+                },
+                ["metric", "period"],
+            ),
+            _forecast_metric,
         ),
         Tool(
             "review_metrics",

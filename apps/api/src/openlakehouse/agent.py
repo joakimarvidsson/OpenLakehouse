@@ -36,6 +36,7 @@ ROW_TOOLS = {
     "query_metric",
     "explain_metric_change",
     "review_metrics",
+    "forecast_metric",
     "preview_table",
     "profile_table",
 }  # results hold table values: local model only
@@ -516,6 +517,13 @@ SAYS_REVIEW = re.compile(
     re.I,
 )
 REVIEW_TOOLS = {"review_metrics"}
+# And for what comes next (ADR-0109).
+SAYS_NEXT = re.compile(
+    r"\b(forecast\w*|predict\w*|project(ed|ion|ions)|expect\w*|estimat\w*|outlook|will|going to|likely|probabl[ey]|"
+    r"next (few |\d+ )?(days?|weeks?|months?|quarters?)|coming|upcoming|(by|at) the end of|on track|future|tomorrow)\b",
+    re.I,
+)
+NEXT_TOOLS = {"forecast_metric"}
 PROPOSE_LOAD_FILES = {
     "type": "function",
     "function": {
@@ -643,6 +651,10 @@ REVIEW_HEADER = """\
 When asked how the numbers or metrics are doing in general, or whether anything is unusual, call review_metrics once.
 Start with the unusual ones, and give their values with what is usual for them.
 """
+NEXT_HEADER = """\
+When asked what a metric will be, call forecast_metric once. Give the value for the period that was asked about with its
+range, and say how far off such forecasts were. It is an estimate from the past, so do not promise it.
+"""
 CHANGE_HEADER = """\
 When asked why a metric went up or down, or what changed in it, call explain_metric_change once. Say how much it
 changed, and name the groups that made the difference with their numbers. They say where it changed, not what caused
@@ -670,6 +682,8 @@ def tool_specs(p: Principal, about: str = "") -> list[dict[str, Any]]:
         hidden = hidden | CHANGE_TOOLS
     if "query_metric" in hidden or not SAYS_REVIEW.search(about):
         hidden = hidden | REVIEW_TOOLS
+    if "query_metric" in hidden or not SAYS_NEXT.search(about):
+        hidden = hidden | NEXT_TOOLS
     specs = [
         {"type": "function", "function": {"name": t.name, "description": t.description, "parameters": t.input_schema}}
         for t in mcp.visible_tools(p)
@@ -1061,6 +1075,8 @@ def _system(p: Principal, tools: list[dict[str, Any]]) -> str:
         system += CHANGE_HEADER
     if "review_metrics" not in missing:
         system += REVIEW_HEADER
+    if "forecast_metric" not in missing:
+        system += NEXT_HEADER
     if "search_rows" not in missing:
         system += SEARCH_HEADER.format(tables=", ".join(ai_columns.searchable()))
     today = _today()

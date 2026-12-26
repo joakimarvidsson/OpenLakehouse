@@ -27,7 +27,7 @@ from typing import Any
 import duckdb
 from pydantic import ValidationError
 
-from . import ai_columns, failures, load_files, metric_changes, metric_defs, metric_review
+from . import ai_columns, failures, load_files, metric_changes, metric_defs, metric_forecast, metric_review
 from .lakehouse.query import connect
 from .security import Principal
 
@@ -209,6 +209,15 @@ class Lake:
         return metric_review.review(
             p, self.metrics, a.get("period") or "week", self.today, lambda _p, name, q: self._ask(p, name, q)
         )
+
+    def forecast_metric(self, p: Principal, a: dict[str, Any]) -> Any:
+        from .routers import mcp
+
+        q = mcp.forecast_question(a)
+        out = metric_forecast.forecast(
+            p, self._metric(a["metric"]), q, self.today, lambda _p, name, q: self._ask(p, name, q)
+        )
+        return out | {"history": out["history"][-5:]}
 
     def _ask(self, p: Principal, name: str, q: metric_defs.MetricQuery) -> dict[str, Any]:
         out = self.run_sql(p, {"sql": metric_defs.compile_query(self._metric(name), q)})
@@ -497,6 +506,7 @@ class Lake:
             "query_metric": self.query_metric,
             "explain_metric_change": self.explain_metric_change,
             "review_metrics": self.review_metrics,
+            "forecast_metric": self.forecast_metric,
             "search_rows": self.search_rows,
             "list_files": self.list_files,
             "list_pipelines": self.list_pipelines,
@@ -639,6 +649,13 @@ def _reviews(out: dict[str, Any], lake: Lake) -> str | None:
     if "visits" not in out["answer"].lower() or not _num(out["answer"], "125"):
         return "does not say that visits were 125, which is unusual"
     return None
+
+
+def _forecasts(out: dict[str, Any], lake: Lake) -> str | None:
+    if not _used(out, "forecast_metric"):
+        return "did not use forecast_metric"
+    given = [float(n) for n in re.findall(r"\d+(?:\.\d+)?", out["answer"])]
+    return None if any(46 <= n <= 54 for n in given) else "does not give about 50 new accounts for next month"
 
 
 def _sets_alert(out: dict[str, Any], lake: Lake) -> str | None:
@@ -1181,6 +1198,18 @@ CASES: tuple[Case, ...] = (
             "Did any metric stand out last month?",
         ),
         _reviews,
+        visits=True,
+    ),
+    Case(
+        "forecast_metric",
+        "answer",
+        "analyst",
+        (
+            "How many signups can we expect next month?",
+            "Predict the number of new accounts for next month.",
+            "What will signups probably be next month, and how sure is that?",
+        ),
+        _forecasts,
         visits=True,
     ),
     Case(

@@ -236,6 +236,10 @@ GOOD = {
         call("review_metrics", {"period": "month"}),
         {"content": "Visits were unusual: 125, where 180 is usual. Signups were as always."},
     ],
+    "forecast_metric": [
+        call("forecast_metric", {"metric": "signups", "period": "month", "periods": 2}),
+        {"content": "About 50 signups next month. It is an estimate from the past."},
+    ],
     "metric_alert": [
         call(
             "propose_metric_alert",

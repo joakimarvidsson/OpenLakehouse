@@ -109,6 +109,9 @@ def test_an_alert_for_something_unusual(users, metric, suffix):  # ADR-0107
         found = ana.ok("GET", "/metric-definitions/review?period=day")["metrics"]  # ADR-0108
         mine = next(m for m in found if m["metric"] == name)
         assert mine["unusual"] and mine["value"] == 20 and mine["usual"] == made["usual"]
+        nxt = ana.ok("POST", f"/metric-definitions/{name}/forecast", json={"period": "day", "periods": 7})  # ADR-0109
+        assert len(nxt["forecast"]) == 7 and nxt["forecast"][0]["current"] and not nxt["late"]
+        assert all(0 <= r["low"] <= r["value"] <= r["high"] for r in nxt["forecast"])
     finally:
         if made:
             ana.ok("DELETE", f"/metric-alerts/{made['id']}")
