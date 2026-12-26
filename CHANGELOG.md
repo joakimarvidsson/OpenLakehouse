@@ -15,6 +15,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - **How tables join** (ADR-0134). The page of a table lists the tables that it joins to and the columns, such as farm goods with the countries of the world and with their
   prices, and opens a query with both. The assistant and connected apps get the same with `describe_table`, and the SQL assistant with its tables. A pipeline plugin names its
   joins in `joins`; the lookups of metrics count too. New: `GET /catalog/tables/{ns}/{table}/joins`.
+- A dashboard **Harvests, prices and people** puts three sources together: farm goods of the USDA with prices and people of the World Bank, such as the harvest for each person
+  on a map.
 
 ## [1.22.0] - 2026-12-26
 

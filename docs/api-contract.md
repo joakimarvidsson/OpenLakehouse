@@ -255,7 +255,7 @@ Roles: viewer+ read; analyst+ create, edit/delete their own, refresh any; engine
   Unknown params / uncoercible values → 422. Audited as `dashboard.refresh` (`denied` when a widget was rejected).
   - `Result = {widget_id, status:"ok"|"error"|"rejected", columns, rows (≤ 5000), row_count, truncated, error,
     elapsed_ms, refreshed_at, refreshed_by, refreshed_role, cached, expires_at}`
-- `GET /dashboard-templates` → `[{name, title, description, widgets}]`; `POST /dashboard-templates/{name}` (analyst+)
+- `GET /dashboard-templates` → `[{name, title, description, widgets, pipeline, needs:[pipeline]}]`; `POST /dashboard-templates/{name}` (analyst+)
   `{name?, project?}` → `Dashboard` (201). Template `markets-overview`; nothing is created automatically.
 
 ## Machine learning (MLflow, ADR-0022)

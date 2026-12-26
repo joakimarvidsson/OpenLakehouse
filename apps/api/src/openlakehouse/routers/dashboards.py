@@ -278,6 +278,7 @@ def list_templates(p: Viewer) -> list[dict[str, Any]]:
             "description": t["description"],
             "widgets": len(t["widgets"]),
             "pipeline": t.get("pipeline"),
+            "needs": t.get("needs") or [t["pipeline"]],
         }
         for k, t in dash.TEMPLATES.items()
     ]

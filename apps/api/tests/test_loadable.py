@@ -161,10 +161,11 @@ def test_every_ready_made_dashboard_names_the_pipeline_that_fills_it(installed):
     from openlakehouse import dashboards
 
     known = loadable.runner().pipelines
-    assert {t["pipeline"] for t in dashboards.TEMPLATES.values()} == {
-        n for n, p in known.items() if p.topics and n != "numerai_medallion"
-    }
-    assert all(t["pipeline"] in t["description"] for t in dashboards.TEMPLATES.values())
+    one = [t for t in dashboards.TEMPLATES.values() if "needs" not in t]
+    assert {t["pipeline"] for t in one} == {n for n, p in known.items() if p.topics and n != "numerai_medallion"}
+    assert all(t["pipeline"] in t["description"] for t in one)
+    several = [t for t in dashboards.TEMPLATES.values() if "needs" in t]
+    assert several and all(n in known and n in t["description"] for t in several for n in t["needs"])
 
 
 def test_every_source_says_when_new_data_comes(installed):  # ADR-0129
