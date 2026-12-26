@@ -27,6 +27,7 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ### Changed
 - Bar charts name every bar when there are 24 or fewer. Before, long names hid each other.
+- **Ask** in the SQL editor also looks at the names of columns to choose its tables. With more tables than fit in a question, it could leave out the right one.
 
 ## [1.19.0] - 2026-12-26
 

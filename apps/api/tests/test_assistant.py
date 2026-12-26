@@ -37,6 +37,25 @@ def test_rank_tables_prefers_pinned_then_overlap_then_gold():
     assert assistant.rank_tables("orders amount", TABLES, [], 1) == [("gld_sales", "fct_orders")]
 
 
+def test_a_word_that_only_a_column_has_finds_its_table(monkeypatch):
+    """With more Gold tables than fit in the prompt, "count rows per symbol" got eight others, first by the alphabet."""
+    others = [(f"gld_a{i}", "fct_day") for i in range(12)]
+    monkeypatch.setattr(assistant, "list_all_tables", lambda: [*others, ("gld_b", "fct_gone"), *TABLES])
+    asked = []
+
+    def load(ns, t):
+        asked.append(t)
+        if t == "fct_gone":
+            raise OSError("no file")
+        return COLUMNS.get(t, [("day", "date")])
+
+    monkeypatch.setattr(assistant, "load_columns", load)
+    picked = assistant.gather_context("count rows per symbol", [], 8)
+    assert [t.name for t in picked[:2]] == ["fct_daily_features", "ohlcv_daily"] and len(picked) == 8
+    assert picked[0].columns == COLUMNS["fct_daily_features"]
+    assert len(asked) == 17  # each once
+
+
 @pytest.mark.parametrize(
     ("reply", "sql", "expl"),
     [
