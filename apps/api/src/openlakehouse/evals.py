@@ -66,8 +66,9 @@ class Lake:
     # Two sources with real figures of 2024 (USDA, World Bank) and a trap (ADR-0134): the "CH" of the USDA is China, and
     # the iso2 "CH" of the World Bank is Switzerland. Only the declared join, over iso3, is right.
     WORLD = {
+        ("gld_agriculture", "dim_product"): [("product_code", "string"), ("product_name", "string")],
         ("gld_agriculture", "fct_product_country_year"): [
-            ("product", "string"),
+            ("product_code", "string"),
             ("country_code", "string"),
             ("market_year", "long"),
             ("production_t", "double"),
@@ -83,10 +84,12 @@ class Lake:
     WORLD_COMMENTS = {
         "fct_product_country_year": "Harvests of farm goods in tonnes, by country and market year.",
         "dim_country": "One row per country.",
+        "dim_product": "One row per farm good.",
         "fct_country_year": "Yearly figures of each country, such as its population.",
     }
     WORLD_JOINS = (
         Join("gld_agriculture.fct_product_country_year", "gld_agriculture.dim_country", "country_code"),
+        Join("gld_agriculture.fct_product_country_year", "gld_agriculture.dim_product", "product_code"),
         Join("gld_agriculture.dim_country", "gld_countries.dim_country", "iso3", "country_code"),
         Join("gld_countries.fct_country_year", "gld_countries.dim_country", "country_code"),
     )
@@ -202,9 +205,11 @@ class Lake:
         self.con.execute(
             "CREATE SCHEMA gld_agriculture; CREATE SCHEMA gld_countries;"
             "CREATE TABLE gld_agriculture.fct_product_country_year AS SELECT * FROM (VALUES"
-            " ('Wheat', 'CH', 2024, 140099000.0), ('Wheat', 'IN', 2024, 113292000.0),"
-            " ('Wheat', 'UP', 2024, 23400000.0))"
-            " t(product, country_code, market_year, production_t);"
+            " ('0410000', 'CH', 2024, 140099000.0), ('0410000', 'IN', 2024, 113292000.0),"
+            " ('0410000', 'UP', 2024, 23400000.0))"
+            " t(product_code, country_code, market_year, production_t);"
+            "CREATE TABLE gld_agriculture.dim_product AS SELECT * FROM (VALUES ('0410000', 'Wheat'),"
+            " ('0440000', 'Corn')) t(product_code, product_name);"
             "CREATE TABLE gld_agriculture.dim_country AS SELECT * FROM (VALUES ('CH', 'China', 'CHN'),"
             " ('IN', 'India', 'IND'), ('UP', 'Ukraine', 'UKR')) t(country_code, country_name, iso3);"
             "CREATE TABLE gld_countries.dim_country AS SELECT * FROM (VALUES ('CHN', 'China', 'CN'),"

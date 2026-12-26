@@ -222,6 +222,7 @@ Step 98 (ADR-0134): pipelines and metrics name their joins. `test_joins.py`, `Ta
 Step 102 (ADR-0138): a table search of the assistant brings columns and joins. `test_evals.py`.
 Step 103 (ADR-0139): a query that mixes the rows of every year is noticed. `test_joins.py`, `test_evals.py`.
 Step 104 (ADR-0140): `us_banks_medallion` loads 27,845 banks, 241,765 bank quarters and 4,120 failures from the FDIC (2026-12-26). `domains/banks/tests` (14), e2e `test_45`, weekly `live-data.yml`.
+Step 105 (ADR-0141): corrected queries and explained codes for the assistant. `test_evals.py`.
 Step 101 (ADR-0137): `central_banks_medallion` loads policy rates and inflation of the BIS (842,763 rows on 2026-12-26). `domains/centralbanks/tests` (14), e2e `test_44`, weekly `live-data.yml`.
 Step 100 (ADR-0136): the assistant is told how a table writes a value that a query did not find. `test_evals.py`.
 Step 99 (ADR-0135): `electricity_medallion` loads what 210 countries make their electricity from (292,986 rows on 2026-12-26). `domains/electricity/tests`, e2e `test_43`, weekly `live-data.yml`.

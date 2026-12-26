@@ -9,6 +9,10 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Changed
+- **Wrong queries come back corrected** (ADR-0141). When the assistant's model asks one table for a column that another table of the query has, it gets the corrected query. When it
+  filters a code on a name, such as the product code on wheat, it gets the code. Before, a small model repeated the same mistake until it gave up.
+
 ## [1.25.0] - 2026-12-26
 
 ### Added

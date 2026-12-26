@@ -879,6 +879,34 @@ def _with_alias(sql: str, table: str) -> str | None:
     return tree.sql(dialect="duckdb")
 
 
+def _from_the_right_table(p: Principal, sql: str, column: str) -> str | None:
+    """The query with a column taken from the one of its tables that has it (ADR-0141). None when no table or several
+    have it, or when the column is not written with its table."""
+    try:
+        tree = sqlglot.parse_one(sql, read="duckdb") if column else None
+    except sqlglot.errors.SqlglotError:
+        return None
+    if tree is None or len(list(tree.find_all(exp.Select))) != 1:
+        return None
+    has: dict[str, set[str]] = {}
+    for t in tree.find_all(exp.Table):
+        about = mcp.call_tool(p, {"name": "describe_table", "arguments": {"namespace": t.db, "table": t.name}})
+        if about["isError"]:
+            return None
+        has[t.alias_or_name.lower()] = {c["name"].lower() for c in about["structuredContent"]["schema"]}
+    right = [alias for alias, columns in has.items() if column.lower() in columns]
+    wrong = [
+        c
+        for c in tree.find_all(exp.Column)
+        if c.name.lower() == column.lower() and c.table and column.lower() not in has.get(c.table.lower(), {column})
+    ]
+    if len(right) != 1 or not wrong:
+        return None
+    for c in wrong:
+        c.set("table", exp.to_identifier(right[0]))
+    return tree.sql(dialect="duckdb")
+
+
 def _without_decimals(sql: str) -> str | None:
     """The same query with DOUBLE where it casts to a DECIMAL, which is too small for large numbers (ADR-0136)."""
     try:
@@ -913,7 +941,7 @@ def _tables_with(p: Principal, column: str) -> list[str]:
 
 
 COLUMNS_OF = 3  # the best tables of a search come with their columns, and with the tables they join to
-MOST_TABLES = 6
+MOST_TABLES = 7
 MOST_COLUMNS = 40
 
 
@@ -1031,7 +1059,38 @@ def _written_otherwise(p: Principal, sql: str) -> list[str]:
         values = [] if res["isError"] else [str(r[0]) for r in res["structuredContent"]["rows"]]
         if values and not {t for c, t in asked if c == column} & set(values):
             out.append(f"{column.sql('duckdb')} has {', '.join(map(repr, sorted(values)))}, and not {text!r}")
+        elif not values and (codes := _codes_for(p, table, column.name, text)):
+            out.append(f"{column.sql('duckdb')} holds codes: {', '.join(codes)}")
     return out
+
+
+def _codes_for(p: Principal, table: exp.Table, column: str, text: str) -> list[str]:
+    """What a code stands for is in the dimension that the column leads to (ADR-0141): someone who filters the product
+    code on wheat means the code of the product with that name."""
+    args = {"namespace": table.db, "table": table.name}
+    about = mcp.call_tool(p, {"name": "describe_table", "arguments": args})
+    to = [] if about["isError"] else about["structuredContent"].get("joins") or []
+    to = [j for j in to if j["column"].lower() == column.lower() and j["matches"] == "one"]
+    if not to:
+        return []
+    ns, dim = to[0]["table"].split(".", 1)
+    about = mcp.call_tool(p, {"name": "describe_table", "arguments": {"namespace": ns, "table": dim}})
+    names = [] if about["isError"] else [c["name"] for c in about["structuredContent"]["schema"]]
+    key, lit = (
+        exp.column(to[0]["table_column"], quoted=True).sql("duckdb"),
+        exp.Literal.string(text.lower()).sql("duckdb"),
+    )
+    for name in [c for c in names if c.lower().endswith("name")][:2]:
+        col = exp.column(name, quoted=True).sql("duckdb")
+        source = exp.table_(dim, db=ns, catalog="lakehouse", quoted=True).sql("duckdb")
+        # The shortest name first: Wheat before Wheat flour.
+        find = (
+            f"SELECT {key}, {col} FROM {source} WHERE contains(lower({col}), {lit}) ORDER BY length({col}), 1 LIMIT 3"
+        )
+        res = mcp.call_tool(p, {"name": "run_sql", "arguments": {"sql": find, "limit": 3}})
+        if not res["isError"] and (rows := res["structuredContent"]["rows"]):
+            return [f"{code!r} is {label!r} in {dim}.{name}" for code, label in rows]
+    return []
 
 
 def _nothing_matched(p: Principal, sql: str) -> str:
@@ -1165,6 +1224,10 @@ def _query_hint(p: Principal, error: str, sql: str) -> str:
         return f"\n{'; '.join(other)}."
     m = NO_COLUMN.search(error)
     column = (m.group(1) or m.group(2)).split(".")[-1] if m else ""
+    if fixed := _from_the_right_table(p, sql, column):
+        text = f"\nAnother table of your query has the column {column}. Use exactly this query: {fixed}"
+        other = _written_otherwise(p, fixed)  # the next mistake, before it costs another step
+        return f"{text}\nBut correct this first: {'; '.join(other)}." if other else text
     found = _tables_with(p, column)
     if not found:
         return ""
