@@ -512,6 +512,11 @@ _CRYPTO = (
     "AND ($coin = '' OR coin = $coin)"
 )
 
+_CRYPTO_NOW = (
+    "FROM lakehouse.gld_crypto.fct_coin_snapshot WHERE snapshot_date = (SELECT max(snapshot_date) "
+    "FROM lakehouse.gld_crypto.fct_coin_snapshot) AND ($coin = '' OR coin = $coin)"
+)
+
 _POSITIONS = (
     "FROM lakehouse.gld_positions.fct_market_report f JOIN lakehouse.gld_positions.dim_market m USING (market_code) "
     "WHERE f.report_date BETWEEN $start_date AND $end_date AND ($commodity_group = '' "
@@ -1850,8 +1855,8 @@ TEMPLATES: dict[str, dict[str, Any]] = {
     "crypto-overview": {
         "title": "Crypto overview",
         "pipeline": "crypto_medallion",
-        "description": "Prices, volatility and funding rates of perpetual futures on Hyperliquid (needs the "
-        "crypto_medallion pipeline).",
+        "description": "Prices, volatility, funding rates and open interest of perpetual futures on Hyperliquid "
+        "(needs the crypto_medallion pipeline).",
         "parameters": [
             {"name": "start_date", "type": "date", "label": "From", "default": "2000-01-01"},
             {"name": "end_date", "type": "date", "label": "To", "default": "2099-12-31"},
@@ -1897,6 +1902,23 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 f"round(avg(volume_usd) / 1e6, 1) AS volume_musd {_CRYPTO} GROUP BY coin ORDER BY 5 DESC",
                 "chart": {"type": "table"},
                 "position": {"x": 6, "y": 7, "w": 6, "h": 5},
+            },
+            {
+                "title": "Open interest (million USD)",
+                "sql": f"SELECT coin, round(open_interest_usd / 1e6, 1) AS open_interest_musd {_CRYPTO_NOW} "
+                "ORDER BY open_interest_usd DESC LIMIT 15",
+                "chart": {"type": "bar", "x": "coin", "y": ["open_interest_musd"]},
+                "position": {"x": 0, "y": 12, "w": 6, "h": 5},
+            },
+            {
+                "title": "Funding for a year by exchange (%)",
+                "sql": f"WITH biggest AS (SELECT coin, open_interest_usd, snapshot_date {_CRYPTO_NOW} "
+                "ORDER BY open_interest_usd DESC LIMIT 8) SELECT coin, venue, "
+                "round(100 * funding_rate_yearly, 2) AS yearly_pct "
+                "FROM lakehouse.gld_crypto.fct_venue_funding JOIN biggest USING (coin, snapshot_date) "
+                "WHERE funding_rate_yearly IS NOT NULL ORDER BY open_interest_usd DESC, venue",
+                "chart": {"type": "bar", "x": "coin", "y": ["yearly_pct"], "series": "venue"},
+                "position": {"x": 6, "y": 12, "w": 6, "h": 5},
             },
         ],
     },

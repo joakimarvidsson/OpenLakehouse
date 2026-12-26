@@ -59,6 +59,8 @@ def served(data, asked, page=500):
         req = ask.get("req", ask)
         if ask["type"] == "metaAndAssetCtxs":
             return httpx.Response(200, json=[{"universe": data["universe"]}, data["now"]])
+        if ask["type"] == "predictedFundings":
+            return httpx.Response(200, json=data["venues"])
         rows, name, time = (
             (data["candles"], "s", "t") if ask["type"] == "candleSnapshot" else (data["funding"], "coin", "time")
         )
@@ -120,8 +122,83 @@ def test_only_the_address_for_information_is_called_and_without_a_key(run, monke
     monkeypatch.setattr(get_settings(), "hyperliquid_url", "http://x/info")
     asked = run().asked
     assert {(r.method, r.url.path) for r, _ in asked} == {("POST", "/info")}
-    assert {a["type"] for _, a in asked} == {"metaAndAssetCtxs", "candleSnapshot", "fundingHistory"}
+    assert {a["type"] for _, a in asked} == {
+        "metaAndAssetCtxs",
+        "predictedFundings",
+        "candleSnapshot",
+        "fundingHistory",
+    }
     assert not any("authorization" in r.headers or "user" in a for r, a in asked)
+
+
+def test_open_interest_and_the_rates_of_other_exchanges(run, data):
+    ctx = run()
+    assert ctx.rows(
+        "SELECT coin, open_interest, round(open_interest_usd, 2), open_interest_change_1d, volume_usd_24h, "
+        "round(funding_rate_yearly, 4) FROM lakehouse.gld_crypto.fct_coin_snapshot ORDER BY coin"
+    ) == [  # the delisted MATIC is not traded any more
+        ("BTC", 50.0, 4500.0, None, 3000.5, 0.876),
+        ("ETH", 200.0, 2000.0, None, 1000.0, 0.1095),
+        ("kPEPE", 7000.0, 70.0, None, 2000.0, -1.752),
+    ]
+    rates = (
+        "SELECT coin, venue, interval_hours, round(funding_rate_yearly, 4) FROM lakehouse.gld_crypto.fct_venue_funding "
+        "ORDER BY coin, venue"
+    )
+    assert ctx.rows(rates) == [
+        ("BTC", "Binance", 8, 0.438),
+        ("BTC", "Bybit", 4, -0.438),
+        ("BTC", "Hyperliquid", 1, 0.876),
+        ("kPEPE", "Binance", None, None),  # it does not say how often it pays, so nothing is guessed
+        ("kPEPE", "Hyperliquid", 1, -1.752),
+    ]
+    # A later load of the same day takes the place of the first.
+    data["now"][0]["openInterest"] = "60.0"
+    seen = "SELECT count(*), max(open_interest) FROM lakehouse.gld_crypto.fct_coin_snapshot WHERE coin = 'BTC'"
+    assert run(data).rows(seen) == [(1, 60.0)] and run(data).rows(rates) == ctx.rows(rates)
+
+
+def test_the_change_of_a_day_needs_the_day_before():
+    con = duckdb.connect()
+    con.execute(
+        "CREATE TABLE market AS SELECT 'BTC' AS coin, d::DATE AS snapshot_date, now() AS snapshot_at, "
+        "2.0 AS mark_price, 2.0 AS oracle_price, o AS open_interest, 1.0 AS volume_usd_24h, 0.0 AS funding_rate "
+        "FROM (VALUES ('2026-01-01', 10.0), ('2026-01-02', 15.0), ('2026-01-04', 30.0)) t(d, o)"
+    )
+    changes = [r["open_interest_change_1d"] for r in con.sql(mod.SNAPSHOT_SQL).to_arrow_table().to_pylist()]
+    assert changes == [None, 0.5, None]
+
+
+def test_an_installation_from_before_open_interest_goes_on(run):
+    """Its Bronze table lacks the new columns, and its rows have no open interest."""
+    old = mod._raw("coin", "size_decimals", "max_leverage", "delisted", "volume_usd_24h")
+    new = mod.RAW[mod.COINS_RAW]
+    try:
+        mod.RAW[mod.COINS_RAW] = old
+        mod.ensure_namespace(run.catalog, "brz_crypto", {})
+        mod._append(Ctx(run.catalog, {}), mod.COINS_RAW, [{"coin": "BTC", "delisted": "false"}] * 9)
+    finally:
+        mod.RAW[mod.COINS_RAW] = new
+    ctx = run()
+    assert ctx.rows("SELECT count(*) FROM lakehouse.gld_crypto.fct_coin_snapshot") == [(3,)]
+    assert ctx.rows("SELECT count(*) FROM lakehouse.brz_crypto.coins_raw") == [(13,)]
+
+
+@pytest.mark.parametrize(
+    "change, reason",
+    [
+        ({"openInterest": "?"}, "not a number"),
+        ({"markPx": "0"}, "non-positive price"),
+        ({"openInterest": "-1"}, "below"),
+    ],
+)
+def test_a_bad_snapshot_is_set_aside(run, data, change, reason):
+    data["universe"] += [{"name": f"C{n}"} for n in range(30)]
+    data["now"] += [dict(data["now"][2]) for _ in range(30)]
+    data["now"][-1].update(change)
+    ctx = run(data, coins="BTC")
+    (found,) = ctx.rows("SELECT table_name, coin, reason FROM lakehouse.slv_crypto.rejects")
+    assert found[:2] == (mod.MARKET, "C29") and reason in found[2]
 
 
 def test_loading_again_changes_nothing_and_other_coins_stay(run):
@@ -205,10 +282,17 @@ def test_the_pace_stays_below_the_limit(monkeypatch):
 
 
 def test_an_unknown_format_is_an_error():
-    for body in ("<html>maintenance</html>", "{}", '[{"universe": [{}]}, [{}]]', "[]", '[{"universe": [{}]}, []]'):
+    for body in (
+        "<html>maintenance</html>",
+        "{}",
+        '[{"universe": [{}]}, [{}]]',
+        "[]",
+        '[{"universe": [{}]}, []]',
+        '[["BTC"]]',
+    ):
         page = httpx.MockTransport(lambda r, body=body: httpx.Response(200, text=body))
         with Exchange("http://x", page, 0) as exchange, pytest.raises(SourceError, match="does not know"):
-            exchange.coins()
+            exchange.venues() if "BTC" in body else exchange.coins()
 
 
 def test_parameters():

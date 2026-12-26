@@ -6,7 +6,16 @@
 {"name": "ETH", "szDecimals": 4, "maxLeverage": 25},
 {"name": "MATIC", "szDecimals": 1, "maxLeverage": 20, "isDelisted": true}
 ],
-"now": [{"dayNtlVlm": "3000.5"}, {"dayNtlVlm": "2000.0"}, {"dayNtlVlm": "1000.0"}, {"dayNtlVlm": "0.0"}],
+"now": [
+{"dayNtlVlm": "3000.5", "openInterest": "50.0", "markPx": "90.0", "oraclePx": "91.0", "funding": "0.0001"},
+{"dayNtlVlm": "2000.0", "openInterest": "7000.0", "markPx": "0.01", "oraclePx": "0.01", "funding": "-0.0002"},
+{"dayNtlVlm": "1000.0", "openInterest": "200.0", "markPx": "10.0", "oraclePx": "10.0", "funding": "0.0000125"},
+{"dayNtlVlm": "0.0", "openInterest": "0.0", "markPx": "0.4", "oraclePx": "0.4", "funding": "0.0"}
+],
+"venues": [
+["BTC", [["BinPerp", {"fundingRate": "0.0004", "nextFundingTime": 1767427200000, "fundingIntervalHours": 8}], ["HlPerp", {"fundingRate": "0.0001", "nextFundingTime": 1767402000000, "fundingIntervalHours": 1}], ["BybitPerp", {"fundingRate": "-0.0002", "nextFundingTime": 1767427200000, "fundingIntervalHours": 4}]]],
+["kPEPE", [["BinPerp", {"fundingRate": "0.0001", "nextFundingTime": 1767427200000}], ["HlPerp", {"fundingRate": "-0.0002", "nextFundingTime": 1767402000000, "fundingIntervalHours": 1}], ["BybitPerp", null]]]
+],
 "candles": [
 {"t": 1767225600000, "s": "BTC", "i": "1d", "o": "100.0", "h": "110.0", "l": "90.0", "c": "100.0", "v": "2.0", "n": 7},
 {"t": 1767312000000, "s": "BTC", "i": "1d", "o": "100.0", "h": "125.0", "l": "100.0", "c": "120.0", "v": "3.0", "n": 9},

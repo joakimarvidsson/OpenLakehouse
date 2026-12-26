@@ -457,7 +457,8 @@ CAPABILITIES: list[dict[str, Any]] = [
         "implemented",
         "M9",
         "crypto_medallion: public market data of Hyperliquid, gld_crypto.dim_coin and gld_crypto.fct_coin_day, "
-        "dashboard template; no key, no wallet, no orders (ADR-0118)",
+        "open interest and funding at other exchanges by day, dashboard template; no key, no wallet, no orders "
+        "(ADR-0118, ADR-0152)",
     ),
     _c(
         "domains",

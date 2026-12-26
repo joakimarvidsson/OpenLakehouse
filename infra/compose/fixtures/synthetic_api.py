@@ -28,7 +28,7 @@ Serves the same 250 generated records through several pagination styles plus two
   /tic/slt_table1.txt    who abroad holds American securities, from the US Treasury (ADR-0146)
   /ecb-yields/B.U2.EUR.4F.G_N_A.SV_C_YM.PY_10Y  the ECB's euro area yield curves, 2024 to 2026 (ADR-0126)
   /usda/psd_alldata_csv.zip             real balances of 5 farm goods in 8 countries, from the USDA (ADR-0122)
-  POST /hyperliquid                     coins, candles and funding rates, a few written by hand (ADR-0118)
+  POST /hyperliquid                     coins, open interest, candles and funding, a few written by hand (ADR-0118)
   POST /numerai, /numerai-files/v6.0/   Numerai's API and files, a few rows written by hand (ADR-0119)
   /files/items.csv, /files/items.jsonl  the first 120 records as files
 """
@@ -121,6 +121,8 @@ class Handler(BaseHTTPRequestHandler):
 
         if ask["type"] == "metaAndAssetCtxs":
             return self._json([{"universe": known["universe"]}, known["now"]])
+        if ask["type"] == "predictedFundings":
+            return self._json(known["venues"])
         if ask["type"] == "candleSnapshot":
             return self._json(of_coin(known["candles"], "s", "t"))
         if ask["type"] == "fundingHistory":

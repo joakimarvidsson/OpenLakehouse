@@ -9,6 +9,11 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Added
+- **Open interest and funding at other exchanges** (ADR-0152). The pipeline **Crypto** also keeps, once a day, the open interest of every coin on Hyperliquid
+  (`gld_crypto.fct_coin_snapshot`) and its next funding rate there, at Binance and at Bybit (`gld_crypto.fct_venue_funding`). The history starts with your first run. The dashboard
+  **Crypto overview** shows both; make it again from its template.
+
 ## [1.28.0] - 2026-12-26
 
 ### Added

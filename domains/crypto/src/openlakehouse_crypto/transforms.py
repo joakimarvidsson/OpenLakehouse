@@ -44,6 +44,64 @@ SELECT * EXCLUDE (rn), CASE
 END AS reason FROM newest WHERE rn = 1
 """
 
+# What the exchange says about now has no time of its own, so the time of loading counts. The last load of a day wins.
+# Rows from before ADR-0152 have no open interest. A source that stops to deliver it fails earlier, in ``source.py``.
+MARKET_SQL = """
+WITH typed AS (
+    SELECT coin, CAST(timezone('UTC', _ingested_at) AS DATE) AS snapshot_date, _ingested_at AS snapshot_at,
+           CAST(epoch_ms(_ingested_at) AS VARCHAR) AS time_ms, try_cast(open_interest AS DOUBLE) AS open_interest,
+           try_cast(mark_price AS DOUBLE) AS mark_price, try_cast(oracle_price AS DOUBLE) AS oracle_price,
+           try_cast(volume_usd_24h AS DOUBLE) AS volume_usd_24h, try_cast(funding_rate AS DOUBLE) AS funding_rate,
+           _batch_id, _ingested_at
+    FROM batch WHERE delisted IS DISTINCT FROM 'true' AND open_interest IS NOT NULL
+), newest AS (
+    SELECT *, row_number() OVER (PARTITION BY coin, snapshot_date ORDER BY _ingested_at DESC) AS rn FROM typed
+)
+SELECT * EXCLUDE (rn), CASE
+    WHEN coin IS NULL THEN 'missing coin'
+    WHEN NOT coalesce(isfinite(open_interest) AND isfinite(mark_price), false) THEN 'not a number'
+    WHEN mark_price <= 0 THEN 'non-positive price'
+    WHEN open_interest < 0 OR volume_usd_24h < 0 THEN 'below zero'
+END AS reason FROM newest WHERE rn = 1
+"""
+
+# The other exchanges limit a rate to a few percent for each payment. More than 10% is a mistake.
+VENUE_SQL = """
+WITH typed AS (
+    SELECT coin, CASE venue WHEN 'HlPerp' THEN 'Hyperliquid' WHEN 'BinPerp' THEN 'Binance'
+           WHEN 'BybitPerp' THEN 'Bybit' ELSE venue END AS venue,
+           CAST(timezone('UTC', _ingested_at) AS DATE) AS snapshot_date, _ingested_at AS snapshot_at,
+           CAST(epoch_ms(_ingested_at) AS VARCHAR) AS time_ms, try_cast(funding_rate AS DOUBLE) AS funding_rate,
+           interval_hours AS hours_raw, try_cast(interval_hours AS INTEGER) AS interval_hours, _batch_id, _ingested_at
+    FROM batch
+), newest AS (
+    SELECT *, row_number() OVER (PARTITION BY coin, venue, snapshot_date ORDER BY _ingested_at DESC) AS rn FROM typed
+)
+SELECT * EXCLUDE (rn, hours_raw), CASE
+    WHEN coin IS NULL OR venue IS NULL THEN 'missing coin or exchange'
+    WHEN NOT coalesce(isfinite(funding_rate), false) THEN 'not a number'
+    WHEN abs(funding_rate) > 0.1 THEN 'more than an exchange allows'
+    WHEN hours_raw IS NOT NULL AND NOT coalesce(interval_hours BETWEEN 1 AND 24, false) THEN 'unknown interval'
+END AS reason FROM newest WHERE rn = 1
+"""
+
+SNAPSHOT_SQL = """
+SELECT coin, snapshot_date, snapshot_at, mark_price, oracle_price, open_interest,
+       open_interest * mark_price AS open_interest_usd,
+       CASE WHEN lag(snapshot_date) OVER w = snapshot_date - 1 AND lag(open_interest) OVER w > 0
+            THEN open_interest / lag(open_interest) OVER w - 1 END AS open_interest_change_1d,
+       volume_usd_24h, funding_rate * 24 * 365 AS funding_rate_yearly
+FROM market WINDOW w AS (PARTITION BY coin ORDER BY snapshot_date)
+ORDER BY coin, snapshot_date
+"""
+
+# The exchanges pay every hour, every 4 or every 8 hours, so only the yearly rate can be compared.
+VENUE_FACT_SQL = """
+SELECT coin, venue, snapshot_date, funding_rate, interval_hours,
+       funding_rate * 24 * 365 / interval_hours AS funding_rate_yearly
+FROM venues ORDER BY coin, venue, snapshot_date
+"""
+
 FACT_SQL = """
 WITH paid AS (
     SELECT coin, CAST(hour AS DATE) AS trade_date, sum(funding_rate) AS funding_rate, count(*) AS funding_hours,
