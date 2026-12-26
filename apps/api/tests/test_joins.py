@@ -81,3 +81,70 @@ def test_the_sql_assistant_gets_the_dimensions_and_the_joins(monkeypatch):
     text = assistant.sql_messages("harvests of a farm", got, "duckdb")[0]["content"]
     assert "How they join:\n- lakehouse.gld_farm.harvests.place = lakehouse.gld_farm.places.place" in text
     assert "gld_world" not in text and "gld_gone" not in text
+
+
+FARM = "lakehouse.gld_agriculture.fct_product_country_year"
+FARM_COUNTRY = "lakehouse.gld_agriculture.dim_country"
+WORLD = "lakehouse.gld_countries.dim_country"
+PEOPLE = "lakehouse.gld_countries.fct_country_year"
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        f"SELECT 1 FROM {FARM} f JOIN {FARM_COUNTRY} a USING (country_code) JOIN {WORLD} w ON w.country_code = a.iso3",
+        f"SELECT 1 FROM {FARM} f JOIN {FARM_COUNTRY} a ON a.country_code = f.country_code "
+        f"JOIN {PEOPLE} y ON y.country_code = a.iso3 AND y.year = f.market_year",  # without the dimension in between
+        f"SELECT 1 FROM {FARM} f, {PEOPLE} y WHERE y.year = f.market_year",  # no join names a year
+        f"SELECT 1 FROM {FARM} a JOIN {FARM} b ON a.country_code = b.product_code",  # of one table, nothing is known
+        f"SELECT 1 FROM {FARM} f JOIN gld_shop.orders o ON o.country = f.country_code",  # nor of tables of others
+        f"SELECT 1 FROM (SELECT * FROM {FARM}) f JOIN {WORLD} w ON w.country_code = f.country_code",  # not looked into
+        "SELECT 1",
+        "SELEC nonsense FROM",
+    ],
+)
+def test_joins_that_fit_or_that_nothing_is_known_of_are_left_alone(installed, control_db, sql):
+    assert joins.doubtful(sql) is None
+
+
+@pytest.mark.parametrize(
+    "sql, left, right",
+    [
+        (f"SELECT 1 FROM {FARM} f JOIN {WORLD} w ON f.country_code = w.country_code", "country_code", "country_code"),
+        (f"SELECT 1 FROM {FARM} f JOIN {WORLD} w USING (country_code)", "country_code", "country_code"),
+        (f"SELECT 1 FROM {FARM} f JOIN {WORLD} w ON w.iso2 = f.country_code", "iso2", "country_code"),
+        (f"WITH x AS (SELECT 1 FROM {FARM} f, {WORLD} w WHERE f.country_code = w.iso2) FROM x", "country_code", "iso2"),
+    ],
+)
+def test_a_join_over_different_codes_is_told_the_right_way(installed, control_db, sql, left, right):
+    found = joins.doubtful(sql)
+    assert (found.left.split(".")[-1], found.right.split(".")[-1]) == (left, right)
+    assert found.tables == {t.removeprefix("lakehouse.") for t in (FARM, FARM_COUNTRY, WORLD)}
+    said = joins.note(found)
+    assert "gld_agriculture.dim_country.iso3 = gld_countries.dim_country.country_code" in said
+    assert "gld_agriculture.fct_product_country_year.country_code = gld_agriculture.dim_country.country_code" in said
+
+
+def test_no_table_is_named_that_the_caller_cannot_see(installed, control_db, monkeypatch):
+    from openlakehouse.routers import mcp
+    from openlakehouse.security import Principal
+
+    p = Principal(id="u", username="u", role="analyst")
+    monkeypatch.setattr(mcp, "reader", lambda p: p)
+    sql = f"SELECT 1 FROM {FARM} f JOIN {WORLD} w ON w.iso2 = f.country_code"
+    monkeypatch.setattr(mcp.catalog_routes, "seen_by", lambda p, env, idents: idents)
+    assert "different codes" in mcp.join_note(p, sql)
+    monkeypatch.setattr(mcp.catalog_routes, "seen_by", lambda p, env, idents: set(sorted(idents)[1:]))
+    assert mcp.join_note(p, sql) == ""
+
+
+def test_metrics_and_dashboards_of_the_platform_join_the_right_way(installed, control_db):
+    from openlakehouse import dashboards
+
+    checked = 0
+    for t in dashboards.TEMPLATES.values():
+        for w in t["widgets"]:
+            if w.get("sql"):
+                checked += " join " in w["sql"].lower()
+                assert joins.doubtful(w["sql"].replace("$", "")) is None, w["title"]
+    assert checked > 20

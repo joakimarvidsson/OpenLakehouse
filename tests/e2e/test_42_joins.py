@@ -62,20 +62,36 @@ def test_every_join_finds_its_rows(users, loaded):
     } <= checked
 
 
-def test_an_assistant_is_told_with_the_columns(users, loaded):
-    call = {"name": "describe_table", "arguments": {"namespace": "gld_agriculture", "table": "dim_country"}}
-    r = users["viewer"].c.post(
+def ask(api, tool: str, **args) -> dict:
+    r = api.c.post(
         "/mcp",
-        json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": call},
+        json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": args}},
         headers={"Accept": "application/json, text/event-stream"},
     )
-    found = r.json()["result"]["structuredContent"]
+    return r.json()["result"]["structuredContent"]
+
+
+def test_an_assistant_is_told_with_the_columns(users, loaded):
+    found = ask(users["viewer"], "describe_table", namespace="gld_agriculture", table="dim_country")
     assert {
         "column": "iso3",
         "table": "gld_countries.dim_country",
         "table_column": "country_code",
         "matches": "one",
     } in found["joins"]
+
+
+def test_an_assistant_that_mixes_up_codes_is_told(users, loaded):
+    """The CH of the USDA is China, and the CH of ISO is Switzerland. The query runs, and is wrong."""
+    wrong = (
+        "SELECT a.country_name, w.country_name FROM lakehouse.gld_agriculture.dim_country a "
+        "JOIN lakehouse.gld_countries.dim_country w ON w.iso2 = a.country_code WHERE a.country_code = 'CH'"
+    )
+    found = ask(users["analyst"], "run_sql", sql=wrong)
+    assert found["rows"] == [["China", "Switzerland"]]
+    assert "gld_agriculture.dim_country.iso3 = gld_countries.dim_country.country_code" in found["note"]
+    right = ask(users["analyst"], "run_sql", sql=wrong.replace("w.iso2 = a.country_code", "w.country_code = a.iso3"))
+    assert right["rows"] == [["China", "China"]] and "note" not in right
 
 
 def test_both_tables_can_be_shown_at_once(users, loaded):
