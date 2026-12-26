@@ -285,6 +285,12 @@ schedule, use a time after 16:00 Central European Time on working days, with `da
 In a closed network, set `OLH_RATES_URL` to a mirror. When you upgrade from a version before 1.18, the first run removes the prices that those versions
 made up.
 
+## Futures positions (ADR-0120)
+**Pipelines, Futures positions: Bronze → Silver → Gold** loads three years of the CFTC's weekly report from `publicreporting.cftc.gov`, without a key, in a few seconds.
+The report comes out on Friday at 15:30 in Washington, a few days later around holidays. So after the first run, schedule it for Saturday with `weeks` = 8: that
+also picks up corrections, and Gold still compares with all loaded reports. `weeks` = 2200 loads everything since 1986. In a closed network, set `OLH_CFTC_URL` to
+a mirror. Rows that were set aside are in `slv_positions.rejects`. For a sum over markets, leave out those with `is_consolidated`.
+
 ## Crypto futures (ADR-0118)
 **Pipelines, Crypto: Bronze → Silver → Gold** loads 90 days of prices and funding rates of the 10 most traded coins from `api.hyperliquid.xyz`, without a key. The first
 run takes about two and a half minutes, because the exchange limits how much an address can ask for. For a daily schedule, use a time after 00:10 UTC with

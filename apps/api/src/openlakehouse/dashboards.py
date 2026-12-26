@@ -505,6 +505,13 @@ _CRYPTO = (
     "AND ($coin = '' OR coin = $coin)"
 )
 
+_POSITIONS = (
+    "FROM lakehouse.gld_positions.fct_market_report f JOIN lakehouse.gld_positions.dim_market m USING (market_code) "
+    "WHERE f.report_date BETWEEN $start_date AND $end_date AND ($commodity_group = '' "
+    "OR m.commodity_group = $commodity_group)"
+)
+_NEWEST = f"{_POSITIONS} AND f.report_date = m.last_report AND m.in_newest_report"
+
 TEMPLATES: dict[str, dict[str, Any]] = {
     "weather-overview": {
         "title": "Weather overview",
@@ -622,6 +629,56 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 f"f.year_ended_on {_FILINGS} ORDER BY f.revenue DESC NULLS LAST LIMIT 100",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 7, "w": 12, "h": 6},
+            },
+        ],
+    },
+    "futures-positions": {
+        "title": "Futures positions",
+        "description": "Where funds and other traders without a business in the goods bet on a rise or a fall, from "
+        "the weekly report of the CFTC (needs the positions_medallion pipeline).",
+        "parameters": [
+            {"name": "start_date", "type": "date", "label": "From", "default": "2000-01-01"},
+            {"name": "end_date", "type": "date", "label": "To", "default": "2099-12-31"},
+            {"name": "commodity_group", "type": "string", "label": "Group (empty = all)", "default": ""},
+        ],
+        "widgets": [
+            {
+                "title": "Markets in the newest report",
+                "sql": f"SELECT count(*) AS markets {_NEWEST}",
+                "chart": {"type": "kpi", "y": ["markets"]},
+                "position": {"x": 0, "y": 0, "w": 6, "h": 2},
+            },
+            {
+                "title": "Newest report",
+                "sql": f"SELECT CAST(max(f.report_date) AS VARCHAR) AS newest_report {_POSITIONS}",
+                "chart": {"type": "kpi", "y": ["newest_report"]},
+                "position": {"x": 6, "y": 0, "w": 6, "h": 2},
+            },
+            {
+                "title": "Net position of funds in gold, crude oil, corn and shares (% of open contracts)",
+                "sql": "SELECT f.report_date, m.market_name, round(100 * f.noncommercial_net_share, 1) AS net_pct "
+                f"{_POSITIONS} AND f.market_code IN ('088691', '067651', '002602', '13874+') ORDER BY 1, 2",
+                "chart": {"type": "line", "x": "report_date", "y": ["net_pct"], "series": "market_name"},
+                "position": {"x": 0, "y": 2, "w": 12, "h": 5},
+            },
+            {
+                "title": "Biggest net positions now",
+                "sql": "SELECT m.market_name, m.commodity_subgroup, "
+                "round(100 * f.noncommercial_net_share, 1) AS pct_of_open_contracts, "
+                "f.noncommercial_net AS net_contracts, f.noncommercial_net_change AS change "
+                f"{_NEWEST} AND NOT m.is_consolidated AND f.traders >= 100 "
+                "ORDER BY abs(f.noncommercial_net_share) DESC LIMIT 20",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 7, "w": 12, "h": 5},
+            },
+            {
+                "title": "At the edge of their last three years",
+                "sql": "SELECT m.market_name, m.commodity_subgroup, round(100 * f.range_3y) AS place_in_3_years_pct, "
+                "f.noncommercial_net AS net_contracts, f.noncommercial_net_change AS change, f.open_interest "
+                f"{_NEWEST} AND (f.range_3y >= 0.9 OR f.range_3y <= 0.1) AND f.traders >= 50 "
+                "ORDER BY f.open_interest DESC LIMIT 50",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 12, "w": 12, "h": 5},
             },
         ],
     },

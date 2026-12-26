@@ -193,6 +193,8 @@ Step 82 (ADR-0118): `crypto_medallion` loads daily prices and hourly funding of 
 `domains/crypto/tests` (13), e2e `test_34`, weekly `live-data.yml`.
 Step 83 (ADR-0119): `numerai_medallion` downloads Numerai's real data in the installation; the generator is gone. `domains/numerai/tests` (52) and e2e
 `test_11` on 16 rows written by hand. Not run against Numerai itself: its terms and ADR-0023 keep the data out of this environment.
+Step 84 (ADR-0120): `positions_medallion` loads the CFTC's Commitments of Traders (53,029 rows, 157 reports, 509 markets in 6 seconds on 2026-12-26).
+`domains/positions/tests` (13), e2e `test_35`, weekly `live-data.yml`.
 
 Release 1.8.0 published 2026-12-26 (tag `v1.8.0`, release run 51869150403).
 Release 1.7.0 published 2026-12-25 (tag `v1.7.0`, release run 51852646896).

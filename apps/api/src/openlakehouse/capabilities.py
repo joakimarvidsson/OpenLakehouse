@@ -311,6 +311,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: who holds US futures, from the CFTC",
+        "implemented",
+        "M9",
+        "positions_medallion: weekly positions in about 400 markets, gld_positions.dim_market and "
+        "gld_positions.fct_market_report, dashboard template (ADR-0120)",
+    ),
+    _c(
+        "domains",
         "Crypto futures: daily prices and funding (read only)",
         "implemented",
         "M9",

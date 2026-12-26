@@ -126,6 +126,8 @@ class Settings(BaseSettings):
     sec_contact: str | None = Field(None, description="Name and e-mail address that the SEC may write to")
     # Public market data of the exchange Hyperliquid (ADR-0118). Only this read-only address is ever called.
     hyperliquid_url: str = "https://api.hyperliquid.xyz/info"
+    # Commitments of Traders of the US Commodity Futures Trading Commission (ADR-0120).
+    cftc_url: str = "https://publicreporting.cftc.gov/resource/6dca-aqww.csv"
 
     # Platform backups (ADR-0024): archives are encrypted with OLH_BACKUP_KEY (32 random bytes, urlsafe base64),
     # written to backup_dir (default <data_dir>/backups, a dedicated volume) and the newest backup_retention kept.

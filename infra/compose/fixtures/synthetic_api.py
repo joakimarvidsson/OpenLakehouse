@@ -11,6 +11,7 @@ Serves the same 250 generated records through several pagination styles plus two
   /ecb/D.USD+JPY.EUR.SP00.A?startPeriod=&endPeriod=   real ECB rates, recorded in ecb_rates.csv (ADR-0116)
   /sec/api/xbrl/frames/us-gaap/Assets/USD/CY2025Q4I.json, /sec/submissions/CIK0000320193.json
                                         real figures of 13 companies, recorded in sec_filings.json (ADR-0117)
+  /cftc?$where=... between '' and ''     real positions in 4 futures markets, recorded in cftc_positions.csv (ADR-0120)
   POST /hyperliquid                     coins, candles and funding rates, a few written by hand (ADR-0118)
   POST /numerai, /numerai-files/v6.0/   Numerai's API and files, a few rows written by hand (ADR-0119)
   /files/items.csv, /files/items.jsonl  the first 120 records as files
@@ -21,6 +22,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -29,6 +31,7 @@ N = 250
 NOAA = Path(__file__).with_name("noaa_daily.csv")
 ECB = Path(__file__).with_name("ecb_rates.csv")
 SEC = Path(__file__).with_name("sec_filings.json")
+CFTC = Path(__file__).with_name("cftc_positions.csv")
 NUMERAI = Path(__file__).with_name("numerai_example.json")
 HYPERLIQUID = Path(__file__).with_name("hyperliquid_example.json")
 CATEGORIES = ("alpha", "beta", "gamma", "delta")
@@ -121,6 +124,12 @@ class Handler(BaseHTTPRequestHandler):
             wanted = u.path.split(".")[1].split("+")
             hit = [r for r in rows if r[:3] in wanted and q["startPeriod"] <= r[8:18] <= q["endPeriod"]]
             return self._send(200, "".join([head, *hit] if hit else []).encode(), "text/csv")
+        if u.path == "/cftc":
+            head, *rows = CFTC.read_text().splitlines(keepends=True)
+            start, end = re.search(r"between '(.{10})' and '(.{10})'", q["$where"]).groups()
+            first = num("$offset", 0)
+            hit = [r for r in rows if start <= r.split('","')[1][:10] <= end][first : first + num("$limit", 1000)]
+            return self._send(200, "".join([head, *hit]).encode(), "text/csv")
         if u.path.startswith("/numerai-files/v6.0/"):
             known, name = json.loads(NUMERAI.read_text()), u.path.rsplit("/", 1)[1]
             if name == "features.json":
