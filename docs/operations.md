@@ -285,6 +285,21 @@ schedule, use a time after 16:00 Central European Time on working days, with `da
 In a closed network, set `OLH_RATES_URL` to a mirror. When you upgrade from a version before 1.18, the first run removes the prices that those versions
 made up.
 
+## Real company filings (ADR-0117)
+The SEC wants to know who runs a program that reads its data. So first add a line with your name or company and an e-mail address to `.env`, and run
+`./olh up` again:
+
+```
+OLH_SEC_CONTACT="Example Ltd data@example.com"
+```
+
+Then start **Pipelines, Company filings: Bronze → Silver → Gold**. It loads the yearly figures of all US listed companies for three years from `data.sec.gov`. The
+first run takes about two minutes, because it also asks for ticker, industry and city of the 300 largest companies, one by one. For history, give `years` up to 20 (from
+2009 on). A weekly schedule is enough. In a closed network, set `OLH_SEC_URL` to a mirror. Figures that were set aside are in
+`slv_filings.figure_rejects`, with the reason. To start again, delete the tables of `brz_filings`, `slv_filings` and `gld_filings`.
+
+To let the weekly check of this repository ask the SEC too, save the same text as the repository secret `SEC_CONTACT`. Without it, that check is left out.
+
 ## Real weather data (ADR-0115)
 Start **Pipelines, Weather: Bronze → Silver → Gold**. The first run loads a year for 52 US cities from `www.ncei.noaa.gov` in under a minute. Then add a
 daily schedule with `days` = 30: NOAA is about ten days behind and corrects values later, and loading days again replaces them. For other

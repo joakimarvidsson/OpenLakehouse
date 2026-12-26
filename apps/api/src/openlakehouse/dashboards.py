@@ -495,6 +495,11 @@ _WEATHER = (
     "WHERE w.observed_on BETWEEN $start_date AND $end_date AND ($region = '' OR l.region = $region)"
 )
 
+_FILINGS = (
+    "FROM lakehouse.gld_filings.fct_company_year f JOIN lakehouse.gld_filings.dim_company c USING (company_id) "
+    "WHERE f.calendar_year = $year AND ($state = '' OR c.state_code = $state)"
+)
+
 TEMPLATES: dict[str, dict[str, Any]] = {
     "weather-overview": {
         "title": "Weather overview",
@@ -552,6 +557,66 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "GROUP BY l.location_id, l.city, l.state, l.elevation_m ORDER BY hottest_c DESC NULLS LAST",
                 "chart": {"type": "table"},
                 "position": {"x": 6, "y": 7, "w": 6, "h": 5},
+            },
+        ],
+    },
+    "companies-overview": {
+        "title": "Companies overview",
+        "description": "Revenue, profit and growth of US listed companies by state and industry, from their filings "
+        "with the SEC (needs the filings_medallion pipeline).",
+        "parameters": [
+            {"name": "year", "type": "integer", "label": "Year", "default": 2025},
+            {"name": "state", "type": "string", "label": "State, two letters (empty = all)", "default": ""},
+        ],
+        "widgets": [
+            {
+                "title": "Companies",
+                "sql": f"SELECT count(*) AS companies {_FILINGS}",
+                "chart": {"type": "kpi", "y": ["companies"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Revenue (billion USD)",
+                "sql": f"SELECT round(sum(f.revenue) / 1e9) AS revenue_bn {_FILINGS}",
+                "chart": {"type": "kpi", "y": ["revenue_bn"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Companies with a profit (%)",
+                "sql": "SELECT round(100 * avg(CASE WHEN f.net_income > 0 THEN 1.0 ELSE 0.0 END), 1) AS profitable_pct "
+                f"{_FILINGS} AND f.net_income IS NOT NULL",
+                "chart": {"type": "kpi", "y": ["profitable_pct"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Median revenue growth (%)",
+                "sql": f"SELECT round(100 * median(f.revenue_growth), 1) AS growth_pct {_FILINGS}",
+                "chart": {"type": "kpi", "y": ["growth_pct"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Revenue by state of the head office (billion USD)",
+                "sql": f"SELECT c.state_code, round(sum(f.revenue) / 1e9) AS revenue_bn {_FILINGS} "
+                "AND c.state_code IS NOT NULL GROUP BY 1 ORDER BY 2 DESC NULLS LAST LIMIT 15",
+                "chart": {"type": "bar", "x": "state_code", "y": ["revenue_bn"]},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 5},
+            },
+            {
+                "title": "Net margin by industry (%, large companies)",
+                "sql": "SELECT c.industry, round(sum(f.revenue) / 1e9) AS revenue_bn, "
+                "round(100 * sum(f.net_income) / sum(f.revenue), 1) AS net_margin_pct "
+                f"{_FILINGS} AND c.industry IS NOT NULL AND f.revenue > 0 AND f.net_income IS NOT NULL "
+                "GROUP BY 1 ORDER BY 2 DESC LIMIT 50",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 5},
+            },
+            {
+                "title": "Largest companies",
+                "sql": "SELECT c.name, c.ticker, c.city, c.state, round(f.revenue / 1e9, 1) AS revenue_bn, "
+                "round(f.net_income / 1e9, 1) AS net_income_bn, round(100 * f.revenue_growth, 1) AS growth_pct, "
+                f"f.year_ended_on {_FILINGS} ORDER BY f.revenue DESC NULLS LAST LIMIT 100",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 7, "w": 12, "h": 6},
             },
         ],
     },

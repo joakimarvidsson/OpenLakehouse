@@ -9,6 +9,8 @@ Serves the same 250 generated records through several pagination styles plus two
   /v1/auth/items                        like /v1/page/items, requires `Authorization: Bearer olh-fixture-*`
   /noaa?stations=&startDate=&endDate=   real NOAA measurements, recorded in noaa_daily.csv (ADR-0115)
   /ecb/D.USD+JPY.EUR.SP00.A?startPeriod=&endPeriod=   real ECB rates, recorded in ecb_rates.csv (ADR-0116)
+  /sec/api/xbrl/frames/us-gaap/Assets/USD/CY2025Q4I.json, /sec/submissions/CIK0000320193.json
+                                        real figures of 13 companies, recorded in sec_filings.json (ADR-0117)
   /files/items.csv, /files/items.jsonl  the first 120 records as files
 """
 
@@ -24,6 +26,7 @@ from urllib.parse import parse_qs, urlparse
 N = 250
 NOAA = Path(__file__).with_name("noaa_daily.csv")
 ECB = Path(__file__).with_name("ecb_rates.csv")
+SEC = Path(__file__).with_name("sec_filings.json")
 CATEGORIES = ("alpha", "beta", "gamma", "delta")
 
 
@@ -94,6 +97,18 @@ class Handler(BaseHTTPRequestHandler):
             wanted = u.path.split(".")[1].split("+")
             hit = [r for r in rows if r[:3] in wanted and q["startPeriod"] <= r[8:18] <= q["endPeriod"]]
             return self._send(200, "".join([head, *hit] if hit else []).encode(), "text/csv")
+        if u.path.startswith("/sec/"):
+            known = json.loads(SEC.read_text())
+            name = u.path.removesuffix(".json")
+            if name.startswith("/sec/submissions/CIK"):
+                found = known["companies"].get(name.removeprefix("/sec/submissions/CIK"))
+            else:
+                rows = known["frames"].get(name.removeprefix("/sec/api/xbrl/frames/us-gaap/"))
+                found = {"data": rows} if rows else None
+            # The SEC refuses programs that do not say who runs them.
+            if "@" not in self.headers.get("User-Agent", ""):
+                return self._send(403, b"Undeclared Automated Tool", "text/html")
+            return self._json(found) if found else self._send(404, b"<Error><Code>NoSuchKey</Code></Error>", "text/xml")
         if u.path == "/files/items.csv":
             buf = io.StringIO()
             w = csv.writer(buf)

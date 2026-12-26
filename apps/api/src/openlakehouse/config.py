@@ -118,6 +118,10 @@ class Settings(BaseSettings):
     weather_url: str = "https://www.ncei.noaa.gov/access/services/data/v1"
     # The European Central Bank's exchange rates (ADR-0116), or a mirror of them.
     rates_url: str = "https://data-api.ecb.europa.eu/service/data/EXR"
+    # Company filings of the US Securities and Exchange Commission (ADR-0117), or a mirror of them. The SEC wants
+    # programs to say who runs them, so each installation gives its own name and e-mail address. Only sec_url gets it.
+    sec_url: str = "https://data.sec.gov"
+    sec_contact: str | None = Field(None, description="Name and e-mail address that the SEC may write to")
 
     # Platform backups (ADR-0024): archives are encrypted with OLH_BACKUP_KEY (32 random bytes, urlsafe base64),
     # written to backup_dir (default <data_dir>/backups, a dedicated volume) and the newest backup_retention kept.

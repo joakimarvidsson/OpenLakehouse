@@ -159,6 +159,13 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - The ECB allows free reuse of its statistics when it is named as the source, and changes to the figures are said
   ([copyright notice](https://www.ecb.europa.eu/services/using-our-site/disclaimer/html/index.en.html)). The table comments do both.
 
+### Company filings (2026-12-26, ADR-0117)
+- EDGAR, US Securities and Exchange Commission. The pipeline downloads the figures; those of 13 companies are in the repository for tests
+  (`infra/compose/fixtures/sec_filings.json`).
+- The SEC says that public filing content is [free to access and reuse](https://www.sec.gov/about/webmaster-frequently-asked-questions). It asks programs for a user
+  agent with a name and an e-mail address, and for at most 10 requests a second. The pipeline waits 0.2 seconds after each request.
+- `openlakehouse-filings` depends on `openlakehouse-api` and `httpx`, both already in use.
+
 ### Weather data (2026-12-26, ADR-0115)
 - GHCN-Daily, NOAA National Centers for Environmental Information. The pipeline downloads it; 160 rows are in the repository for tests
   (`infra/compose/fixtures/noaa_daily.csv`).

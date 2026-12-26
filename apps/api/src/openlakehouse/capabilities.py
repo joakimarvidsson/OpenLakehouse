@@ -303,6 +303,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real company filings with a company dimension",
+        "implemented",
+        "M9",
+        "filings_medallion: yearly figures of all US listed companies from the SEC, impossible values set aside, "
+        "gld_filings.dim_company and gld_filings.fct_company_year, dashboard template (ADR-0117)",
+    ),
+    _c(
+        "domains",
         "Numerai Classic (synthetic tournament data): medallion, training, batch scoring",
         "implemented",
         "M5",

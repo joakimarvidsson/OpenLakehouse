@@ -9,6 +9,13 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.19.0] - 2026-12-26
+
+### Added
+- **Real company figures from the SEC** (ADR-0117). The new pipeline **Company filings: Bronze → Silver → Gold** loads revenue, profit, cash flow and assets of all US listed
+  companies, year by year. Gold has `gld_filings.dim_company` (state, region, industry, ticker) and `gld_filings.fct_company_year` with a link to each
+  filing. A dashboard **Companies overview** shows it. The SEC wants to know who asks, so set `OLH_SEC_CONTACT` first ([how](docs/operations.md)).
+
 ## [1.18.0] - 2026-12-26
 
 ### Added

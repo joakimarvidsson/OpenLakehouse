@@ -1,0 +1,399 @@
+"""Filings medallion pipeline: yearly figures of US listed companies, SEC → Bronze → Silver → Gold (ADR-0117).
+
+Tables (all Iceberg, catalog-managed by Polaris):
+
+* ``brz_filings.figures_raw``       figures as delivered, as text, with ingestion metadata (append-only)
+* ``brz_filings.companies_raw``     details of companies as delivered, as JSON (append-only)
+* ``slv_filings.company_figures``   typed figures, one row for each company, figure and period
+* ``slv_filings.companies``         name, ticker, industry and address of the largest companies
+* ``slv_filings.figure_rejects``    figures that were set aside, with the reason
+* ``gld_filings.dim_company``       every company, with its state and region
+* ``gld_filings.fct_company_year``  the year of each company; joins to the dimension on ``company_id``
+
+Companies correct earlier years in later filings. The SEC answers with the newest figure, so a run loads its years again
+and replaces them.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from typing import Any
+
+import duckdb
+import pyarrow as pa
+import pyarrow.compute as pc
+from openlakehouse.config import get_settings
+from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_table, set_properties
+from openlakehouse.pipelines.base import DataQualityError, Param, Pipeline, Step, StepContext, StepOutcome
+from openlakehouse.pipelines.us_states import STATES
+from openlakehouse.quality import validate
+from pyiceberg.expressions import In
+from pyiceberg.partitioning import PartitionField, PartitionSpec
+from pyiceberg.schema import Schema
+from pyiceberg.transforms import IdentityTransform
+from pyiceberg.types import DateType, DoubleType, IntegerType, NestedField, StringType, TimestamptzType
+
+from . import source
+from .rules import COMPANY_CONTRACT, FACT_CONTRACT, SILVER_CONTRACT
+from .transforms import COMPANIES_SQL, DIM_SQL, FACT_SQL, FIGURES_SQL, LARGEST_SQL
+
+BRONZE = "brz_filings.figures_raw"
+BRONZE_COMPANIES = "brz_filings.companies_raw"
+SILVER = "slv_filings.company_figures"
+COMPANIES = "slv_filings.companies"
+REJECTS = "slv_filings.figure_rejects"
+DIM_COMPANY = "gld_filings.dim_company"
+FACT = "gld_filings.fct_company_year"
+SOURCE = "https://data.sec.gov/api/xbrl/frames"
+SOURCE_COMPANIES = "https://data.sec.gov/submissions"
+CREDIT = "Source: US Securities and Exchange Commission, EDGAR"
+WATERMARK = "olh.watermark.bronze_ingested_at"
+FIRST_YEAR = 2009  # companies started to file figures that programs can read
+MAX_YEARS = 20
+MAX_DETAILS = 5000
+DETAILS_DAYS = 30  # details of a company are asked for again after this time
+
+Column = tuple[str, Any, str]
+_META: list[Column] = [
+    ("_batch_id", StringType(), "Pipeline run that loaded it"),
+    ("_ingested_at", TimestamptzType(), "When it was loaded (UTC)"),
+]
+_ID: Column = ("company_id", StringType(), "Number of the company at the SEC (CIK), ten digits")
+
+
+def _schema(columns: list[Column], key: int = 0) -> Schema:
+    """The first ``key`` columns are required and identify a row."""
+    return Schema(
+        *[NestedField(i, name, kind, required=i <= key, doc=doc) for i, (name, kind, doc) in enumerate(columns, 1)],
+        identifier_field_ids=list(range(1, key + 1)),
+    )
+
+
+def _by(field: int, name: str) -> PartitionSpec:
+    return PartitionSpec(PartitionField(source_id=field, field_id=1000, transform=IdentityTransform(), name=name))
+
+
+_RAW = ("concept", "unit", "frame", "cik", "entity_name", "loc", "accession", "period_start", "period_end", "value")
+BRONZE_SCHEMA = _schema([(c, StringType(), "As delivered") for c in _RAW] + [("_source", StringType(), CREDIT), *_META])
+BRONZE_COMPANIES_SCHEMA = _schema(
+    [
+        ("cik", StringType(), "Number of the company at the SEC, ten digits"),
+        ("company", StringType(), "Details as delivered, JSON, without the list of filings"),
+        ("_source", StringType(), CREDIT),
+        *_META,
+    ]
+)
+SILVER_SCHEMA = _schema(
+    [
+        _ID,
+        ("concept", StringType(), "Which figure, as the US accounting taxonomy (us-gaap) names it"),
+        ("frame", StringType(), "Period as the SEC names it. CY2025: a year, CY2025Q4I: a day in that quarter"),
+        ("calendar_year", IntegerType(), "Calendar year that the period is mostly in"),
+        ("unit", StringType(), "USD or USD-per-shares"),
+        ("first_day", DateType(), "First day of the period. Empty for figures of a day"),
+        ("last_day", DateType(), "Last day of the period"),
+        ("amount", DoubleType(), "The figure"),
+        ("entity_name", StringType(), "Name of the company in the filing"),
+        ("loc", StringType(), "Country, and state after a dash"),
+        ("accession", StringType(), "Number of the filing that has the figure"),
+        *_META,
+    ],
+    key=3,
+)
+COMPANIES_SCHEMA = _schema(
+    [
+        _ID,
+        ("name", StringType(), "Name of the company"),
+        ("ticker", StringType(), "First ticker symbol"),
+        ("exchange", StringType(), "Exchange of the first ticker symbol"),
+        ("sic", StringType(), "Industry code (Standard Industrial Classification)"),
+        ("industry", StringType(), "Industry"),
+        ("city", StringType(), "City of the business address"),
+        ("address_state", StringType(), "State or country of the business address, the SEC's code"),
+        ("postal_code", StringType(), "Postal code of the business address"),
+        ("incorporated_in", StringType(), "State or country of incorporation, the SEC's code"),
+        ("filer_category", StringType(), "Size class at the SEC"),
+        *_META,
+    ],
+    key=1,
+)
+REJECTS_SCHEMA = _schema(
+    [
+        ("cik", StringType(), "Company as delivered"),
+        ("concept", StringType(), "Which figure"),
+        ("frame", StringType(), "Which period"),
+        ("value", StringType(), "Figure as delivered"),
+        ("reason", StringType(), "Why it was set aside"),
+        ("accession", StringType(), "Number of the filing"),
+        *_META,
+    ]
+)
+DIM_SCHEMA = _schema(
+    [
+        ("company_id", StringType(), "Number of the company at the SEC (CIK). The key that fct_company_year joins to"),
+        ("name", StringType(), "Name of the company"),
+        ("ticker", StringType(), "First ticker symbol. Only for companies whose details were loaded"),
+        ("exchange", StringType(), "Exchange of the ticker symbol"),
+        ("sic", StringType(), "Industry code (Standard Industrial Classification)"),
+        ("industry", StringType(), "Industry"),
+        ("city", StringType(), "City of the business address, in capitals"),
+        ("postal_code", StringType(), "Postal code of the business address"),
+        ("state_code", StringType(), "US state of the business address, two letters. Empty outside the US"),
+        ("state", StringType(), "US state of the business address"),
+        ("region", StringType(), "Region of the US Census Bureau: Northeast, Midwest, South or West"),
+        ("country_code", StringType(), "Country of the business address, ISO code"),
+        ("incorporated_in", StringType(), "State or country of incorporation, the SEC's code"),
+        ("filer_category", StringType(), "Size class at the SEC"),
+        ("first_year", IntegerType(), "First calendar year with yearly figures"),
+        ("last_year", IntegerType(), "Last calendar year with yearly figures"),
+    ],
+    key=1,
+)
+FACT_SCHEMA = _schema(
+    [
+        ("company_id", StringType(), "Which company: joins to dim_company"),
+        ("calendar_year", IntegerType(), "Calendar year that the company's financial year is mostly in"),
+        ("year_started_on", DateType(), "First day of the financial year"),
+        ("year_ended_on", DateType(), "Last day of the financial year"),
+        ("revenue", DoubleType(), "Sales of the year, USD"),
+        ("operating_income", DoubleType(), "Profit of the business before interest and taxes, USD"),
+        ("net_income", DoubleType(), "Profit of the year, USD. Negative: a loss"),
+        ("operating_cash_flow", DoubleType(), "Cash that the business brought in, USD"),
+        ("research_and_development", DoubleType(), "Spent on research and development, USD"),
+        ("earnings_per_share", DoubleType(), "Diluted profit for one share, USD. As reported, not adjusted for splits"),
+        ("assets", DoubleType(), "What the company owns on the last day of the year, USD"),
+        ("equity", DoubleType(), "What belongs to the shareholders on the last day of the year, USD"),
+        ("net_margin", DoubleType(), "net_income / revenue"),
+        ("revenue_growth", DoubleType(), "Change of the revenue to the year before, 0.1 = 10%"),
+        ("filing_url", StringType(), "The filing that the figures are from"),
+    ],
+    key=2,
+)
+
+
+def _t(ident: str) -> str:
+    return f"lakehouse.{ident}"
+
+
+def wanted_years(p: dict[str, Any], today: dt.date | None = None) -> list[int]:
+    this_year = (today or dt.datetime.now(dt.UTC).date()).year
+    last, n = int(p.get("end_year") or this_year), int(p["years"])
+    if not 1 <= n <= MAX_YEARS:
+        raise ValueError(f"years must be from 1 to {MAX_YEARS}")
+    if not FIRST_YEAR <= last <= this_year:
+        raise ValueError(f"end_year must be from {FIRST_YEAR} to {this_year}")
+    return [y for y in range(last - n + 1, last + 1) if y >= FIRST_YEAR]
+
+
+def _check(p: dict[str, Any]) -> None:
+    wanted_years(p)
+    if not 0 <= int(p["details"]) <= MAX_DETAILS:
+        raise ValueError(f"details must be from 0 to {MAX_DETAILS}")
+    source.headers(get_settings().sec_contact)
+
+
+def _with_meta(ctx: StepContext, raw: pa.Table, origin: str) -> pa.Table:
+    n, now = raw.num_rows, dt.datetime.now(dt.UTC)
+    return (
+        raw.append_column("_source", pa.array([origin] * n))
+        .append_column("_batch_id", pa.array([ctx.run_id] * n))
+        .append_column("_ingested_at", pa.array([now] * n, pa.timestamp("us", tz="UTC")))
+    )
+
+
+# ---------------------------------------------------------------------------------------------- steps
+def ingest_figures(ctx: StepContext) -> StepOutcome:
+    s, years = get_settings(), wanted_years(ctx.params)
+    ctx.log(f"Asking the SEC for the figures of all companies, {years[0]} to {years[-1]}")
+    parts = [
+        pa.Table.from_pylist(rows, schema=pa.schema([(c, pa.string()) for c in _RAW]))
+        for rows in source.fetch_figures(s.sec_url, s.sec_contact, years)
+    ]
+    n = sum(p.num_rows for p in parts)
+    if not ctx.quality(BRONZE, "the source has figures for these years", n > 0, n, "> 0"):
+        raise DataQualityError(f"The SEC has no figures from {years[0]} to {years[-1]}")
+    ensure_namespace(ctx.catalog, "brz_filings", {"comment": f"Bronze: company filings as delivered. {CREDIT}"})
+    tbl = ensure_table(ctx.catalog, BRONZE, BRONZE_SCHEMA, properties={"comment": f"Figures as delivered. {CREDIT}"})
+    data = _with_meta(ctx, pa.concat_tables(parts), SOURCE)
+    tbl.append(conform(data, tbl), snapshot_properties={"olh.run_id": ctx.run_id})
+    ctx.lineage([SOURCE], [BRONZE])
+    return StepOutcome(rows_in=n, rows_out=n, snapshot_id=ctx.catalog.load_table(BRONZE).current_snapshot().snapshot_id)
+
+
+def refine_figures(ctx: StepContext) -> StepOutcome:
+    ensure_namespace(ctx.catalog, "slv_filings", {"comment": f"Silver: checked figures of companies. {CREDIT}"})
+    silver = ensure_table(
+        ctx.catalog,
+        SILVER,
+        SILVER_SCHEMA,
+        _by(4, "calendar_year"),
+        properties={"comment": f"Checked figures of each company and period. {CREDIT}"},
+    )
+    rejects = ensure_table(ctx.catalog, REJECTS, REJECTS_SCHEMA, properties={"comment": "Figures that were set aside"})
+    wm = silver.properties.get(WATERMARK)
+    batch = ctx.sql(f"SELECT * FROM {_t(BRONZE)}" + (f" WHERE _ingested_at > TIMESTAMPTZ '{wm}'" if wm else ""))
+    ctx.log(f"{batch.num_rows} new rows in Bronze (watermark={wm})")
+    if batch.num_rows == 0:
+        return StepOutcome(rows_in=0, rows_out=0, message="no new bronze rows")
+    con = duckdb.connect()
+    con.register("batch", batch)
+    con.execute(f"CREATE TABLE sorted AS {FIGURES_SQL}")
+    good = con.sql(
+        "SELECT * EXCLUDE (reason, raw_cik, raw_value) FROM sorted WHERE reason IS NULL "
+        "ORDER BY calendar_year, company_id"
+    ).to_arrow_table()
+    bad = con.sql(
+        "SELECT raw_cik AS cik, concept, frame, raw_value AS value, reason, accession, _batch_id, _ingested_at "
+        "FROM sorted WHERE reason IS NOT NULL"
+    ).to_arrow_table()
+    total = good.num_rows + bad.num_rows
+    rate = bad.num_rows / total
+    if not ctx.quality(SILVER, "less than 5% of the figures set aside", rate < 0.05, f"{rate:.3%}", "< 5%"):
+        raise DataQualityError(f"{bad.num_rows} of {total} figures broke a rule, so the source may have changed")
+    validate(ctx, SILVER, SILVER_CONTRACT, good)
+    if bad.num_rows:
+        rejects.append(conform(bad, rejects), snapshot_properties={"olh.run_id": ctx.run_id})
+        ctx.log(f"Set {bad.num_rows} figures aside in {REJECTS}", "WARN")
+    # A run loads whole periods, so they are replaced in one commit. What a company took back is gone then, too.
+    periods = sorted(set(batch["frame"].to_pylist()))
+    silver.overwrite(
+        conform(good, silver),
+        overwrite_filter=In("frame", periods),
+        snapshot_properties={"olh.run_id": ctx.run_id},
+    )
+    # Last: a run that fails before this reads the same Bronze rows again.
+    set_properties(ctx.catalog.load_table(SILVER), **{WATERMARK: pc.max(batch["_ingested_at"]).as_py().isoformat()})
+    ctx.lineage([BRONZE], [SILVER, REJECTS])
+    return StepOutcome(
+        rows_in=batch.num_rows,
+        rows_out=good.num_rows,
+        snapshot_id=ctx.catalog.load_table(SILVER).current_snapshot().snapshot_id,
+        message=f"{good.num_rows} figures, {bad.num_rows} set aside",
+    )
+
+
+def load_companies(ctx: StepContext) -> StepOutcome:
+    """Ticker, industry and city are a request for each company, so only the largest get them, and not in every run."""
+    s, n = get_settings(), int(ctx.params["details"])
+    raw = ensure_table(
+        ctx.catalog,
+        BRONZE_COMPANIES,
+        BRONZE_COMPANIES_SCHEMA,
+        properties={"comment": f"Details of companies as delivered. {CREDIT}"},
+    )
+    companies = ensure_table(
+        ctx.catalog,
+        COMPANIES,
+        COMPANIES_SCHEMA,
+        properties={"comment": f"Name, ticker, industry and address of the largest companies. {CREDIT}"},
+    )
+    con = duckdb.connect()
+    con.register("figures", ctx.sql(f"SELECT company_id, concept, amount FROM {_t(SILVER)}"))
+    largest = [r[0] for r in con.execute(LARGEST_SQL.format(n=n)).fetchall()]
+    since = (dt.datetime.now(dt.UTC) - dt.timedelta(days=DETAILS_DAYS)).isoformat()
+    fresh = ctx.sql(f"SELECT DISTINCT cik FROM {_t(BRONZE_COMPANIES)} WHERE _ingested_at > TIMESTAMPTZ '{since}'")
+    ask = [c for c in largest if c not in set(fresh["cik"].to_pylist())]
+    ctx.log(f"Asking the SEC for the details of {len(ask)} companies ({len(largest) - len(ask)} are known)")
+    rows = list(source.fetch_companies(s.sec_url, s.sec_contact, ask))
+    if rows:
+        raw.append(
+            conform(_with_meta(ctx, pa.Table.from_pylist(rows), SOURCE_COMPANIES), raw),
+            snapshot_properties={"olh.run_id": ctx.run_id},
+        )
+    ctx.quality(BRONZE_COMPANIES, "every company is known", len(rows) == len(ask), len(rows), len(ask), warn_only=True)
+    con.register("companies_raw", ctx.sql(f"SELECT * FROM {_t(BRONZE_COMPANIES)}"))
+    known = con.sql(COMPANIES_SQL).to_arrow_table()
+    if known.num_rows:
+        validate(ctx, COMPANIES, COMPANY_CONTRACT, known)
+    companies.overwrite(conform(known, companies), snapshot_properties={"olh.run_id": ctx.run_id})
+    ctx.lineage([SOURCE_COMPANIES], [BRONZE_COMPANIES])
+    ctx.lineage([BRONZE_COMPANIES], [COMPANIES])
+    return StepOutcome(rows_in=len(rows), rows_out=known.num_rows, message=f"{len(rows)} new, {known.num_rows} known")
+
+
+def build_gold(ctx: StepContext) -> StepOutcome:
+    ensure_namespace(ctx.catalog, "gld_filings", {"comment": f"Gold: yearly figures by company. {CREDIT}"})
+    dim = ensure_table(
+        ctx.catalog,
+        DIM_COMPANY,
+        DIM_SCHEMA,
+        properties={"comment": f"Companies: name, ticker, industry, city, state and region. {CREDIT}"},
+    )
+    fact = ensure_table(
+        ctx.catalog,
+        FACT,
+        FACT_SCHEMA,
+        _by(2, "calendar_year"),
+        properties={
+            "comment": f"Financial year of each company. Join dim_company on company_id. Margin and growth are "
+            f"calculated. {CREDIT}"
+        },
+    )
+    con = duckdb.connect()
+    con.register("figures", ctx.sql(f"SELECT * FROM {_t(SILVER)}"))
+    con.register("companies", ctx.sql(f"SELECT * FROM {_t(COMPANIES)}"))
+    con.register(
+        "states",
+        pa.Table.from_pylist([{"state_code": c, "state": s, "region": r} for c, (s, r, _) in STATES.items()]),
+    )
+    con.execute(f"CREATE TABLE facts AS {FACT_SQL}")
+    con.execute(f"CREATE TABLE dim AS {DIM_SQL}")
+    facts = con.sql("SELECT * FROM facts ORDER BY calendar_year, company_id").to_arrow_table()
+    n = con.execute(
+        "SELECT count(DISTINCT (company_id, calendar_year)) FROM figures WHERE frame NOT LIKE '%I'"
+    ).fetchall()[0][0]
+    lost = con.execute("SELECT count(*) FROM facts ANTI JOIN dim USING (company_id)").fetchall()[0][0]
+    checks = [
+        ctx.quality(FACT, "one row for each company and year", facts.num_rows == n > 0, facts.num_rows, n),
+        ctx.quality(FACT, "every company_id is in dim_company", lost == 0, lost, 0),
+    ]
+    if not all(checks):
+        raise DataQualityError("the facts and the companies do not fit together")
+    companies = con.sql("SELECT * FROM dim ORDER BY company_id").to_arrow_table()
+    validate(ctx, DIM_COMPANY, COMPANY_CONTRACT, companies)
+    validate(ctx, FACT, FACT_CONTRACT, facts)
+    # Only after every check: a run that fails leaves Gold as it was. The dimension goes first, so that no fact is
+    # without its company in between.
+    dim.overwrite(conform(companies, dim), snapshot_properties={"olh.run_id": ctx.run_id})
+    fact.overwrite(conform(facts, fact), snapshot_properties={"olh.run_id": ctx.run_id})
+    ctx.lineage([SILVER, COMPANIES], [DIM_COMPANY, FACT])
+    return StepOutcome(
+        rows_in=n,
+        rows_out=facts.num_rows,
+        snapshot_id=ctx.catalog.load_table(FACT).current_snapshot().snapshot_id,
+        message=f"{companies.num_rows} companies",
+    )
+
+
+pipeline = Pipeline(
+    name="filings_medallion",
+    title="Company filings: Bronze → Silver → Gold",
+    description="Loads the yearly figures of all US listed companies from their filings with the SEC (revenue, "
+    "profit, cash flow, assets), and builds a company dimension with state and industry and a fact table in Gold. The "
+    "SEC wants to know who asks: set OLH_SEC_CONTACT first.",
+    domain="filings",
+    params=[
+        Param("years", "integer", 3, "How many years to load, up to the last one"),
+        Param("end_year", "integer", None, "Last year to load. Empty: this year"),
+        Param("details", "integer", 300, "How many of the largest companies get ticker, industry and city"),
+    ],
+    steps=[
+        Step("ingest_figures", "Download the figures and append them", ingest_figures, [SOURCE], [BRONZE]),
+        Step("refine_figures", "Check each figure, set bad ones aside", refine_figures, [BRONZE], [SILVER, REJECTS]),
+        Step(
+            "load_companies",
+            "Download the details of the largest companies",
+            load_companies,
+            [SOURCE_COMPANIES, SILVER],
+            [BRONZE_COMPANIES, COMPANIES],
+        ),
+        Step(
+            "build_gold",
+            "Build the company dimension and the yearly facts",
+            build_gold,
+            [SILVER, COMPANIES],
+            [DIM_COMPANY, FACT],
+        ),
+    ],
+    validate=_check,
+)
