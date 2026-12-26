@@ -15,6 +15,7 @@ from names that look alike, such as `country_code`, which is a code of two lette
 - **People see them** on the page of a table, under **Joins with**, in both directions. **Query both** opens a query with the join in the SQL editor.
 - **Assistants get them with the columns.** `describe_table` returns `joins`, also to connected apps. The SQL assistant gets the dimensions of the tables that it was given, and
   the conditions to join them on.
+- **A ready-made dashboard shows what it is for**: **Harvests, prices and people** joins farm goods of the USDA with prices and people of the World Bank.
 - **Only tables that exist and that the user may see are named.**
 - **The end-to-end tests join every pair** on real rows: the key has to be there once in the dimension, and inside one source every row has to find its dimension.
 

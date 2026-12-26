@@ -88,3 +88,13 @@ def test_both_tables_can_be_shown_at_once(users, loaded):
         },
     )
     assert out["rows"] and len(out["columns"]) == len(out["rows"][0])
+
+
+def test_a_dashboard_puts_three_sources_together(users, loaded, suffix):
+    eng = users["engineer"]
+    board = eng.ok("POST", "/dashboard-templates/food-and-prices", json={"name": f"Harvests {suffix}"})
+    results = eng.ok("POST", f"/dashboards/{board['id']}/refresh", json={})["results"]
+    assert {r["status"] for r in results.values()} == {"ok"}, results
+    assert all(r["rows"] for r in results.values()), results
+    (kg,) = [w["id"] for w in board["widgets"] if w["chart"]["type"] == "map"]
+    assert results[kg]["rows"][0][0] == "USA"

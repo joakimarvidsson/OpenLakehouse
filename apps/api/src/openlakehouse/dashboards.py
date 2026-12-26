@@ -524,6 +524,15 @@ _COUNTRIES = (
     "FROM lakehouse.gld_countries.fct_country_year JOIN lakehouse.gld_countries.dim_country USING (country_code) "
     "WHERE NOT is_group AND year = $year"
 )
+# Three sources on the keys that they share (ADR-0134): a harvest, who lives there, and what the world pays for it.
+_FOOD = (
+    "FROM lakehouse.gld_agriculture.fct_product_country_year f "
+    "JOIN lakehouse.gld_agriculture.dim_product p USING (product_code) "
+    "JOIN lakehouse.gld_agriculture.dim_country c USING (country_code) "
+    "JOIN (SELECT country_code AS iso3, arg_max(population, year) AS people "
+    "FROM lakehouse.gld_countries.fct_country_year WHERE population > 0 GROUP BY 1) w ON w.iso3 = c.iso3 "
+    "WHERE p.product_name = $product AND f.market_year = $year"
+)
 _CURVE = (
     "FROM lakehouse.gld_yields.fct_curve_day WHERE rate_date > "
     "(SELECT max(rate_date) FROM lakehouse.gld_yields.fct_curve_day) - $days"
@@ -1020,6 +1029,61 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "AND f.market_year = $year ORDER BY f.production_t DESC, f.imports_t DESC",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 12, "w": 12, "h": 6},
+            },
+        ],
+    },
+    "food-and-prices": {
+        "title": "Harvests, prices and people",
+        "needs": ["agriculture_medallion", "commodities_medallion", "countries_medallion"],
+        "description": "What the world pays for a harvest and how much of it there is for each person: farm "
+        "goods of the US "
+        "Department of Agriculture with prices and people of the World Bank "
+        "(needs the pipelines agriculture_medallion, commodities_medallion and countries_medallion).",
+        "parameters": [
+            {"name": "product", "type": "string", "label": "Product, such as Corn or Wheat", "default": "Corn"},
+            {"name": "year", "type": "integer", "label": "Market year", "default": 2025},
+        ],
+        "widgets": [
+            {
+                "title": "World price (average of 2010 = 100)",
+                "sql": "SELECT year(m.month) AS year, round(avg(m.index_2010), 1) AS price "
+                "FROM lakehouse.gld_commodities.fct_commodity_month m "
+                "JOIN lakehouse.gld_agriculture.dim_product p ON p.price_commodity = m.commodity "
+                "WHERE p.product_name = $product AND year(m.month) >= p.first_year GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "line", "x": "year", "y": ["price"]},
+                "position": {"x": 0, "y": 0, "w": 6, "h": 5},
+            },
+            {
+                "title": "In store at the end of the year (% of what was used)",
+                "sql": "SELECT f.market_year AS year, round(100 * sum(f.ending_stocks_t) / sum(f.domestic_use_t), 1) "
+                f"AS stocks_pct {_FARM} GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "line", "x": "year", "y": ["stocks_pct"]},
+                "position": {"x": 6, "y": 0, "w": 6, "h": 5},
+            },
+            {
+                "title": "Harvest for each person (kg, the EU is one row without a place on the map)",
+                "sql": "SELECT c.iso3, c.country_name, round(1000 * f.production_t / w.people, 1) AS kg_per_person "
+                f"{_FOOD} AND f.production_t > 0 ORDER BY 3 DESC",
+                "chart": {"type": "map", "x": "iso3", "y": ["kg_per_person"]},
+                "position": {"x": 0, "y": 5, "w": 12, "h": 7},
+            },
+            {
+                "title": "Largest buyers (million tonnes imported minus exported)",
+                "sql": "SELECT c.country_name, round((f.imports_t - f.exports_t) / 1e6, 2) AS net_imports "
+                f"{_FARM} AND f.market_year = $year AND f.imports_t > f.exports_t ORDER BY 2 DESC LIMIT 12",
+                "chart": {"type": "bar", "x": "country_name", "y": ["net_imports"]},
+                "position": {"x": 0, "y": 12, "w": 12, "h": 5},
+            },
+            {
+                "title": "Countries",
+                "sql": "SELECT c.country_name, round(w.people / 1e6, 1) AS million_people, "
+                "round(f.production_t / 1e6, 2) AS million_tonnes, "
+                "round(1000 * f.production_t / w.people, 1) AS kg_per_person, "
+                "round(1000 * f.domestic_use_t / w.people, 1) AS used_kg_per_person, "
+                f"round((f.exports_t - f.imports_t) / 1e6, 2) AS net_exports {_FOOD} "
+                "ORDER BY f.production_t DESC, f.domestic_use_t DESC",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 17, "w": 12, "h": 6},
             },
         ],
     },
