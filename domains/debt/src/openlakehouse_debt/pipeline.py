@@ -23,7 +23,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 from openlakehouse.config import get_settings
 from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_table, set_properties
-from openlakehouse.pipelines.base import DataQualityError, Param, Pipeline, Step, StepContext, StepOutcome
+from openlakehouse.pipelines.base import DataQualityError, Param, Pipeline, Refresh, Step, StepContext, StepOutcome
 from openlakehouse.quality import validate
 from pyiceberg.expressions import AlwaysTrue
 from pyiceberg.schema import Schema
@@ -302,6 +302,7 @@ pipeline = Pipeline(
     "kind of security since 2001, and builds a dimension of securities, the debt with its changes, and its "
     "interest in Gold.",
     domain="debt",
+    refresh=Refresh("0 22 * * 1-5", params={"from_year": None}),
     topics=(
         "national debt",
         "government debt",

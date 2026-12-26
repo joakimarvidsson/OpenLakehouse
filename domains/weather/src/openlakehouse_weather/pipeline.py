@@ -23,7 +23,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 from openlakehouse.config import get_settings
 from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_table, set_properties
-from openlakehouse.pipelines.base import DataQualityError, Param, Pipeline, Step, StepContext, StepOutcome
+from openlakehouse.pipelines.base import DataQualityError, Param, Pipeline, Refresh, Step, StepContext, StepOutcome
 from openlakehouse.pipelines.us_states import STATES
 from openlakehouse.quality import validate
 from pyiceberg.expressions import And, GreaterThanOrEqual, LessThanOrEqual
@@ -330,6 +330,7 @@ pipeline = Pipeline(
     "dimension and a daily fact table in Gold. Load a year once, then schedule it daily with days = 30, because NOAA "
     "is about ten days behind and corrects values later.",
     domain="weather",
+    refresh=Refresh("0 6 * * *", params={"days": 30}),
     topics=("weather", "temperature", "rainfall", "rain", "snow", "precipitation", "noaa", "climate"),
     params=[
         Param("days", "integer", 365, "How many days to load, up to the end date"),

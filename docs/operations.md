@@ -288,7 +288,10 @@ made up.
 ## Load real data (ADR-0128)
 A new installation is empty. The card **Real data** on the home page and under **Pipelines** lists all sources. An engineer loads one with **Load**, or everything that is
 missing with **Load all**: the runs queue, and `OLH_MAX_CONCURRENT_RUNS` of them run at a time. The installation needs access to the services that the sections of each
-source name. **Open dashboard** makes the ready-made dashboard, or opens the one that is there. To keep a source fresh, give its pipeline a schedule.
+source name. **Open dashboard** makes the ready-made dashboard, or opens the one that is there.
+
+**Keep up to date** gives a loaded source a schedule that fits the days on which it publishes (ADR-0129). It loads only recent data, and keeps the choices of the last
+run, such as the stations of the weather. Change, pause or delete it under **Schedules**, like any other.
 
 ## Countries of the world (ADR-0125)
 **Pipelines, Countries: Bronze → Silver → Gold** loads 27 yearly figures of every country since 1960 from `api.worldbank.org`, without a key, in about ten seconds. A new

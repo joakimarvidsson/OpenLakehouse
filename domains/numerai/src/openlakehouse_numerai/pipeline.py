@@ -26,7 +26,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 from openlakehouse.config import get_settings
 from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_table, set_properties
-from openlakehouse.pipelines.base import DataQualityError, Param, Pipeline, Step, StepContext, StepOutcome
+from openlakehouse.pipelines.base import DataQualityError, Param, Pipeline, Refresh, Step, StepContext, StepOutcome
 from openlakehouse.quality import validate
 from pyiceberg.expressions import And, EqualTo, GreaterThanOrEqual, In, LessThanOrEqual
 from pyiceberg.schema import Schema
@@ -306,6 +306,7 @@ medallion = Pipeline(
     "(https://numer.ai/terms) apply to you: do not pass the data on. Train and score with train_tabular and "
     "batch_inference on gld_numerai.fct_tournament_features. Nothing is submitted.",
     domain="numerai",
+    refresh=Refresh("0 15 * * 6"),
     topics=("numerai", "tournament data"),
     terms="https://numer.ai/terms",
     params=[

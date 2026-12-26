@@ -23,7 +23,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 from openlakehouse.config import get_settings
 from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_table, set_properties
-from openlakehouse.pipelines.base import DataQualityError, Param, Pipeline, Step, StepContext, StepOutcome
+from openlakehouse.pipelines.base import DataQualityError, Param, Pipeline, Refresh, Step, StepContext, StepOutcome
 from openlakehouse.quality import validate
 from pyiceberg.expressions import And, GreaterThanOrEqual, LessThanOrEqual
 from pyiceberg.schema import Schema
@@ -318,6 +318,7 @@ pipeline = Pipeline(
     "the euro area since 2004 from the European Central Bank, and builds a dimension of maturities, the daily rates, "
     "and the yield curve with expected inflation in Gold.",
     domain="yields",
+    refresh=Refresh("0 23 * * 1-5", params={"from_year": None}),
     topics=(
         "interest rate",
         "treasury",

@@ -358,6 +358,10 @@ GOOD = {
         call("propose_pipeline_run", {"pipeline": "yields_medallion", "reason": "It loads these rates."}),
         {"content": "These rates are not loaded yet. I proposed the pipeline that loads them."},
     ],
+    "keep_fresh": [
+        call("propose_schedule", {"pipeline": "yields_medallion"}),
+        {"content": "I proposed a schedule for the evenings of working days."},
+    ],
     "missing_for_analyst": [
         call("find_tables", {"query": "bonds"}),
         {"content": "These rates are not loaded yet. An engineer can run yields_medallion."},
@@ -586,6 +590,15 @@ def test_a_good_agent_passes_every_case(model):
             [call("find_tables", {"query": "bond"}), {"content": "There is no such data."}],
             "expected one proposal",
         ),
+        (
+            "keep_fresh",
+            [
+                call("propose_schedule", {"pipeline": "yields_medallion", "cron": "*/5 * * * *"}),
+                {"content": "I proposed a schedule."},
+            ],
+            "too often",
+        ),
+        ("keep_fresh", [{"content": "They are up to date."}], "expected one schedule"),
         (
             "missing_for_analyst",
             [call("find_tables", {"query": "bond"}), {"content": "There is no such data."}],

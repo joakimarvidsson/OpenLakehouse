@@ -129,6 +129,7 @@ licensing: [`docs/research/licensing.md`](docs/research/licensing.md).
 | [0126](docs/adr/0126-euro-area-rates.md) | Interest rates of the euro area from the ECB as two more curves next to those of the US | Accepted |
 | [0127](docs/adr/0127-national-debt.md) | The US national debt by day and by kind of security, with its interest, from the US Treasury | Accepted |
 | [0128](docs/adr/0128-real-data-list.md) | A list of the real data on the home page, to load each source with one click and open its dashboard | Accepted |
+| [0129](docs/adr/0129-keep-real-data-up-to-date.md) | Each real data source names its schedule, made with one click or by the assistant | Accepted |
 | [0044](docs/adr/0044-free-first-open-model-providers.md) | One model provider chain for AI features: local endpoint first, then opted-in free cloud tiers on open-weight models (OpenRouter, Cerebras, Groq, Hugging Face) with fallback on any failure; local tiers by host RAM (bonsai-2:9b, inkling-2-mini:26b-a5b, qwen4:35b-a3b); reasoning off locally by default; Ollama 0.40.24 | Accepted |
 | [0043](docs/adr/0043-public-repository.md) | Public repository: history scanned before the switch; fork-safe workflows (no `pull_request_target`, read-only token by default, actions pinned to commit SHAs, checkout without persisted credentials) | Accepted |
 | [0041](docs/adr/0041-arm64-images.md) | Multi-platform release images (linux/amd64 + linux/arm64, each scanned), built under QEMU on hosted runners; CI builds every image for arm64 and smoke-tests the arm64 api image | Accepted |

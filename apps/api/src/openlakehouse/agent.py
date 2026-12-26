@@ -327,6 +327,10 @@ PROPOSE_WIDGET = {
     },
 }
 
+CRON_FIELD = (
+    "5 fields, e.g. 30 7 * * 1-5. Only when the user just wants a public data source kept up to date and names no "
+    "time, leave it out: the source's own schedule is used"
+)
 PROPOSE_SCHEDULE = {
     "type": "function",
     "function": {
@@ -337,11 +341,11 @@ PROPOSE_SCHEDULE = {
             "properties": {
                 "name": {"type": "string", "maxLength": 128, "description": "Default: the pipeline's name"},
                 "pipeline": {"type": "string", "maxLength": 128},
-                "cron": {"type": "string", "maxLength": 128, "description": "5 fields, e.g. 30 7 * * 1-5"},
+                "cron": {"type": "string", "maxLength": 128, "description": CRON_FIELD},
                 "timezone": {"type": "string", "maxLength": 64, "description": "IANA name; default UTC"},
                 "params": {"type": "object"},
             },
-            "required": ["pipeline", "cron"],
+            "required": ["pipeline"],
         },
     },
 }

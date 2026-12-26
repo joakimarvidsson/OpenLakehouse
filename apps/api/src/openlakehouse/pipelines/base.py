@@ -61,6 +61,15 @@ class Step:
 
 
 @dataclass(frozen=True)
+class Refresh:
+    """When new data comes, and what a run needs to get only that. ``None`` as a value takes the parameter's default."""
+
+    cron: str
+    timezone: str = "UTC"
+    params: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class Pipeline:
     name: str
     title: str
@@ -78,6 +87,18 @@ class Pipeline:
     topics: tuple[str, ...] = ()
     # Address of the terms that whoever loads the data agrees to. Such a source is never loaded along with others.
     terms: str | None = None
+    # The schedule that keeps loaded data up to date, offered with one click (ADR-0129).
+    refresh: Refresh | None = None
+
+    def refresh_params(self, last: dict[str, Any] | None) -> dict[str, Any]:
+        """What a scheduled run gets: the choices of the last run, such as which stations, but not its dates."""
+        given = self.refresh.params if self.refresh else {}
+        kept = {
+            p.name: (last or {})[p.name]
+            for p in self.params
+            if p.type != "date" and p.name in (last or {}) and (last or {})[p.name] != p.default
+        }
+        return {k: v for k, v in {**kept, **given}.items() if v is not None}
 
     def resolve_params(self, given: dict[str, Any] | None) -> dict[str, Any]:
         given = {k: v for k, v in (given or {}).items() if k not in self.retired_params}

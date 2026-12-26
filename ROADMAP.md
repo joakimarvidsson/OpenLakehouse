@@ -159,6 +159,7 @@ Done (ADR-0071): failed runs explained without asking. Tests: `test_failures.py`
 Done (ADR-0072): failing pipelines in one list. Tests: `test_failing_pipelines.py`, `FailingPipelines.test.tsx`.
 Done (ADR-0073): fixes for failed SQL models. Tests: `test_agent_models.py`, `RunDetail.test.tsx`.
 Done (ADR-0096): the assistant suggests metrics for a table. Tests: `test_metric_defs.py`, `Metrics.test.tsx`, e2e `test_17`.
+Done (ADR-0129): one click keeps real data up to date. Tests: `test_loadable.py`, `RealData.test.tsx`, e2e `test_40`.
 Done (ADR-0128): a list of all real data to load with one click. Tests: `test_loadable.py`, `RealData.test.tsx`, browser `test_real_data.py`.
 Done (ADR-0127): the US national debt. Tests: `domains/debt/tests`, e2e `test_40`, weekly `live-data.yml`.
 Done (ADR-0126): interest rates of the euro area next to the US. Tests: `domains/yields/tests`, e2e `test_38`, weekly `live-data.yml`.

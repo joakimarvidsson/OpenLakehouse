@@ -15,6 +15,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - **Real data on the home page** (ADR-0128). A list shows every source with its state. One click loads it, **Load all** loads everything that is missing, and a loaded
   source opens its dashboard. A source that needs a setting, as the SEC does, says which. Data with terms, as Numerai's, is loaded only by its own button. The same list is
   at `GET /pipelines/sources`. A pipeline plugin can name the address of such terms in `terms`.
+- **Real data stays up to date** (ADR-0129). **Keep up to date** gives a loaded source a schedule that fits the days on which it publishes, and **Keep all up to date**
+  does so for all of them. The assistant proposes the same schedule when you ask it to keep a source up to date. A pipeline plugin names its schedule in `refresh`.
 - **Countries of the world** (ADR-0125). The new pipeline **Countries: Bronze → Silver → Gold** loads 27 yearly figures of every country since 1960 from the World Bank,
   such as population, economic output, inflation and life expectancy. Gold has the location dimension `gld_countries.dim_country` (ISO codes, region, income group, capital,
   coordinates), `gld_countries.dim_indicator`, `gld_countries.fct_country_indicator` and `gld_countries.fct_country_year`. A dashboard **Countries of the world** shows it.

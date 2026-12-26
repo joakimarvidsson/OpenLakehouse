@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from . import dashboards
 from .config import PROD
-from .db import PipelineRun
+from .db import PipelineRun, Schedule
 from .lakehouse.catalog import get_catalog
 from .pipelines.base import Pipeline
 from .pipelines.runner import runner
@@ -61,16 +61,42 @@ def fitting(question: str, limit: int = 2) -> list[dict[str, Any]]:
     return out
 
 
+def _title(p: Pipeline) -> str:
+    return p.title.split(":")[0]
+
+
+def _last_good(db: Session, pipeline: str) -> PipelineRun | None:
+    good = (PipelineRun.pipeline == pipeline, PipelineRun.environment == PROD, PipelineRun.status == "succeeded")
+    return db.scalar(select(PipelineRun).where(*good).order_by(desc(PipelineRun.finished_at)).limit(1))
+
+
+def _plan(p: Pipeline, loaded: PipelineRun | None) -> dict[str, Any] | None:
+    if p.refresh is None:
+        return None
+    return {
+        "name": f"Keep {_title(p)} up to date",
+        "cron": p.refresh.cron,
+        "timezone": p.refresh.timezone,
+        "params": p.refresh_params(loaded.params if loaded else None),
+    }
+
+
+def refresh_plan(db: Session, pipeline: str) -> dict[str, Any] | None:
+    """The schedule that keeps the data of a pipeline up to date (ADR-0129), if it says when new data comes."""
+    p = runner().pipelines.get(pipeline)
+    return _plan(p, _last_good(db, pipeline)) if p else None
+
+
 def sources(db: Session) -> list[dict[str, Any]]:
     """Every pipeline that brings real data, with what became of it: ``loaded``, ``loading``, ``failed`` or
-    ``not_loaded``. ``blocked`` says why a run with the defaults would be refused, such as a setting that is missing."""
+    ``not_loaded``. ``blocked`` says why a run with the defaults would be refused, such as a setting that is missing.
+    ``refresh`` is the schedule that would keep it up to date, ``schedule`` the one that it has (ADR-0129)."""
     boards = {t["pipeline"]: name for name, t in dashboards.TEMPLATES.items() if t.get("pipeline")}
     out = []
     for p in sorted((p for p in runner().pipelines.values() if p.topics), key=lambda p: p.title.lower()):
         runs = select(PipelineRun).where(PipelineRun.pipeline == p.name, PipelineRun.environment == PROD)
         last = db.scalar(runs.order_by(desc(PipelineRun.created_at)).limit(1))
-        good = runs.where(PipelineRun.status == "succeeded").order_by(desc(PipelineRun.finished_at)).limit(1)
-        loaded = db.scalar(good)
+        loaded = _last_good(db, p.name)
         there = any(_exists(t) for t in gold_tables(p))
         if last and last.status in ("queued", "running"):
             state = "loading"
@@ -83,10 +109,12 @@ def sources(db: Session) -> list[dict[str, Any]]:
             p.resolve_params({})
         except ValueError as e:
             blocked = str(e)
+        plans = select(Schedule).where(Schedule.pipeline == p.name, Schedule.environment == PROD)
+        plan = db.scalar(plans.order_by(desc(Schedule.enabled), Schedule.next_run_at).limit(1))
         out.append(
             {
                 "pipeline": p.name,
-                "title": p.title.split(":")[0],
+                "title": _title(p),
                 "description": p.description,
                 "state": state,
                 "blocked": blocked,
@@ -94,6 +122,14 @@ def sources(db: Session) -> list[dict[str, Any]]:
                 "run_id": last.id if last else None,
                 "loaded_at": loaded.finished_at if loaded and there else None,
                 "dashboard_template": boards.get(p.name),
+                "refresh": _plan(p, loaded),
+                "schedule": {
+                    "id": plan.id,
+                    "enabled": plan.enabled,
+                    "next_run_at": plan.next_run_at if plan.enabled else None,
+                }
+                if plan
+                else None,
             }
         )
     return out
