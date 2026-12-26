@@ -10,6 +10,10 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 ## [Unreleased]
 
 ### Added
+- **Farm goods** (ADR-0122). The new pipeline **Farm goods: Bronze → Silver → Gold** loads what each country grows, uses, trades and stores of about 60 goods, from the
+  US Department of Agriculture. Gold has `gld_agriculture.dim_country` (ISO code, region), `gld_agriculture.dim_product` and
+  `gld_agriculture.fct_product_country_year` in tonnes. It joins to the commodity prices. A dashboard **Farm goods of the world** shows it. It needs access to
+  `apps.fas.usda.gov`.
 - **Commodity prices** (ADR-0121). The new pipeline **Commodity prices: Bronze → Silver → Gold** loads the World Bank's monthly prices of about 70 raw materials since
   1960. Gold has `gld_commodities.dim_commodity` (group, unit, what exactly is priced) and `gld_commodities.fct_commodity_month` with changes and an index. It joins to
   the futures positions of the same goods. A dashboard **Commodity prices** shows it. It needs access to `www.worldbank.org` and `thedocs.worldbank.org`.

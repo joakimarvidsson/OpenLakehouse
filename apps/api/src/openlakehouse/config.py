@@ -130,6 +130,8 @@ class Settings(BaseSettings):
     cftc_url: str = "https://publicreporting.cftc.gov/resource/6dca-aqww.csv"
     # The World Bank's page that links to the workbook of commodity prices (ADR-0121), or a workbook at a mirror.
     commodities_url: str = "https://www.worldbank.org/en/research/commodity-markets"
+    # Farm goods by country and year of the US Department of Agriculture (ADR-0122), one zipped file.
+    usda_psd_url: str = "https://apps.fas.usda.gov/psdonline/downloads/psd_alldata_csv.zip"
 
     # Platform backups (ADR-0024): archives are encrypted with OLH_BACKUP_KEY (32 random bytes, urlsafe base64),
     # written to backup_dir (default <data_dir>/backups, a dedicated volume) and the newest backup_retention kept.

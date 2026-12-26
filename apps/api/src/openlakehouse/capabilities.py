@@ -311,6 +311,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: farm goods by country from the USDA",
+        "implemented",
+        "M9",
+        "agriculture_medallion: harvests, trade and stocks of about 60 goods in over 200 countries, in tonnes, "
+        "gld_agriculture.dim_country, dim_product and fct_product_country_year, dashboard template (ADR-0122)",
+    ),
+    _c(
+        "domains",
         "Real data: commodity prices from the World Bank",
         "implemented",
         "M9",

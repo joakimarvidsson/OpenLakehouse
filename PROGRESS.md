@@ -197,6 +197,8 @@ Step 84 (ADR-0120): `positions_medallion` loads the CFTC's Commitments of Trader
 `domains/positions/tests` (13), e2e `test_35`, weekly `live-data.yml`.
 Step 85 (ADR-0121): `commodities_medallion` loads the World Bank's monthly prices (50,583 prices of 71 commodities since 1960 on 2026-12-26).
 `domains/commodities/tests` (9), e2e `test_36` with a join to the futures positions, weekly `live-data.yml`. Bar charts name every bar (`charts.test.ts`).
+Step 86 (ADR-0122): `agriculture_medallion` loads the USDA's balances of farm goods (67,958 balances of 61 goods in 213 countries since 2000 on 2026-12-26).
+`domains/agriculture/tests` (16), e2e `test_37`, weekly `live-data.yml`.
 
 Release 1.8.0 published 2026-12-26 (tag `v1.8.0`, release run 51869150403).
 Release 1.7.0 published 2026-12-25 (tag `v1.7.0`, release run 51852646896).

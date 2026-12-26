@@ -518,6 +518,12 @@ _COMMODITIES = (
     "OR c.commodity_group = $commodity_group)"
 )
 
+_FARM = (
+    "FROM lakehouse.gld_agriculture.fct_product_country_year f "
+    "JOIN lakehouse.gld_agriculture.dim_product p USING (product_code) "
+    "JOIN lakehouse.gld_agriculture.dim_country c USING (country_code) WHERE p.product_name = $product"
+)
+
 TEMPLATES: dict[str, dict[str, Any]] = {
     "weather-overview": {
         "title": "Weather overview",
@@ -635,6 +641,62 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 f"f.year_ended_on {_FILINGS} ORDER BY f.revenue DESC NULLS LAST LIMIT 100",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 7, "w": 12, "h": 6},
+            },
+        ],
+    },
+    "farm-goods": {
+        "title": "Farm goods of the world",
+        "description": "Who grows, sells and stores what, from the US Department of Agriculture "
+        "(needs the agriculture_medallion pipeline).",
+        "parameters": [
+            {"name": "product", "type": "string", "label": "Product, such as Corn or Wheat", "default": "Corn"},
+            {"name": "year", "type": "integer", "label": "Market year", "default": 2025},
+        ],
+        "widgets": [
+            {
+                "title": "World production (million tonnes)",
+                "sql": "SELECT round(sum(f.production_t) / 1e6, 1) AS million_tonnes "
+                f"{_FARM} AND f.market_year = $year",
+                "chart": {"type": "kpi", "y": ["million_tonnes"]},
+                "position": {"x": 0, "y": 0, "w": 6, "h": 2},
+            },
+            {
+                "title": "In store at the end of the year (% of what was used)",
+                "sql": "SELECT round(100 * sum(f.ending_stocks_t) / sum(f.domestic_use_t), 1) AS stocks_pct "
+                f"{_FARM} AND f.market_year = $year",
+                "chart": {"type": "kpi", "y": ["stocks_pct"]},
+                "position": {"x": 6, "y": 0, "w": 6, "h": 2},
+            },
+            {
+                "title": "World production and use (million tonnes)",
+                "sql": "SELECT f.market_year, round(sum(f.production_t) / 1e6, 1) AS production, "
+                f"round(sum(f.domestic_use_t) / 1e6, 1) AS use {_FARM} GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "line", "x": "market_year", "y": ["production", "use"]},
+                "position": {"x": 0, "y": 2, "w": 12, "h": 5},
+            },
+            {
+                "title": "Largest producers (% of the world)",
+                "sql": f"SELECT c.country_name, round(100 * f.share_of_world_production, 1) AS share_pct {_FARM} "
+                "AND f.market_year = $year AND f.production_t > 0 ORDER BY 2 DESC LIMIT 12",
+                "chart": {"type": "bar", "x": "country_name", "y": ["share_pct"]},
+                "position": {"x": 0, "y": 7, "w": 6, "h": 5},
+            },
+            {
+                "title": "Exports minus imports by region (million tonnes)",
+                "sql": f"SELECT c.region, round(sum(f.exports_t - f.imports_t) / 1e6, 2) AS net_exports {_FARM} "
+                "AND f.market_year = $year GROUP BY 1 ORDER BY 2 DESC",
+                "chart": {"type": "bar", "x": "region", "y": ["net_exports"]},
+                "position": {"x": 6, "y": 7, "w": 6, "h": 5},
+            },
+            {
+                "title": "Countries (million tonnes)",
+                "sql": "SELECT c.country_name, c.region, round(f.production_t / 1e6, 2) AS production, "
+                "round(100 * f.production_change, 1) AS change_pct, round(f.production_t_per_ha, 2) AS t_per_ha, "
+                "round(f.domestic_use_t / 1e6, 2) AS use, round(f.exports_t / 1e6, 2) AS exports, "
+                f"round(f.imports_t / 1e6, 2) AS imports, round(f.ending_stocks_t / 1e6, 2) AS stocks {_FARM} "
+                "AND f.market_year = $year ORDER BY f.production_t DESC, f.imports_t DESC",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 12, "w": 12, "h": 6},
             },
         ],
     },

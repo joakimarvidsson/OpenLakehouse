@@ -159,6 +159,7 @@ Done (ADR-0071): failed runs explained without asking. Tests: `test_failures.py`
 Done (ADR-0072): failing pipelines in one list. Tests: `test_failing_pipelines.py`, `FailingPipelines.test.tsx`.
 Done (ADR-0073): fixes for failed SQL models. Tests: `test_agent_models.py`, `RunDetail.test.tsx`.
 Done (ADR-0096): the assistant suggests metrics for a table. Tests: `test_metric_defs.py`, `Metrics.test.tsx`, e2e `test_17`.
+Done (ADR-0122): farm goods by country from the USDA. Tests: `domains/agriculture/tests`, e2e `test_37`, weekly `live-data.yml`.
 Done (ADR-0121): commodity prices from the World Bank. Tests: `domains/commodities/tests`, e2e `test_36`, weekly `live-data.yml`.
 Done (ADR-0120): who holds US futures, from the CFTC. Tests: `domains/positions/tests`, e2e `test_35`, weekly `live-data.yml`.
 Done (ADR-0119): Numerai's real tournament data, downloaded by each installation. Tests: `domains/numerai/tests`, e2e `test_11`.
