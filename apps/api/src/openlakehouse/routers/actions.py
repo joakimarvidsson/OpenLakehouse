@@ -64,6 +64,14 @@ def delete_rule(
     audit("action.rule_delete", "ok", p.username, rule_id, None)
 
 
+@router.get("/waiting")
+def waiting(
+    p: Annotated[Principal, Depends(require_session("viewer"))], db: Annotated[Session, Depends(get_db)]
+) -> dict[str, int]:
+    """How many requests wait for your approval, for the number in the menu."""
+    return {"count": actions.waiting(p.id, db)}
+
+
 @router.get("", response_model=list[ActionOut])
 def list_actions(
     p: Annotated[Principal, Depends(require_session("viewer"))],

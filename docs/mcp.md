@@ -147,7 +147,7 @@ Requests expire after 24 hours (`OLH_MCP_REQUEST_TTL_HOURS`). API tokens never g
 A coding agent connected this way can work on a whole project, for example: "Add a weekly average to the daily prices model and show it on
 the Prices dashboard." It reads the files with `get_project_files`, tries its SQL with `run_sql`, and sends the files it changed with
 `request_project_changes`. On the Assistant page you see what is new or changed, what a removed column would break, and each
-file as a diff. **Approve** saves all of it or nothing. Nothing is deleted, no table is built and no notebook runs. To go back, use the
+file as a diff. The number beside **Assistant** in the menu says how many requests wait for you. **Approve** saves all of it or nothing. Nothing is deleted, no table is built and no notebook runs. To go back, use the
 history of each model, dashboard and notebook. Read the code of a notebook before you run it.
 
 When you approve a pipeline run, you can tick **Always allow** (ADR-0056). The same app connection may then start

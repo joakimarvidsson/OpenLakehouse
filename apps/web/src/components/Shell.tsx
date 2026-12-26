@@ -37,6 +37,20 @@ const NAV: NavItem[] = [
   { to: "/settings", label: "Settings", icon: "gear", id: "settings" },
 ];
 
+/** How many requests from connected apps wait for the user, who may be on any page when an agent asks (ADR-0052). */
+export function WaitingRequests() {
+  const q = useQuery({ queryKey: ["actions", "waiting"], queryFn: api.waitingActions, refetchInterval: 30_000, retry: false });
+  const n = q.data?.count ?? 0;
+  if (!n) return null;
+  const text = `${n} request${n === 1 ? "" : "s"} from connected apps to review`;
+  return (
+    <span className="nav-count" title={text} data-testid="nav-waiting">
+      <span aria-hidden="true">{n}</span>
+      <span className="sr-only">{text}</span>
+    </span>
+  );
+}
+
 function NavEntry({ item, onNavigate }: { item: NavItem; onNavigate: () => void }) {
   const cap = useCapability(item.gated ?? [], item.gated ? "unavailable" : "available");
   const planned = item.gated && !cap.loading && !cap.available;
@@ -50,6 +64,7 @@ function NavEntry({ item, onNavigate }: { item: NavItem; onNavigate: () => void 
     >
       <Icon name={item.icon} size={17} />
       <span className="nav-label">{item.label}</span>
+      {item.id === "assistant" && <WaitingRequests />}
       {planned && (
         <span className="nav-tag" title={cap.cap?.milestone ? `Planned for ${cap.cap.milestone}` : "Not available yet"}>
           {cap.cap?.milestone ?? "soon"}

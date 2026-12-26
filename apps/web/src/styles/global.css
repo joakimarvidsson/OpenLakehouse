@@ -684,6 +684,16 @@ input[type="checkbox"] {
   border: 1px solid #3a4854;
   color: #8fa0ae;
 }
+.nav-count {
+  font-size: 11px;
+  font-weight: 600;
+  min-width: 18px;
+  padding: 0 5px;
+  text-align: center;
+  border-radius: 9px;
+  background: #f2b84b;
+  color: #1b2228;
+}
 .nav-scrim {
   display: none;
 }

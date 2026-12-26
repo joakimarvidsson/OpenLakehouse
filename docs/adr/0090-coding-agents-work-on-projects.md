@@ -19,6 +19,7 @@ dashboards and notebooks could not be changed at all. Coding agents are at their
   approves. What it replaces is in the history of each model, dashboard and notebook.
 - A request is refused at approval when one of its own files was changed since. Changes to other files do not stop it: everything is
   checked again together.
+- The menu shows how many requests wait, from any page (`GET /actions/waiting`).
 - "Always allow" rules (ADR-0056) stay limited to pipeline runs, so a person sees every change.
 - The assistant in the workspace is not offered `get_project_files`. It has its own tools for this, and a small local model
   does worse with more tools and long files.

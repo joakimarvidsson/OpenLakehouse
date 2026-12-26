@@ -14,7 +14,7 @@ from typing import Any
 
 from fastapi import HTTPException
 from pyiceberg.exceptions import NoSuchNamespaceError, NoSuchTableError
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .config import PROD, get_settings
@@ -114,9 +114,26 @@ def view(row: ActionRequest) -> dict[str, Any]:
 
 def list_for(user_id: str, db: Session, status: str | None = None, limit: int = 50) -> list[ActionRequest]:
     q = select(ActionRequest).where(ActionRequest.requester_id == user_id)
+    if status == "expired":  # one that nobody looked at since is still stored as pending
+        q = q.where(ActionRequest.status.in_(["expired", "pending"]))
+    elif status is not None:
+        q = q.where(ActionRequest.status == status)
     rows = list(db.scalars(q.order_by(ActionRequest.created_at.desc()).limit(limit)).all())
     _expire(db, rows)
     return [r for r in rows if status is None or r.status == status]
+
+
+def waiting(user_id: str, db: Session) -> int:
+    """How many requests wait for this person, without loading what they contain."""
+    return db.scalar(
+        select(func.count())
+        .select_from(ActionRequest)
+        .where(
+            ActionRequest.requester_id == user_id,
+            ActionRequest.status == "pending",
+            ActionRequest.expires_at >= _now(),
+        )
+    )
 
 
 def get_own(request_id: str, user_id: str, db: Session) -> ActionRequest:

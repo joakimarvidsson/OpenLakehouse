@@ -12,12 +12,16 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 ### Added
 - Coding agents that you connected can work on a whole project (ADR-0090): they read its SQL models, dashboards and notebooks as files with
   `get_project_files` and request changes to several at once with `request_project_changes`. You approve the diffs.
+- The menu shows how many requests from connected apps wait for you.
 
 ### Changed
 - DuckDB, the default SQL engine, is version 2.0.1 (was 1.5.6). Saved SQL keeps its results: settings keep what 2.0 changed for division by
   zero with `//` and `%`, for `~`, and for `x -> x + 1` (ADR-0089). Two rows of a `MERGE` source that match the same target row are now an error.
 - In notebooks, plain DuckDB follows the 2.0 defaults, see [DuckDB's notes](https://duckdb.org/docs/2.0/operations_manual/migration).
 - FastAPI 0.168.3, Dagster 1.13.35 and the Trino client 0.341.0.
+
+### Fixed
+- A request that waits for your approval is no longer hidden when 50 newer ones exist.
 
 ### Security
 - SQL can no longer call DuckDB functions that change the engine, such as `enable_logging`, from within a `SELECT`.
