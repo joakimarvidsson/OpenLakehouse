@@ -121,9 +121,11 @@ def test_define_a_metric_and_see_it_split(page: Page, admin_password):  # ADR-00
             r = api.post("/sql/execute", json={"sql": sql})
             assert r.status_code == 200, r.text
     page.get_by_test_id("nav-metrics").click()
-    page.get_by_test_id("metric-new").click()
+    expect(page.get_by_test_id("metric-new")).to_be_visible()
+    page.goto(f"{UI}/data/sbx_ui_metrics/orders")  # the table's page leads to the form, with the table filled in
+    page.get_by_test_id("table-define-metric").click()
     page.get_by_test_id("metric-name").fill("ui_revenue")
-    page.get_by_test_id("metric-table").fill("sbx_ui_metrics.orders")
+    expect(page.get_by_test_id("metric-table")).to_have_value("sbx_ui_metrics.orders")
     page.get_by_test_id("metric-expression").fill("sum(amount)")
     page.get_by_test_id("metric-dimensions").get_by_label("country").check()
     page.get_by_test_id("metric-time").select_option("day")

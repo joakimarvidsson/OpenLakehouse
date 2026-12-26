@@ -5,9 +5,19 @@ import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Metric } from "../api/types";
+import { TableMetrics } from "../components/TableMetrics";
 import { UseList } from "../components/TableUses";
 import { chartOf } from "../lib/metrics";
 import { MetricExplorer, MetricForm } from "./Metrics";
+
+const role = vi.hoisted(() => ({ value: "engineer" }));
+vi.mock("../lib/auth", () => ({
+  useUser: () => ({ id: "u1", username: "u", role: role.value }),
+  hasRole: (u: { role: string }, min: string) => {
+    const order = ["viewer", "analyst", "engineer", "admin"];
+    return order.indexOf(u.role) >= order.indexOf(min);
+  },
+}));
 
 // There is no canvas in these tests. The browser tests look at a drawn chart.
 vi.mock("echarts/core", async (original) => ({
@@ -184,4 +194,26 @@ it("links a metric that uses a table", () => {
   wrap(<UseList uses={[{ kind: "metric", name: "revenue", columns: ["amount"] }]} />);
   expect(screen.getByRole("link", { name: "revenue" })).toHaveAttribute("href", "/metrics?metric=revenue");
   expect(screen.getByTestId("table-use")).toHaveTextContent("Metric: amount");
+});
+
+describe("TableMetrics", () => {
+  afterEach(() => {
+    role.value = "engineer";
+  });
+
+  it("lists the metrics of this table and leads to the form for it", async () => {
+    stub(() => json([METRIC, { ...METRIC, name: "visits", table: "gld_web.visits" }]));
+    wrap(<TableMetrics ns="gld_sales" table="orders" />);
+    expect(await screen.findByRole("link", { name: "revenue" })).toHaveAttribute("href", "/metrics?metric=revenue");
+    expect(screen.queryByText("visits")).not.toBeInTheDocument();
+    expect(screen.getByTestId("table-define-metric")).toHaveAttribute("href", "/metrics?table=gld_sales.orders");
+  });
+
+  it("does not offer a viewer to define one", async () => {
+    role.value = "viewer";
+    stub(() => json([]));
+    wrap(<TableMetrics ns="gld_sales" table="orders" />);
+    expect(await screen.findByText("No metrics on this table")).toBeInTheDocument();
+    expect(screen.queryByTestId("table-define-metric")).not.toBeInTheDocument();
+  });
 });

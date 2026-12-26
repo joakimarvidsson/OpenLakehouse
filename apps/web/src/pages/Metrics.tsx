@@ -15,8 +15,18 @@ import { chartOf, GRAINS } from "../lib/metrics";
 
 const EMPTY: MetricIn = { name: "", description: "", table: "", expression: "", filter: "", time_column: null, dimensions: [], unit: "" };
 
-export function MetricForm({ metric, onSaved, onCancel }: { metric?: Metric; onSaved: (m: Metric) => void; onCancel: () => void }) {
-  const [m, setM] = useState<MetricIn>(metric ?? EMPTY);
+export function MetricForm({
+  metric,
+  table = "",
+  onSaved,
+  onCancel,
+}: {
+  metric?: Metric;
+  table?: string;
+  onSaved: (m: Metric) => void;
+  onCancel: () => void;
+}) {
+  const [m, setM] = useState<MetricIn>(metric ?? { ...EMPTY, table });
   const schema = useQuery({ queryKey: ["sql-schema", "prod"], queryFn: () => api.sqlSchema() });
   const set = (change: Partial<MetricIn>) => setM((old) => ({ ...old, ...change }));
   const tables = schema.data?.tables ?? [];
@@ -445,7 +455,9 @@ export default function MetricsPage() {
   const user = useUser();
   const qc = useQueryClient();
   const [params, setParams] = useSearchParams();
-  const [creating, setCreating] = useState(false);
+  // A table's page links here with ?table= to define a metric on it.
+  const forTable = params.get("table") ?? "";
+  const [creating, setCreating] = useState(forTable !== "" && hasRole(user, "engineer"));
   const q = useQuery({ queryKey: ["metrics"], queryFn: api.metrics });
   const canEdit = hasRole(user, "engineer");
   const open = (name: string | null) => {
@@ -469,7 +481,8 @@ export default function MetricsPage() {
       {creating && (
         <Card title="New metric">
           <MetricForm
-            onCancel={() => setCreating(false)}
+            table={forTable}
+            onCancel={() => open(null)}
             onSaved={(m) => {
               void refresh();
               open(m.name);

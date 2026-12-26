@@ -13,7 +13,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - **Metrics** (ADR-0096): define a number such as revenue once, with its calculation, rows and columns to split by. The new Metrics page shows
   it over time or split, with the SQL, and puts it on a dashboard, where it follows the definition. The assistant and connected apps use the
   same definition through `list_metrics` and `query_metric`. Connected apps can ask you to define or change one with `request_metric`.
-- **Suggest metrics** drafts metrics for a table from its columns and their descriptions. You pick one, check it and create it.
+- **Suggest metrics** drafts metrics for a table from its columns and their descriptions. You pick one, check it and create it. A table's
+  page lists its metrics.
 - **Alerts on metrics** (ADR-0097): set a limit on a value, or on its change from the period before. It is checked every day, and an alert is on
   your home page and in the menu, with a link that asks the assistant why.
 

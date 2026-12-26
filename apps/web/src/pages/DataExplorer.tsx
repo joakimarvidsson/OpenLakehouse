@@ -10,6 +10,7 @@ import { ColumnLineageCard } from "../components/ColumnLineageCard";
 import { FlowGraph } from "../components/FlowGraph";
 import { Icon } from "../components/Icon";
 import { ResultTable } from "../components/ResultTable";
+import { TableMetrics } from "../components/TableMetrics";
 import { TableUses } from "../components/TableUses";
 import {
   Card,
@@ -938,7 +939,12 @@ function TableView({ ns, table }: { ns: string; table: string }) {
       />
       <Tabs tabs={TABS} active={tab} onChange={setTab} testIdPrefix="table-tab" />
       <div role="tabpanel" aria-labelledby={`table-tab-${tab}`} className="tabpanel">
-        {tab === "overview" && <OverviewTab t={t} />}
+        {tab === "overview" && (
+          <div className="stack">
+            <OverviewTab t={t} />
+            {env === PROD && <TableMetrics ns={t.namespace} table={t.name} />}
+          </div>
+        )}
         {tab === "schema" && (
           <div className="stack">
             <SchemaTab t={t} />
