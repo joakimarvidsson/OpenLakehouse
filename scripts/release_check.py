@@ -45,9 +45,11 @@ def versions(root: Path = ROOT) -> dict[str, str]:
             found[str(path.relative_to(root))] = data["project"]["version"]
     pkg = root / "apps/web/package.json"
     found[str(pkg.relative_to(root))] = json.loads(pkg.read_text())["version"]
-    init = root / "apps/api/src/openlakehouse/__init__.py"
-    m = re.search(r'^__version__ = "([^"]+)"', init.read_text(), re.M)
-    found[str(init.relative_to(root))] = m.group(1) if m else "<missing>"
+    api = root / "apps/api/src/openlakehouse/__init__.py"
+    for init in sorted({api, *root.glob("*/*/src/*/__init__.py")}):
+        m = re.search(r'^__version__ = "([^"]+)"', init.read_text(), re.M)
+        if m or init == api:
+            found[str(init.relative_to(root))] = m.group(1) if m else "<missing>"
     return found
 
 

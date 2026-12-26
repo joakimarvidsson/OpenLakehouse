@@ -9,6 +9,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-25
+
 ### Added
 - History and undo for notebooks (ADR-0088): go back to before an editor session or another change, and restore deleted notebooks.
 - Projects in Git (ADR-0087): export the SQL models, dashboards and notebooks of a project as text files and import them again, in the web app under
@@ -16,6 +18,7 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ### Fixed
 - The schemas of SQL models (`mdl_…`) can be restricted too.
+- The Python SDK reports its own version again; it said 1.0.1 since that release.
 
 ## [1.7.0] - 2026-12-25
 
