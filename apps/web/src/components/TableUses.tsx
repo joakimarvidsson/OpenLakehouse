@@ -9,8 +9,9 @@ const KIND: Record<TableUse["kind"], string> = {
   dashboard: "Dashboard",
   saved_query: "Saved query",
   pipeline: "Pipeline",
+  metric: "Metric",
 };
-const TO: Record<Exclude<TableUse["kind"], "dashboard">, string> = {
+const TO: Record<Exclude<TableUse["kind"], "dashboard" | "metric">, string> = {
   model: "/transforms",
   saved_query: "/sql",
   pipeline: "/pipelines",
@@ -22,7 +23,17 @@ export function UseList({ uses }: { uses: TableUse[] }) {
     <ul className="query-list">
       {uses.map((u, i) => (
         <li key={i} data-testid="table-use">
-          <Link to={u.kind === "dashboard" ? `/dashboards/${encodeURIComponent(u.id ?? "")}` : TO[u.kind]}>{u.name}</Link>
+          <Link
+            to={
+              u.kind === "dashboard"
+                ? `/dashboards/${encodeURIComponent(u.id ?? "")}`
+                : u.kind === "metric"
+                  ? `/metrics?metric=${encodeURIComponent(u.name)}`
+                  : TO[u.kind]
+            }
+          >
+            {u.name}
+          </Link>
           <span className="query-meta">
             <span className="muted">
               {KIND[u.kind]}

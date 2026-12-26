@@ -104,6 +104,36 @@ def test_change_columns_and_go_back(page: Page, admin_password):  # ADR-0094
     expect(page.get_by_test_id("preview-table")).to_contain_text("kept")
 
 
+def test_define_a_metric_and_see_it_split(page: Page, admin_password):  # ADR-0096
+    login(page, ADMIN, admin_password)
+    table = "lakehouse.sbx_ui_metrics.orders"
+    with _api(admin_password) as api:
+        api.delete("/metric-definitions/ui_revenue")
+        assert api.post("/catalog/namespaces", json={"name": "sbx_ui_metrics"}).status_code in (201, 409)
+        for sql in (
+            f"DROP TABLE IF EXISTS {table}",
+            f"CREATE TABLE {table} AS SELECT * FROM (VALUES (DATE '2026-01-05', 'SE', 30.0::DOUBLE),"
+            " (DATE '2026-02-10', 'NO', 5.0)) t(day, country, amount)",
+        ):
+            r = api.post("/sql/execute", json={"sql": sql})
+            assert r.status_code == 200, r.text
+    page.get_by_test_id("nav-metrics").click()
+    page.get_by_test_id("metric-new").click()
+    page.get_by_test_id("metric-name").fill("ui_revenue")
+    page.get_by_test_id("metric-table").fill("sbx_ui_metrics.orders")
+    page.get_by_test_id("metric-expression").fill("sum(amount)")
+    page.get_by_test_id("metric-dimensions").get_by_label("country").check()
+    page.get_by_test_id("metric-time").select_option("day")
+    page.get_by_test_id("metric-save").click()
+    expect(page.get_by_test_id("metric-value")).to_contain_text("35")
+    page.get_by_test_id("metric-grain").select_option("month")
+    expect(page.get_by_test_id("dashboard-chart").locator("canvas")).to_be_visible()
+    page.get_by_test_id("metric-grain").select_option("")
+    page.get_by_test_id("metric-by").select_option("country")
+    page.get_by_test_id("metric-as-table").click()
+    expect(page.get_by_test_id("dashboard-chart")).to_contain_text("SE")
+
+
 def test_sql_editor(page: Page, admin_password):
     login(page, ADMIN, admin_password)
     page.get_by_test_id("nav-sql").click()

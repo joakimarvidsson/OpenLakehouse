@@ -328,13 +328,48 @@ export interface QualityIssue extends QualityCheck {
 
 /** Something that reads a table (ADR-0068). `columns` is null when it reads all of them or it is not known. */
 export interface TableUse {
-  kind: "model" | "dashboard" | "saved_query" | "pipeline";
+  kind: "model" | "dashboard" | "saved_query" | "pipeline" | "metric";
   name: string;
   columns: string[] | null;
   id?: string;
   project?: string | null;
   widget?: string;
   table?: string;
+}
+
+/** An aggregate over one table that people and assistants ask for by name (ADR-0096). */
+export interface MetricIn {
+  name: string;
+  description: string;
+  table: string;
+  expression: string;
+  filter: string;
+  time_column: string | null;
+  dimensions: string[];
+  unit: string;
+}
+
+export interface Metric extends MetricIn {
+  created_by: string;
+  created_at: string;
+  updated_by: string | null;
+  updated_at: string | null;
+}
+
+export type MetricGrain = "day" | "week" | "month" | "quarter" | "year";
+
+export interface MetricQuery {
+  by?: string[];
+  grain?: MetricGrain | null;
+  since?: string | null;
+  until?: string | null;
+}
+
+export interface MetricResult extends ResultSet {
+  metric: string;
+  unit: string;
+  sql: string;
+  truncated?: boolean;
 }
 
 export interface TableUsage {

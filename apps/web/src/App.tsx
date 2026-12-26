@@ -20,6 +20,7 @@ const TransformsPage = lazy(() => import("./pages/Transforms"));
 const ComputePage = lazy(() => import("./pages/Compute"));
 const SettingsPage = lazy(() => import("./pages/Settings"));
 const ModelsPage = lazy(() => import("./pages/Models"));
+const MetricsPage = lazy(() => import("./pages/Metrics"));
 const FeaturesPage = lazy(() => import("./pages/Features"));
 const DashboardsPage = lazy(() => import("./pages/Dashboards"));
 const OAuthAuthorizePage = lazy(() => import("./pages/OAuthAuthorize"));
@@ -84,6 +85,7 @@ export function App() {
         <Route path="connections" element={<Page><ConnectionsPage /></Page>} />
         <Route path="notebooks" element={<Page><NotebooksPage /></Page>} />
         <Route path="models" element={<Page><ModelsPage /></Page>} />
+        <Route path="metrics" element={<Page><MetricsPage /></Page>} />
         <Route path="features" element={<Page><FeaturesPage /></Page>} />
         <Route path="ml" element={<Navigate to="/models" replace />} />
         <Route path="dashboards" element={<Page><DashboardsPage /></Page>} />

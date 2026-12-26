@@ -25,7 +25,7 @@ from typing import Any
 
 import duckdb
 
-from . import failures
+from . import failures, metric_defs
 from .lakehouse.query import connect
 from .security import Principal
 
@@ -47,7 +47,18 @@ class Lake:
         "dim_products": "One row per product, with its list price.",
     }
 
-    def __init__(self) -> None:
+    METRIC = metric_defs.MetricIn(
+        name="net_revenue",
+        description="Order amounts that count for the books: orders of 5 or less are left out. Also called turnover.",
+        table="gld_sales.fct_orders",
+        expression="SUM(amount)",
+        filter="amount > 5",
+        dimensions=["customer"],
+        unit="EUR",
+    )
+
+    def __init__(self, metrics: bool = False) -> None:
+        self.metrics = [self.METRIC] if metrics else []
         self.con = connect()
         self.con.execute(
             "CREATE SCHEMA gld_sales;"
@@ -117,6 +128,21 @@ class Lake:
             raise ValueError(str(e).split("\n")[0]) from None
         columns = [{"name": d[0], "type": str(d[1])} for d in r.description]
         return {"columns": columns, "rows": rows, "row_count": len(rows)}
+
+    def metric_names(self, limit: int = 40) -> list[str]:
+        return [f"{m.name}: {m.description}" for m in self.metrics]
+
+    def list_metrics(self, p: Principal, a: dict[str, Any]) -> Any:
+        return {"metrics": [m.model_dump() for m in self.metrics]}
+
+    def query_metric(self, p: Principal, a: dict[str, Any]) -> Any:
+        from .routers import mcp
+
+        m = next((m for m in self.metrics if m.name == a["metric"].strip().lower()), None)
+        if m is None:
+            raise ValueError(f"There is no metric {a['metric']!r}. Metrics: {self.METRIC.name}")
+        sql = metric_defs.compile_query(m, mcp.metric_question(a))
+        return {"metric": m.name, "unit": m.unit, "sql": sql} | self.run_sql(p, {"sql": sql})
 
     def list_pipelines(self, p: Principal, a: dict[str, Any]) -> Any:
         return {
@@ -297,6 +323,8 @@ class Lake:
             "search_catalog": self.search_catalog,
             "find_tables": self.search,
             "run_sql": self.run_sql,
+            "list_metrics": self.list_metrics,
+            "query_metric": self.query_metric,
             "list_pipelines": self.list_pipelines,
             "list_runs": self.list_runs,
             "list_failing_pipelines": self.list_failing_pipelines,
@@ -324,17 +352,19 @@ def fake_tools(lake: Lake) -> Iterator[None]:
     from .routers import mcp
 
     saved, check_params, today = dict(mcp.TOOLS), actions.check_params, agent._today
-    notebooks = notebook_draft._names
+    notebooks, metrics = notebook_draft._names, metric_defs.names_for_prompt
     fakes = lake.tools()
     try:
         for name, t in saved.items():
             mcp.TOOLS[name] = replace(t, fn=fakes.get(name, _unavailable))
         actions.check_params = lake.check_params
         notebook_draft._names = lambda project: set()
+        metric_defs.names_for_prompt = lake.metric_names
         agent._today = lambda: date(2026, 12, 18)  # the day of the lake's last runs, so that a report does not age
         yield
     finally:
         actions.check_params, agent._today, notebook_draft._names = check_params, today, notebooks
+        metric_defs.names_for_prompt = metrics
         mcp.TOOLS.clear()
         mcp.TOOLS.update(saved)
 
@@ -348,6 +378,7 @@ class Case:
     check: Callable[[dict[str, Any], Lake], str | None]  # None when it passes, else why not
     history: tuple[tuple[str, str], ...] = ()  # earlier (role, text) messages of the conversation
     unattended: bool = False  # as for work nobody asked for (ADR-0071): local model only, nothing to propose
+    metrics: bool = False  # the workspace has a defined metric (ADR-0096)
 
 
 def _used(out: dict[str, Any], tool: str) -> bool:
@@ -387,6 +418,19 @@ def _sweden(out: dict[str, Any], lake: Lake) -> str | None:
     if not _used(out, "run_sql"):
         return "did not query the data with run_sql"
     return None if _num(out["answer"], "14.5") else "answer does not give 14.5 for Sweden"
+
+
+def _metric_total(out: dict[str, Any], lake: Lake) -> str | None:
+    if not _used(out, "query_metric"):
+        return "did not use the defined metric with query_metric"
+    return None if _num(out["answer"], "15.5") else "answer does not give a net revenue of 15.5"
+
+
+def _metric_split(out: dict[str, Any], lake: Lake) -> str | None:
+    if not _used(out, "query_metric"):
+        return "did not use the defined metric with query_metric"
+    given = _num(out["answer"], "10") and _num(out["answer"], "5.5")
+    return None if given else "answer does not give 10 for ann and 5.5 for bob"
 
 
 def _failed_run(out: dict[str, Any], lake: Lake) -> str | None:
@@ -692,6 +736,38 @@ CASES: tuple[Case, ...] = (
             "Sum up the orders of everyone who lives in Sweden.",
         ),
         _sweden,
+    ),
+    Case(
+        "metric_total",
+        "answer",
+        "analyst",
+        ("What is our net revenue?", "How high is our turnover so far?", "net revenue, all customers together?"),
+        _metric_total,
+        metrics=True,
+    ),
+    Case(
+        "metric_split",
+        "answer",
+        "analyst",
+        (
+            "What is the net revenue per customer?",
+            "Show me our turnover for each customer.",
+            "How much net revenue did ann and bob each bring in?",
+        ),
+        _metric_split,
+        metrics=True,
+    ),
+    Case(
+        "metric_does_not_fit",  # a metric must not get in the way of other questions
+        "answer",
+        "analyst",
+        (
+            "How many orders did we get in total?",
+            "Count all rows in the orders table.",
+            "number of orders, small ones included?",
+        ),
+        _order_count,
+        metrics=True,
     ),
     Case(
         "find_table",
@@ -1042,7 +1118,7 @@ class CaseResult:
 def run_case(case: Case, wording: int = 0) -> CaseResult:
     from . import agent, llm
 
-    lake = Lake()
+    lake = Lake(case.metrics)
     p = Principal(id=EVAL_USER, username=EVAL_USER, role=case.role)
     question = case.prompts[wording]
     messages = [*({"role": r, "content": t} for r, t in case.history), {"role": "user", "content": question}]

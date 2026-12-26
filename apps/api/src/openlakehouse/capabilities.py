@@ -77,6 +77,13 @@ CAPABILITIES: list[dict[str, Any]] = [
         "Full profile: every stored OpenLineage event is also POSTed to Marquez (OLH_OPENLINEAGE_URL); "
         "export failures are logged on the run and never fail it",
     ),
+    _c(
+        "sql",
+        "Metrics defined once, for people, the assistant and connected apps",
+        "implemented",
+        "M9",
+        "One aggregate over one table, asked for by dimension, time step and period (ADR-0096); not in dashboards yet",
+    ),
     _c("explorer", "Data quality results (Pandera contracts + built-in checks)", "implemented", "M2"),
     _c("pipelines", "Pipeline runs, steps, logs, history", "implemented", "M1"),
     _c("pipelines", "Incremental processing with watermarks", "implemented", "M1"),

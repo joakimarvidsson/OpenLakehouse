@@ -73,6 +73,11 @@ Tokens authenticate like a bearer session: `Authorization: Bearer olh_<id>_<secr
 - `GET /catalog/tables/{ns}/{table}/lineage` → `LineageGraph`
 - `GET /catalog/tables/{ns}/{table}/column-lineage?column=` → `{table, column, upstream:[ColumnEdge], downstream:[ColumnEdge], unread_models:[]}`,
   `ColumnEdge = {from_table, from_column|null, to_table, to_column, model, project, expression}` or, for a pipeline, `{..., pipeline}` (ADR-0095)
+- `GET|POST /metric-definitions`, `PUT|DELETE /metric-definitions/{name}`: `Metric = {name, description, table, expression, filter, time_column|null,
+  dimensions:[], unit, created_by, created_at, updated_by, updated_at}`. Engineers define, everyone reads. 422 says why a definition does not work (ADR-0096)
+- `POST /metric-definitions/{name}/query` (analyst) `{by?:[], grain?:day|week|month|quarter|year, since?, until?, filters?:[{column, op, value}], limit?}` →
+  `{metric, unit, description, sql, columns, rows, ...}`; 400 when the question does not fit the definition
+- `GET /metric-definitions/{name}/versions`, `POST .../versions/{id}/restore`, `GET /metric-definitions/deleted` (engineer)
 - `GET /catalog/tables/{ns}/{table}/maintenance?limit=20` (viewer+) → `{table, snapshot_count, oldest_snapshot_ms, data_files,
   delete_files, total_size_bytes, avg_file_size_bytes, records, refs:[{name, snapshot_id, type:"branch"|"tag"}],
   metadata_log_entries, last_maintenance:History|null, history:[History], orphan_min_age_s, pipeline:"table_maintenance",

@@ -24,13 +24,13 @@ from typing import Any
 import sqlglot
 from sqlglot import exp
 
-from . import drafts, grounding, llm, notebook_draft
+from . import drafts, grounding, llm, metric_defs, notebook_draft
 from .config import get_settings
 from .routers import mcp
 from .security import Principal
 
 RESULT_CHARS = 6000  # per tool result in the model's context
-ROW_TOOLS = {"run_sql", "preview_table", "profile_table"}  # results hold table values: local model only
+ROW_TOOLS = {"run_sql", "query_metric", "preview_table", "profile_table"}  # results hold table values: local model only
 
 SYSTEM = """You are the OpenLakehouse workspace agent. You help a user (role: {role}) explore and understand the
 lakehouse: Iceberg tables in namespaces by medallion layer (brz_ bronze, slv_ silver, gld_ gold, plt_ platform,
@@ -452,13 +452,21 @@ def memories_of(user_id: str) -> list[str]:
 
 # For coding agents that work on files (ADR-0090). The assistant has list_models, get_dashboard and its proposals.
 NOT_OFFERED = {"get_project_files", "column_lineage"}
+# Offered once a metric exists (ADR-0096), so that a workspace without any keeps its shorter prompt.
+METRIC_TOOLS = {"list_metrics", "query_metric"}
+METRICS_HEADER = """
+This workspace defined these metrics. When a question asks for one of them, also under another name, call query_metric
+with it instead of writing SQL, and name the metric in your answer. For anything they do not cover, use run_sql.
+{metrics}
+"""
 
 
 def tool_specs(p: Principal) -> list[dict[str, Any]]:
+    hidden = NOT_OFFERED if metric_defs.names_for_prompt(1) else NOT_OFFERED | METRIC_TOOLS
     specs = [
         {"type": "function", "function": {"name": t.name, "description": t.description, "parameters": t.input_schema}}
         for t in mcp.visible_tools(p)
-        if t.name not in NOT_OFFERED
+        if t.name not in hidden
     ]
     specs.append(PROPOSE_QUERY)
     specs.append(PROPOSE_MEMORY)
@@ -791,6 +799,8 @@ def _system(p: Principal, tools: list[dict[str, Any]]) -> str:
     if not p.has_role("engineer") and "propose_query" not in missing:  # not for unattended work
         kept.append(NO_ENGINEER.format(role=p.role))
     system = "\n- ".join([intro, *kept]).rstrip() + "\n"
+    if "query_metric" not in missing:
+        system += METRICS_HEADER.format(metrics="\n".join(f"- {m}" for m in metric_defs.names_for_prompt()))
     today = _today()
     system += f"\nToday is {today:%A}, {today.isoformat()} (UTC).\n"  # last, so that what comes before stays the same
     notes = memories_of(p.id)

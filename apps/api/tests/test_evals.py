@@ -163,6 +163,18 @@ GOOD = {
         ),
         {"content": "I proposed the fix."},
     ],
+    "metric_total": [
+        call("query_metric", {"metric": "net_revenue"}),
+        {"content": "Net revenue is 15.5 EUR."},
+    ],
+    "metric_split": [
+        call("query_metric", {"metric": "net_revenue", "by": ["customer"]}),
+        {"content": "Net revenue: ann 10 EUR, bob 5.5 EUR."},
+    ],
+    "metric_does_not_fit": [
+        call("run_sql", {"sql": "SELECT count(*) FROM lakehouse.gld_sales.fct_orders"}),
+        {"content": "There are 3 orders."},
+    ],
     "explain_failure": [
         call("get_run", {"run_id": "run-42"}),
         {"content": "It selects amount_usd, which does not exist. Check the source table first."},
@@ -264,6 +276,18 @@ def model(control_db, monkeypatch):
     get_settings.cache_clear()
     yield m
     get_settings.cache_clear()
+
+
+def test_only_the_metric_cases_have_a_metric(model):
+    from openlakehouse import evals, metric_defs
+
+    real = metric_defs.names_for_prompt
+    for case in ("order_count", "metric_does_not_fit"):
+        model.script.extend(GOOD[case])
+    evals.run_suite(["order_count", "metric_does_not_fit"])
+    without, _, given, _ = [{t["function"]["name"] for t in r["tools"]} for r in model.requests]
+    assert given - without == {"list_metrics", "query_metric"}
+    assert metric_defs.names_for_prompt is real
 
 
 def test_a_good_agent_passes_every_case(model):

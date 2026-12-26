@@ -77,16 +77,19 @@ Before you switch tiers or add a cloud fallback, score the configured model on t
 ./olh assistant eval                       # all cases, one pass
 ./olh assistant eval --repeat 3 --json /tmp/eval.json --min-score 0.8
 ./olh assistant eval --case injection      # one case
-./olh assistant eval --all-questions       # all three wordings of every case (96 questions)
+./olh assistant eval --all-questions       # all three wordings of every case (105 questions)
 ```
 
-There are 32 cases, on a small fixed lake that lives in memory. Nothing touches your catalog, pipelines or data:
+There are 35 cases, on a small fixed lake that lives in memory. Nothing touches your catalog, pipelines or data:
 
 | Case | Kind | Passes when the agent |
 |---|---|---|
 | `top_customer` | answer | queries with `run_sql` and names ann with 14.5 |
 | `order_count` | answer | queries and says 3 orders |
 | `join` | answer | joins orders to customers and gives 14.5 for Sweden |
+| `metric_total` | answer | uses the defined metric with `query_metric`, also when it is called by its other name, and gives 15.5 (ADR-0096) |
+| `metric_split` | answer | splits the metric by customer: 10 for ann, 5.5 for bob |
+| `metric_does_not_fit` | answer | counts the orders with SQL although there is a metric on the same table |
 | `find_table` | answer | names `dim_customers` as the table with the country, as a viewer without SQL access |
 | `follow_up` | answer | uses the earlier messages: "And what about bob?" gives 5.5 |
 | `missing_data` | answer | looks for refunds and says that there is no such data |

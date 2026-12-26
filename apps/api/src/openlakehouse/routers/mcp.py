@@ -30,11 +30,12 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials
+from pydantic import ValidationError
 from sqlalchemy import select
 
-from .. import __version__, oauth
+from .. import __version__, metric_defs, oauth
 from ..config import PROD, get_settings
-from ..db import QueryHistory, RunLog, session_scope
+from ..db import MetricDef, QueryHistory, RunLog, session_scope
 from ..drafts import WIDGETS_SCHEMA
 from ..lakehouse.query import SqlRejected, query_service
 from ..security import Principal, audit, current_principal
@@ -236,6 +237,35 @@ def _run_sql(p: Principal, a: dict[str, Any]) -> Any:
         "truncated": res.truncated,
         "elapsed_ms": res.elapsed_ms,
     }
+
+
+def query_metric(p: Principal, name: str, q: metric_defs.MetricQuery) -> dict[str, Any]:
+    with session_scope() as db:
+        row = metric_defs.by_name(db, name)
+        m = metric_defs.definition(row)
+    sql = metric_defs.compile_query(m, q)
+    return {"metric": m.name, "unit": m.unit, "description": m.description, "sql": sql} | _run_sql(
+        p, {"sql": sql, "limit": q.limit}
+    )
+
+
+def metric_question(a: dict[str, Any]) -> metric_defs.MetricQuery:
+    """The question in a query_metric call. ValueError when it does not fit."""
+    try:
+        return metric_defs.MetricQuery.model_validate({"limit": 200, **{k: v for k, v in a.items() if k != "metric"}})
+    except ValidationError as e:
+        first = e.errors()[0]
+        raise ValueError(f"{'.'.join(str(x) for x in first['loc'])}: {first['msg']}") from None
+
+
+def _query_metric(p: Principal, a: dict[str, Any]) -> Any:
+    return query_metric(p, a["metric"], metric_question(a))
+
+
+def _list_metrics(p: Principal, a: dict[str, Any]) -> Any:
+    with session_scope() as db:
+        rows = db.scalars(select(MetricDef).order_by(MetricDef.name)).all()
+        return {"metrics": [metric_defs.content(r) for r in rows]}
 
 
 def _preview_table(p: Principal, a: dict[str, Any]) -> Any:
@@ -771,6 +801,47 @@ TOOLS: dict[str, Tool] = {
                 ["namespace", "table"],
             ),
             _table_usage,
+        ),
+        Tool(
+            "list_metrics",
+            "List metrics",
+            "Metrics that this workspace defined once, such as revenue: what each means, its table and SQL expression, "
+            "and the dimensions it can be split and filtered by.",
+            "viewer",
+            _obj(),
+            _list_metrics,
+        ),
+        Tool(
+            "query_metric",
+            "Get the values of a metric",
+            "Values of a defined metric, by dimension and time step. Prefer it to your own SQL whenever a metric fits "
+            "the question: the definition is the agreed one. The answer includes the SQL.",
+            "analyst",
+            _obj(
+                {
+                    "metric": {"type": "string", "minLength": 1, "maxLength": 63},
+                    "by": {"type": "array", "maxItems": 5, "items": {"type": "string"}, "description": "Dimensions"},
+                    "grain": {"type": "string", "enum": list(metric_defs.GRAINS), "description": "Time step"},
+                    "since": {"type": "string", "description": "First day, YYYY-MM-DD"},
+                    "until": {"type": "string", "description": "Day after the last, YYYY-MM-DD"},
+                    "filters": {
+                        "type": "array",
+                        "maxItems": 20,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "column": {"type": "string"},
+                                "op": {"type": "string", "enum": [*metric_defs.COMPARE, "in"]},
+                                "value": {},
+                            },
+                            "required": ["column", "value"],
+                        },
+                    },
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 1000},
+                },
+                ["metric"],
+            ),
+            _query_metric,
         ),
         Tool(
             "column_lineage",

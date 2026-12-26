@@ -14,8 +14,9 @@ from sqlalchemy.orm import Session
 from sqlglot import exp
 from sqlglot.optimizer.scope import Scope, traverse_scope
 
+from . import metric_defs
 from . import transform as tf
-from .db import Dashboard, LineageEdge, Project, SavedQuery, SqlModel
+from .db import Dashboard, LineageEdge, MetricDef, Project, SavedQuery, SqlModel
 from .lakehouse.query import CATALOG_ALIAS
 from .security import Principal
 
@@ -124,6 +125,10 @@ def table_usage(
                     {"kind": "dashboard", "name": d.name, "id": d.id, "project": d.project, "widget": w.title}
                     | {"columns": cols}
                 )
+    for m in db.scalars(select(MetricDef).where(MetricDef.table_name == ident).order_by(MetricDef.name)):
+        reads, cols = columns_used(metric_defs.everything(m), ident, columns)
+        if reads:
+            out.append({"kind": "metric", "name": m.name, "columns": cols})
     if p.has_role("analyst"):  # saved queries are for people who may run SQL
         for q in saved.values():
             reads, cols = columns_used(q.sql, ident, columns)

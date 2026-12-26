@@ -52,6 +52,10 @@ import type {
   MlPromoteResult,
   MlStatus,
   MlUiSession,
+  Metric,
+  MetricIn,
+  MetricQuery,
+  MetricResult,
   NotebookDetail,
   NotebookFile,
   NotebookRunResult,
@@ -288,6 +292,16 @@ export const api = {
     request<Run>(`/projects/${enc(project)}/models/build`, { method: "POST", body }),
 
   featureViews: () => request<FeatureView[]>("/features/views"),
+  metrics: () => request<Metric[]>("/metric-definitions"),
+  createMetric: (body: MetricIn) => request<Metric>("/metric-definitions", { method: "POST", body }),
+  updateMetric: (body: MetricIn) => request<Metric>(`/metric-definitions/${enc(body.name)}`, { method: "PUT", body }),
+  deleteMetric: (name: string) => request<void>(`/metric-definitions/${enc(name)}`, { method: "DELETE" }),
+  queryMetric: (name: string, body: MetricQuery) =>
+    request<MetricResult>(`/metric-definitions/${enc(name)}/query`, { method: "POST", body }),
+  metricVersions: (name: string) => request<AssetVersion[]>(`/metric-definitions/${enc(name)}/versions`),
+  restoreMetric: (name: string, version: string) =>
+    request<Metric>(`/metric-definitions/${enc(name)}/versions/${enc(version)}/restore`, { method: "POST" }),
+  deletedMetrics: () => request<DeletedAsset[]>("/metric-definitions/deleted"),
   createFeatureView: (body: FeatureViewIn) => request<FeatureView>("/features/views", { method: "POST", body }),
   deleteFeatureView: (name: string) => request<void>(`/features/views/${enc(name)}`, { method: "DELETE" }),
   trainingSets: () => request<TrainingSet[]>("/features/training-sets"),

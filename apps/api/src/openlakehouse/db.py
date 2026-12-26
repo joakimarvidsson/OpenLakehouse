@@ -625,6 +625,25 @@ class SqlModel(Base):
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class MetricDef(Base):
+    """A metric that is defined once and asked for by name (ADR-0096)."""
+
+    __tablename__ = "metric_defs"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(63), unique=True)
+    description: Mapped[str] = mapped_column(Text, default="")
+    table_name: Mapped[str] = mapped_column(String(130))
+    expression: Mapped[str] = mapped_column(Text)
+    filter: Mapped[str] = mapped_column(Text, default="")
+    time_column: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    dimensions: Mapped[list[str]] = mapped_column(JSON, default=list)
+    unit: Mapped[str] = mapped_column(String(32), default="")
+    created_by: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class RestrictedSchema(Base):
     """A schema whose tables only engineers and admins can read (ADR-0086), in every environment."""
 
@@ -643,7 +662,7 @@ class AssetVersion(Base):
     __tablename__ = "asset_versions"
     __table_args__ = (Index("ix_asset_versions_asset", "kind", "asset", "changed_at"),)
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
-    kind: Mapped[str] = mapped_column(String(16))  # model | dashboard | notebook
+    kind: Mapped[str] = mapped_column(String(16))  # model | dashboard | notebook | metric
     asset: Mapped[str] = mapped_column(String(128))
     content: Mapped[dict[str, Any]] = mapped_column(JSON)
     written_by: Mapped[str] = mapped_column(String(64))
