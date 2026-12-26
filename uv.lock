@@ -33,6 +33,7 @@ members = [
     "openlakehouse-countries",
     "openlakehouse-crypto",
     "openlakehouse-debt",
+    "openlakehouse-europe",
     "openlakehouse-filings",
     "openlakehouse-markets",
     "openlakehouse-ml",
@@ -2658,6 +2659,21 @@ requires-dist = [
 ]
 
 [[package]]
+name = "openlakehouse-europe"
+version = "1.22.0"
+source = { editable = "domains/europe" }
+dependencies = [
+    { name = "httpx" },
+    { name = "openlakehouse-api" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = "==0.29.0" },
+    { name = "openlakehouse-api", editable = "apps/api" },
+]
+
+[[package]]
 name = "openlakehouse-filings"
 version = "1.22.0"
 source = { editable = "domains/filings" }
@@ -2856,6 +2872,7 @@ dev = [
     { name = "openlakehouse-countries" },
     { name = "openlakehouse-crypto" },
     { name = "openlakehouse-debt" },
+    { name = "openlakehouse-europe" },
     { name = "openlakehouse-filings" },
     { name = "openlakehouse-markets" },
     { name = "openlakehouse-ml" },
@@ -2883,6 +2900,7 @@ dev = [
     { name = "openlakehouse-countries", editable = "domains/countries" },
     { name = "openlakehouse-crypto", editable = "domains/crypto" },
     { name = "openlakehouse-debt", editable = "domains/debt" },
+    { name = "openlakehouse-europe", editable = "domains/europe" },
     { name = "openlakehouse-filings", editable = "domains/filings" },
     { name = "openlakehouse-markets", editable = "domains/markets" },
     { name = "openlakehouse-ml", editable = "packages/ml" },

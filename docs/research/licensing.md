@@ -166,6 +166,13 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - The World Bank's metadata names the licence of each figure. Military spending has the terms of SIPRI, so we left it out.
 - No new dependency: `openlakehouse-countries` uses `openlakehouse-api` and `httpx`, already in use.
 
+### European economies (2026-12-26, ADR-0132)
+- Eurostat, tables `prc_hicp_minr`, `une_rt_m`, `irt_lt_mcby_m` and `sts_inpr_m`. [Eurostat's terms](https://ec.europa.eu/eurostat/help/copyright-notice): free for commercial
+  and other use when the source is named and changes are stated, but not the data of countries outside the EU, EFTA and the candidates. The pipeline leaves those out, and the
+  table comments name the source and say what is calculated. The months since January 2023 are in the repository for tests (`infra/compose/fixtures/eurostat_europe.zip`,
+  values unchanged, without those countries).
+- No new dependency: `openlakehouse-europe` uses `openlakehouse-api` and `httpx`, already in use.
+
 ### US national debt (2026-12-26, ADR-0127)
 - Debt to the Penny, Monthly Statement of the Public Debt, Average Interest Rates on US Treasury Securities and Interest Expense on the Public Debt Outstanding (ADR-0131), US Department of the Treasury. The pipeline downloads them;
   the rows since 2024 are in the repository for tests (`infra/compose/fixtures/us_debt.zip`, values unchanged). Work of the US government has no copyright in the United

@@ -21,6 +21,7 @@ COPY domains/commodities/pyproject.toml domains/commodities/pyproject.toml
 COPY domains/agriculture/pyproject.toml domains/agriculture/pyproject.toml
 COPY domains/yields/pyproject.toml domains/yields/pyproject.toml
 COPY domains/debt/pyproject.toml domains/debt/pyproject.toml
+COPY domains/europe/pyproject.toml domains/europe/pyproject.toml
 COPY domains/countries/pyproject.toml domains/countries/pyproject.toml
 COPY packages/sdk-python/pyproject.toml packages/sdk-python/pyproject.toml
 COPY packages/connectors/pyproject.toml packages/connectors/pyproject.toml
@@ -38,6 +39,7 @@ COPY domains/commodities/src domains/commodities/src
 COPY domains/agriculture/src domains/agriculture/src
 COPY domains/yields/src domains/yields/src
 COPY domains/debt/src domains/debt/src
+COPY domains/europe/src domains/europe/src
 COPY domains/countries/src domains/countries/src
 COPY packages/sdk-python/src packages/sdk-python/src
 COPY packages/connectors/src packages/connectors/src
@@ -53,6 +55,7 @@ RUN uv sync --frozen --no-dev --no-editable --package openlakehouse-api --packag
       --package openlakehouse-agriculture \
       --package openlakehouse-yields \
       --package openlakehouse-debt \
+      --package openlakehouse-europe \
       --package openlakehouse-countries \
       --package openlakehouse-sdk --package openlakehouse-connectors --package openlakehouse-orchestration-dagster \
       --package openlakehouse-ml \

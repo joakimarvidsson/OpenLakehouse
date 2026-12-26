@@ -1,0 +1,23 @@
+[project]
+name = "openlakehouse-europe"
+version = "1.22.0"
+description = "OpenLakehouse domain plugin: monthly figures of European economies from Eurostat"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+dependencies = [
+  "openlakehouse-api",
+  "httpx==0.29.0",
+]
+
+[project.entry-points."openlakehouse.pipelines"]
+europe_medallion = "openlakehouse_europe.pipeline:pipeline"
+
+[build-system]
+requires = ["hatchling==1.32.4"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/openlakehouse_europe"]
+
+[tool.uv.sources]
+openlakehouse-api = { workspace = true }

@@ -134,6 +134,8 @@ class Settings(BaseSettings):
     world_bank_url: str = "https://api.worldbank.org/v2"
     # What the US government owes, from the US Treasury (ADR-0127). The pipeline adds the name of each table.
     debt_url: str = "https://api.fiscaldata.treasury.gov/services/api/fiscal_service"
+    # Monthly figures of European economies from Eurostat (ADR-0132). The pipeline adds the name of each table.
+    eurostat_url: str = "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data"
     # Yield curves of the euro area from the ECB (ADR-0126). The pipeline adds the series and the days.
     euro_yields_url: str = "https://data-api.ecb.europa.eu/service/data/YC"
     # Daily interest rates of the US Treasury (ADR-0123). The pipeline adds the year and the kind of rate.

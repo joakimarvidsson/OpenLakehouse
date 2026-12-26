@@ -530,6 +530,7 @@ _DEBT = (
     "FROM lakehouse.gld_debt.fct_security_month f JOIN lakehouse.gld_debt.dim_security d USING (security_key) "
     "WHERE year(f.month_end) >= $from_year"
 )
+_EUROPE = "FROM lakehouse.gld_europe.fct_country_month f JOIN lakehouse.gld_europe.dim_country c USING (country_code) "
 _FARM = (
     "FROM lakehouse.gld_agriculture.fct_product_country_year f "
     "JOIN lakehouse.gld_agriculture.dim_product p USING (product_code) "
@@ -878,6 +879,73 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "ORDER BY f.total_usd DESC",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 17, "w": 12, "h": 5},
+            },
+        ],
+    },
+    "european-economies": {
+        "title": "European economies",
+        "pipeline": "europe_medallion",
+        "description": "Prices, jobs, interest and industry of European countries by month, from Eurostat (needs the "
+        "europe_medallion pipeline).",
+        "parameters": [
+            {"name": "from_year", "type": "integer", "label": "From year", "default": 2015},
+        ],
+        "widgets": [
+            {
+                "title": "Inflation in the euro area (% in a year)",
+                "sql": "SELECT arg_max(inflation_pct, month) AS percent FROM lakehouse.gld_europe.fct_country_month "
+                "WHERE country_code = 'EMU' AND inflation_pct IS NOT NULL",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 0, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Unemployment in the euro area (%)",
+                "sql": "SELECT arg_max(unemployment_pct, month) AS percent FROM lakehouse.gld_europe.fct_country_month "
+                "WHERE country_code = 'EMU' AND unemployment_pct IS NOT NULL",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 4, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Industry in the euro area (% in a year)",
+                "sql": "SELECT arg_max(industrial_growth_1y_pct, month) AS percent "
+                "FROM lakehouse.gld_europe.fct_country_month "
+                "WHERE country_code = 'EMU' AND industrial_growth_1y_pct IS NOT NULL",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 8, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Prices in the euro area (% in a year)",
+                "sql": "SELECT month, inflation_pct, core_inflation_pct, energy_inflation_pct, food_inflation_pct "
+                "FROM lakehouse.gld_europe.fct_country_month WHERE country_code = 'EMU' "
+                "AND inflation_pct IS NOT NULL AND year(month) >= $from_year ORDER BY 1",
+                "chart": {
+                    "type": "line",
+                    "x": "month",
+                    "y": ["inflation_pct", "core_inflation_pct", "energy_inflation_pct", "food_inflation_pct"],
+                },
+                "position": {"x": 0, "y": 2, "w": 12, "h": 5},
+            },
+            {
+                "title": "Inflation by EU country now (% in a year)",
+                "sql": f"SELECT c.country_name, arg_max(f.inflation_pct, f.month) AS percent {_EUROPE} "
+                "WHERE c.status = 'EU member' AND f.inflation_pct IS NOT NULL GROUP BY 1 ORDER BY 2 DESC",
+                "chart": {"type": "bar", "x": "country_name", "y": ["percent"]},
+                "position": {"x": 0, "y": 7, "w": 6, "h": 5},
+            },
+            {
+                "title": "Unemployment by EU country now (%)",
+                "sql": f"SELECT c.country_name, arg_max(f.unemployment_pct, f.month) AS percent {_EUROPE} "
+                "WHERE c.status = 'EU member' AND f.unemployment_pct IS NOT NULL GROUP BY 1 ORDER BY 2 DESC",
+                "chart": {"type": "bar", "x": "country_name", "y": ["percent"]},
+                "position": {"x": 6, "y": 7, "w": 6, "h": 5},
+            },
+            {
+                "title": "What governments pay for about 10 years (% a year)",
+                "sql": f"SELECT f.month, c.country_name, f.bond_yield_pct {_EUROPE} "
+                "WHERE f.country_code IN ('DEU', 'FRA', 'ITA', 'ESP', 'GRC') AND f.bond_yield_pct IS NOT NULL "
+                "AND year(f.month) >= $from_year ORDER BY 1, 2",
+                "chart": {"type": "line", "x": "month", "y": ["bond_yield_pct"], "series": "country_name"},
+                "position": {"x": 0, "y": 12, "w": 12, "h": 5},
             },
         ],
     },
