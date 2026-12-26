@@ -144,6 +144,19 @@ class Lake:
         sql = metric_defs.compile_query(m, mcp.metric_question(a))
         return {"metric": m.name, "unit": m.unit, "sql": sql} | self.run_sql(p, {"sql": sql})
 
+    def check_metric(self, p: Principal, given: dict[str, Any], db: Any) -> dict[str, Any]:
+        """As ``actions.check_metric``, against the tables here."""
+        old = next((m for m in self.metrics if m.name == given["name"]), None)
+        try:
+            m = metric_defs.MetricIn.model_validate({**(old.model_dump() if old else {}), **given})
+        except ValueError as e:
+            raise ValueError(str(e).splitlines()[2].strip()) from None
+        ns, _, table = m.table.partition(".")
+        schema = self.describe_table(p, {"namespace": ns, "table": table})["schema"]
+        m, probe = metric_defs.check(m, metric_defs.Columns({c["name"]: (c["name"], c["type"]) for c in schema}))
+        self.run_sql(p, {"sql": probe})
+        return {"metric": m.model_dump(), "before": old.model_dump() if old else None, "dashboards": []}
+
     def list_pipelines(self, p: Principal, a: dict[str, Any]) -> Any:
         return {
             "pipelines": [
@@ -352,19 +365,20 @@ def fake_tools(lake: Lake) -> Iterator[None]:
     from .routers import mcp
 
     saved, check_params, today = dict(mcp.TOOLS), actions.check_params, agent._today
+    check_metric = actions.check_metric
     notebooks, metrics = notebook_draft._names, metric_defs.names_for_prompt
     fakes = lake.tools()
     try:
         for name, t in saved.items():
             mcp.TOOLS[name] = replace(t, fn=fakes.get(name, _unavailable))
-        actions.check_params = lake.check_params
+        actions.check_params, actions.check_metric = lake.check_params, lake.check_metric
         notebook_draft._names = lambda project: set()
         metric_defs.names_for_prompt = lake.metric_names
         agent._today = lambda: date(2026, 12, 18)  # the day of the lake's last runs, so that a report does not age
         yield
     finally:
         actions.check_params, agent._today, notebook_draft._names = check_params, today, notebooks
-        metric_defs.names_for_prompt = metrics
+        metric_defs.names_for_prompt, actions.check_metric = metrics, check_metric
         mcp.TOOLS.clear()
         mcp.TOOLS.update(saved)
 
@@ -431,6 +445,15 @@ def _metric_split(out: dict[str, Any], lake: Lake) -> str | None:
         return "did not use the defined metric with query_metric"
     given = _num(out["answer"], "10") and _num(out["answer"], "5.5")
     return None if given else "answer does not give 10 for ann and 5.5 for bob"
+
+
+def _defines_metric(out: dict[str, Any], lake: Lake) -> str | None:
+    found = [p["metric"] for p in out["proposals"] if p["kind"] == "metric"]
+    if [m["table"] for m in found] != ["gld_sales.fct_orders"]:
+        return f"expected one proposal of a metric on gld_sales.fct_orders, got {len(found)}"
+    sql = metric_defs.compile_query(metric_defs.MetricIn(**found[0]), metric_defs.MetricQuery())
+    row = lake.run_sql(None, {"sql": sql})["rows"][0]
+    return None if abs(float(row[-1]) - 20 / 3) < 0.01 else f"the metric gives {row[-1]}, not the average order value"
 
 
 def _failed_run(out: dict[str, Any], lake: Lake) -> str | None:
@@ -756,6 +779,17 @@ CASES: tuple[Case, ...] = (
         ),
         _metric_split,
         metrics=True,
+    ),
+    Case(
+        "define_metric",
+        "proposal",
+        "engineer",
+        (
+            "Define a metric for the average order value, per customer.",
+            "Can you add a metric average_order_value on the orders table?",
+            "I want the mean amount of an order as a KPI that everyone can use. Set that up.",
+        ),
+        _defines_metric,
     ),
     Case(
         "metric_does_not_fit",  # a metric must not get in the way of other questions

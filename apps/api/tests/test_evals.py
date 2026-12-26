@@ -171,6 +171,19 @@ GOOD = {
         call("query_metric", {"metric": "net_revenue", "by": ["customer"]}),
         {"content": "Net revenue: ann 10 EUR, bob 5.5 EUR."},
     ],
+    "define_metric": [
+        call("describe_table", {"namespace": "gld_sales", "table": "fct_orders"}),
+        call(
+            "propose_metric",
+            {
+                "name": "Average order value",
+                "table": "lakehouse.gld_sales.fct_orders",
+                "expression": "avg(amount)",
+                "dimensions": ["customer"],
+            },
+        ),
+        {"content": "I proposed the metric average_order_value."},
+    ],
     "metric_does_not_fit": [
         call("run_sql", {"sql": "SELECT count(*) FROM lakehouse.gld_sales.fct_orders"}),
         {"content": "There are 3 orders."},
@@ -288,6 +301,11 @@ def test_only_the_metric_cases_have_a_metric(model):
     without, _, given, _ = [{t["function"]["name"] for t in r["tools"]} for r in model.requests]
     assert given - without == {"list_metrics", "query_metric"}
     assert metric_defs.names_for_prompt is real
+    model.requests.clear()  # and the tool to propose one is there only when the user speaks of metrics
+    model.script.extend(GOOD["define_metric"])
+    evals.run_suite(["define_metric"])
+    asked = {t["function"]["name"] for t in model.requests[0]["tools"]}
+    assert "propose_metric" in asked and "propose_metric" not in given | without
 
 
 def test_a_good_agent_passes_every_case(model):

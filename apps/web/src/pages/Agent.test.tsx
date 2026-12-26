@@ -418,6 +418,18 @@ describe("Assistant (workspace agent)", () => {
       body: { columns: { amount: "Order value in EUR" }, expected: { amount: "Old text" } },
     },
     {
+      proposal: {
+        kind: "metric",
+        metric: { name: "aov", table: "gld_sales.fct_orders", expression: "AVG(amount)" },
+        before: null,
+        dashboards: [],
+      },
+      shown: "AVG(amount)",
+      button: "Create metric",
+      request: ["POST", "/api/metric-definitions"],
+      body: { name: "aov", table: "gld_sales.fct_orders", expression: "AVG(amount)" },
+    },
+    {
       proposal: { kind: "question_schedule", question: "Failing checks?", cron: "0 7 * * 1-5", timezone: "Europe/Oslo" },
       shown: "“Failing checks?”, Monday to Friday at 07:00 (Europe/Oslo)",
       button: "Schedule question",

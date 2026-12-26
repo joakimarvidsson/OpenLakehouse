@@ -1137,6 +1137,7 @@ export type AgentProposal =
   /** Without a time zone the user did not name one: use the browser's. */
   | { kind: "question_schedule"; question: string; cron: string; timezone: string | null }
   | { kind: "model_tests"; project: string; model: string; tests: SqlModelTest[] }
+  | { kind: "metric"; metric: MetricIn; before: MetricIn | null; dashboards: string[] }
   | {
       kind: "table_docs";
       namespace: string;

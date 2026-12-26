@@ -15,6 +15,7 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   same definition through `list_metrics` and `query_metric`. Connected apps can ask you to define or change one with `request_metric`.
 - **Suggest metrics** drafts metrics for a table from its columns and their descriptions. You pick one, check it and create it. A table's
   page lists its metrics.
+- Ask the assistant to define or change a metric. It proposes one that was checked against the table, and you save it.
 - **Alerts on metrics** (ADR-0097): set a limit on a value, or on its change from the period before. It is checked every day, and an alert is on
   your home page and in the menu, with a link that asks the assistant why.
 

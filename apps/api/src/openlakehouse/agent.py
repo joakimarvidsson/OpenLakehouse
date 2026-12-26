@@ -70,6 +70,8 @@ Rules:
 - When the user asks to add data tests to a SQL model, read it with list_models, then call propose_model_tests.
 - When the user asks to describe or document a table or its columns, read it with describe_table, then
   call propose_table_docs.
+- When the user asks to define or change a metric, look at the table with describe_table, then call propose_metric with
+  the aggregate, the columns to split it by and its time column.
 - To explain a pipeline run, especially a failed one, call get_run and read its step errors and last log lines;
   say what failed, the likely cause, and what to check or change.
 - To fix a failed run of the pipeline sql_models, read the error with get_run and the model with list_models, look up
@@ -382,6 +384,22 @@ PROPOSE_TABLE_DOCS = {
         },
     },
 }
+# Offered when the user speaks of metrics, so that every other conversation keeps its shorter prompt (ADR-0096).
+SAYS_METRIC = re.compile(r"\b(metrics?|kpis?)\b", re.I)
+_METRIC = mcp.TOOLS["request_metric"].input_schema
+PROPOSE_METRIC = {
+    "type": "function",
+    "function": {
+        "name": "propose_metric",
+        "description": "Propose a metric: one aggregate over one table that people then ask for by name. To change a "
+        "metric, give its name and only what changes. The user must save it; this call saves nothing.",
+        "parameters": {
+            "type": "object",
+            "properties": {k: v for k, v in _METRIC["properties"].items() if k != "reason"},
+            "required": ["name"],
+        },
+    },
+}
 # Changes only an engineer may make: tool -> (proposal kind, its check, what the model is told)
 ENGINEER_DRAFTS: dict[str, tuple[str, Callable[[Principal, dict[str, Any]], dict[str, Any]], str]] = {
     "propose_model": (
@@ -408,6 +426,11 @@ ENGINEER_DRAFTS: dict[str, tuple[str, Callable[[Principal, dict[str, Any]], dict
         "model_tests",
         drafts.check_model_tests,
         "Proposed. The tests are added only if the user confirms them.",
+    ),
+    "propose_metric": (
+        "metric",
+        drafts.check_metric,
+        "Proposed. The metric is saved only if the user confirms it.",
     ),
     "propose_table_docs": (
         "table_docs",
@@ -461,7 +484,8 @@ with it instead of writing SQL, and name the metric in your answer. For anything
 """
 
 
-def tool_specs(p: Principal) -> list[dict[str, Any]]:
+def tool_specs(p: Principal, about: str = "") -> list[dict[str, Any]]:
+    """The tools for a conversation. ``about`` is what the user said in it."""
     hidden = NOT_OFFERED if metric_defs.names_for_prompt(1) else NOT_OFFERED | METRIC_TOOLS
     specs = [
         {"type": "function", "function": {"name": t.name, "description": t.description, "parameters": t.input_schema}}
@@ -482,11 +506,13 @@ def tool_specs(p: Principal) -> list[dict[str, Any]]:
         specs.append(PROPOSE_SCHEDULE)
         specs.append(PROPOSE_MODEL_TESTS)
         specs.append(PROPOSE_TABLE_DOCS)
+        if SAYS_METRIC.search(about):
+            specs.append(PROPOSE_METRIC)
     return specs
 
 
 def _all_tool_names() -> set[str]:
-    return set(mcp.TOOLS) | {t["function"]["name"] for t in tool_specs(Principal("", "", "admin"))}
+    return set(mcp.TOOLS) | {t["function"]["name"] for t in tool_specs(Principal("", "", "admin"), "metric")}
 
 
 def _args(call: dict[str, Any]) -> tuple[str, dict[str, Any]]:
@@ -825,7 +851,8 @@ def run(
     ``on_step`` is called with each tool step as soon as it finishes (for live progress, ADR-0047).
     ``unattended`` is for work nobody asked for (ADR-0071): only the local model, and nothing to propose to anyone."""
     s = get_settings()
-    tools = [t for t in tool_specs(p) if not (unattended and t["function"]["name"].startswith("propose_"))]
+    said = "\n".join(m["content"] for m in history if m["role"] == "user")
+    tools = [t for t in tool_specs(p, said) if not (unattended and t["function"]["name"].startswith("propose_"))]
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": _system(p, tools)},
         *({"role": m["role"], "content": m["content"]} for m in history),

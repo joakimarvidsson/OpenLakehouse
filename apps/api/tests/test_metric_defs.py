@@ -376,3 +376,24 @@ def test_drafts_are_checked_and_made_from_metadata_only(lake):
     lake["local"].script = [{"content": "I would suggest revenue."}]
     r = lake["req"]("POST", "/assistant/metrics", "engineer", json={"table": "gld_sales.orders"})
     assert r.status_code == 502 and "list of metrics" in r.json()["detail"]
+
+
+def test_the_assistant_proposes_a_metric_and_a_change_of_one(lake):
+    def ask(text, args):
+        import json
+
+        call = {"id": "1", "type": "function", "function": {"name": "propose_metric", "arguments": json.dumps(args)}}
+        lake["local"].script = [{"content": "", "tool_calls": [call]}, {"content": "Done."}]
+        body = {"messages": [{"role": "user", "content": text}]}
+        return lake["req"]("POST", "/assistant/agent", "engineer", json=body).json()
+
+    out = ask("Define a metric for revenue", {**REVENUE, "table": "lakehouse.gld_sales.orders"})
+    (new,) = out["proposals"]
+    assert new["kind"] == "metric" and new["before"] is None and new["metric"]["table"] == "gld_sales.orders"
+    assert lake["req"]("GET", "/metric-definitions", "viewer").json() == []  # only a proposal
+    assert _post(lake, **new["metric"]).status_code == 201
+    (change,) = ask("Count only Norway in this KPI", {"name": "revenue", "filter": "country = 'NO'"})["proposals"]
+    assert change["before"]["name"] == "revenue" and change["metric"]["expression"] == new["metric"]["expression"]
+    assert "NO" in change["metric"]["filter"]
+    wrong = ask("Define a metric", {"name": "x", "table": "gld_sales.orders", "expression": "amount"})
+    assert wrong["proposals"] == [] and wrong["steps"][0]["ok"] is False

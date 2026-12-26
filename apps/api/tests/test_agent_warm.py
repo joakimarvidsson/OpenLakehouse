@@ -80,7 +80,9 @@ def test_the_instructions_name_only_tools_the_model_is_offered(control_db):  # A
     assert sizes["engineer", True] < sizes["engineer", False]
     full = agent.SYSTEM.format(role="engineer")
     p = Principal("1", "u", "engineer")
-    assert agent._system(p, agent.tool_specs(p)).startswith(full)
+    assert agent._system(p, agent.tool_specs(p, "Define a metric")).startswith(full)
+    short = agent._system(p, agent.tool_specs(p, "How many orders?"))  # ADR-0096: no metric rule without the word
+    assert "propose_metric" in full and "propose_metric" not in short
 
 
 def test_the_agent_knows_the_date_after_everything_that_stays_the_same(control_db, monkeypatch):  # ADR-0080

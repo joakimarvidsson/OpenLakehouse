@@ -5,6 +5,7 @@ import { api } from "../api/endpoints";
 import type { AgentMessage, AgentProposal, AgentStep, AgentTurn, ChartSpec, Conversation } from "../api/types";
 import { BuildNow } from "../components/BuildNow";
 import { AppRequests, describeTest } from "../components/AppRequests";
+import { MetricChange } from "../components/MetricChange";
 import { ModelChange, SqlDiff } from "../components/ModelChange";
 import { browserTimezone, ScheduledQuestions, when } from "../components/ScheduledQuestions";
 import { EmptyState, ErrorState, PageHeader, QueryView, Spinner } from "../components/ui";
@@ -383,6 +384,23 @@ function TableDocsProposal({ p, allowed }: { p: Extract<AgentProposal, { kind: "
   );
 }
 
+function MetricProposal({ p, allowed }: { p: Extract<AgentProposal, { kind: "metric" }>; allowed: boolean }) {
+  return (
+    <ConfirmProposal
+      title={p.before ? `Change the metric ${p.metric.name}` : `Define the metric ${p.metric.name}`}
+      action={p.before ? "Change metric" : "Create metric"}
+      busy="Saving"
+      done="Metric saved."
+      failed="Could not save the metric"
+      allowed={allowed}
+      apply={() => (p.before ? api.updateMetric(p.metric) : api.createMetric(p.metric))}
+      refresh={["metrics"]}
+    >
+      <MetricChange p={p} />
+    </ConfirmProposal>
+  );
+}
+
 /** Notes the assistant keeps about you (ADR-0057): you saved each one, and you can forget any of them. */
 export function AgentMemories() {
   const qc = useQueryClient();
@@ -431,6 +449,7 @@ function Proposal({ p, canRun, canDraft }: { p: AgentProposal; canRun: boolean; 
   if (p.kind === "schedule") return <ScheduleProposal p={p} allowed={canRun} />;
   if (p.kind === "question_schedule") return <QuestionScheduleProposal p={p} />;
   if (p.kind === "model_tests") return <ModelTestsProposal p={p} allowed={canRun} />;
+  if (p.kind === "metric") return <MetricProposal p={p} allowed={canRun} />;
   if (p.kind === "table_docs") return <TableDocsProposal p={p} allowed={canRun} />;
   if (p.kind === "query")
     return (

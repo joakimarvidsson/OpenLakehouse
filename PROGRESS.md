@@ -151,7 +151,8 @@ Step 59 (ADR-0096): metrics defined once, on dashboards and as requests from con
 `query_metric`, three evaluation cases). `test_metric_defs.py`, e2e `test_29`.
 Step 60 (ADR-0097): alerts on metrics (`metric_alerts.py`, `MetricAlerts.tsx`). `test_metric_alerts.py`, e2e `test_29`. `test_migrations.py`
 checks that the migrations match the models.
-Step 61 (ADR-0096): the assistant suggests metrics for a table (`suggest_metrics.py`). `test_metric_defs.py`, e2e `test_17`.
+Step 61 (ADR-0096): the assistant suggests metrics for a table (`suggest_metrics.py`) and proposes one in chat
+(`propose_metric`, evaluation case `define_metric`). `test_metric_defs.py`, `test_evals.py`, `Agent.test.tsx`, e2e `test_17`.
 
 Release 1.8.0 published 2026-12-26 (tag `v1.8.0`, release run 51869150403).
 Release 1.7.0 published 2026-12-25 (tag `v1.7.0`, release run 51852646896).

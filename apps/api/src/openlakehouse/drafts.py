@@ -389,6 +389,22 @@ def check_model_tests(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
     return {"project": project, "model": name, "tests": new}
 
 
+def check_metric(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
+    """A metric to define, or a change of one (ADR-0096), checked against its table like a connected app's request."""
+    from . import actions
+    from .db import session_scope
+
+    name = re.sub(r"\W+", "_", str(args.get("name") or "").strip().lower()).strip("_")
+    if not name:
+        raise ValueError("name is required, for example net_revenue")
+    fields = ("description", "table", "expression", "filter", "time_column", "dimensions", "unit")
+    given = {k: args[k] for k in fields if args.get(k) is not None}
+    if "table" in given:
+        given["table"] = str(given["table"]).removeprefix("lakehouse.")
+    with session_scope() as db:
+        return actions.check_metric(p, {**given, "name": name}, db)
+
+
 def draft_table_docs(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
     """The assistant's own docs draft. A model that was asked to describe a column can put the text in the table's
     description, which would replace it, or add it there as one more sentence (ADR-0083)."""
