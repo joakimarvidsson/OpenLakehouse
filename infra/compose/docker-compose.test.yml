@@ -27,6 +27,7 @@ services:
       - ./fixtures/fdic_banks.zip:/app/fdic_banks.zip:ro
       - ./fixtures/fhfa_house_prices.zip:/app/fhfa_house_prices.zip:ro
       - ./fixtures/treasury_holdings.zip:/app/treasury_holdings.zip:ro
+      - ./fixtures/us_contracts.zip:/app/us_contracts.zip:ro
       - ./fixtures/usda_psd.zip:/app/usda_psd.zip:ro
       - ./fixtures/hyperliquid_example.json:/app/hyperliquid_example.json:ro
       - ./fixtures/numerai_example.json:/app/numerai_example.json:ro

@@ -17,7 +17,9 @@ LOADED = {
     "us_banks_medallion": "gld_us_banks",
     "house_prices_medallion": "gld_house_prices",
     "foreign_holdings_medallion": "gld_foreign_holdings",
+    "contracts_medallion": "gld_contracts",
 }
+PARAMS = {"contracts_medallion": {"years": 2, "end_year": 2025}}  # the recorded years
 
 
 @pytest.fixture(scope="module")
@@ -25,7 +27,9 @@ def loaded(users) -> None:
     eng = users["engineer"]
     there = {n["name"] for n in eng.ok("GET", "/catalog/namespaces")}
     runs = [
-        eng.ok("POST", f"/pipelines/{p}/runs", json={"params": {}})["id"] for p, ns in LOADED.items() if ns not in there
+        eng.ok("POST", f"/pipelines/{p}/runs", json={"params": PARAMS.get(p, {})})["id"]
+        for p, ns in LOADED.items()
+        if ns not in there
     ]
     for run in runs:
         eng.assert_succeeded(run)
@@ -79,6 +83,10 @@ def test_every_join_finds_its_rows(users, loaded):
         ("gld_filings.fct_company_filing", "gld_filings.dim_company"),
         ("gld_foreign_holdings.fct_country_month", "gld_foreign_holdings.dim_country"),
         ("gld_foreign_holdings.dim_country", "gld_countries.dim_country"),
+        ("gld_contracts.fct_place_year", "gld_contracts.dim_place"),
+        ("gld_contracts.fct_company_year", "gld_contracts.dim_company"),
+        ("gld_contracts.dim_place", "gld_countries.dim_country"),
+        ("gld_contracts.dim_place", "gld_us_banks.dim_state"),
     } <= checked
 
 

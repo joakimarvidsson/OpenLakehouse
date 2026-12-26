@@ -429,6 +429,15 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: US government contracts",
+        "implemented",
+        "M9",
+        "contracts_medallion: what the US government buys by agency, industry, company, month and place, from "
+        "USAspending.gov, gld_contracts.dim_place, dim_agency, dim_industry, dim_company, a fact by year for each and "
+        "fct_month, dashboard template (ADR-0153)",
+    ),
+    _c(
+        "domains",
         "Real data: farm goods by country from the USDA",
         "implemented",
         "M9",

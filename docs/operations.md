@@ -343,6 +343,12 @@ daily schedule fits. In a closed network, set `OLH_DEBT_URL` to a mirror of the 
 fit together" means that the Treasury's tables contradict each other: run it again a day later. What the interest really cost is in `gld_debt.fct_interest_month` since May
 2010 (ADR-0131). `interest_a_year_usd` in `gld_debt.fct_security_month` is an estimate at the rates of that month.
 
+## US government contracts (ADR-0153)
+**Pipelines, US government contracts: Bronze → Silver → Gold** asks `api.usaspending.gov` for the sums of the last 10 fiscal years, without a key, in about four minutes. A fiscal year starts in
+October of the year before. The armed forces publish 90 days late, so a year is marked `is_complete` from the end of December. `end_year` and `years` choose other years, back to 2008. Amounts
+are what was promised in the year, not what was paid; they are below zero where more was cancelled than signed. Companies are there since 2023. In a closed network, set
+`OLH_USASPENDING_URL` to a mirror. The dashboard template is **US government contracts**.
+
 ## US government budget (ADR-0150)
 **Pipelines, US government budget: Bronze → Silver → Gold** loads taxes, customs duties and spending by month since 2015, and the cash by day since 2005, from the same service as the
 national debt and with the same setting `OLH_DEBT_URL`. It takes a few seconds. The budget of a month comes out in the middle of the next one, and the cash each working day. For a year, use
