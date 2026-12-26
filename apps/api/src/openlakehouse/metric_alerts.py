@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import logging
 import math
+import statistics
 import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
@@ -21,13 +23,17 @@ from sqlalchemy import select
 
 from . import metric_defs
 from .db import MetricAlert, User, session_scope, utcnow
-from .metric_changes import ChangeQuery, Period, last_periods
+from .metric_changes import ChangeQuery, Period, last_periods, start_of
 from .security import Principal
 
 log = logging.getLogger(__name__)
 
 MAX_ALERTS = 50  # per person
 WHY_ROWS = 3  # groups shown with an alert
+# What is usual comes from this many periods before (ADR-0107). A day is compared with the same day of earlier weeks.
+HISTORY = {"day": 8, "week": 12, "month": 12, "quarter": 8}
+ENOUGH = 5  # with fewer, nothing is usual yet
+UNUSUAL = 3.0  # times the usual spread
 
 _pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="olh-alert")
 _inflight: set[str] = set()
@@ -36,8 +42,10 @@ _lock = threading.Lock()
 
 class AlertIn(BaseModel):
     metric: str = Field(min_length=1, max_length=63)
-    measure: Literal["value", "change_pct"] = Field(
-        "value", description="The value itself, or its change in percent from the period before"
+    measure: Literal["value", "change_pct", "unusual"] = Field(
+        "value",
+        description="The value itself, its change in percent from the period before, or how far it is from what is "
+        "usual, in times the usual spread (then op and threshold may be left out: above 3)",
     )
     period: Period | None = Field(None, description="The last complete one; everything without it")
     op: Literal["above", "below"]
@@ -46,15 +54,26 @@ class AlertIn(BaseModel):
     cron: str = Field("0 7 * * *", min_length=9, max_length=128, description="5 fields, at most once an hour")
     timezone: str = Field("UTC", max_length=64)
 
+    @model_validator(mode="before")
+    @classmethod
+    def _unusual_has_a_limit(cls, data: Any) -> Any:
+        if isinstance(data, dict) and data.get("measure") == "unusual":
+            return {**data, "op": "above", "threshold": UNUSUAL if data.get("threshold") is None else data["threshold"]}
+        return data
+
     @model_validator(mode="after")
     def _compares_periods(self) -> AlertIn:
         if self.measure == "change_pct" and not self.period:
             raise ValueError("a change needs a period to compare with the one before")
+        if self.measure == "unusual" and self.period not in HISTORY:
+            raise ValueError(f"what is unusual needs a period: {', '.join(HISTORY)}")
+        if self.measure == "unusual" and self.threshold <= 0:
+            raise ValueError("the threshold of what is unusual must be above 0")
         return self
 
 
-def _number(out: dict[str, Any]) -> float | None:
-    value = out["rows"][0][0] if out["rows"] else None
+def _number(out: dict[str, Any], row: int = 0) -> float | None:
+    value = out["rows"][row][-1] if out["rows"] else None
     if value is None:
         return None
     if isinstance(value, bool):
@@ -66,11 +85,18 @@ def _number(out: dict[str, Any]) -> float | None:
     return number if math.isfinite(number) else None
 
 
+@dataclass(frozen=True)
+class Measured:
+    value: float | None  # to show
+    compared: float | None  # with the limit
+    usual: dict[str, Any] | None = None  # low, high and the number of periods they come from
+
+
 Query = Callable[[Principal, str, metric_defs.MetricQuery], dict[str, Any]]
 
 
-def measure(p: Principal, a: AlertIn, today: date, query: Query | None = None) -> tuple[float | None, float | None]:
-    """The value to show and the number to compare with the limit. None when there is no data to say it from."""
+def measure(p: Principal, a: AlertIn, today: date, query: Query | None = None) -> Measured:
+    """What the metric says now. None when there is no data to say it from."""
     from .routers import mcp
 
     query = query or mcp.query_metric
@@ -83,13 +109,47 @@ def measure(p: Principal, a: AlertIn, today: date, query: Query | None = None) -
 
     if not a.period:
         value = ask()
-        return value, value
+        return Measured(value, value)
     before, start, end = last_periods(today, a.period)
+    if a.measure == "unusual":
+        first = _first_of_history(start, a.period)
+        q = metric_defs.MetricQuery(
+            grain=a.period, since=first.isoformat(), until=end.isoformat(), filters=a.filters, limit=100
+        )
+        out = query(p, a.metric, q)
+        found = {date.fromisoformat(str(r[0])[:10]): _number(out, i) for i, r in enumerate(out["rows"])}
+        return against_usual(found, start, a.period, a.threshold)
     value = ask(start, end)
     if a.measure == "value" or value is None:
-        return value, value
+        return Measured(value, value)
     earlier = ask(before, start)
-    return value, (value - earlier) / abs(earlier) * 100 if earlier else None
+    return Measured(value, (value - earlier) / abs(earlier) * 100 if earlier else None)
+
+
+def _first_of_history(start: date, period: str) -> date:
+    if period == "day":
+        return start - timedelta(weeks=HISTORY[period])
+    for _ in range(HISTORY[period]):
+        start = start_of(start - timedelta(days=1), period)
+    return start
+
+
+def against_usual(found: dict[date, float | None], start: date, period: str, times: float) -> Measured:
+    """How far the value of the period that begins at ``start`` is from the middle of those before, in times their usual
+    distance from it. The median is used for both, so that one odd period in the past does not hide the next."""
+    value = found.get(start)
+    past = [
+        v for d, v in found.items() if v is not None and d < start and (period != "day" or (start - d).days % 7 == 0)
+    ]
+    if value is None or len(past) < ENOUGH:
+        return Measured(value, None)
+    middle = statistics.median(past)
+    # 1.4826 makes it a standard deviation for normal data. Values that hardly vary still get some room.
+    spread = max(1.4826 * statistics.median(abs(v - middle) for v in past), abs(middle) * 0.01, 1e-9)
+    low = middle - times * spread
+    low = max(low, 0.0) if min(past) >= 0 else low  # a count is never below 0
+    usual = {"low": round(low, 6), "high": round(middle + times * spread, 6), "periods": len(past)}
+    return Measured(value, round(abs(value - middle) / spread, 2), usual)
 
 
 def explain(p: Principal, a: AlertIn, today: date) -> dict[str, Any] | None:
@@ -129,22 +189,22 @@ def check(alert_id: str, now: datetime | None = None) -> None:
             return
         a = definition(row)
         p = Principal(id=user.id, username=user.username, role=user.role) if user and not user.disabled else None
-    value = compared = error = why = None
+    found, error, why = Measured(None, None), None, None
     today = now.astimezone(ZoneInfo(a.timezone)).date()
     try:
         if p is None or not p.has_role("analyst"):
             raise ValueError("its owner may no longer query data")
-        value, compared = measure(p, a, today)
+        found = measure(p, a, today)
     except (LookupError, ValueError, TimeoutError) as e:
         error = str(e)
     except duckdb.Error as e:
         error = str(e).splitlines()[0]
     if error:
         state = "error"
-    elif compared is None:
+    elif found.compared is None:
         state = "no_data"
     else:
-        hit = reached(a, compared)
+        hit = reached(a, found.compared)
         state = "alert" if hit else "ok"
         why = explain(p, a, today) if hit and p else None
     with session_scope() as db:
@@ -153,8 +213,8 @@ def check(alert_id: str, now: datetime | None = None) -> None:
             return
         if state != row.state:
             row.state, row.state_since = state, now
-        row.why = why
-        row.value, row.compared, row.error, row.checked_at = value, compared, error and error[:1000], now
+        row.why, row.usual = why, found.usual
+        row.value, row.compared, row.error, row.checked_at = found.value, found.compared, error and error[:1000], now
         db.commit()
 
 

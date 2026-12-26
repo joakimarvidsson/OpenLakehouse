@@ -611,6 +611,11 @@ def _sets_alert(out: dict[str, Any], lake: Lake) -> str | None:
     return None if got == want else f"expected {want}, got {got}"
 
 
+def _watches_for_unusual(out: dict[str, Any], lake: Lake) -> str | None:
+    got = [(p["alert"]["metric"], p["alert"]["measure"]) for p in out["proposals"] if p["kind"] == "metric_alert"]
+    return None if got == [("visits", "unusual")] else f"expected one alert for unusual visits, got {got}"
+
+
 def _defines_split(out: dict[str, Any], lake: Lake) -> str | None:
     found = [p["metric"] for p in out["proposals"] if p["kind"] == "metric"]
     if len(found) != 1 or found[0]["table"] != "gld_sales.fct_orders":
@@ -1136,6 +1141,18 @@ CASES: tuple[Case, ...] = (
             "I want a warning if visits drop over 20% month over month.",
         ),
         _sets_alert,
+        visits=True,
+    ),
+    Case(
+        "unusual_alert",
+        "proposal",
+        "analyst",
+        (
+            "Let me know when the weekly visits look unusual.",
+            "Keep an eye on our website traffic and warn me if a day is out of the ordinary.",
+            "Alert me if monthly visits are abnormal. I do not know which limit makes sense.",
+        ),
+        _watches_for_unusual,
         visits=True,
     ),
     Case(

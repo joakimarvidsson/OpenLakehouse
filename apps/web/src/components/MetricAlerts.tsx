@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { errorMessage } from "../api/client";
 import { api } from "../api/endpoints";
-import type { Metric, MetricAlert, MetricAlertIn, MetricGrain } from "../api/types";
+import type { Metric, MetricAlert, MetricAlertIn, MetricGrain, MetricUsual } from "../api/types";
 import { fmtRelative } from "../lib/format";
 import { GRAINS } from "../lib/metrics";
 import { browserTimezone, toCron, when } from "./ScheduledQuestions";
@@ -16,6 +16,7 @@ export function describeAlert(a: Pick<MetricAlert, "metric" | "measure" | "perio
   const only = a.filters.map((f) => ` where ${f.column} ${f.op} ${Array.isArray(f.value) ? f.value.join(", ") : String(f.value)}`).join(" and");
   const period = a.period ? ` of the last ${a.period}` : "";
   const unit = a.unit ? ` ${a.unit}` : "";
+  if (a.measure === "unusual") return `${a.metric}${period}${only} is unusual`;
   const moved =
     a.op === "below" && a.threshold < 0
       ? `fell by more than ${num(-a.threshold)}%`
@@ -27,14 +28,17 @@ export function describeAlert(a: Pick<MetricAlert, "metric" | "measure" | "perio
     : `${a.metric}${period}${only} ${moved} from the ${a.period} before`;
 }
 
+export const describeUsual = (u?: MetricUsual | null) => (u ? `, usually ${num(u.low)} to ${num(u.high)}` : "");
+
 /** What the last check found. */
 export function describeResult(a: MetricAlert): string {
   if (a.state === "error") return `Could not check: ${a.error}`;
   if (a.state === null) return "Not checked yet";
   const value = a.value === null ? "" : `${num(a.value)}${a.unit ? ` ${a.unit}` : ""}`;
+  if (a.state === "no_data" && a.measure === "unusual" && value) return `Now ${value}, with too little history to say what is usual`;
   if (a.state === "no_data") return value ? `Now ${value}, with nothing to compare it with` : "No data for this period";
   const change = a.measure === "change_pct" && a.compared !== null ? ` (${a.compared > 0 ? "+" : ""}${num(a.compared)}%)` : "";
-  return `Now ${value}${change}`;
+  return `Now ${value}${change}${describeUsual(a.usual)}`;
 }
 
 const signed = (v: number) => (v > 0 ? `+${num(v)}` : num(v));
@@ -92,8 +96,8 @@ export function MetricAlerts({ metric }: { metric: Metric }) {
         metric: metric.name,
         measure,
         period: period || null,
-        op,
-        threshold: Number(limit),
+        op: measure === "unusual" ? "above" : op,
+        threshold: measure === "unusual" ? 3 : Number(limit),
         cron: toCron(time, "day"),
         timezone: browserTimezone(),
       }),
@@ -144,6 +148,9 @@ export function MetricAlerts({ metric }: { metric: Metric }) {
             ))}
           </ul>
         )}
+        {measure === "unusual" && (
+          <p className="muted small">Compares with the metric’s own history: a day with the same day of the 8 weeks before, a week or month with the 12 before.</p>
+        )}
         <form className="row-wrap" style={{ alignItems: "flex-end" }} onSubmit={submit} data-testid="metric-alert-form">
           {metric.time_column && (
             <>
@@ -154,19 +161,21 @@ export function MetricAlerts({ metric }: { metric: Metric }) {
                   onChange={(e) => {
                     const next = e.target.value as MetricAlertIn["measure"];
                     setMeasure(next);
-                    if (next === "change_pct" && !period) setPeriod("week");
+                    if (next !== "value" && !period) setPeriod("week");
+                    if (next === "unusual" && period === "year") setPeriod("month");
                   }}
                   data-testid="metric-alert-measure"
                 >
                   <option value="value">The value</option>
                   <option value="change_pct">The change in %</option>
+                  <option value="unusual">Something unusual</option>
                 </select>
               </label>
               <label className="field" title="Only complete ones: yesterday, last week, last month">
                 <span>Of</span>
                 <select value={period} onChange={(e) => setPeriod(e.target.value as MetricGrain | "")} data-testid="metric-alert-period">
                   {measure === "value" && <option value="">All data</option>}
-                  {GRAINS.map((g) => (
+                  {GRAINS.filter((g) => measure !== "unusual" || g !== "year").map((g) => (
                     <option key={g} value={g}>
                       The last {g}
                     </option>
@@ -175,30 +184,34 @@ export function MetricAlerts({ metric }: { metric: Metric }) {
               </label>
             </>
           )}
-          <label className="field">
-            <span>Is</span>
-            <select value={op} onChange={(e) => setOp(e.target.value as MetricAlertIn["op"])} data-testid="metric-alert-op">
-              <option value="below">Below</option>
-              <option value="above">Above</option>
-            </select>
-          </label>
-          <label className="field">
-            <span>Limit{measure === "change_pct" ? " (%)" : metric.unit ? ` (${metric.unit})` : ""}</span>
-            <input
-              type="number"
-              step="any"
-              value={limit}
-              onChange={(e) => setLimit(e.target.value)}
-              placeholder={measure === "change_pct" ? "-10" : ""}
-              required
-              data-testid="metric-alert-limit"
-            />
-          </label>
+          {measure !== "unusual" && (
+            <>
+              <label className="field">
+                <span>Is</span>
+                <select value={op} onChange={(e) => setOp(e.target.value as MetricAlertIn["op"])} data-testid="metric-alert-op">
+                  <option value="below">Below</option>
+                  <option value="above">Above</option>
+                </select>
+              </label>
+              <label className="field">
+                <span>Limit{measure === "change_pct" ? " (%)" : metric.unit ? ` (${metric.unit})` : ""}</span>
+                <input
+                  type="number"
+                  step="any"
+                  value={limit}
+                  onChange={(e) => setLimit(e.target.value)}
+                  placeholder={measure === "change_pct" ? "-10" : ""}
+                  required
+                  data-testid="metric-alert-limit"
+                />
+              </label>
+            </>
+          )}
           <label className="field">
             <span>Checked at ({browserTimezone()})</span>
             <input type="time" value={time} onChange={(e) => setTime(e.target.value)} required data-testid="metric-alert-time" />
           </label>
-          <button type="submit" className="btn" disabled={limit === "" || !time || create.isPending} data-testid="metric-alert-create">
+          <button type="submit" className="btn" disabled={(limit === "" && measure !== "unusual") || !time || create.isPending} data-testid="metric-alert-create">
             {create.isPending ? "Checking" : "Add alert"}
           </button>
         </form>

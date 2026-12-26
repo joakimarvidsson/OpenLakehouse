@@ -91,6 +91,28 @@ def test_an_alert_says_which_groups_made_the_difference(users, metric, suffix): 
         eng.post("/sql/execute", json={"sql": f"DROP TABLE IF EXISTS lakehouse.{table}"})
 
 
+def test_an_alert_for_something_unusual(users, metric, suffix):  # ADR-0107
+    eng, ana, name = users["engineer"], users["analyst"], f"usual_{suffix}"
+    table = f"{metric['table'].split('.')[0]}.daily"
+    # About 100 on this day of the week, 500 on the others, and 20 yesterday.
+    days = (
+        "SELECT CAST(now() AT TIME ZONE 'UTC' AS DATE) - CAST(ago AS INTEGER) AS day, 'SE' AS country,"
+        " CASE WHEN ago = 1 THEN 20 WHEN ago % 7 = 1 THEN 95 + ago % 10 ELSE 500 END AS amount FROM range(1, 58) t(ago)"
+    )
+    eng.ok("POST", "/sql/execute", json={"sql": f"CREATE TABLE lakehouse.{table} AS {days}"})
+    made = None
+    try:
+        eng.ok("POST", "/metric-definitions", json={**metric, "name": name, "table": table, "filter": ""})
+        made = ana.ok("POST", "/metric-alerts", json={"metric": name, "measure": "unusual", "period": "day"})
+        assert (made["state"], made["value"], made["usual"]["periods"]) == ("alert", 20, 8)
+        assert 20 < made["usual"]["low"] < 100 < made["usual"]["high"] < 500
+    finally:
+        if made:
+            ana.ok("DELETE", f"/metric-alerts/{made['id']}")
+        eng.delete(f"/metric-definitions/{name}")
+        eng.post("/sql/execute", json={"sql": f"DROP TABLE IF EXISTS lakehouse.{table}"})
+
+
 def test_define_ask_change_and_go_back(users, metric):
     eng, ana, url = users["engineer"], users["analyst"], f"/metric-definitions/{metric['name']}"
     assert ana.post("/metric-definitions", json=metric).status_code == 403

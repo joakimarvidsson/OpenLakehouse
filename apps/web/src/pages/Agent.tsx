@@ -6,7 +6,7 @@ import type { AgentMessage, AgentProposal, AgentStep, AgentTurn, ChartSpec, Conv
 import { BuildNow } from "../components/BuildNow";
 import AddFiles from "../components/AddFiles";
 import { AppRequests, describeTest } from "../components/AppRequests";
-import { describeAlert } from "../components/MetricAlerts";
+import { describeAlert, describeUsual } from "../components/MetricAlerts";
 import { MetricChange } from "../components/MetricChange";
 import { ModelChange, SqlDiff } from "../components/ModelChange";
 import { browserTimezone, ScheduledQuestions, when } from "../components/ScheduledQuestions";
@@ -343,7 +343,7 @@ function QuestionScheduleProposal({ p }: { p: Extract<AgentProposal, { kind: "qu
 function MetricAlertProposal({ p, allowed }: { p: Extract<AgentProposal, { kind: "metric_alert" }>; allowed: boolean }) {
   const timezone = p.alert.timezone ?? browserTimezone();
   const now = p.alert.measure === "change_pct" ? p.compared : p.value;
-  const said = now === null ? "" : `${now.toLocaleString(undefined, { maximumFractionDigits: 2 })}${p.alert.measure === "change_pct" ? "%" : ""}`;
+  const said = now === null ? "" : `${now.toLocaleString(undefined, { maximumFractionDigits: 2 })}${p.alert.measure === "change_pct" ? "%" : ""}${describeUsual(p.usual)}`;
   return (
     <ConfirmProposal
       title="Set an alert"

@@ -380,8 +380,9 @@ PROPOSE_ALERT = {
                 "metric": {"type": "string", "maxLength": 63},
                 "measure": {
                     "type": "string",
-                    "enum": ["value", "change_pct"],
-                    "description": "The value, or its change in % from the period before (needs a period)",
+                    "enum": ["value", "change_pct", "unusual"],
+                    "description": "The value; its change in % from the period before; or unusual: far from its own "
+                    "history, for when the user names no limit. The last two need a period",
                 },
                 "period": {
                     "type": "string",
@@ -389,12 +390,15 @@ PROPOSE_ALERT = {
                     "description": "The last complete one, such as week for weekly visits; all data if left out",
                 },
                 "op": {"type": "string", "enum": ["above", "below"]},
-                "threshold": {"type": "number", "description": "The limit; -10 with below for a fall of over 10%"},
+                "threshold": {
+                    "type": "number",
+                    "description": "The limit; -10 with below for a fall of over 10%. Not for unusual",
+                },
                 "filters": mcp.METRIC_FILTERS,
                 "cron": {"type": "string", "maxLength": 128, "description": "When to look; every day at 7 if left out"},
                 "timezone": {"type": "string", "maxLength": 64, "description": "Only if the user names one"},
             },
-            "required": ["metric", "op", "threshold"],
+            "required": ["metric"],
         },
     },
 }
@@ -715,7 +719,10 @@ def _propose(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> str:
         ok = "Proposed. The alert is set only if the user confirms it."
         text = _draft(turn, "metric_alert", lambda: drafts.check_alert(p, args), ok)
         if text == ok and (now := turn.proposals[-1])["compared"] is not None:
-            text += f" Now it is {now['compared']:.1f}{'%' if now['alert']['measure'] == 'change_pct' else ''}"
+            pct = now["alert"]["measure"] == "change_pct"
+            text += f" Now it is {now['compared']:.1f}%" if pct else f" Now it is {now['value']:g}"
+            if usual := now["usual"]:
+                text += f", and usually from {usual['low']:g} to {usual['high']:g}"
             text += ", past the limit, so it would show at once: tell the user." if now["reached"] else "."
         return text
     if name == "propose_pipeline_run" and p.has_role("engineer"):

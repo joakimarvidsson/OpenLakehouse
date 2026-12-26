@@ -403,12 +403,13 @@ def check_alert(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
     def query(_p: Principal, metric: str, q: metric_defs.MetricQuery) -> dict[str, Any]:
         return _tool(p, "query_metric", {"metric": metric, **q.model_dump(exclude_none=True)})
 
-    value, compared = metric_alerts.measure(p, a, datetime.now(UTC).date(), query)
+    found = metric_alerts.measure(p, a, datetime.now(UTC).date(), query)
     return {
         "alert": a.model_dump(mode="json") | {"timezone": given.get("timezone")},
-        "value": value,
-        "compared": compared,
-        "reached": compared is not None and metric_alerts.reached(a, compared),
+        "value": found.value,
+        "compared": found.compared,
+        "usual": found.usual,
+        "reached": found.compared is not None and metric_alerts.reached(a, found.compared),
     }
 
 
