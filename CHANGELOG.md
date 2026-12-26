@@ -11,6 +11,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ### Changed
 - **The assistant needs fewer steps** (ADR-0138). Its table search brings the columns of the best tables and how they join, so that it can write the query at once.
+- **Queries that mix years are noticed** (ADR-0139). A query that joins two tables with yearly, monthly or daily rows, and does not say which year of one of them it wants, gets a
+  note with the condition to add. Before, wheat per inhabitant in 2024 could come out with the population of 1960.
 
 ## [1.24.0] - 2026-12-26
 
