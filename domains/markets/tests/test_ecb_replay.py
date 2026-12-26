@@ -16,6 +16,7 @@ def test_recorded_replay():
     assert result["gold_replay_equal"]
     assert result["historical_rows_verified"] == 945
     assert result["labels_matured"] == 75
+    assert result["forward_returns_verified"] == 1815
 
 
 def test_tolerance_is_limited_to_rolling_aggregates():
@@ -27,3 +28,15 @@ def test_tolerance_is_limited_to_rolling_aggregates():
     assert not same(bars(0.0), bars(1e-6))
     assert not same(bars(0.0), bars(None))
     assert not same(bars(0.0), bars(0.0, 1.0 + 1e-15))
+
+
+def test_repeated_label_error_preserving_null_counts_fails(monkeypatch):
+    import pytest
+
+    replay = demo["replay"]
+    sql = demo["FEATURES_SQL"]
+    wrong = sql.replace("lead(close, 5) OVER w / close - 1", "lead(close, 5) OVER w / close - 0.9")
+    assert wrong != sql
+    monkeypatch.setitem(replay.__globals__, "FEATURES_SQL", wrong)
+    with pytest.raises(ValueError, match="forward return"):
+        replay()

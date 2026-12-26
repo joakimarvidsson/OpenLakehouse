@@ -4,6 +4,7 @@ import datetime as dt
 import hashlib
 import json
 import math
+from itertools import groupby
 from pathlib import Path
 
 import duckdb
@@ -31,6 +32,26 @@ def same_history(left, right):
             if x is None or y is None or not math.isclose(x, y, rel_tol=0, abs_tol=1e-12):
                 return False
     return True
+
+
+def verify_returns(silver, gold):
+    """Check the SQL output against sorted, pre-feature observations for each currency."""
+    if not gold.select(["symbol", "trade_date"]).equals(silver.select(["symbol", "trade_date"])):
+        raise ValueError("Unexpected feature keys")
+    labels = iter(gold["target_ret_fwd_5d"].to_pylist())
+    checked = 0
+    for _, group in groupby(silver.select(["symbol", "close"]).to_pylist(), key=lambda r: r["symbol"]):
+        prices = [row["close"] for row in group]
+        for i, price in enumerate(prices):
+            actual = next(labels)
+            if i + 5 >= len(prices):
+                if actual is not None:
+                    raise ValueError("Premature forward return")
+            elif actual is None or not math.isclose(actual, prices[i + 5] / price - 1, abs_tol=1e-12, rel_tol=0):
+                raise ValueError("Incorrect five-session forward return")
+            else:
+                checked += 1
+    return checked
 
 
 def replay():
@@ -65,7 +86,10 @@ def replay():
         if not gold.select(keys).equals(silver.select(keys)) or not gold.equals(features(repeated)):
             raise ValueError("Feature replay failed")
         cutoff = dt.date(2024, 3, 28)
-        prefix = features(silver.filter(pc.less_equal(silver["trade_date"], cutoff)))
+        checked = verify_returns(silver, gold)
+        earlier = silver.filter(pc.less_equal(silver["trade_date"], cutoff))
+        prefix = features(earlier)
+        verify_returns(earlier, prefix)
         past = gold.filter(pc.less_equal(gold["trade_date"], cutoff))
         label = "target_ret_fwd_5d"
         if not 0 < len(prefix) < len(gold) or not same_history(prefix.drop([label]), past.drop([label])):
@@ -81,6 +105,7 @@ def replay():
         "cutoff": cutoff.isoformat(),
         "historical_rows_verified": len(prefix),
         "labels_matured": matured,
+        "forward_returns_verified": checked,
     }
 
 

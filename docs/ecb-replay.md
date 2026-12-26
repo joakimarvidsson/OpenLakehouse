@@ -19,3 +19,8 @@ The five trailing labels per currency mature, giving 75 newly available outcomes
 absolute roundoff of 1e-12 only for rolling volatility and moving-average ratios. Other inputs and null
 positions must match exactly. This checks one historical cutoff and duplicate delivery in memory.
 It does not establish revision handling, publication-time availability or durable Iceberg recovery.
+
+The replay checks all 1,815 available five-session returns against the corresponding
+Silver rates with absolute tolerance 1e-12. It also requires null labels for the final
+five observations of each currency at both cutoffs. Two identical SQL runs can agree
+even when their formula is wrong, so this check uses Python arithmetic independently.
