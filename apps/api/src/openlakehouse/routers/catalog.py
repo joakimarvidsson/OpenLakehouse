@@ -5,6 +5,7 @@ import re
 from datetime import datetime, timedelta
 from typing import Annotated, Any
 
+import duckdb
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from pyiceberg.exceptions import (
@@ -598,12 +599,12 @@ def search_rows(
 @router.get("/tables/{ns}/{table}/profile")
 def profile(ns: str, table: str, p: Analyst, env: Env) -> dict[str, Any]:
     _load(ns, table, p, env)
-    cur = query_service().cursor(access_for(p), env, p)
-    try:
-        rows = cur.execute(f"SUMMARIZE {CATALOG_ALIAS}.{ns}.{table}").fetchall()
-        cols = [d[0] for d in cur.description]
-    finally:
-        cur.close()
+
+    def summarize(cur: duckdb.DuckDBPyConnection) -> tuple[list[str], list[Any]]:
+        found = cur.execute(f"SUMMARIZE {CATALOG_ALIAS}.{ns}.{table}").fetchall()
+        return [d[0] for d in cur.description or []], found
+
+    cols, rows = query_service().use(summarize, access_for(p), env, p)
     out = []
     row_count = 0
     for r in rows:

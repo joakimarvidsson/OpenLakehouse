@@ -153,6 +153,28 @@ def test_writes_are_rejected_at_save_and_at_refresh(users, suffix):
     assert ana.post(f"/dashboards/{d['id']}/widgets", json={"title": "x", "sql": ctas}).status_code == 403
 
 
+def test_a_dashboard_shows_data_that_was_loaded_after_it_was_opened(users, suffix):
+    """DuckDB remembers which schemas there are. Before 1.22.0, a dashboard then found no table for 20 minutes."""
+    eng, ns = users["engineer"], f"gld_later_{suffix}"
+    board = eng.ok("POST", "/dashboards", json={"name": f"Later {suffix}"})
+    widget = {
+        "title": "n",
+        "sql": f"SELECT count(*) AS n FROM lakehouse.{ns}.t",
+        "chart": {"type": "kpi", "y": ["n"]},
+    }
+    eng.ok("POST", f"/dashboards/{board['id']}/widgets", json=widget)
+
+    def shown() -> dict:
+        return next(iter(eng.ok("POST", f"/dashboards/{board['id']}/refresh", json={})["results"].values()))
+
+    assert shown()["status"] == "error"
+    sql(eng, f"CREATE SCHEMA lakehouse.{ns}")
+    sql(eng, f"CREATE TABLE lakehouse.{ns}.t AS SELECT 1 AS a")
+    time.sleep(4)
+    assert (shown()["status"], shown()["rows"]) == ("ok", [[1]])
+    sql(eng, f"DROP TABLE lakehouse.{ns}.t")
+
+
 def test_parameter_injection_is_harmless(users, board):
     eng = users["engineer"]
     before = sql(eng, f"SELECT count(*) FROM {GOLD}")[0][0]

@@ -82,11 +82,7 @@ class StepContext:
     def sql(self, query: str) -> pa.Table:
         from ..lakehouse.query import query_service
 
-        cur = query_service().cursor("write", self.environment)
-        try:
-            return cur.sql(query).to_arrow_table()
-        finally:
-            cur.close()
+        return query_service().use(lambda cur: cur.sql(query).to_arrow_table(), "write", self.environment)
 
     def log(self, message: str, level: str = "INFO") -> None:
         with session_scope() as db:
