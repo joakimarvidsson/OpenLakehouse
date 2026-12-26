@@ -25,13 +25,16 @@ export function AiColumnsDialog({ t, open, onClose }: { t: TableDetail; open: bo
   const { env } = useCatalogEnv();
   const keys = t.schema.filter((c) => KEY_TYPES.includes(c.type));
   const [key, setKey] = useState((keys.find((c) => /(^|_)id$/i.test(c.name)) ?? keys[0])?.name ?? "");
-  const [columns, setColumns] = useState<string[]>([]);
+  // Passages of a document are in "text" (ADR-0100), and what a load adds starts with "_".
+  const [columns, setColumns] = useState<string[]>(t.schema.some((c) => c.name === "text") ? ["text"] : []);
   const [task, setTask] = useState<Task>("classify");
   const [options, setOptions] = useState("");
   const [instruction, setInstruction] = useState("");
   const [output, setOutput] = useState(`${t.namespace}.${t.name}_ai`);
-  const [maxRows, setMaxRows] = useState("100");
+  const [maxRows, setMaxRows] = useState<string | null>(null);
   const [follow, setFollow] = useState(false);
+
+  const usual = task === "embed" ? "5000" : "100"; // a vector takes a fraction of a second, an answer about ten
 
   const source = `${t.namespace}.${t.name}`;
   const params = {
@@ -42,7 +45,7 @@ export function AiColumnsDialog({ t, open, onClose }: { t: TableDetail; open: bo
     options: TASKS[task].options ? options : "",
     instruction: TASKS[task].instruction ? instruction : "",
     output: task === "embed" ? "" : output.trim(),
-    max_rows: Number(maxRows),
+    max_rows: Number(maxRows ?? usual),
   };
   const preview = useMutation({ mutationFn: () => api.previewAiColumns(params, env) });
   const start = useMutation({
@@ -102,7 +105,7 @@ export function AiColumnsDialog({ t, open, onClose }: { t: TableDetail; open: bo
         </label>
         <fieldset className="field" data-testid="ai-columns-columns">
           <legend>Columns to read</legend>
-          {t.schema.map((c) => (
+          {t.schema.filter((c) => !c.name.startsWith("_")).map((c) => (
             <label key={c.name} className="check">
               <input
                 type="checkbox"
@@ -148,7 +151,7 @@ export function AiColumnsDialog({ t, open, onClose }: { t: TableDetail; open: bo
           )}
           <label className="field">
             <span>Rows per run at most</span>
-            <input type="number" min={1} max={10000} value={maxRows} onChange={(e) => setMaxRows(e.target.value)} data-testid="ai-columns-max" />
+            <input type="number" min={1} max={10000} value={maxRows ?? usual} onChange={(e) => setMaxRows(e.target.value)} data-testid="ai-columns-max" />
           </label>
         </div>
         <label className="check">

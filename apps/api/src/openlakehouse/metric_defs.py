@@ -14,7 +14,7 @@ from datetime import date, datetime
 from typing import Any, Literal
 
 import sqlglot
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from sqlglot import exp
@@ -49,6 +49,16 @@ class MetricIn(BaseModel):
     time_column: str | None = Field(None, max_length=255)
     dimensions: list[str] = Field(default_factory=list, max_length=50, description="Columns to split and filter by")
     unit: str = Field("", max_length=32)
+
+
+def wrong(e: ValidationError, name: str) -> str:
+    """What to correct in a proposed metric, so that a small model can."""
+    absent = [str(x["loc"][0]) for x in e.errors() if x["type"] == "missing"]
+    if absent:
+        hint = "table is the namespace.table with the rows, expression is one aggregate such as sum(amount)"
+        return f"{name} is a new metric and needs {' and '.join(absent)}: {hint}"
+    first = e.errors()[0]
+    return f"{'.'.join(str(x) for x in first['loc'])}: {first['msg']}"
 
 
 class MetricFilter(BaseModel):

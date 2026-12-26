@@ -24,6 +24,7 @@ from datetime import date
 from typing import Any
 
 import duckdb
+from pydantic import ValidationError
 
 from . import ai_columns, failures, metric_defs
 from .lakehouse.query import connect
@@ -162,8 +163,8 @@ class Lake:
         old = next((m for m in self.metrics if m.name == given["name"]), None)
         try:
             m = metric_defs.MetricIn.model_validate({**(old.model_dump() if old else {}), **given})
-        except ValueError as e:
-            raise ValueError(str(e).splitlines()[2].strip()) from None
+        except ValidationError as e:
+            raise ValueError(metric_defs.wrong(e, given["name"])) from None
         ns, _, table = m.table.partition(".")
         schema = self.describe_table(p, {"namespace": ns, "table": table})["schema"]
         m, probe = metric_defs.check(m, metric_defs.Columns({c["name"]: (c["name"], c["type"]) for c in schema}))

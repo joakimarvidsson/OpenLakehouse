@@ -519,7 +519,8 @@ NOT_OFFERED = {"get_project_files", "column_lineage"}
 METRIC_TOOLS = {"list_metrics", "query_metric"}
 METRICS_HEADER = """
 This workspace defined these metrics. When a question asks for one of them, also under another name, call query_metric
-with it instead of writing SQL, and name the metric in your answer. For anything they do not cover, use run_sql.
+with it instead of writing SQL, and name the metric in your answer. A metric only answers what it measures. For anything
+else, also about the same table, such as a count of rows when the metric adds up amounts, call run_sql right away.
 {metrics}
 """
 

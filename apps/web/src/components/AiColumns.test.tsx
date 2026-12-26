@@ -104,5 +104,5 @@ it("makes a table searchable with nothing more to fill in", async () => {
   expect(screen.queryByTestId("ai-columns-output")).not.toBeInTheDocument();
   await user.click(screen.getByTestId("ai-columns-run"));
   expect(await screen.findByText("Run page")).toBeInTheDocument();
-  expect(calls[0]!.body.params).toEqual({ ...PARAMS, task: "embed", options: "", output: "" });
+  expect(calls[0]!.body.params).toEqual({ ...PARAMS, task: "embed", options: "", output: "", max_rows: 5000 });
 });
