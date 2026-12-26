@@ -33,7 +33,7 @@ ships inside the wheel (its third-party JS notices are in the package). No copyl
 all are used unmodified.
 
 ### Python dependencies added for ingestion connectors (2026-10-11, ADR-0016)
-`dlt` 1.31.0 (Apache-2.0) and `PyMySQL` 1.2.3 (MIT), checked from installed package metadata. New
+`dlt` 1.31.0 (Apache-2.0), `PyMySQL` 1.2.3 (MIT) and `pypdf` 7.4.2 (BSD-3-Clause), checked from installed package metadata. New
 transitive packages: croniter, humanize, pathvalidate, pendulum, pytz, rich-argparse, setuptools,
 sqlglot, tomlkit (MIT); gitpython, gitdb, smmap, semver (BSD-3-Clause); giturlparse, jsonpath-ng,
 requirements-parser (Apache-2.0); simplejson (MIT OR AFL-2.1); orjson (Apache-2.0 OR MIT, with

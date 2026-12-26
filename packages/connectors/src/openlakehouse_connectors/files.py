@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import fnmatch
 import json
+import shutil
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -21,6 +22,7 @@ import pyarrow.parquet as pq
 from openlakehouse.connections import ResolvedConnection
 from pyarrow import fs
 
+from . import documents
 from .arrow import records_to_arrow
 from .params import ParamError
 
@@ -77,6 +79,43 @@ def read_from_fs(
             with filesystem.open_input_stream(p) as f:
                 tables.append(read_stream(f, fmt, csv_delimiter))
     return tables, paths
+
+
+def read_documents(
+    filesystem: fs.FileSystem, path: str, max_bytes: int
+) -> tuple[list[pa.Table], list[str], list[tuple[str, str]]]:
+    """Passages of the documents, the files they came from, and the files that could not be read with the reason."""
+    tables, read, failed = [], [], []
+    with tempfile.TemporaryDirectory(prefix="olh-ingest-") as d:
+        for p in _expand(filesystem, path):
+            name, target = p.split("/", 1)[-1], Path(d) / "document"
+            try:
+                kind = documents.kind_of(name)
+                if kind is None:
+                    raise documents.DocumentError(f"it is not one of {', '.join(documents.KINDS)}")
+                if filesystem.get_file_info(p).size > max_bytes:
+                    raise documents.DocumentError(f"it is larger than {max_bytes} bytes")
+                with filesystem.open_input_stream(p) as f, target.open("wb") as out:
+                    shutil.copyfileobj(f, out, 1 << 20)
+                tables.append(documents.table(name, target, kind))
+                read.append(name)
+            except documents.DocumentError as e:
+                failed.append((name, str(e)))
+    return tables, read, failed
+
+
+def read_http_document(
+    url: str, conn: ResolvedConnection | None, max_bytes: int
+) -> tuple[list[pa.Table], list[str], list[tuple[str, str]]]:
+    name = source_uri_http(url)
+    with tempfile.TemporaryDirectory(prefix="olh-ingest-") as d:
+        path = download(url, conn, max_bytes, Path(d))
+        with path.open("rb") as f:  # the address of a page often has no file ending
+            kind = documents.kind_of(name) or ("pdf" if f.read(5) == b"%PDF-" else "html")
+        try:
+            return [documents.table(name, path, kind)], [name], []
+        except documents.DocumentError as e:
+            return [], [], [(name, str(e))]
 
 
 def s3_path(url: str) -> str:

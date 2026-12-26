@@ -1,8 +1,8 @@
 """AI columns (ADR-0098): the local model reads the text in each row of a table and writes what it finds to a new one.
 
-Three tasks: ``classify`` (one of the given labels), ``extract`` (a value for each given field, or nothing) and
-``write`` (a short text, such as a summary or a translation). The result is a table with the key of the source, so that
-the source stays as it is and the two can be joined.
+Four tasks: ``classify`` (one of the given labels), ``extract`` (a value for each given field, or nothing), ``write``
+(a short text, such as a summary or a translation) and ``embed`` (a vector, so that rows can be found by meaning,
+ADR-0099). The result is a table with the key of the source: the source stays as it is, and the two can be joined.
 
 * Rows are data. They go to the local model only, unless ``OLH_ASSISTANT_CLOUD_ROWS`` allows more (ADR-0044).
 * A run handles rows that are new or whose text changed, at most ``max_rows`` of them, and saves as it goes. So a slow
@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -27,8 +28,9 @@ from . import llm
 from .config import get_settings
 from .pipelines.base import Param, Pipeline, Step, StepContext, StepOutcome
 
-TASKS = ("classify", "extract", "write")
+TASKS = ("classify", "extract", "write", "embed")
 PROPERTY = "olh.ai_columns_source"
+READ = "olh.ai_columns_read"  # of a search index: which columns it covers
 TABLE_RE = re.compile(r"^[a-z][a-z0-9_]{0,62}\.[a-z][a-z0-9_]{0,127}$")
 FIELD_RE = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
 OWN = ("ai_error", "ai_model", "ai_input", "ai_at")
@@ -55,12 +57,14 @@ class Definition:
 
     @property
     def fields(self) -> tuple[str, ...]:
-        return {"classify": ("label",), "write": ("text",)}.get(self.task, self.options)
+        return {"classify": ("label",), "write": ("text",), "embed": ("embedding",)}.get(self.task, self.options)
 
     @property
     def salt(self) -> str:
         """Changes when the same row has to be read again. The model is not part of it: see ``redo``."""
         what = [self.source, self.columns, self.task, self.options, self.instruction]
+        if self.task == "embed":  # vectors of two models cannot be compared
+            what.append(get_settings().assistant_embedding_model)
         return hashlib.sha256(json.dumps(what).encode()).hexdigest()[:16]
 
 
@@ -71,13 +75,18 @@ def _split(text: Any) -> tuple[str, ...]:
 def parse(params: dict[str, Any]) -> Definition:
     """The definition in the run parameters. Raises ``AiColumnsError``."""
     source, output = (str(params.get(k) or "").strip().lower() for k in ("source", "output"))
+    task = str(params.get("task") or "").strip().lower()
+    if task == "embed":
+        index = search_table(source)
+        if output.removeprefix("lakehouse.") not in ("", index.removeprefix("lakehouse.")):
+            raise AiColumnsError(f"embed writes to {index}, where the search looks for it; leave output empty")
+        output = index
     for name, value in (("source", source), ("output", output)):
         if not TABLE_RE.match(value.removeprefix("lakehouse.")):
             raise AiColumnsError(f"{name} must be namespace.table, not {value!r}")
     source, output = source.removeprefix("lakehouse."), output.removeprefix("lakehouse.")
     if source == output:
         raise AiColumnsError("output must be another table than source")
-    task = str(params.get("task") or "").strip().lower()
     if task not in TASKS:
         raise AiColumnsError(f"task must be one of {', '.join(TASKS)}")
     key, columns = str(params.get("key") or "").strip(), _split(params.get("columns"))
@@ -95,11 +104,17 @@ def parse(params: dict[str, Any]) -> Definition:
             raise AiColumnsError(f"extract needs 1 to 20 field names in options, such as product, city{_not(bad)}")
     if task == "write" and len(instruction) < 5:
         raise AiColumnsError("write needs an instruction, such as: Summarize the review in one sentence")
-    if key.lower() in ("label", "text", *OWN):
+    if key.lower() in ("label", "text", "embedding", *OWN):
         raise AiColumnsError(f"the key column cannot be called {key}")
     if len(instruction) > 2000:
         raise AiColumnsError("instruction must be at most 2000 characters")
-    return Definition(source, key, columns, task, options if task != "write" else (), instruction, output)
+    if task in ("write", "embed"):
+        options = ()
+    return Definition(source, key, columns, task, options, "" if task == "embed" else instruction, output)
+
+
+def search_table(source: str) -> str:
+    return f"{source}_search"
 
 
 def _not(names: list[str]) -> str:
@@ -189,6 +204,20 @@ def answer(d: Definition, row: dict[str, Any]) -> dict[str, Any]:
     return {**empty, "ai_error": error[:300], "ai_model": done.model if done else None}
 
 
+def answers(d: Definition, rows: list[dict[str, Any]]) -> Iterator[dict[str, Any]]:
+    """The new columns for each row, in order."""
+    if d.task != "embed":
+        yield from (answer(d, r) for r in rows)
+        return
+    model = get_settings().assistant_embedding_model
+    for i in range(0, len(rows), BATCH):
+        texts = ["\n".join(str(r[c]) for c in d.columns if r[c]) for r in rows[i : i + BATCH]]
+        found = iter(llm.embed([t for t in texts if t.strip()]) if any(t.strip() for t in texts) else [])
+        for t in texts:
+            vector = next(found) if t.strip() else None
+            yield {"embedding": vector, "ai_error": None, "ai_model": model if vector else None}
+
+
 # ------------------------------------------------------------------ the table
 
 
@@ -260,15 +289,20 @@ def _output(ctx: StepContext, d: Definition) -> Any | None:
 
 
 def _save(ctx: StepContext, d: Definition, key_type: pa.DataType, rows: list[dict[str, Any]]) -> int | None:
-    from .lakehouse.tables import DEFAULT_TABLE_PROPERTIES, conform, ensure_namespace
+    from pyiceberg.expressions import In
 
-    text = [pa.field(f, pa.string()) for f in (*d.fields, "ai_error", "ai_model", "ai_input")]
+    from .lakehouse.tables import DEFAULT_TABLE_PROPERTIES, conform, ensure_namespace, set_properties
+
+    kind = pa.list_(pa.float32()) if d.task == "embed" else pa.string()
+    text = [pa.field(f, kind) for f in d.fields] + [pa.field(f, pa.string()) for f in OWN[:3]]
     schema = pa.schema([pa.field(d.key, key_type), *text, pa.field("ai_at", pa.timestamp("us", tz="UTC"))])
     data = pa.Table.from_pylist(rows, schema=schema)
     tbl = _output(ctx, d)
     if tbl is None:
         ensure_namespace(ctx.catalog, d.output.split(".")[0])
         about = f"Written by a model from {d.source} ({d.task}). Check it before you rely on it."
+        if d.task == "embed":
+            about = f"Vectors that find rows of {d.source} by meaning."
         props = {**DEFAULT_TABLE_PROPERTIES, PROPERTY: d.source, "comment": about}
         tbl = ctx.catalog.create_table(d.output, schema=schema, properties=props)
         tbl.append(data, snapshot_properties={"olh.run_id": ctx.run_id})
@@ -276,7 +310,11 @@ def _save(ctx: StepContext, d: Definition, key_type: pa.DataType, rows: list[dic
         with tbl.update_schema() as upd:
             upd.union_by_name(schema)
         tbl = ctx.catalog.load_table(d.output)
-        tbl.upsert(conform(data, tbl), join_cols=[d.key])
+        # Every row here is new or changed, so there is nothing to compare, which is slow for vectors.
+        old = In(d.key, data[d.key].to_pylist())
+        tbl.overwrite(conform(data, tbl), overwrite_filter=old, snapshot_properties={"olh.run_id": ctx.run_id})
+    if d.task == "embed":
+        set_properties(ctx.catalog.load_table(d.output), **{READ: json.dumps(d.columns)})
     snap = ctx.catalog.load_table(d.output).current_snapshot()
     return snap.snapshot_id if snap else None
 
@@ -311,9 +349,10 @@ def run(ctx: StepContext) -> StepOutcome:
     rows, snapshot, failed, done = todo.to_pylist(), None, 0, 0
     ctx.log(f"{d.task}: {len(rows)} rows of {d.source} to read (at most {limit} in this run)")
     batch: list[dict[str, Any]] = []
+    made = answers(d, [{c: r[f"c{n}"] for n, c in enumerate(d.columns)} for r in rows])
     for i, r in enumerate(rows):
         try:
-            new = answer(d, {c: r[f"c{n}"] for n, c in enumerate(d.columns)})
+            new = next(made)
         except llm.ModelUnavailable:
             if batch:
                 _save(ctx, d, key_type, batch)
@@ -339,12 +378,91 @@ def run(ctx: StepContext) -> StepOutcome:
 def preview(params: dict[str, Any], source: Any, query: Any) -> dict[str, Any]:
     """What the model makes of the first rows. Nothing is saved. ``query`` runs SQL as the person who asks."""
     d = resolve(parse(params), source)
+    if d.task == "embed":
+        raise AiColumnsError("there is nothing to look at in a vector; run it and then search")
     _guard(d)
     rows = []
     for r in query(rows_sql(d, PREVIEW_ROWS, known=False)):
         given = {c: r[n + 1] for n, c in enumerate(d.columns)}
         rows.append({"key": r[0], "input": given, "output": answer(d, given)})
     return {"fields": list(d.fields), "rows": rows, "writes": False}
+
+
+# ------------------------------------------------------------------ search (ADR-0099)
+
+QUERY_PREFIX = "Instruct: Given a question, retrieve the records that answer it\nQuery: "
+SHOWN_CHARS = 1500  # as long as a passage of a document (ADR-0100)
+SHOWN_COLUMNS = 8
+
+
+def searchable(limit: int = 20) -> list[str]:
+    """Tables that a run made searchable, newest first, for the assistant's instructions. Restricted ones are not
+    named, because everyone with a role shares the instructions."""
+    from sqlalchemy import select
+
+    from .db import PipelineRun, session_scope
+    from .lakehouse import restricted
+
+    with session_scope() as db:
+        q = select(PipelineRun.params).where(PipelineRun.pipeline == "ai_columns", PipelineRun.status == "succeeded")
+        q = q.where(PipelineRun.environment == "prod").order_by(PipelineRun.created_at.desc()).limit(200)
+        found = [str(x.get("source")) for x in db.scalars(q) if x.get("task") == "embed"]
+    hidden = restricted.names() if found else set()
+    return [t for t in dict.fromkeys(found) if t.split(".")[0] not in hidden][:limit]
+
+
+def search(
+    source: str,
+    question: str,
+    limit: int,
+    load: Callable[[str], Any | None],
+    query: Callable[[str, dict[str, Any]], Any],
+) -> dict[str, Any]:
+    """Rows of ``source`` that are closest to the question in meaning. ``load`` returns a table or None, and ``query``
+    runs SQL, both as the person who asks. Raises ``AiColumnsError`` or ``llm.ModelUnavailable``."""
+    index = load(search_table(source))
+    if index is None or index.properties.get(PROPERTY) != source or READ not in index.properties:
+        raise AiColumnsError(
+            f"{source} cannot be searched by meaning yet. An engineer can make it so with AI columns on its page."
+        )
+    types = {f.name: f.field_type for f in load(source).schema().fields}  # type: ignore[union-attr] - it was loaded before
+    key = next(f.name for f in index.schema().fields)
+    columns = [c for c in json.loads(index.properties[READ]) if c in types]
+    if key not in types or not columns:
+        raise AiColumnsError(f"{source} has changed since it was made searchable; run AI columns for it again")
+    text = " || ' ' || ".join(f"coalesce(CAST(s.{_q(c)} AS VARCHAR), '')" for c in columns)
+    # What was searched comes first, then what tells the row apart, such as the file and page of a passage.
+    columns += [c for c in types if c not in (key, *columns, "score") and not c.startswith("_")]
+    columns = columns[:SHOWN_COLUMNS]
+    values: dict[str, Any] = {"model": get_settings().assistant_embedding_model}
+    values["vector"] = llm.embed([QUERY_PREFIX + question])[0]
+    words = [w[:-1] if len(w) > 4 and w.endswith("s") else w for w in re.findall(r"\w{3,}", question.lower())]
+    words = list(dict.fromkeys(words))[:12]
+    values |= {f"w{i}": f" {w}" for i, w in enumerate(words)}
+
+    def shown(c: str) -> str:
+        plain = types[c].is_primitive and str(types[c]) != "string"
+        return f"s.{_q(c)}" if plain else f"left(CAST(s.{_q(c)} AS VARCHAR), {SHOWN_CHARS}) AS {_q(c)}"
+
+    # Vectors miss names and rare words, so rows are ranked by their words too, where a rare word counts for more. The
+    # two ranks are added up as in reciprocal rank fusion.
+    hits = "".join(f", contains(t__, $w{i}) AS h{i}__" for i in range(len(words)))
+    one = "h{0}__::INT * ln(count(*) OVER () / greatest(sum(h{0}__::INT) OVER (), 1))"
+    weight = " + ".join(one.format(i) for i in range(len(words))) or "0"
+    names = ", ".join(_q(c) for c in (key, *columns))
+    res = query(
+        f"WITH a AS (SELECT s.{_q(key)}, {', '.join(map(shown, columns))}, CASE WHEN v.ai_model = $model "
+        "THEN list_cosine_similarity(v.embedding, CAST($vector AS FLOAT[])) END AS sim__, "
+        f"' ' || regexp_replace(lower({text}), '[^\\p{{L}}\\p{{N}}_]+', ' ', 'g') AS t__ "
+        f"FROM {_table(search_table(source))} v JOIN {_table(source)} s ON s.{_q(key)} = v.{_q(key)} "
+        f"WHERE v.ai_model = $model), b AS (SELECT *{hits} FROM a), c AS (SELECT *, {weight} AS words__ FROM b) "
+        f"SELECT {names}, round(CAST(sim__ AS DOUBLE), 4) AS score FROM c "
+        "ORDER BY 1 / (60 + rank() OVER (ORDER BY sim__ DESC)) "
+        "+ CASE WHEN words__ > 0 THEN 1 / (60 + rank() OVER (ORDER BY words__ DESC)) ELSE 0 END DESC, "
+        f"sim__ DESC LIMIT {int(limit)}",
+        values,
+    )
+    return {"table": source, "key": key, "columns": [key, *columns, "score"], "rows": res.rows}
 
 
 def _validate(params: dict[str, Any]) -> None:
@@ -355,7 +473,7 @@ def _validate(params: dict[str, Any]) -> None:
 
 pipeline = Pipeline(
     name="ai_columns",
-    title="AI columns: label, extract or write from text",
+    title="AI columns: label, extract, write from or search text",
     description="The local model reads text columns of a table, row by row, and writes labels, extracted values or a "
     "short text to a new table with the same key. Later runs only read rows that are new or changed.",
     domain="platform",
@@ -363,12 +481,12 @@ pipeline = Pipeline(
         Param("source", "string", "", "Table to read, namespace.table"),
         Param("key", "string", "", "Column of the source that identifies a row"),
         Param("columns", "string", "", "Columns the model reads, separated by commas"),
-        Param("task", "string", "classify", "classify, extract or write"),
+        Param("task", "string", "classify", "classify, extract, write or embed (to search by meaning)"),
         Param("options", "string", "", "Labels to choose from (classify) or fields to find (extract), with commas"),
         Param(
             "instruction", "string", "", "What to write (write), or what each label or field means (helps small models)"
         ),
-        Param("output", "string", "", "Table to write, namespace.table; it is made by the first run"),
+        Param("output", "string", "", "Table to write, namespace.table; it is made by the first run. Not for embed"),
         Param("max_rows", "integer", 100, "Rows per run at most, 1 to 10000"),
         Param("redo", "boolean", False, "Read rows again that already have a result, for example with a new model"),
     ],

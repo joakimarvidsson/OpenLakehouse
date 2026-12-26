@@ -95,3 +95,14 @@ it("forgets what was tried when the question changes", async () => {
   await user.type(screen.getByTestId("ai-columns-instruction"), "!");
   expect(screen.queryByTestId("ai-columns-result")).not.toBeInTheDocument();
 });
+
+it("makes a table searchable with nothing more to fill in", async () => {
+  const { calls, user } = setup();
+  await user.click(screen.getByRole("checkbox", { name: "review" }));
+  await user.selectOptions(screen.getByTestId("ai-columns-task"), "embed");
+  expect(screen.getByTestId("ai-columns-preview")).toBeDisabled();
+  expect(screen.queryByTestId("ai-columns-output")).not.toBeInTheDocument();
+  await user.click(screen.getByTestId("ai-columns-run"));
+  expect(await screen.findByText("Run page")).toBeInTheDocument();
+  expect(calls[0]!.body.params).toEqual({ ...PARAMS, task: "embed", options: "", output: "", max_rows: 5000 });
+});

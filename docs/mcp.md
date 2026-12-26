@@ -86,6 +86,7 @@ async with httpx.AsyncClient(headers={"Authorization": "Bearer olh_…"}, verify
 | `table_quality` | viewer | Latest data-quality results |
 | `list_quality_issues` | viewer | Checks whose latest result did not pass, across all tables (ADR-0066) |
 | `table_lineage` | viewer | Upstream and downstream lineage |
+| `search_rows` | analyst | Rows of a table whose text is closest to a question in meaning, for tables made searchable (ADR-0099) |
 | `list_metrics` | viewer | The defined metrics: calculation, table, time column and dimensions (ADR-0096) |
 | `query_metric` | analyst | The values of a metric by dimension, time step, period and filter, with the SQL that gave them |
 | `column_lineage` | viewer | The columns a column is computed from and those computed from it, through all SQL models (ADR-0095) |

@@ -78,6 +78,7 @@ Tokens authenticate like a bearer session: `Authorization: Bearer olh_<id>_<secr
 - `POST /metric-definitions/{name}/query` (analyst) `{by?:[], grain?:day|week|month|quarter|year, since?, until?, filters?:[{column, op, value}], limit?}` →
   `{metric, unit, description, sql, columns, rows, ...}`; 400 when the question does not fit the definition
 - `GET /metric-definitions/{name}/versions`, `POST .../versions/{id}/restore`, `GET /metric-definitions/deleted` (engineer)
+- `GET /catalog/tables/{ns}/{table}/search?q=&limit=` (analyst) → `{table, key, columns, rows}`, best match first; 409 when the table was not made searchable (ADR-0099)
 - `POST /assistant/ai-columns/preview` (engineer) `{params, environment}` → `{fields, rows:[{key, input, output}], writes:false}`: three rows, as pipeline `ai_columns` would (ADR-0098)
 - `POST /assistant/metrics` (engineer) `{table}` → `{metrics:[MetricIn], rejected:[{name, reason}], model, provider, writes:false}`: drafts from metadata
 - `GET /metric-alerts`: the caller's own; `POST` (analyst, signed in) `{metric, measure?:value|change_pct, period?, op:above|below, threshold, filters?, cron?,
@@ -169,7 +170,7 @@ submit. Each table/operation is recorded in the table's maintenance history; the
 - Connector pipelines (run like any pipeline via `POST /pipelines/{name}/runs`; params validated at submission, 422 on error; targets must be `brz_*`; modes `append|replace|merge` with `merge_keys`):
   - `ingest_sql` `{connection, table | query, target_namespace, target_table, mode?, merge_keys?, incremental_column?, chunk_size?}` — watermark in table property `olh.watermark.<column>`
   - `ingest_rest` `{connection | base_url, path, query_params?(JSON), records?(JSONPath), paginator?:"auto"|"none"|"page_number"|"offset"|"cursor"|"link_header"|"json_link", paginator_options?(JSON), max_pages?, target_namespace, target_table, mode?, merge_keys?}`
-  - `ingest_file` `{source:"landing/<path>"|"s3://bucket/key"|"http(s)://...", connection?, format?:"auto"|"csv"|"json"|"jsonl"|"parquet", csv_delimiter?, target_namespace, target_table, mode?, merge_keys?}` — `*` allowed in the last path segment
+  - `ingest_file` `{source:"landing/<path>"|"s3://bucket/key"|"http(s)://...", connection?, format?:"auto"|"csv"|"json"|"jsonl"|"parquet"|"document", csv_delimiter?, target_namespace, target_table, mode?, merge_keys?}` — `*` allowed in the last path segment
   - Bronze rows carry `_source` (credential-free URI), `_batch_id` (run id), `_ingested_at`; schema drift is a warn-only quality result.
 
 ## Notebooks (marimo, ADR-0019)

@@ -18,6 +18,7 @@ from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_tab
 from openlakehouse.pipelines.base import StepContext
 from pyiceberg.catalog import Catalog
 from pyiceberg.exceptions import NoSuchTableError
+from pyiceberg.expressions import In
 
 from .params import METADATA_COLUMNS, ParamError
 
@@ -100,8 +101,11 @@ def write(
     merge_keys: list[str],
     source_uri: str,
     properties: dict[str, str] | None = None,
+    instead_of: tuple[str, list[str]] | None = None,
 ) -> WriteResult:
-    """Append/replace/merge ``data`` (already sanitised) into Bronze table ``ident`` and record lineage."""
+    """Append/replace/merge ``data`` (already sanitised) into Bronze table ``ident`` and record lineage.
+
+    ``instead_of`` is a column with values: with ``append``, the rows that have them make place for the new ones."""
     cat = ctx.catalog
     ns = ident.split(".")[0]
     ensure_namespace(cat, ns, {"comment": "Bronze: raw data landed by ingestion connectors"})
@@ -131,6 +135,12 @@ def write(
         msg = f"replaced with {batch.num_rows} rows"
     elif not batch.num_rows:
         msg = "no new rows"
+    elif mode == "append" and instead_of and existing is not None:
+        column, values = instead_of
+        if column not in existing:
+            raise ParamError(f"{ident} has no column {column}, so it holds something else; choose another table")
+        tbl.overwrite(batch, overwrite_filter=In(column, values), snapshot_properties=snap_props)
+        msg = f"wrote {batch.num_rows} rows"
     elif mode == "append":
         tbl.append(batch, snapshot_properties=snap_props)
         msg = f"appended {batch.num_rows} rows"

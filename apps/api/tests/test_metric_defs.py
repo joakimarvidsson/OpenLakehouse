@@ -397,3 +397,6 @@ def test_the_assistant_proposes_a_metric_and_a_change_of_one(lake):
     assert "NO" in change["metric"]["filter"]
     wrong = ask("Define a metric", {"name": "x", "table": "gld_sales.orders", "expression": "amount"})
     assert wrong["proposals"] == [] and wrong["steps"][0]["ok"] is False
+    ask("Define a metric", {"name": "average", "expression": "avg(amount)", "time_column": "nope"})
+    told = str(lake["local"].requests[-1]["messages"][-1])
+    assert "average is a new metric and needs table: table is the namespace.table" in told

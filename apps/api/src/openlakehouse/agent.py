@@ -24,13 +24,19 @@ from typing import Any
 import sqlglot
 from sqlglot import exp
 
-from . import actions, drafts, grounding, llm, metric_defs, notebook_draft
+from . import actions, ai_columns, drafts, grounding, llm, metric_defs, notebook_draft
 from .config import get_settings
 from .routers import mcp
 from .security import Principal
 
 RESULT_CHARS = 6000  # per tool result in the model's context
-ROW_TOOLS = {"run_sql", "query_metric", "preview_table", "profile_table"}  # results hold table values: local model only
+ROW_TOOLS = {
+    "run_sql",
+    "search_rows",
+    "query_metric",
+    "preview_table",
+    "profile_table",
+}  # results hold table values: local model only
 
 SYSTEM = """You are the OpenLakehouse workspace agent. You help a user (role: {role}) explore and understand the
 lakehouse: Iceberg tables in namespaces by medallion layer (brz_ bronze, slv_ silver, gld_ gold, plt_ platform,
@@ -513,14 +519,24 @@ NOT_OFFERED = {"get_project_files", "column_lineage"}
 METRIC_TOOLS = {"list_metrics", "query_metric"}
 METRICS_HEADER = """
 This workspace defined these metrics. When a question asks for one of them, also under another name, call query_metric
-with it instead of writing SQL, and name the metric in your answer. For anything they do not cover, use run_sql.
+with it instead of writing SQL, and name the metric in your answer. A metric only answers what it measures. For anything
+else, also about the same table, such as a count of rows when the metric adds up amounts, call run_sql right away.
 {metrics}
+"""
+
+
+SEARCH_HEADER = """
+The text in the rows of these tables can be searched by meaning with search_rows: {tables}. Use it when the user asks
+what the texts say. Answer from the rows it returns, quote them, and give their keys, or the file and page if they have
+those. Leave out rows that do not fit.
 """
 
 
 def tool_specs(p: Principal, about: str = "") -> list[dict[str, Any]]:
     """The tools for a conversation. ``about`` is what the user said in it."""
     hidden = NOT_OFFERED if metric_defs.names_for_prompt(1) else NOT_OFFERED | METRIC_TOOLS
+    if not ai_columns.searchable(1):
+        hidden = hidden | {"search_rows"}
     specs = [
         {"type": "function", "function": {"name": t.name, "description": t.description, "parameters": t.input_schema}}
         for t in mcp.visible_tools(p)
@@ -867,6 +883,8 @@ def _system(p: Principal, tools: list[dict[str, Any]]) -> str:
     system = "\n- ".join([intro, *kept]).rstrip() + "\n"
     if "query_metric" not in missing:
         system += METRICS_HEADER.format(metrics="\n".join(f"- {m}" for m in metric_defs.names_for_prompt()))
+    if "search_rows" not in missing:
+        system += SEARCH_HEADER.format(tables=", ".join(ai_columns.searchable()))
     today = _today()
     system += f"\nToday is {today:%A}, {today.isoformat()} (UTC).\n"  # last, so that what comes before stays the same
     notes = memories_of(p.id)

@@ -9,8 +9,11 @@ import {
   bronzeNamespace,
   buildIngestParams,
   emptyIngestForm,
+  DATA_EXT,
+  DOCUMENT_EXT,
   FILE_FORMATS,
   INGEST_MODES,
+  isDocument,
   PAGINATOR_OPTIONS,
   PAGINATORS,
   suggestScheduleName,
@@ -23,7 +26,7 @@ import { Icon } from "./Icon";
 import { Card, QueryView } from "./ui";
 
 const SOURCES: { id: IngestSource; label: string }[] = [
-  { id: "file", label: "File (CSV, JSON, Parquet)" },
+  { id: "file", label: "File (CSV, JSON, Parquet, or a document)" },
   { id: "sql", label: "SQL database (PostgreSQL, MySQL)" },
   { id: "rest", label: "REST API" },
 ];
@@ -85,14 +88,14 @@ function LandingFiles({ selected, onPick }: { selected: string; onPick: (path: s
           <input
             ref={fileRef}
             type="file"
-            accept=".csv,.json,.jsonl,.ndjson,.parquet"
+            accept={[...DATA_EXT, ...DOCUMENT_EXT].join(",")}
             onChange={onFile}
             disabled={upload.isPending}
             data-testid="landing-upload"
           />
         </label>
       </div>
-      <small className="muted">CSV, JSON, JSONL/NDJSON or Parquet; stored under landing/ in the platform bucket (same name overwrites).</small>
+      <small className="muted">CSV, JSON, JSONL/NDJSON or Parquet, or a document (PDF, Word, PowerPoint, HTML, Markdown, text); stored under landing/ in the platform bucket (same name overwrites).</small>
       {upload.isPending && <div className="muted small">Uploading…</div>}
       {upload.isError && (
         <div className="banner banner-err mono-wrap" role="alert" data-testid="landing-error">
@@ -244,6 +247,13 @@ export function IngestPanel({ connections, onClose }: { connections: Connection[
               )}
             </div>
           </>
+        )}
+
+        {isDocument(form) && (
+          <small className="muted" data-testid="ingest-documents">
+            Each row of the new table is one passage, with its file and page. Loading a document again replaces its passages. To let people and the
+            assistant find them by meaning, open the table afterwards and choose AI columns.
+          </small>
         )}
 
         {form.source === "sql" && (

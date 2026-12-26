@@ -11,6 +11,7 @@ import { ColumnLineageCard } from "../components/ColumnLineageCard";
 import { FlowGraph } from "../components/FlowGraph";
 import { Icon } from "../components/Icon";
 import { ResultTable } from "../components/ResultTable";
+import { RowSearch } from "../components/RowSearch";
 import { TableMetrics } from "../components/TableMetrics";
 import { TableUses } from "../components/TableUses";
 import {
@@ -444,6 +445,7 @@ function PreviewTab({ t, snapshot, setSnapshot }: { t: TableDetail; snapshot: st
         {snapshot && <span className="chip chip-info">Time travel</span>}
         {q.data && <span className="muted">{fmtNumber(q.data.row_count)} rows</span>}
       </div>
+      {!snapshot && t.schema.some((c) => c.type === "string") && <RowSearch key={`${env}.${t.namespace}.${t.name}`} ns={t.namespace} table={t.name} />}
       <QueryView q={q} lines={8}>
         {(rs) => <ResultTable columns={rs.columns} rows={rs.rows} testId="preview-table" />}
       </QueryView>

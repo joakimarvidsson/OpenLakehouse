@@ -225,8 +225,7 @@ def check_metric(p: Principal, given: dict[str, Any], db: Session) -> dict[str, 
         body = metric_defs.MetricIn.model_validate({**(before or {}), **given, "name": name})
         after = metric_routes.checked(body, reader(p)).model_dump()
     except ValidationError as e:
-        first = e.errors()[0]
-        raise ValueError(f"{'.'.join(str(x) for x in first['loc'])}: {first['msg']}") from None
+        raise ValueError(metric_defs.wrong(e, name)) from None
     except HTTPException as e:
         raise _http_to_value(e) from None
     if after == before:

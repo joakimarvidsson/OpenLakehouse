@@ -60,6 +60,7 @@ import type {
   MetricResult,
   MetricSuggestions,
   AiColumnsPreview,
+  RowSearch,
   NotebookDetail,
   NotebookFile,
   NotebookRunResult,
@@ -305,6 +306,8 @@ export const api = {
   metricVersions: (name: string) => request<AssetVersion[]>(`/metric-definitions/${enc(name)}/versions`),
   restoreMetric: (name: string, version: string) =>
     request<Metric>(`/metric-definitions/${enc(name)}/versions/${enc(version)}/restore`, { method: "POST" }),
+  searchRows: (ns: string, table: string, q: string, env?: string) =>
+    request<RowSearch>(`${tablePath(ns, table)}/search`, { query: { q, environment: envQuery(env) } }),
   previewAiColumns: (params: Record<string, unknown>, environment: string) =>
     request<AiColumnsPreview>("/assistant/ai-columns/preview", { method: "POST", body: { params, environment } }),
   suggestMetrics: (table: string) => request<MetricSuggestions>("/assistant/metrics", { method: "POST", body: { table } }),

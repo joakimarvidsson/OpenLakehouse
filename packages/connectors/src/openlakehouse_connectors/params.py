@@ -11,6 +11,9 @@ import re
 from typing import Any
 from urllib.parse import urlsplit
 
+from .documents import KINDS as DOCUMENTS
+from .documents import kind_of
+
 IDENT = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
 COLUMN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
 SOURCE_TABLE = re.compile(r"^[A-Za-z_][A-Za-z0-9_$]{0,127}(\.[A-Za-z_][A-Za-z0-9_$]{0,127})?$")
@@ -187,7 +190,7 @@ def build_paginator(style: str, opts: dict[str, Any]) -> Any:
 
 
 # ------------------------------------------------------------------------------- files
-FORMATS = ("auto", "csv", "json", "jsonl", "parquet")
+FORMATS = ("auto", "csv", "json", "jsonl", "parquet", "document")
 _EXT = {".csv": "csv", ".json": "json", ".jsonl": "jsonl", ".ndjson": "jsonl", ".parquet": "parquet"}
 
 
@@ -201,7 +204,12 @@ def file_format(fmt: str | None, source: str) -> str:
     for ext, name in _EXT.items():
         if path.endswith(ext):
             return name
-    raise ParamError("cannot infer format from the file name; set format to csv, json, jsonl or parquet")
+    if kind_of(path):
+        return "document"
+    raise ParamError(
+        "cannot infer format from the file name; set format to csv, json, jsonl or parquet, or load a document "
+        f"({', '.join(DOCUMENTS)})"
+    )
 
 
 def file_source(source: str | None) -> tuple[str, str]:

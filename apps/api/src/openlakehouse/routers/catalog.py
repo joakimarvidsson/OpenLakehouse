@@ -432,6 +432,39 @@ def preview(
     return ResultSet(columns=res.columns, rows=res.rows, row_count=res.row_count)  # type: ignore[arg-type]
 
 
+@router.get("/tables/{ns}/{table}/search")
+def search_rows(
+    ns: str,
+    table: str,
+    p: Analyst,
+    env: Env,
+    q: str = Query(min_length=2, max_length=1000),
+    limit: int = Query(10, ge=1, le=50),
+) -> dict[str, Any]:
+    """Rows of a table by meaning (ADR-0099), once a run of ``ai_columns`` with the task ``embed`` has read it."""
+    from .. import ai_columns, llm
+
+    _load(ns, table, p, env)
+
+    def load(ident: str) -> Any | None:
+        try:
+            return _load(*ident.split(".", 1), p, env)
+        except HTTPException as e:
+            if e.status_code == status.HTTP_404_NOT_FOUND:
+                return None
+            raise
+
+    def run(sql: str, params: dict[str, Any]) -> Any:
+        return query_service().execute(sql, "read", limit, params=params, environment=env, principal=p)
+
+    try:
+        return ai_columns.search(f"{ns}.{table}", q, limit, load, run)
+    except ai_columns.AiColumnsError as e:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from None
+    except llm.ModelUnavailable as e:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(e)) from None
+
+
 @router.get("/tables/{ns}/{table}/profile")
 def profile(ns: str, table: str, p: Analyst, env: Env) -> dict[str, Any]:
     _load(ns, table, p, env)

@@ -9,6 +9,18 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-26
+
+### Added
+- **Load documents** (ADR-0100): PDF, Word, PowerPoint, HTML, Markdown and text files become one row per passage, with the file and page. Made
+  searchable by meaning, they let the assistant answer from them and name the source.
+- **Search rows by meaning** (ADR-0099): make a table searchable with AI columns, then find rows by what their text says, on the Preview tab,
+  over the API, and with the tool `search_rows` for the assistant and connected apps. The vectors come from the local embedding model,
+  and rows that hold the words of the question move up.
+
+### Changed
+- The assistant uses a metric only for what it measures, and a proposed metric that lacks its table says so.
+
 ## [1.10.0] - 2026-12-26
 
 ### Added

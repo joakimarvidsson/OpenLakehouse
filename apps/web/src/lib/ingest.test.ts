@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bronzeNamespace, buildIngestParams, emptyIngestForm, IngestFormError, paginatorOptionsJson, suggestScheduleName, type IngestForm } from "./ingest";
+import { bronzeNamespace, buildIngestParams, emptyIngestForm, IngestFormError, isDocument, paginatorOptionsJson, suggestScheduleName, type IngestForm } from "./ingest";
 
 const form = (over: Partial<IngestForm>): IngestForm => ({ ...emptyIngestForm(), namespace: "brz_sales", table: "orders", ...over });
 
@@ -9,6 +9,16 @@ describe("bronzeNamespace", () => {
     expect(bronzeNamespace(" brz_crm ")).toBe("brz_crm");
     expect(bronzeNamespace("")).toBe("");
   });
+});
+
+it("knows a document by its format or its name", () => {
+  const doc = (over: Partial<IngestForm>) => isDocument(form({ source: "file", ...over }));
+  expect(doc({ fileSource: "landing/a/Terms.PDF" })).toBe(true);
+  expect(doc({ fileSource: "https://x.org/a.html?v=1.csv" })).toBe(true);
+  expect(doc({ fileSource: "landing/a/*", format: "document" })).toBe(true);
+  expect(doc({ fileSource: "landing/a.txt", format: "csv" })).toBe(false);
+  expect(doc({ fileSource: "landing/a.csv" })).toBe(false);
+  expect(isDocument(form({ source: "sql", fileSource: "a.pdf" }))).toBe(false);
 });
 
 describe("buildIngestParams", () => {

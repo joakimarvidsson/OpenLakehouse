@@ -98,6 +98,13 @@ CAPABILITIES: list[dict[str, Any]] = [
         "M9",
         "Pipeline ai_columns: the local model reads new and changed rows and writes a table of its own (ADR-0098)",
     ),
+    _c(
+        "assistant",
+        "Search rows by meaning",
+        "implemented",
+        "M9",
+        "Vectors from the local embedding model in <table>_search, compared in DuckDB (ADR-0099)",
+    ),
     _c("explorer", "Data quality results (Pandera contracts + built-in checks)", "implemented", "M2"),
     _c("pipelines", "Pipeline runs, steps, logs, history", "implemented", "M1"),
     _c("pipelines", "Incremental processing with watermarks", "implemented", "M1"),
@@ -137,8 +144,8 @@ CAPABILITIES: list[dict[str, Any]] = [
         "Ingestion connectors (SQL, REST, files)",
         "implemented",
         "M2",
-        "ingest_sql (PostgreSQL/MySQL), ingest_rest (paginated JSON APIs), ingest_file (CSV/JSON/Parquet from "
-        "landing zone, S3, HTTP) into Bronze; encrypted connection secrets. MySQL 8.4 tested end to end",
+        "ingest_sql (PostgreSQL/MySQL), ingest_rest (paginated JSON APIs), ingest_file (CSV/JSON/Parquet and "
+        "documents from landing zone, S3, HTTP) into Bronze; encrypted connection secrets. MySQL 8.4 tested end to end",
     ),
     _c("pipelines", "Change data capture (Debezium) and streaming ingestion", "planned", "M2"),
     _c(

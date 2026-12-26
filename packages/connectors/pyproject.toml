@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-connectors"
-version = "1.10.0"
+version = "1.11.0"
 description = "OpenLakehouse ingestion connectors (SQL databases, REST APIs, files) landing data in Bronze Iceberg tables"
 license = "Apache-2.0"
 requires-python = ">=3.12"
@@ -9,6 +9,7 @@ dependencies = [
   # dlt is used only as the extraction layer (sources/paginators); writes go through pyiceberg (ADR-0016).
   "dlt[sql-database]==1.31.0",
   "pymysql==1.2.3",
+  "pypdf==7.4.2",  # reads PDF text, in a process of its own (ADR-0100)
 ]
 
 [project.entry-points."openlakehouse.pipelines"]
