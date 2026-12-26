@@ -24,7 +24,7 @@ from typing import Any
 import sqlglot
 from sqlglot import exp
 
-from . import drafts, grounding, llm, metric_defs, notebook_draft
+from . import actions, drafts, grounding, llm, metric_defs, notebook_draft
 from .config import get_settings
 from .routers import mcp
 from .security import Principal
@@ -545,6 +545,10 @@ def _propose(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> str:
         if pipeline not in known:
             return f"Error: unknown pipeline {pipeline!r}; call list_pipelines"
         params = args.get("params") if isinstance(args.get("params"), dict) else {}
+        try:
+            actions.check_params(pipeline, params)
+        except ValueError as e:
+            return f"Error: {e}. list_pipelines shows the parameters of each pipeline"
         reason = str(args.get("reason") or "")[:300]
         turn.proposals.append({"kind": "pipeline_run", "pipeline": pipeline, "params": params, "reason": reason})
         return "Proposed. The run starts only if the user approves it."

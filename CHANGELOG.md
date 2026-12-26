@@ -22,6 +22,7 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   your home page and in the menu, with a link that asks the assistant why.
 
 ### Fixed
+- The assistant no longer proposes a pipeline run with parameters that the pipeline does not have.
 - When the assistant describes one column, it no longer puts that text in the description of the whole table.
 
 ## [1.9.0] - 2026-12-26
