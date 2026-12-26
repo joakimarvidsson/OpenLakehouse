@@ -1,0 +1,23 @@
+[project]
+name = "openlakehouse-funding"
+version = "1.30.0"
+description = "OpenLakehouse domain plugin: hedge funds, repo and money market funds, from the Office of Financial Research"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+dependencies = [
+  "openlakehouse-api",
+  "httpx==0.29.0",
+]
+
+[project.entry-points."openlakehouse.pipelines"]
+funding_medallion = "openlakehouse_funding.pipeline:pipeline"
+
+[build-system]
+requires = ["hatchling==1.32.4"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/openlakehouse_funding"]
+
+[tool.uv.sources]
+openlakehouse-api = { workspace = true }

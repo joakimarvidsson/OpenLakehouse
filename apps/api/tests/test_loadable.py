@@ -56,6 +56,9 @@ def installed(monkeypatch):
         ("How much US debt does China hold? Which country holds the most?", "foreign_holdings_medallion"),
         ("Which banks have the most consumer complaints?", "complaints_medallion"),
         ("What do people complain about at Equifax?", "complaints_medallion"),
+        ("Which hedge fund strategy has the most leverage?", "funding_medallion"),
+        ("What is the interest rate in the repo market?", "funding_medallion"),
+        ("How large are money market funds?", "funding_medallion"),
         ("How far did home prices fall after 2007?", "house_prices_medallion"),
     ],
 )

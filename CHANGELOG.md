@@ -9,6 +9,11 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Added
+- **Hedge funds and funding markets** (ADR-0158). The new pipeline loads what US hedge funds own, owe, earn and bet on by strategy since 2013, rates and volumes of the repo market by
+  day, and what money market funds hold by month, from the US Office of Financial Research, without a key. With a dashboard and a project template. It needs access to
+  `data.financialresearch.gov`.
+
 ## [1.30.0] - 2026-12-26
 
 ### Added

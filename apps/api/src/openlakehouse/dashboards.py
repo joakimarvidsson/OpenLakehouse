@@ -520,6 +520,10 @@ _CONTRACT_PLACES = (
 )
 _COMPLAINTS_NOW = "(SELECT max(quarter_end) FROM lakehouse.gld_complaints.fct_product_quarter)"
 _COMPLAINTS_YEAR = f"quarter_end > {_COMPLAINTS_NOW} - INTERVAL 1 YEAR"
+_FUNDS_NOW = "(SELECT max(quarter_end) FROM lakehouse.gld_funding.fct_strategy_quarter)"
+_ALL_FUNDS = (
+    f"FROM lakehouse.gld_funding.fct_strategy_quarter WHERE strategy_key = 'all' AND quarter_end = {_FUNDS_NOW}"
+)
 _CRYPTO_NOW = (
     "FROM lakehouse.gld_crypto.fct_coin_snapshot WHERE snapshot_date = (SELECT max(snapshot_date) "
     "FROM lakehouse.gld_crypto.fct_coin_snapshot) AND ($coin = '' OR coin = $coin)"
@@ -1828,6 +1832,99 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 f"WHERE f.quarter_end = {_COMPLAINTS_NOW} ORDER BY 1 DESC",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 13, "w": 12, "h": 5},
+            },
+        ],
+    },
+    "hedge-funds": {
+        "title": "Hedge funds and funding markets",
+        "pipeline": "funding_medallion",
+        "description": "How large US hedge funds are, how much they borrow and what they bet on, and the markets where "
+        "they and others borrow for a night (needs the funding_medallion pipeline).",
+        "parameters": [],
+        "widgets": [
+            {
+                "title": "Hedge funds: newest quarter",
+                "sql": f"SELECT strftime({_FUNDS_NOW}, '%d %b %Y') AS quarter_end",
+                "chart": {"type": "kpi", "y": ["quarter_end"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Net assets (bn USD)",
+                "sql": f"SELECT round(net_assets_usd / 1e9) AS billions {_ALL_FUNDS}",
+                "chart": {"type": "kpi", "y": ["billions"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Borrowed (bn USD)",
+                "sql": f"SELECT round(borrowing_usd / 1e9) AS billions {_ALL_FUNDS}",
+                "chart": {"type": "kpi", "y": ["billions"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Repo rate, overnight (%)",
+                "sql": "SELECT round(rate_pct, 2) AS percent FROM lakehouse.gld_funding.fct_repo_day "
+                "WHERE market_key = 'dvp' AND part = 'Overnight' AND rate_pct IS NOT NULL ORDER BY day DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Borrowed by hedge funds, by lender (bn USD)",
+                "sql": "SELECT quarter_end, lender, round(borrowing_usd / 1e9) AS billions "
+                "FROM lakehouse.gld_funding.fct_lender_quarter ORDER BY 1, 2",
+                "chart": {"type": "line", "x": "quarter_end", "y": ["billions"], "series": "lender"},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "Assets for each dollar of the investors",
+                "sql": "SELECT s.strategy, round(f.leverage, 1) AS leverage "
+                "FROM lakehouse.gld_funding.fct_strategy_quarter f "
+                "JOIN lakehouse.gld_funding.dim_strategy s USING (strategy_key) "
+                f"WHERE f.quarter_end = {_FUNDS_NOW} ORDER BY 2 DESC",
+                "chart": {"type": "bar", "x": "strategy", "y": ["leverage"]},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "Bets up and down (bn USD)",
+                "sql": "SELECT asset_class, round(long_usd / 1e9) AS up, round(-short_usd / 1e9) AS down "
+                f"FROM lakehouse.gld_funding.fct_exposure_quarter WHERE quarter_end = {_FUNDS_NOW} "
+                "ORDER BY exposure_usd DESC",
+                "chart": {"type": "bar", "x": "asset_class", "y": ["up", "down"]},
+                "position": {"x": 0, "y": 8, "w": 6, "h": 6},
+            },
+            {
+                "title": "What they say a shock would cost (% of net assets)",
+                "sql": "SELECT middle_fund_pct AS middle, worst_20th_pct AS worst, scenario "
+                "FROM lakehouse.gld_funding.fct_stress_quarter "
+                f"WHERE quarter_end = {_FUNDS_NOW} ORDER BY 2",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 8, "w": 6, "h": 6},
+            },
+            {
+                "title": "Repo rates in the last year (%)",
+                "sql": "SELECT f.day, m.market, round(f.rate_pct, 2) AS percent "
+                "FROM lakehouse.gld_funding.fct_repo_day f "
+                "JOIN lakehouse.gld_funding.dim_repo_market m USING (market_key) WHERE f.kind = 'total' "
+                "AND f.day > (SELECT max(day) FROM lakehouse.gld_funding.fct_repo_day) - INTERVAL 1 YEAR ORDER BY 1, 2",
+                "chart": {"type": "line", "x": "day", "y": ["percent"], "series": "market"},
+                "position": {"x": 0, "y": 14, "w": 6, "h": 6},
+            },
+            {
+                "title": "What money market funds hold (bn USD)",
+                "sql": "SELECT month_end, asset, round(amount_usd / 1e9) AS billions "
+                "FROM lakehouse.gld_funding.fct_money_fund_month ORDER BY 1, 2",
+                "chart": {"type": "line", "x": "month_end", "y": ["billions"], "series": "asset"},
+                "position": {"x": 6, "y": 14, "w": 6, "h": 6},
+            },
+            {
+                "title": "Hedge funds by strategy, newest quarter",
+                "sql": "SELECT f.funds, round(f.net_assets_usd / 1e9) AS net_assets_bn, "
+                "round(f.borrowing_usd / 1e9) AS borrowed_bn, round(f.exposure_usd / 1e9) AS bets_bn, "
+                "round(f.net_return_pct, 1) AS net_return_pct, round(f.cash_pct, 1) AS cash_pct, s.strategy "
+                "FROM lakehouse.gld_funding.fct_strategy_quarter f "
+                "JOIN lakehouse.gld_funding.dim_strategy s USING (strategy_key) "
+                f"WHERE f.quarter_end = {_FUNDS_NOW} ORDER BY 2 DESC",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 20, "w": 12, "h": 5},
             },
         ],
     },
