@@ -335,6 +335,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: the US national debt",
+        "implemented",
+        "M9",
+        "debt_medallion: the debt by day since 1993 and by security since 2001 from the US Treasury, "
+        "gld_debt.dim_security, fct_debt_day and fct_security_month with interest, dashboard template (ADR-0127)",
+    ),
+    _c(
+        "domains",
         "Real data: farm goods by country from the USDA",
         "implemented",
         "M9",

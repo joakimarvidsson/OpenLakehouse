@@ -132,6 +132,8 @@ class Settings(BaseSettings):
     commodities_url: str = "https://www.worldbank.org/en/research/commodity-markets"
     # Countries and their yearly figures from the World Bank (ADR-0125).
     world_bank_url: str = "https://api.worldbank.org/v2"
+    # What the US government owes, from the US Treasury (ADR-0127). The pipeline adds the name of each table.
+    debt_url: str = "https://api.fiscaldata.treasury.gov/services/api/fiscal_service"
     # Yield curves of the euro area from the ECB (ADR-0126). The pipeline adds the series and the days.
     euro_yields_url: str = "https://data-api.ecb.europa.eu/service/data/YC"
     # Daily interest rates of the US Treasury (ADR-0123). The pipeline adds the year and the kind of rate.

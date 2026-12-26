@@ -285,6 +285,7 @@ def test_template_is_created_on_demand(client):
         "companies-overview",
         "countries",
         "interest-rates",
+        "national-debt",
         "farm-goods",
         "commodities-overview",
         "futures-positions",

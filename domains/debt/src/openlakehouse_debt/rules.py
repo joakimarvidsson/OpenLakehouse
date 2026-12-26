@@ -1,0 +1,26 @@
+"""Pandera data contracts of the debt tables (ADR-0011). Rows that break a rule are set aside before, so a failure here
+is a mistake in the pipeline, and it stops the run."""
+
+from __future__ import annotations
+
+from openlakehouse.quality import pa
+
+DAY_CONTRACT = pa.DataFrameSchema(
+    {
+        "record_date": pa.Column(nullable=False, unique=True),
+        "total_usd": pa.Column(float, pa.Check.gt(0), nullable=False),
+        "public_usd": pa.Column(float, pa.Check.gt(0), nullable=True),
+        "government_usd": pa.Column(float, pa.Check.gt(0), nullable=True),
+    }
+)
+
+MONTH_CONTRACT = pa.DataFrameSchema(
+    {
+        "security_key": pa.Column(str, pa.Check.str_matches(r"^[a-z0-9_]+$"), nullable=False),
+        "month_end": pa.Column(nullable=False),
+        "total_usd": pa.Column(float, pa.Check.ge(0), nullable=False),
+        "share_pct": pa.Column(float, pa.Check.in_range(0, 100), nullable=False),
+        "avg_rate_pct": pa.Column(float, pa.Check.in_range(0, 30), nullable=True),
+    },
+    unique=["security_key", "month_end"],
+)

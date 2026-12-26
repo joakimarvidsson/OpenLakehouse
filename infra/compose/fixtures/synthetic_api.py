@@ -16,6 +16,7 @@ Serves the same 250 generated records through several pagination styles plus two
                                         real prices of 5 commodities, recorded in world_bank_prices.xlsx (ADR-0121)
   /wdi/country, /wdi/indicator/<code>   real figures of 12 countries since 2015, from the World Bank (ADR-0125)
   /treasury/<year>/all                  the US Treasury's own tables of daily rates, 2024 to 2026 (ADR-0123)
+  /debt/v2/accounting/od/debt_to_penny?filter=record_date:gte:   what the US owes, 2024 to 2026 (ADR-0127)
   /ecb-yields/B.U2.EUR.4F.G_N_A.SV_C_YM.PY_10Y  the ECB's euro area yield curves, 2024 to 2026 (ADR-0126)
   /usda/psd_alldata_csv.zip             real balances of 5 farm goods in 8 countries, from the USDA (ADR-0122)
   POST /hyperliquid                     coins, candles and funding rates, a few written by hand (ADR-0118)
@@ -43,6 +44,7 @@ WORLD_BANK = Path(__file__).with_name("world_bank_prices.xlsx")
 WDI = Path(__file__).with_name("world_bank_wdi.zip")
 TREASURY = Path(__file__).with_name("treasury_rates.zip")
 ECB_YIELDS = Path(__file__).with_name("ecb_yields.zip")
+DEBT = Path(__file__).with_name("us_debt.zip")
 USDA = Path(__file__).with_name("usda_psd.zip")
 NUMERAI = Path(__file__).with_name("numerai_example.json")
 HYPERLIQUID = Path(__file__).with_name("hyperliquid_example.json")
@@ -159,6 +161,14 @@ class Handler(BaseHTTPRequestHandler):
                 if name not in z.namelist():
                     return self._send(404, b'{"error": "no such year"}')
                 return self._send(200, z.read(name), "text/csv")
+        if u.path.startswith("/debt/"):
+            with zipfile.ZipFile(DEBT) as z:
+                rows = json.loads(z.read(f"{u.path.rsplit('/', 1)[1]}.json"))
+            since, size, page = q["filter"].rsplit(":", 1)[1], num("page[size]", 100), num("page[number]", 1)
+            hit = [r for r in rows if r["record_date"] >= since]
+            return self._json(
+                {"data": hit[(page - 1) * size : page * size], "meta": {"total-pages": -(-len(hit) // size)}}
+            )
         if u.path.startswith("/ecb-yields/"):
             *_, bonds, _, wanted = u.path.split(".")
             with zipfile.ZipFile(ECB_YIELDS) as z:

@@ -151,6 +151,8 @@ Domain plugins (`domains/*`) register pipelines via the `openlakehouse.pipelines
   `gld_positions.dim_market` and `gld_positions.fct_market_report`).
 - `domains/countries` (ADR-0125): yearly figures of every country from the World Bank (`brz_countries` with every edition → `slv_countries` → the location dimension
   `gld_countries.dim_country`, `gld_countries.dim_indicator` and two fact tables).
+- `domains/debt` (ADR-0127): the US national debt from the US Treasury (`brz_debt` → `slv_debt` → `gld_debt.dim_security`, `gld_debt.fct_debt_day` and
+  `gld_debt.fct_security_month`).
 - `domains/yields` (ADR-0123, ADR-0126): daily interest rates of government bonds from the US Treasury and the ECB (`brz_yields` → `slv_yields` → `gld_yields.dim_maturity`,
   `gld_yields.fct_rate_day` and the yield curve `gld_yields.fct_curve_day`).
 - `domains/agriculture` (ADR-0122): harvests, trade and stocks of farm goods from the USDA (`brz_agriculture` with every edition → `slv_agriculture` → the star
