@@ -1151,6 +1151,26 @@ export interface ModelTestSuggestions {
   writes: false;
 }
 
+/** The value of `to_column` is computed from `from_column` (ADR-0095); null when only the table is known. */
+export interface ColumnEdge {
+  from_table: string;
+  from_column: string | null;
+  to_table: string;
+  to_column: string;
+  model?: string;
+  project?: string;
+  expression?: string;
+  pipeline?: string;
+}
+
+export interface ColumnLineage {
+  table: string;
+  column: string;
+  upstream: ColumnEdge[];
+  downstream: ColumnEdge[];
+  unread_models: string[];
+}
+
 /** One change to the columns of a table (ADR-0094). */
 export type ColumnChange =
   | { op: "add"; name: string; type: string; doc?: string }

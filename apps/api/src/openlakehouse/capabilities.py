@@ -66,7 +66,8 @@ CAPABILITIES: list[dict[str, Any]] = [
         "Table lineage (pipeline-recorded) and OpenLineage events",
         "partial",
         "M2",
-        "Recorded by built-in pipelines (table level); exported to Marquez in the full profile",
+        "Recorded by built-in pipelines (table level); exported to Marquez in the full profile. Column lineage through "
+        "SQL models (ADR-0095)",
     ),
     _c(
         "explorer",

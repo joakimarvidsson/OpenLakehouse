@@ -6,6 +6,7 @@ import { api } from "../api/endpoints";
 import type { Namespace, TableDetail } from "../api/types";
 import { CapabilityGate } from "../components/Capability";
 import { ColumnChanges } from "../components/ColumnChanges";
+import { ColumnLineageCard } from "../components/ColumnLineageCard";
 import { FlowGraph } from "../components/FlowGraph";
 import { Icon } from "../components/Icon";
 import { ResultTable } from "../components/ResultTable";
@@ -960,6 +961,7 @@ function TableView({ ns, table }: { ns: string; table: string }) {
           <CapabilityGate keys={["explorer:lineage", "lineage"]} title="Lineage" fallback="available">
             <div className="stack">
               <LineageTab t={t} />
+              {env === PROD && <ColumnLineageCard key={`${t.namespace}.${t.name}`} t={t} />}
               {env === PROD && <TableUses ns={t.namespace} table={t.name} />}
             </div>
           </CapabilityGate>

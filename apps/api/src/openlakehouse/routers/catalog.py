@@ -18,6 +18,7 @@ from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
 from .. import table_columns
+from ..column_lineage import Lineage
 from ..config import PROD, get_settings
 from ..db import (
     CatalogPrincipal,
@@ -630,6 +631,35 @@ def table_usage(
     if columns is not None and column and column.lower() not in {c.lower() for c in columns}:
         raise HTTPException(404, f"Column {column} not found in {ident}")
     return {"table": ident, "exists": columns is not None, "used_by": usage_of(db, p, ident, columns, column)}
+
+
+@router.get("/tables/{ns}/{table}/column-lineage")
+def column_lineage(
+    ns: str,
+    table: str,
+    p: Viewer,
+    db: Annotated[Session, Depends(get_db)],
+    column: str = Query(max_length=255),
+) -> dict[str, Any]:
+    """The columns that a column is computed from, and those computed from it, through all SQL models (ADR-0095).
+    Before the first model, pipelines are named with the tables they read, without columns."""
+    ident = _ident(ns, table)
+    cat = principal_catalog(p, PROD)
+
+    def columns_of(name: str) -> list[tuple[str, str]] | None:
+        try:
+            return [(f.name, str(f.field_type)) for f in cat.load_table(name).schema().fields]
+        except (NoSuchTableError, NoSuchNamespaceError, ForbiddenError):
+            return None
+
+    found = Lineage(db, columns_of)
+    own = columns_of(ident)
+    if own is None and ident not in found.by_table:
+        raise HTTPException(404, f"Table {ident} not found")
+    if own is not None and column.lower() not in {name.lower() for name, _ in own}:
+        raise HTTPException(404, f"Column {column} not found in {ident}")
+    up, down = found.walk(ident, column, up=True), found.walk(ident, column, up=False)
+    return {"table": ident, "column": column, "upstream": up, "downstream": down, "unread_models": sorted(found.unread)}
 
 
 @router.get("/tables/{ns}/{table}/access")

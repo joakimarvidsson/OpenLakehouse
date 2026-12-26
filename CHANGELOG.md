@@ -18,6 +18,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - **Build now** after you accept a change to SQL models builds those models and what depends on them (ADR-0092). A build can name several models.
 - Add, rename, widen and drop columns of a table on its Schema tab (ADR-0094). You see first which models, dashboards, queries and pipelines
   use them, and can go back, also to get a dropped column with its values. Connected apps can ask for it with `request_column_changes`.
+- **Follow a column** on the Lineage tab shows where its values come from and what is computed from them, through all SQL models, with the
+  expression of each step (ADR-0095). Connected apps have it as `column_lineage`.
 - The menu shows how many requests from connected apps wait for you.
 - Each release now passes the full acceptance run before it is published, and has the report attached (ADR-0093).
 

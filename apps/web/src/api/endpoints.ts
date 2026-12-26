@@ -95,6 +95,7 @@ import type {
   ColumnChange,
   ColumnEffect,
   ColumnHistory,
+  ColumnLineage,
   TableProfile,
   TableRef,
   TrainingSet,
@@ -182,6 +183,8 @@ export const api = {
     request<TableDocsDraft>("/assistant/describe", { method: "POST", body: { table, environment: environment || "prod" } }),
   suggestModelTests: (body: { sql: string; description: string; tests: SqlModelTest[] }) =>
     request<ModelTestSuggestions>("/assistant/model-tests", { method: "POST", body }),
+  columnLineage: (ns: string, table: string, column: string) =>
+    request<ColumnLineage>(`${tablePath(ns, table)}/column-lineage`, { query: { column } }),
   columnHistory: (ns: string, table: string, env?: string) =>
     request<ColumnHistory>(`${tablePath(ns, table)}/columns`, { query: { environment: envQuery(env) } }),
   checkColumns: (ns: string, table: string, body: { changes: ColumnChange[]; schema_id: number }, env?: string) =>

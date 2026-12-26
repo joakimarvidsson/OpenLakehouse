@@ -181,6 +181,11 @@ def _table_usage(p: Principal, a: dict[str, Any]) -> Any:
         return catalog_routes.table_usage(a["namespace"], a["table"], reader(p), db, a.get("column"))
 
 
+def _column_lineage(p: Principal, a: dict[str, Any]) -> Any:
+    with session_scope() as db:
+        return catalog_routes.column_lineage(a["namespace"], a["table"], reader(p), db, a["column"])
+
+
 def _list_pipelines(p: Principal, a: dict[str, Any]) -> Any:
     with session_scope() as db:
         out = pipeline_routes.list_pipelines(reader(p), db)
@@ -766,6 +771,18 @@ TOOLS: dict[str, Tool] = {
                 ["namespace", "table"],
             ),
             _table_usage,
+        ),
+        Tool(
+            "column_lineage",
+            "Where a column comes from and goes",
+            "The columns that a column's value is computed from (upstream) and the columns computed from it "
+            "(downstream), through all SQL models, with the SQL expression of each step.",
+            "viewer",
+            _obj(
+                {"namespace": _IDENT, "table": _IDENT, "column": {"type": "string", "minLength": 1, "maxLength": 255}},
+                ["namespace", "table", "column"],
+            ),
+            _column_lineage,
         ),
         Tool(
             "list_pipelines",

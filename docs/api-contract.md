@@ -71,6 +71,8 @@ Tokens authenticate like a bearer session: `Authorization: Bearer olh_<id>_<secr
 - `GET /catalog/tables/{ns}/{table}/profile` → `{row_count, columns:[{name, type, null_count, distinct_approx, min, max, mean}]}`
 - `GET /catalog/tables/{ns}/{table}/quality` → `[{check, status:"passed"|"failed"|"warning", observed, expected, run_id, at}]`
 - `GET /catalog/tables/{ns}/{table}/lineage` → `LineageGraph`
+- `GET /catalog/tables/{ns}/{table}/column-lineage?column=` → `{table, column, upstream:[ColumnEdge], downstream:[ColumnEdge], unread_models:[]}`,
+  `ColumnEdge = {from_table, from_column|null, to_table, to_column, model, project, expression}` or, for a pipeline, `{..., pipeline}` (ADR-0095)
 - `GET /catalog/tables/{ns}/{table}/maintenance?limit=20` (viewer+) → `{table, snapshot_count, oldest_snapshot_ms, data_files,
   delete_files, total_size_bytes, avg_file_size_bytes, records, refs:[{name, snapshot_id, type:"branch"|"tag"}],
   metadata_log_entries, last_maintenance:History|null, history:[History], orphan_min_age_s, pipeline:"table_maintenance",

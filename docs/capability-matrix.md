@@ -17,7 +17,7 @@ teams expect from a lakehouse platform. Last reviewed: 2026-12-14 (before v1.0).
 | Declarative / medallion pipelines | Plugin pipelines with steps, quality checks, quarantine, watermarks; declarative SQL models (`{{ ref() }}`, data tests, incremental) | Partially implemented (no streaming tables) |
 | Job scheduling and triggers | Built-in scheduler: cron, table-change and file-arrival triggers, retries, backfills; Dagster executor in the full profile | Implemented and tested |
 | Expectations / data quality | Built-in per-run checks, Pandera contracts, SQL model data tests | Implemented and tested |
-| Lineage | Pipeline-recorded table lineage + OpenLineage events | Partially implemented |
+| Lineage | Pipeline-recorded table lineage + OpenLineage events; column lineage through SQL models (ADR-0095) | Partially implemented |
 | SQL editor | SQL editor: history, saved queries, export, cancel, autocomplete | Implemented and tested (API); UI covered by browser test |
 | SQL warehouses (serverless/distributed) | DuckDB (single node, both profiles); Trino on the same Polaris tables in the full profile, with the same SQL guard (ADR-0018) | Implemented and tested (single-node Trino; no autoscaling) |
 | Spark clusters | Spark 4.1 Connect and `./olh spark-submit` on Polaris tables, read-only and writer catalogs (full profile, ADR-0018) | Implemented and tested (single node; no cluster manager) |
