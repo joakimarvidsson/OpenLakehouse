@@ -53,3 +53,14 @@ def test_uniform_rate_scaling_fails_even_when_returns_match(monkeypatch):
     monkeypatch.setitem(replay.__globals__, "GOOD_SQL", wrong)
     with pytest.raises(ValueError, match="source rates"):
         replay()
+
+
+def test_replay_rejects_wrong_gold_quote_after_correct_feature_calculation(monkeypatch):
+    import pytest
+
+    replay = demo["replay"]
+    sql = demo["FEATURES_SQL"]
+    wrong = f"SELECT * REPLACE (close * 2 AS close) FROM ({sql}) ORDER BY symbol, trade_date"
+    monkeypatch.setitem(replay.__globals__, "FEATURES_SQL", wrong)
+    with pytest.raises(ValueError, match="Gold quote"):
+        replay()

@@ -40,6 +40,8 @@ def verify_returns(silver, gold):
     """Check the SQL output against sorted, pre-feature observations for each currency."""
     if not gold.select(["symbol", "trade_date"]).equals(silver.select(["symbol", "trade_date"])):
         raise ValueError("Unexpected feature keys")
+    if not gold["close"].equals(silver["close"]):
+        raise ValueError("Gold quote differs from Silver")
     labels = iter(gold["target_ret_fwd_5d"].to_pylist())
     checked = 0
     for _, group in groupby(silver.select(["symbol", "close"]).to_pylist(), key=lambda r: r["symbol"]):
@@ -94,13 +96,12 @@ def replay():
         if observed != expected:
             raise ValueError("Silver differs from recorded ECB source rates")
         repeated = refine(second[::-1] + first)
-        keys = ["symbol", "trade_date"]
-        if len(silver) != len(first) or not silver.select(keys + ["close"]).equals(repeated.select(keys + ["close"])):
+        if len(silver) != len(first) or not silver.select(columns).equals(repeated.select(columns)):
             raise ValueError("Unexpected change in accepted ECB observations")
         if set(repeated["_batch_id"].to_pylist()) != {"2"}:
             raise ValueError("Newest delivery did not win")
         gold = features(silver)
-        if not gold.select(keys).equals(silver.select(keys)) or not gold.equals(features(repeated)):
+        if not gold.equals(features(repeated)):
             raise ValueError("Feature replay failed")
         cutoff = dt.date(2024, 3, 28)
         checked = verify_returns(silver, gold)
