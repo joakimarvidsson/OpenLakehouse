@@ -2116,14 +2116,14 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "JOIN lakehouse.gld_hazards.dim_place d USING (place_code) GROUP BY s.episode_id "
                 "ORDER BY 2 DESC LIMIT 15",
                 "chart": {"type": "table"},
-                "position": {"x": 0, "y": 19, "w": 6, "h": 6},
+                "position": {"x": 0, "y": 19, "w": 12, "h": 6},
             },
             {
                 "title": "The strongest earthquakes since 1996",
                 "sql": "SELECT day, magnitude, depth_km, place FROM lakehouse.gld_hazards.fct_earthquake "
                 "ORDER BY magnitude DESC, day DESC LIMIT 15",
                 "chart": {"type": "table"},
-                "position": {"x": 6, "y": 19, "w": 6, "h": 6},
+                "position": {"x": 0, "y": 25, "w": 12, "h": 6},
             },
         ],
     },
