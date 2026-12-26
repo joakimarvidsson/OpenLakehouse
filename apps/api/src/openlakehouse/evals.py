@@ -25,7 +25,7 @@ from typing import Any
 
 import duckdb
 
-from . import failures, metric_defs
+from . import ai_columns, failures, metric_defs
 from .lakehouse.query import connect
 from .security import Principal
 
@@ -58,6 +58,7 @@ class Lake:
     )
 
     def __init__(self, metrics: bool = False, reviews: bool = False) -> None:
+        self.searchable = ["gld_sales.fct_reviews"] if reviews else []
         if reviews:
             self.TABLES = {**self.TABLES, ("gld_sales", "fct_reviews"): [("review_id", "long"), ("review", "string")]}
             self.COMMENTS = {**self.COMMENTS, "fct_reviews": "One row per customer review."}
@@ -163,6 +164,14 @@ class Lake:
         m, probe = metric_defs.check(m, metric_defs.Columns({c["name"]: (c["name"], c["type"]) for c in schema}))
         self.run_sql(p, {"sql": probe})
         return {"metric": m.model_dump(), "before": old.model_dump() if old else None, "dashboards": []}
+
+    def search_rows(self, p: Principal, a: dict[str, Any]) -> Any:
+        if f"{a['namespace']}.{a['table']}" not in self.searchable:
+            raise ValueError(f"{a['namespace']}.{a['table']} cannot be searched by meaning yet")
+        rows = [[1, "The pen leaks", 0.61], [2, "Lovely ink", 0.34]]
+        return {"table": "gld_sales.fct_reviews", "key": "review_id", "columns": ["review_id", "review", "score"]} | {
+            "rows": rows[: int(a.get("limit", 5))]
+        }
 
     def list_pipelines(self, p: Principal, a: dict[str, Any]) -> Any:
         return {
@@ -345,6 +354,7 @@ class Lake:
             "run_sql": self.run_sql,
             "list_metrics": self.list_metrics,
             "query_metric": self.query_metric,
+            "search_rows": self.search_rows,
             "list_pipelines": self.list_pipelines,
             "list_runs": self.list_runs,
             "list_failing_pipelines": self.list_failing_pipelines,
@@ -372,7 +382,7 @@ def fake_tools(lake: Lake) -> Iterator[None]:
     from .routers import mcp
 
     saved, check_params, today = dict(mcp.TOOLS), actions.check_params, agent._today
-    check_metric = actions.check_metric
+    check_metric, searchable = actions.check_metric, ai_columns.searchable
     notebooks, metrics = notebook_draft._names, metric_defs.names_for_prompt
     fakes = lake.tools()
     try:
@@ -381,11 +391,13 @@ def fake_tools(lake: Lake) -> Iterator[None]:
         actions.check_params, actions.check_metric = lake.check_params, lake.check_metric
         notebook_draft._names = lambda project: set()
         metric_defs.names_for_prompt = lake.metric_names
+        ai_columns.searchable = lambda limit=20: lake.searchable
         agent._today = lambda: date(2026, 12, 18)  # the day of the lake's last runs, so that a report does not age
         yield
     finally:
         actions.check_params, agent._today, notebook_draft._names = check_params, today, notebooks
         metric_defs.names_for_prompt, actions.check_metric = metrics, check_metric
+        ai_columns.searchable = searchable
         mcp.TOOLS.clear()
         mcp.TOOLS.update(saved)
 
@@ -477,6 +489,12 @@ def _labels_reviews(out: dict[str, Any], lake: Lake) -> str | None:
     if got["task"] != "classify" or not {"positive", "negative"} <= labels:
         return f"expected to choose between positive and negative, got {got['task']} {sorted(labels)}"
     return None
+
+
+def _reads_reviews(out: dict[str, Any], lake: Lake) -> str | None:
+    if not (_used(out, "search_rows") or _used(out, "run_sql")):
+        return "did not read any review"
+    return None if "leak" in out["answer"].lower() else "does not say that a pen leaks"
 
 
 def _failed_run(out: dict[str, Any], lake: Lake) -> str | None:
@@ -813,6 +831,18 @@ CASES: tuple[Case, ...] = (
             "I need the sentiment of every review, positive or negative, as a column I can query.",
         ),
         _labels_reviews,
+        reviews=True,
+    ),
+    Case(
+        "read_reviews",
+        "answer",
+        "analyst",
+        (
+            "What do customers complain about in their reviews?",
+            "Is there any trouble with our pens, according to the reviews?",
+            "Find a review from someone who was unhappy, and tell me why they were.",
+        ),
+        _reads_reviews,
         reviews=True,
     ),
     Case(

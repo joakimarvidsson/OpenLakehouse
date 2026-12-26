@@ -38,6 +38,21 @@ def reviews(users):
         sql(f"DROP TABLE IF EXISTS lakehouse.{t}")
 
 
+def test_rows_are_found_by_meaning(users, reviews):  # ADR-0099
+    eng, ana, url = users["engineer"], users["analyst"], f"/catalog/tables/{SOURCE.replace('.', '/')}/search"
+    r = ana.get(url, params={"q": "pen that leaks"})
+    assert r.status_code == 409 and "AI columns" in r.json()["detail"]
+    params = {"source": SOURCE, "key": "id", "columns": "review", "task": "embed"}
+    try:
+        run = eng.assert_succeeded(eng.ok("POST", "/pipelines/ai_columns/runs", json={"params": params})["id"])
+        assert run["steps"][0]["rows_out"] == 3
+        found = ana.ok("GET", url, params={"q": "pen that leaks", "limit": 2})
+        assert found["columns"] == ["id", "review", "score"]
+        assert found["rows"][0][:2] == [1, "The pen leaks"] and len(found["rows"]) == 2
+    finally:
+        reviews(f"DROP TABLE IF EXISTS lakehouse.{SOURCE}_search")
+
+
 def test_labels_become_a_table_that_follows_the_source(users, reviews):
     eng = users["engineer"]
     assert users["analyst"].post("/pipelines/ai_columns/runs", json={"params": PARAMS}).status_code == 403

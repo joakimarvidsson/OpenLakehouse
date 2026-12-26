@@ -290,3 +290,121 @@ def test_the_assistant_proposes_a_run_only_when_it_can_work(control_db, monkeypa
     ):
         with pytest.raises(ValueError, match=why):
             drafts.check_ai_columns(p, {**args, **change})
+
+
+# ------------------------------------------------------------------ search by meaning (ADR-0099)
+
+WORDS = ("leak", "ink", "arrive")
+
+
+def fake_embed(texts: list[str]) -> list[list[float]]:
+    """A vector that says which of a few words are in the text, with a little of everything."""
+    return [[1.0 if w in t.lower() else 0.1 for w in WORDS] for t in texts]
+
+
+EMBED = {"source": "slv_shop.reviews", "key": "id", "columns": "review", "task": "embed"}
+
+
+def find(cat, question, limit=2):
+    from pyiceberg.exceptions import NoSuchTableError
+
+    def load(ident):
+        try:
+            return cat.load_table(ident)
+        except NoSuchTableError:
+            return None
+
+    def query(sql, params):
+        ctx = FakeCtx(cat, {})
+        for k, v in params.items():
+            sql = sql.replace(f"${k}", f"'{v}'" if isinstance(v, str) else str(v))
+        rows = [tuple(r.values()) for r in ctx.sql(sql).to_pylist()]
+        return type("R", (), {"rows": rows})
+
+    return ai.search("slv_shop.reviews", question, limit, load, query)
+
+
+def test_rows_are_found_by_meaning_and_the_index_follows_the_table(shop, monkeypatch):
+    from openlakehouse.config import get_settings
+
+    cat, model = shop
+    seen: list[str] = []
+    monkeypatch.setattr(llm, "embed", lambda texts: seen.extend(texts) or fake_embed(texts))
+    with pytest.raises(ValueError, match="cannot be searched by meaning yet"):
+        find(cat, "leaks")
+    ctx = FakeCtx(cat, ai.pipeline.resolve_params(EMBED))
+    out = ai.run(ctx)
+    assert out.rows_out == 3 and seen == ["The pen leaks", "Love this ink", "It arrived"] and model.asked == []
+    got = find(cat, "Which one leaks?")
+    assert got["columns"] == ["id", "review", "score"] and got["rows"][0][:2] == (1, "The pen leaks")
+    assert got["rows"][0][2] > got["rows"][1][2] and "Instruct:" in seen[-1]
+
+    seen.clear()
+    changed = pa.table({"id": [1, 5], "review": ["All good", "Ink leaks"], "city": ["A", "B"]}, schema=REVIEWS.schema)
+    cat.load_table("slv_shop.reviews").overwrite(changed)
+    ai.run(FakeCtx(cat, ai.pipeline.resolve_params(EMBED)))
+    assert sorted(seen) == ["All good", "Ink leaks"]
+    assert [r[0] for r in find(cat, "leak")["rows"]] == [5, 1]  # 2 and 3 are gone
+
+    seen.clear()  # vectors of another model are of no use: they are neither compared nor kept
+    monkeypatch.setenv("OLH_ASSISTANT_EMBEDDING_MODEL", "other:1b")
+    get_settings.cache_clear()
+    assert find(cat, "leak")["rows"] == []
+    ai.run(FakeCtx(cat, ai.pipeline.resolve_params(EMBED)))
+    assert len(find(cat, "leak")["rows"]) == 2
+    get_settings.cache_clear()
+
+
+def test_a_date_can_be_the_key_and_rows_without_text_get_no_vector(control_db, tmp_path, monkeypatch):
+    import datetime as dt
+
+    from pyiceberg.catalog.sql import SqlCatalog
+
+    monkeypatch.setattr(llm, "embed", fake_embed)
+    cat = SqlCatalog("t", uri=f"sqlite:///{tmp_path}/cat.db", warehouse=f"file://{tmp_path}/wh")
+    cat.create_namespace("slv_shop")
+    days = [dt.date(2026, 1, d) for d in (1, 2, 3)]
+    rows = pa.table({"day": days, "note": ["Leak", None, " "]})
+    cat.create_table("slv_shop.log", schema=rows.schema).append(rows)
+    params = {**EMBED, "source": "slv_shop.log", "key": "day", "columns": "note"}
+    ai.run(FakeCtx(cat, ai.pipeline.resolve_params(params)))
+    cat.load_table("slv_shop.log").overwrite(pa.table({"day": days[:2], "note": ["Ink", None]}))
+    out = ai.run(FakeCtx(cat, ai.pipeline.resolve_params(params)))
+    assert out.rows_out == 1 and "1 removed" in out.message
+    saved = cat.load_table("slv_shop.log_search").scan().to_arrow().to_pylist()
+    assert {r["day"]: r["embedding"] is not None for r in saved} == {days[0]: True, days[1]: False}
+
+
+def test_a_search_index_is_always_where_the_search_looks(shop):
+    cat, _ = shop
+    assert ai.parse(EMBED).output == "slv_shop.reviews_search"
+    with pytest.raises(ValueError, match="leave output empty"):
+        ai.parse({**EMBED, "output": "slv_shop.other"})
+    with pytest.raises(ValueError, match="run it and then search"):
+        ai.preview(EMBED, cat.load_table("slv_shop.reviews"), None)
+
+
+def test_people_and_the_assistant_search_once_a_table_is_searchable(lake, monkeypatch):  # noqa: F811
+    from openlakehouse import agent as assistant
+    from openlakehouse import drafts  # noqa: F401
+    from openlakehouse.db import PipelineRun, RestrictedSchema, session_scope
+    from openlakehouse.security import Principal
+
+    url = "/catalog/tables/gld_sales/orders/search"
+    assert lake["req"]("GET", url, "viewer", params={"q": "late"}).status_code == 403
+    r = lake["req"]("GET", url, "analyst", params={"q": "late"})
+    assert r.status_code == 409 and "AI columns on its page" in r.json()["detail"]
+
+    p = Principal("1", "u", "analyst")
+    names = lambda: {t["function"]["name"] for t in assistant.tool_specs(p)}  # noqa: E731
+    assert "search_rows" not in names() and ai.searchable() == []
+    with session_scope() as db:
+        for source, status in (("gld_sales.notes", "succeeded"), ("gld_x.bad", "failed"), ("hr.files", "succeeded")):
+            run = {"pipeline": "ai_columns", "params": {"task": "embed", "source": source}, "status": status}
+            db.add(PipelineRun(**run, trigger="manual", triggered_by="u", environment="prod"))
+        db.add(RestrictedSchema(name="hr", created_by="admin"))
+        db.commit()
+    assert ai.searchable() == ["gld_sales.notes"] and "search_rows" in names()
+    system = assistant._system(p, assistant.tool_specs(p))
+    assert "with search_rows: gld_sales.notes." in system and "hr.files" not in system
+    assert "search_rows" in assistant.ROW_TOOLS  # what it returns stays with the local model

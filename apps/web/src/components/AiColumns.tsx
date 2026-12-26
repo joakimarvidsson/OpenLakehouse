@@ -11,6 +11,7 @@ const TASKS = {
   classify: { label: "Label each row", options: "Labels to choose from", example: "positive, negative, neutral", instruction: "More about the labels (optional)" },
   extract: { label: "Find values in the text", options: "Values to find", example: "product, city, order_number", instruction: "What each value is, such as: product is the kind of item, like pen or paper" },
   write: { label: "Write a short text", options: "", example: "", instruction: "What to write, such as: Summarize the review in one sentence" },
+  embed: { label: "Make the rows searchable by meaning", options: "", example: "", instruction: "" },
 } as const;
 type Task = keyof typeof TASKS;
 const KEY_TYPES = ["string", "int", "long", "date", "uuid"];
@@ -38,15 +39,15 @@ export function AiColumnsDialog({ t, open, onClose }: { t: TableDetail; open: bo
     key,
     columns: columns.join(", "),
     task,
-    options: task === "write" ? "" : options,
-    instruction,
-    output: output.trim(),
+    options: TASKS[task].options ? options : "",
+    instruction: TASKS[task].instruction ? instruction : "",
+    output: task === "embed" ? "" : output.trim(),
     max_rows: Number(maxRows),
   };
   const preview = useMutation({ mutationFn: () => api.previewAiColumns(params, env) });
   const start = useMutation({
     mutationFn: async () => {
-      if (follow) await api.createSchedule({ name: `AI columns ${params.output}`, pipeline: "ai_columns", watch_tables: [source], params, environment: env });
+      if (follow) await api.createSchedule({ name: `AI columns ${params.output || `${source}_search`}`, pipeline: "ai_columns", watch_tables: [source], params, environment: env });
       return api.startRun("ai_columns", params, { environment: env });
     },
     onSuccess: (r) => {
@@ -55,7 +56,7 @@ export function AiColumnsDialog({ t, open, onClose }: { t: TableDetail; open: bo
       navigate(`/pipelines/runs/${encodeURIComponent(r.id)}`);
     },
   });
-  const ready = key && columns.length > 0 && (task === "write" ? instruction.trim() : options.trim());
+  const ready = key && columns.length > 0 && (task === "embed" || (task === "write" ? instruction.trim() : options.trim()));
   const error = preview.isError ? preview.error : start.isError ? start.error : null;
   const what = TASKS[task];
   // What was tried is only shown while it still is what would run.
@@ -72,13 +73,13 @@ export function AiColumnsDialog({ t, open, onClose }: { t: TableDetail; open: bo
       testId="ai-columns"
       footer={
         <>
-          <button type="button" className="btn" disabled={!ready || preview.isPending} onClick={() => preview.mutate()} data-testid="ai-columns-preview">
+          <button type="button" className="btn" disabled={!ready || preview.isPending || task === "embed"} onClick={() => preview.mutate()} data-testid="ai-columns-preview">
             {preview.isPending ? "Reading 3 rows…" : "Try on 3 rows"}
           </button>
           <button
             type="button"
             className="btn btn-primary"
-            disabled={!ready || !output.trim() || start.isPending}
+            disabled={!ready || (task !== "embed" && !output.trim()) || start.isPending}
             onClick={() => start.mutate()}
             data-testid="ai-columns-run"
           >
@@ -118,10 +119,17 @@ export function AiColumnsDialog({ t, open, onClose }: { t: TableDetail; open: bo
             <input value={options} placeholder={what.example} onChange={(e) => change(setOptions)(e.target.value)} data-testid="ai-columns-options" />
           </label>
         )}
-        <label className="field">
-          <span>{what.instruction}</span>
-          <textarea rows={2} value={instruction} maxLength={2000} onChange={(e) => change(setInstruction)(e.target.value)} data-testid="ai-columns-instruction" />
-        </label>
+        {what.instruction && (
+          <label className="field">
+            <span>{what.instruction}</span>
+            <textarea rows={2} value={instruction} maxLength={2000} onChange={(e) => change(setInstruction)(e.target.value)} data-testid="ai-columns-instruction" />
+          </label>
+        )}
+        {task === "embed" && (
+          <p className="muted small">
+            After the run, search on the Preview tab, or ask the assistant what the texts say. The vectors go to <code>{source}_search</code>.
+          </p>
+        )}
         <div className="row-wrap">
           <label className="field">
             <span>Column that identifies a row</span>
@@ -132,10 +140,12 @@ export function AiColumnsDialog({ t, open, onClose }: { t: TableDetail; open: bo
               ))}
             </select>
           </label>
-          <label className="field">
-            <span>New table</span>
-            <input className="mono" value={output} onChange={(e) => setOutput(e.target.value)} data-testid="ai-columns-output" />
-          </label>
+          {task !== "embed" && (
+            <label className="field">
+              <span>New table</span>
+              <input className="mono" value={output} onChange={(e) => setOutput(e.target.value)} data-testid="ai-columns-output" />
+            </label>
+          )}
           <label className="field">
             <span>Rows per run at most</span>
             <input type="number" min={1} max={10000} value={maxRows} onChange={(e) => setMaxRows(e.target.value)} data-testid="ai-columns-max" />

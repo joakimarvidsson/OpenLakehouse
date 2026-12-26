@@ -185,6 +185,10 @@ GOOD = {
         ),
         {"content": "I proposed a run that labels the reviews."},
     ],
+    "read_reviews": [
+        call("search_rows", {"namespace": "gld_sales", "table": "fct_reviews", "query": "complaints"}),
+        {"content": "One customer (review 1) says that the pen leaks."},
+    ],
     "define_metric": [
         call("describe_table", {"namespace": "gld_sales", "table": "fct_orders"}),
         call(

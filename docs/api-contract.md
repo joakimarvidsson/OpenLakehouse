@@ -78,6 +78,7 @@ Tokens authenticate like a bearer session: `Authorization: Bearer olh_<id>_<secr
 - `POST /metric-definitions/{name}/query` (analyst) `{by?:[], grain?:day|week|month|quarter|year, since?, until?, filters?:[{column, op, value}], limit?}` →
   `{metric, unit, description, sql, columns, rows, ...}`; 400 when the question does not fit the definition
 - `GET /metric-definitions/{name}/versions`, `POST .../versions/{id}/restore`, `GET /metric-definitions/deleted` (engineer)
+- `GET /catalog/tables/{ns}/{table}/search?q=&limit=` (analyst) → `{table, key, columns, rows}`, closest first; 409 when the table was not made searchable (ADR-0099)
 - `POST /assistant/ai-columns/preview` (engineer) `{params, environment}` → `{fields, rows:[{key, input, output}], writes:false}`: three rows, as pipeline `ai_columns` would (ADR-0098)
 - `POST /assistant/metrics` (engineer) `{table}` → `{metrics:[MetricIn], rejected:[{name, reason}], model, provider, writes:false}`: drafts from metadata
 - `GET /metric-alerts`: the caller's own; `POST` (analyst, signed in) `{metric, measure?:value|change_pct, period?, op:above|below, threshold, filters?, cron?,

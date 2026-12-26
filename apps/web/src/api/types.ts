@@ -373,6 +373,14 @@ export interface AiColumnsPreview {
   rows: { key: unknown; input: Record<string, unknown>; output: Record<string, string | null> }[];
 }
 
+/** Rows of a table that are closest to a question in meaning (ADR-0099). */
+export interface RowSearch {
+  table: string;
+  key: string;
+  columns: string[];
+  rows: Cell[][];
+}
+
 export interface MetricSuggestions {
   metrics: MetricIn[];
   rejected: { name: string; reason: string }[];

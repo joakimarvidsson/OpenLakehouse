@@ -9,6 +9,10 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Added
+- **Search rows by meaning** (ADR-0099): make a table searchable with AI columns, then find rows by what their text says, on the Preview tab,
+  over the API, and with the tool `search_rows` for the assistant and connected apps. The vectors come from the local embedding model.
+
 ## [1.10.0] - 2026-12-26
 
 ### Added

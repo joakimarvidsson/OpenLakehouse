@@ -154,6 +154,7 @@ checks that the migrations match the models.
 Step 61 (ADR-0096): the assistant suggests metrics for a table (`suggest_metrics.py`) and proposes one in chat
 (`propose_metric`, evaluation case `define_metric`). `test_metric_defs.py`, `test_evals.py`, `Agent.test.tsx`, e2e `test_17`.
 Step 62 (ADR-0098): AI columns (`ai_columns.py`, pipeline `ai_columns`, `AiColumns.tsx`). `test_ai_columns.py`, e2e `test_30`.
+Step 63 (ADR-0099): search rows by meaning (task `embed`, `search_rows`, `RowSearch.tsx`). `test_ai_columns.py`, e2e `test_30`.
 
 Release 1.8.0 published 2026-12-26 (tag `v1.8.0`, release run 51869150403).
 Release 1.7.0 published 2026-12-25 (tag `v1.7.0`, release run 51852646896).

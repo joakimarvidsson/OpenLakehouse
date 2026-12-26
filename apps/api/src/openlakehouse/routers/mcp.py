@@ -274,6 +274,13 @@ def _preview_table(p: Principal, a: dict[str, Any]) -> Any:
     return _run_sql(p, {"sql": f"SELECT * FROM lakehouse.{ns}.{table} LIMIT {int(a.get('limit', 20))}", "limit": 100})
 
 
+def _search_rows(p: Principal, a: dict[str, Any]) -> Any:
+    ns, table = a["namespace"], a["table"]
+    catalog_routes._ident(ns, table)
+    out = catalog_routes.search_rows(ns, table, reader(p), PROD, str(a["query"]), int(a.get("limit", 5)))
+    return json.loads(json.dumps(out, default=str))
+
+
 def _find_tables(p: Principal, a: dict[str, Any]) -> Any:
     """Tables ranked by meaning (ADR-0049); fails with a tool error when no embedding model is configured."""
     return {"tables": catalog_routes.semantic_search(reader(p), PROD, str(a["query"]), int(a.get("limit", 10)))}
@@ -1014,6 +1021,23 @@ TOOLS: dict[str, Tool] = {
                 ["namespace", "table"],
             ),
             _preview_table,
+        ),
+        Tool(
+            "search_rows",
+            "Search rows by meaning",
+            "Rows of a table whose text best matches a question in plain language, also when the words differ. For "
+            "tables that were made searchable. The score says how close a row is, not that it answers the question.",
+            "analyst",
+            _obj(
+                {
+                    "namespace": _IDENT,
+                    "table": _IDENT,
+                    "query": {"type": "string", "minLength": 2, "maxLength": 1000},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 50},
+                },
+                ["namespace", "table", "query"],
+            ),
+            _search_rows,
         ),
         Tool(
             "run_sql",
