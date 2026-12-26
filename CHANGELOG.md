@@ -9,6 +9,10 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Added
+- Coding agents that you connected can work on a whole project (ADR-0090): they read its SQL models, dashboards and notebooks as files with
+  `get_project_files` and request changes to several at once with `request_project_changes`. You approve the diffs.
+
 ### Changed
 - DuckDB, the default SQL engine, is version 2.0.1 (was 1.5.6). Saved SQL keeps its results: settings keep what 2.0 changed for division by
   zero with `//` and `%`, for `~`, and for `x -> x + 1` (ADR-0089). Two rows of a `MERGE` source that match the same target row are now an error.

@@ -101,7 +101,46 @@ const EDIT: ActionRequest = {
   },
 };
 
+const PROJECT: ActionRequest = {
+  ...RUN,
+  id: "r8",
+  kind: "project_files",
+  payload: {
+    project: "geo",
+    files: { "models/by_nation.sql": "SELECT country\nFROM t\n", "notebooks/map.py": "import marimo\n" },
+    base: { "models/by_nation.sql": "SELECT nation\nFROM t\n", "notebooks/map.py": null },
+    changes: [
+      { kind: "model", name: "by_nation", action: "update", changes: ["sql"] },
+      { kind: "notebook", name: "map", action: "create", changes: [] },
+    ],
+    breaks: [{ model: "by_nation", removed_columns: ["nation"], broken_tests: [], used_by: [{ kind: "pipeline", name: "maps", columns: null }] }],
+  },
+};
+
 describe("Requests from connected apps", () => {
+  it("shows changes to a project file by file and approves them together", async () => {
+    let pending = [PROJECT];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        if (init?.method !== "POST") return json(pending);
+        pending = [];
+        return json({ ...PROJECT, status: "approved", result: { project: "geo", changed: 2 } });
+      }),
+    );
+    renderIt();
+    expect(await screen.findByText("Make 2 changes to project geo")).toBeInTheDocument();
+    expect(screen.getByText("by_nation").closest("li")).toHaveTextContent("Changed: model by_nation (sql)");
+    expect(screen.getByText("map").closest("li")).toHaveTextContent("New: notebook map");
+    expect(screen.getByText(/This removes nation from the table of by_nation/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "maps" })).toBeInTheDocument();
+    expect(screen.getAllByTestId("project-change-file")).toHaveLength(2);
+    expect(screen.getByText(/^\+ SELECT country/)).toHaveClass("diff-add");
+    expect(screen.getByText("import marimo")).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("app-request-approve-r8"));
+    expect(await screen.findByTestId("app-request-result")).toHaveTextContent("Saved. What was replaced is in the history");
+  });
+
   it("shows a change to a SQL model as a diff with what it breaks", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json([EDIT])));
     renderIt();

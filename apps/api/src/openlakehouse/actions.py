@@ -21,7 +21,16 @@ from .config import PROD, get_settings
 from .db import ActionRequest, ActionRule
 from .security import Principal
 
-KINDS = ("pipeline_run", "table_docs", "schedule", "model_tests", "sql_model", "model_edit", "dashboard")
+KINDS = (
+    "pipeline_run",
+    "table_docs",
+    "schedule",
+    "model_tests",
+    "sql_model",
+    "model_edit",
+    "dashboard",
+    "project_files",
+)
 WRITE_SCOPE = "mcp:write"
 MAX_PENDING = 20  # per person, so a runaway agent cannot flood the approval list
 RULE_KINDS = ("pipeline_run",)  # kinds an "always allow" rule may cover (ADR-0056)
@@ -299,6 +308,10 @@ def approve(row: ActionRequest, p: Principal, db: Session) -> dict[str, Any]:
             patch = model_routes.ModelPatch(sql=pl["sql"], expected_sql=pl["base_sql"])
             model_routes.update_model(pl["project"], pl["name"], patch, p, db)
             result = {"model": f"{pl['project']}/{pl['name']}"}
+        elif row.kind == "project_files":
+            from . import project_changes
+
+            result = project_changes.apply(row.payload, p, db)
         elif row.kind == "dashboard":
             from .routers import dashboards as dashboard_routes
 

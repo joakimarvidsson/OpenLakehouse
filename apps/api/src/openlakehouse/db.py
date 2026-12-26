@@ -302,7 +302,7 @@ class ActionRequest(Base):
     requester_id: Mapped[str] = mapped_column(String(32), index=True)
     requester: Mapped[str] = mapped_column(String(64))
     client: Mapped[str] = mapped_column(String(200))  # the connected app's name, or "workspace session"
-    kind: Mapped[str] = mapped_column(String(32))  # pipeline_run | table_docs | schedule | model_tests
+    kind: Mapped[str] = mapped_column(String(32))  # one of actions.KINDS
     payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     grant_id: Mapped[str | None] = mapped_column(String(32), nullable=True)  # the app connection (ADR-0056)
     reason: Mapped[str] = mapped_column(String(1000), default="")

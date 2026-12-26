@@ -313,7 +313,7 @@ def test_schedule_requests_are_checked_when_made(env, args, msg):
     assert env["client"].get("/api/actions", headers=auth(env)).json() == []
 
 
-def _model(tests=None):
+def _model(tests=None, namespace="gld_markets"):
     from openlakehouse.db import Project, SqlModel, session_scope
 
     with session_scope() as db:
@@ -324,7 +324,7 @@ def _model(tests=None):
             SqlModel(
                 project_id=proj.id,
                 name="daily_close",
-                namespace="gld_markets",
+                namespace=namespace,
                 sql="SELECT symbol, close_usd FROM lakehouse.slv_markets.prices",
                 tests=tests or [{"type": "not_null", "column": "symbol", "warn_only": False}],
                 created_by="x",

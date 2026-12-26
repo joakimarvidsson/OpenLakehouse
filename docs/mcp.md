@@ -95,6 +95,7 @@ async with httpx.AsyncClient(headers={"Authorization": "Bearer olh_…"}, verify
 | `list_dashboards` | viewer | Dashboards with id, name, project, and whether you may change them (ADR-0062) |
 | `get_dashboard` | viewer | One dashboard: each widget's title, SQL and chart settings, no results (ADR-0062) |
 | `list_models` | viewer | SQL models by project: table, output columns, data tests, SQL |
+| `get_project_files` | analyst | The SQL models, dashboards and notebooks of a project as text files (ADR-0090) |
 | `model_history` | engineer | Changes to one SQL model, with its SQL before each change (ADR-0084) |
 | `profile_table` | analyst | Column statistics (nulls, distinct, min, max, mean) |
 | `preview_table` | analyst | First rows of a table |
@@ -134,11 +135,20 @@ changes (scope `mcp:write`, shown on the consent page):
 | `request_sql_model` | engineer | Files a request to create a SQL model in a project (ADR-0060) |
 | `request_model_edit` | engineer | Files a request to change the SQL of an existing SQL model; you approve the diff (ADR-0074) |
 | `request_dashboard` | engineer | Files a request to create a dashboard of 1 to 6 widgets; runs each query once to check it (ADR-0060) |
+| `request_project_changes` | engineer | Files a request to change or add several SQL models, dashboards and notebooks at once, as files; you approve the diffs (ADR-0090) |
 | `get_request` | viewer | Status of a request: pending, approved (with the result, e.g. a run id), rejected, failed, expired |
 
 Nothing changes when the tool is called. The request appears on the **Assistant** page under **Requests from
 connected apps**; approving it runs the change as you, with your current role, through the same route the UI uses.
 Requests expire after 24 hours (`OLH_MCP_REQUEST_TTL_HOURS`). API tokens never get these tools.
+
+### Work on a project with a coding agent
+
+A coding agent connected this way can work on a whole project, for example: "Add a weekly average to the daily prices model and show it on
+the Prices dashboard." It reads the files with `get_project_files`, tries its SQL with `run_sql`, and sends the files it changed with
+`request_project_changes`. On the Assistant page you see what is new or changed, what a removed column would break, and each
+file as a diff. **Approve** saves all of it or nothing. Nothing is deleted, no table is built and no notebook runs. To go back, use the
+history of each model, dashboard and notebook. Read the code of a notebook before you run it.
 
 When you approve a pipeline run, you can tick **Always allow** (ADR-0056). The same app connection may then start
 that exact run, with the same pipeline and parameters, without asking, at most 6 times an hour. Every other request

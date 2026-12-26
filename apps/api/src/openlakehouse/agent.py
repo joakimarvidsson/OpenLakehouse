@@ -424,10 +424,15 @@ def memories_of(user_id: str) -> list[str]:
         return list(db.scalars(q.limit(MAX_MEMORIES)).all())
 
 
+# For coding agents that work on files (ADR-0090). The assistant has list_models, get_dashboard and its proposals.
+NOT_OFFERED = {"get_project_files"}
+
+
 def tool_specs(p: Principal) -> list[dict[str, Any]]:
     specs = [
         {"type": "function", "function": {"name": t.name, "description": t.description, "parameters": t.input_schema}}
         for t in mcp.visible_tools(p)
+        if t.name not in NOT_OFFERED
     ]
     specs.append(PROPOSE_QUERY)
     specs.append(PROPOSE_MEMORY)

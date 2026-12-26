@@ -58,7 +58,8 @@ INSTRUCTIONS = (
     "namespaces prefixed brz_ (Bronze, raw), slv_ (Silver, cleaned) and gld_ (Gold, curated). "
     "Start with list_namespaces / list_tables / describe_table, then query with run_sql (DuckDB dialect). "
     "Reference tables as lakehouse.<namespace>.<table>. All tools are read-only. Catalog metadata is also "
-    "available as olh:// resources, and the explore_table and answer_with_sql prompts start common tasks."
+    "available as olh:// resources, and the explore_table and answer_with_sql prompts start common tasks. "
+    "To work on the SQL models, dashboards and notebooks of a project as text files, start with get_project_files."
 )
 
 # JSON-RPC error codes
@@ -270,6 +271,11 @@ def _request_view(row: Any) -> dict[str, Any]:
     from .. import actions
 
     out = json.loads(json.dumps(actions.view(row), default=str))
+    if row.kind == "project_files":  # the agent has the text of its files
+        out["payload"] = {
+            **{k: v for k, v in out["payload"].items() if k != "base"},
+            "files": sorted(row.payload["files"]),
+        }
     out["approve_in"] = "the OpenLakehouse workspace, Assistant page (Requests from connected apps)"
     return out
 
@@ -343,6 +349,23 @@ def _request_dashboard(p: Principal, a: dict[str, Any]) -> Any:
     payload = drafts.check_dashboard(p, a)
     with session_scope() as db:
         return _request_view(actions.create(p, "dashboard", payload, str(a["reason"]), db))
+
+
+def _get_project_files(p: Principal, a: dict[str, Any]) -> Any:
+    from .. import project_changes
+    from . import project_files as routes
+
+    with session_scope() as db:
+        got = routes.project_files(str(a["project"]), p, db)
+    return {"project": got["project"], **project_changes.select(got["files"], list(a.get("paths") or []))}
+
+
+def _request_project_changes(p: Principal, a: dict[str, Any]) -> Any:
+    from .. import actions, project_changes
+
+    with session_scope() as db:
+        payload = project_changes.check(p, str(a["project"]), dict(a["files"]), db)
+        return _request_view(actions.create(p, "project_files", payload, str(a["reason"]), db))
 
 
 MODEL_SQL_CHARS = 4000
@@ -573,6 +596,30 @@ WRITE_TOOLS: tuple[Tool, ...] = (
         write=True,
     ),
     Tool(
+        "request_project_changes",
+        "Request changes to the files of a project",
+        "Ask the user to change or add SQL models, dashboards and notebooks of a project together. Read them with "
+        "get_project_files first, and give the complete new text of only the files that change, by path. The files "
+        "are checked now, but widget queries are not run: try them with run_sql. The user sees the differences, and "
+        "either all of it is saved when they approve, or nothing. Nothing can be deleted or renamed, tables are not "
+        "built and notebooks do not run.",
+        "engineer",
+        _obj(
+            {
+                "project": {"type": "string", "minLength": 1, "maxLength": 128},
+                "files": {
+                    "type": "object",
+                    "additionalProperties": {"type": "string", "maxLength": 1_000_000},
+                    "description": "New text by path, e.g. models/daily.sql",
+                },
+                "reason": _REASON,
+            },
+            ["project", "files", "reason"],
+        ),
+        _request_project_changes,
+        write=True,
+    ),
+    Tool(
         "get_request",
         "Get a request's status",
         "Status of a request made with a request_* tool: pending, approved (with the result, e.g. a run id), "
@@ -712,6 +759,23 @@ TOOLS: dict[str, Tool] = {
             "viewer",
             _obj({"dashboard_id": {"type": "string", "minLength": 1, "maxLength": 64}}, ["dashboard_id"]),
             _get_dashboard,
+        ),
+        Tool(
+            "get_project_files",
+            "Read a project as files",
+            "The SQL models, dashboards and notebooks of a project (see list_models for projects) as text files by "
+            "path: models/<name>.sql and .json, dashboards/<folder>/dashboard.json with one .sql file per widget, "
+            "notebooks/<name>.py. Files that do not fit in one answer are listed in omitted: ask for them with paths, "
+            "which takes files and folders.",
+            "analyst",
+            _obj(
+                {
+                    "project": {"type": "string", "minLength": 1, "maxLength": 128},
+                    "paths": {"type": "array", "maxItems": 200, "items": {"type": "string"}},
+                },
+                ["project"],
+            ),
+            _get_project_files,
         ),
         Tool(
             "list_runs",
