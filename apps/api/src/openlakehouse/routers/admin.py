@@ -68,6 +68,11 @@ TEMPLATES = [
         "description": "What every country makes its electricity from, and how clean it is (electricity_medallion).",
     },
     {
+        "name": "centralbanks",
+        "title": "Central banks",
+        "description": "Policy rates of central banks, every raise and cut, and inflation (central_banks_medallion).",
+    },
+    {
         "name": "farm-goods",
         "title": "Farm goods",
         "description": "Harvests, trade and stocks by country from the US Department of Agriculture "

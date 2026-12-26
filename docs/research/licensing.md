@@ -166,6 +166,12 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - The World Bank's metadata names the licence of each figure. Military spending has the terms of SIPRI, so we left it out.
 - No new dependency: `openlakehouse-countries` uses `openlakehouse-api` and `httpx`, already in use.
 
+### Central banks (2026-12-26, ADR-0137)
+- Policy rates and consumer prices of the Bank for International Settlements under its [terms of permitted use](https://data.bis.org/help/legal): unrestricted when the BIS is
+  named, nothing suggests its endorsement, and a paid product does not cost more because of them. The rows of twelve countries since 2015 are in the repository for tests
+  (`infra/compose/fixtures/bis_statistics.zip`, edition of December 22, 2026, values unchanged).
+- No new dependency: `openlakehouse-centralbanks` uses `openlakehouse-api` and `httpx`, already in use.
+
 ### Electricity of the world (2026-12-26, ADR-0135)
 - Ember's yearly and monthly electricity data under [CC BY 4.0](https://ember-energy.org/creative-commons/): free for any use when Ember is named and changes are said. The
   table comments and the dashboard do both. The rows of ten countries and groups, years since 2015 and months since 2023, are in the repository for tests

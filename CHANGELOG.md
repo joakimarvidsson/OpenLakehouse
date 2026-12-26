@@ -12,6 +12,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 ### Added
 - **The assistant finds values that are written differently** (ADR-0136). When a query finds nothing because it asks for `wheat` and the table has `Wheat`, the assistant is told
   which values the table has, and asks again.
+- **Central banks** (ADR-0137). The new pipeline **Central banks: Bronze → Silver → Gold** loads the policy rates of 49 central banks by day and the inflation of 63 countries by
+  month from the Bank for International Settlements. Gold has the location dimension `gld_central_banks.dim_country`, every raise and cut in `fct_rate_change`, and the rate,
+  inflation and the real rate in `fct_country_month`. A dashboard **Central banks** shows them. It needs access to `data.bis.org`.
 
 ## [1.23.0] - 2026-12-26
 

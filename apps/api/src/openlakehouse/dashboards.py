@@ -551,6 +551,10 @@ _FARM = (
     "JOIN lakehouse.gld_agriculture.dim_product p USING (product_code) "
     "JOIN lakehouse.gld_agriculture.dim_country c USING (country_code) WHERE p.product_name = $product"
 )
+_BANK = (
+    "FROM lakehouse.gld_central_banks.fct_country_month f "
+    "JOIN lakehouse.gld_central_banks.dim_country c USING (country_code) WHERE c.country_name = $country"
+)
 
 TEMPLATES: dict[str, dict[str, Any]] = {
     "weather-overview": {
@@ -1057,6 +1061,89 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "WHERE NOT c.is_group AND f.year = $year ORDER BY f.demand_twh DESC NULLS LAST",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 20, "w": 12, "h": 6},
+            },
+        ],
+    },
+    "central-banks": {
+        "title": "Central banks",
+        "pipeline": "central_banks_medallion",
+        "description": "What central banks ask for money, when they raise and cut, and what is left after inflation, "
+        "from the Bank for International Settlements (needs the central_banks_medallion pipeline).",
+        "parameters": [
+            {
+                "name": "country",
+                "type": "string",
+                "label": "Country, such as Sweden or Euro area",
+                "default": "United States",
+            },
+        ],
+        "widgets": [
+            {
+                "title": "Policy rate now (%)",
+                "sql": f"SELECT f.policy_rate_pct AS percent {_BANK} AND f.policy_rate_pct IS NOT NULL "
+                "ORDER BY f.month DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 0, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Newest inflation (%)",
+                "sql": f"SELECT round(f.inflation_pct, 1) AS percent {_BANK} AND f.inflation_pct IS NOT NULL "
+                "ORDER BY f.month DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 4, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Policy rate minus inflation (points)",
+                "sql": f"SELECT round(f.real_rate_pct, 1) AS points {_BANK} AND f.real_rate_pct IS NOT NULL "
+                "ORDER BY f.month DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["points"]},
+                "position": {"x": 8, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Policy rate and inflation (%)",
+                "sql": f"SELECT f.month, f.policy_rate_pct AS policy_rate, f.inflation_pct AS inflation {_BANK} "
+                "AND f.month >= DATE '2000-01-01' ORDER BY f.month",
+                "chart": {"type": "line", "x": "month", "y": ["policy_rate", "inflation"]},
+                "position": {"x": 0, "y": 2, "w": 12, "h": 6},
+            },
+            {
+                "title": "Policy rate by country (%, now)",
+                "sql": "SELECT f.country_code, c.country_name, arg_max(f.policy_rate_pct, f.month) AS percent, "
+                "max(f.month) AS month FROM lakehouse.gld_central_banks.fct_country_month f "
+                "JOIN lakehouse.gld_central_banks.dim_country c USING (country_code) "
+                "WHERE NOT c.is_group AND f.policy_rate_pct IS NOT NULL "
+                "AND f.month >= current_date - INTERVAL 1 YEAR GROUP BY 1, 2 ORDER BY 3 DESC",
+                "chart": {"type": "map", "x": "country_code", "y": ["percent"]},
+                "position": {"x": 0, "y": 8, "w": 12, "h": 7},
+            },
+            {
+                "title": "Central banks that raised or cut, by year",
+                "sql": "SELECT year(changed_on) AS year, count(DISTINCT country_code) FILTER (direction = 'raise') "
+                "AS raised, count(DISTINCT country_code) FILTER (direction = 'cut') AS cut "
+                "FROM lakehouse.gld_central_banks.fct_rate_change WHERE changed_on >= DATE '2000-01-01' "
+                "GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "bar", "x": "year", "y": ["raised", "cut"]},
+                "position": {"x": 0, "y": 15, "w": 6, "h": 6},
+            },
+            {
+                "title": "Newest decisions",
+                "sql": "SELECT r.changed_on, c.country_name, r.direction, r.previous_rate_pct AS from_pct, "
+                "r.rate_pct AS to_pct FROM lakehouse.gld_central_banks.fct_rate_change r "
+                "JOIN lakehouse.gld_central_banks.dim_country c USING (country_code) ORDER BY 1 DESC, 2 LIMIT 25",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 15, "w": 6, "h": 6},
+            },
+            {
+                "title": "Rate and inflation of each country",
+                "sql": "SELECT c.country_name, arg_max(f.policy_rate_pct, f.month) AS policy_rate_pct, "
+                "round(arg_max(f.inflation_pct, f.month), 1) AS inflation_pct, "
+                "round(arg_max(f.real_rate_pct, f.month), 1) AS real_rate_pct, "
+                "max(f.month) FILTER (f.inflation_pct IS NOT NULL) AS inflation_of "
+                "FROM lakehouse.gld_central_banks.fct_country_month f "
+                "JOIN lakehouse.gld_central_banks.dim_country c USING (country_code) "
+                "WHERE f.month >= current_date - INTERVAL 1 YEAR GROUP BY 1 ORDER BY 4 DESC NULLS LAST",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 21, "w": 12, "h": 6},
             },
         ],
     },

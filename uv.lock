@@ -28,6 +28,7 @@ resolution-markers = [
 members = [
     "openlakehouse-agriculture",
     "openlakehouse-api",
+    "openlakehouse-centralbanks",
     "openlakehouse-commodities",
     "openlakehouse-connectors",
     "openlakehouse-countries",
@@ -2577,6 +2578,21 @@ requires-dist = [
 ]
 
 [[package]]
+name = "openlakehouse-centralbanks"
+version = "1.23.0"
+source = { editable = "domains/centralbanks" }
+dependencies = [
+    { name = "httpx" },
+    { name = "openlakehouse-api" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = "==0.29.0" },
+    { name = "openlakehouse-api", editable = "apps/api" },
+]
+
+[[package]]
 name = "openlakehouse-commodities"
 version = "1.23.0"
 source = { editable = "domains/commodities" }
@@ -2883,6 +2899,7 @@ dev = [
     { name = "httpx" },
     { name = "openlakehouse-agriculture" },
     { name = "openlakehouse-api" },
+    { name = "openlakehouse-centralbanks" },
     { name = "openlakehouse-commodities" },
     { name = "openlakehouse-connectors" },
     { name = "openlakehouse-countries" },
@@ -2912,6 +2929,7 @@ dev = [
     { name = "httpx", specifier = "==0.29.0" },
     { name = "openlakehouse-agriculture", editable = "domains/agriculture" },
     { name = "openlakehouse-api", editable = "apps/api" },
+    { name = "openlakehouse-centralbanks", editable = "domains/centralbanks" },
     { name = "openlakehouse-commodities", editable = "domains/commodities" },
     { name = "openlakehouse-connectors", editable = "packages/connectors" },
     { name = "openlakehouse-countries", editable = "domains/countries" },

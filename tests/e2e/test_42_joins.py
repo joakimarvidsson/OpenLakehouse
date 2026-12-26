@@ -10,6 +10,7 @@ LOADED = {
     "countries_medallion": "gld_countries",
     "europe_medallion": "gld_europe",
     "electricity_medallion": "gld_electricity",
+    "central_banks_medallion": "gld_central_banks",
 }
 
 
@@ -59,6 +60,7 @@ def test_every_join_finds_its_rows(users, loaded):
         ("gld_agriculture.dim_product", "gld_commodities.dim_commodity"),
         ("gld_europe.dim_country", "gld_countries.dim_country"),
         ("gld_electricity.dim_country", "gld_countries.dim_country"),
+        ("gld_central_banks.dim_country", "gld_countries.dim_country"),
     } <= checked
 
 

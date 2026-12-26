@@ -19,6 +19,7 @@ Serves the same 250 generated records through several pagination styles plus two
   /debt/v2/accounting/od/debt_to_penny?filter=record_date:gte:   what the US owes, 2024 to 2026 (ADR-0127)
   /eurostat/prc_hicp_minr   monthly figures of European economies since 2023 (ADR-0132)
   /ember/release_generation_yearly_global.csv   electricity of 10 countries and groups, from Ember (ADR-0135)
+  /bis/WS_CBPOL_csv_flat.zip   policy rates and consumer prices of 12 countries, from the BIS (ADR-0137)
   /ecb-yields/B.U2.EUR.4F.G_N_A.SV_C_YM.PY_10Y  the ECB's euro area yield curves, 2024 to 2026 (ADR-0126)
   /usda/psd_alldata_csv.zip             real balances of 5 farm goods in 8 countries, from the USDA (ADR-0122)
   POST /hyperliquid                     coins, candles and funding rates, a few written by hand (ADR-0118)
@@ -49,6 +50,7 @@ ECB_YIELDS = Path(__file__).with_name("ecb_yields.zip")
 DEBT = Path(__file__).with_name("us_debt.zip")
 EUROSTAT = Path(__file__).with_name("eurostat_europe.zip")
 EMBER = Path(__file__).with_name("ember_electricity.zip")
+BIS = Path(__file__).with_name("bis_statistics.zip")
 USDA = Path(__file__).with_name("usda_psd.zip")
 NUMERAI = Path(__file__).with_name("numerai_example.json")
 HYPERLIQUID = Path(__file__).with_name("hyperliquid_example.json")
@@ -179,6 +181,9 @@ class Handler(BaseHTTPRequestHandler):
         if u.path.startswith("/ember/"):
             with zipfile.ZipFile(EMBER) as z:
                 return self._send(200, z.read(u.path.rsplit("/", 1)[1]), "text/csv")
+        if u.path.startswith("/bis/"):
+            with zipfile.ZipFile(BIS) as z:
+                return self._send(200, z.read(u.path.rsplit("/", 1)[1]), "application/zip")
         if u.path.startswith("/ecb-yields/"):
             *_, bonds, _, wanted = u.path.split(".")
             with zipfile.ZipFile(ECB_YIELDS) as z:

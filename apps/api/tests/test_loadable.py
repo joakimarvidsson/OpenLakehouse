@@ -40,6 +40,8 @@ def installed(monkeypatch):
         ("What do bond yields say about the economy?", "yields_medallion"),
         ("Which countries make the most electricity from coal?", "electricity_medallion"),
         ("How fast does wind power grow in India?", "electricity_medallion"),
+        ("Which central bank raised its rate last?", "central_banks_medallion"),
+        ("Is the real interest rate of Japan below zero?", "central_banks_medallion"),
     ],
 )
 def test_a_question_finds_the_pipeline_that_has_the_data(installed, question, pipeline):
