@@ -6,6 +6,7 @@ import { errorMessage, saveBlob } from "../api/client";
 import { api } from "../api/endpoints";
 import type { ExecuteResult, SqlSchema } from "../api/types";
 import { AssistantPanel } from "../components/Assistant";
+import { SavedQuestion } from "../components/CheckedAnswer";
 import { CodeEditor, type CodeEditorHandle } from "../components/CodeEditor";
 import { Icon } from "../components/Icon";
 import { ResultTable } from "../components/ResultTable";
@@ -194,7 +195,11 @@ function HistoryPanel({ onLoad }: { onLoad: (sql: string) => void }) {
 
 function SavedPanel({ onLoad }: { onLoad: (sql: string) => void }) {
   const qc = useQueryClient();
+  const canCheck = hasRole(useUser(), "engineer");
   const q = useQuery({ queryKey: ["sql-saved"], queryFn: api.saved });
+  // A checked query can break when a table changes (ADR-0113).
+  const some = canCheck && !!q.data?.some((s) => s.question);
+  const broken = useQuery({ queryKey: ["sql-saved", "broken"], queryFn: api.brokenSaved, enabled: some, staleTime: 60_000 });
   const del = useMutation({
     mutationFn: (id: string | number) => api.deleteSaved(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["sql-saved"] }),
@@ -213,28 +218,31 @@ function SavedPanel({ onLoad }: { onLoad: (sql: string) => void }) {
           ) : (
             <ul className="side-list" data-testid="saved-list">
               {items.map((s) => (
-                <li key={s.id} className="saved-row">
-                  <button type="button" className="side-item" onClick={() => onLoad(s.sql)} title="Load into editor" data-testid="saved-load">
-                    <strong>{s.name}</strong>
-                    {s.description && <span className="muted small">{s.description}</span>}
-                    <code className="side-sql">{s.sql}</code>
-                    <span className="muted small">
-                      {s.created_by ?? "?"} · {fmtRelative(s.created_at)}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-xs"
-                    aria-label={`Delete saved query ${s.name}`}
-                    title="Delete"
-                    disabled={del.isPending}
-                    onClick={() => {
-                      if (window.confirm(`Delete saved query “${s.name}”?`)) del.mutate(s.id);
-                    }}
-                    data-testid="saved-delete"
-                  >
-                    <Icon name="trash" size={14} />
-                  </button>
+                <li key={s.id}>
+                  <div className="saved-row">
+                    <button type="button" className="side-item" onClick={() => onLoad(s.sql)} title="Load into editor" data-testid="saved-load">
+                      <strong>{s.name}</strong>
+                      {s.description && <span className="muted small">{s.description}</span>}
+                      <code className="side-sql">{s.sql}</code>
+                      <span className="muted small">
+                        {s.created_by ?? "?"} · {fmtRelative(s.created_at)}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-xs"
+                      aria-label={`Delete saved query ${s.name}`}
+                      title="Delete"
+                      disabled={del.isPending}
+                      onClick={() => {
+                        if (window.confirm(`Delete saved query “${s.name}”?`)) del.mutate(s.id);
+                      }}
+                      data-testid="saved-delete"
+                    >
+                      <Icon name="trash" size={14} />
+                    </button>
+                  </div>
+                  <SavedQuestion s={s} canCheck={canCheck} problem={broken.data?.find((b) => b.id === s.id)?.error} />
                 </li>
               ))}
             </ul>

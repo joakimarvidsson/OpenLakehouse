@@ -609,6 +609,10 @@ export interface SavedQuery {
   description: string | null;
   created_by: string | null;
   created_at: string;
+  /** The question it answers, once an engineer confirmed that (ADR-0113). */
+  question?: string | null;
+  checked_by?: string | null;
+  checked_at?: string | null;
 }
 
 export interface SqlSchema {
@@ -1324,6 +1328,8 @@ export interface AgentTurn {
   provider: string | null;
   /** Numbers in the answer that no tool returned (ADR-0067). */
   unverified?: string[];
+  /** Checked queries that were run exactly as they are (ADR-0113). */
+  checked?: { id: string; name: string; question: string; checked_by: string }[];
   executes: false;
   conversation_id?: string | null;
 }
@@ -1343,7 +1349,7 @@ export interface Conversation {
   title: string;
   created_at: string;
   updated_at: string;
-  messages: (AgentMessage & Partial<Pick<AgentTurn, "steps" | "proposals" | "model" | "provider" | "unverified">>)[];
+  messages: (AgentMessage & Partial<Pick<AgentTurn, "steps" | "proposals" | "model" | "provider" | "unverified" | "checked">>)[];
 }
 
 export interface TableDocsDraft {

@@ -37,6 +37,7 @@ from sqlalchemy import select
 from .. import (
     __version__,
     ai_columns,
+    checked,
     load_files,
     metric_changes,
     metric_defs,
@@ -336,6 +337,12 @@ def forecast_question(a: dict[str, Any]) -> metric_forecast.ForecastQuery:
 def _forecast_metric(p: Principal, a: dict[str, Any]) -> Any:
     out = forecast_metric(p, a["metric"], forecast_question(a))
     return out | {"history": out["history"][-5:]}  # the summary says from how many
+
+
+def _find_checked_queries(p: Principal, a: dict[str, Any]) -> Any:
+    known = checked.everything()
+    found = checked.close_to(a["question"], known, 10) if a.get("question") else known[:50]
+    return {"queries": [{"question": c.question, "sql": c.sql, "checked_by": c.checked_by} for c in found]}
 
 
 def review_metrics(p: Principal, period: metric_review.Period = "week") -> dict[str, Any]:
@@ -1010,6 +1017,16 @@ TOOLS: dict[str, Tool] = {
                 ["metric", "period"],
             ),
             _forecast_metric,
+        ),
+        Tool(
+            "find_checked_queries",
+            "Find checked queries",
+            "Queries that an engineer confirmed as the right way to answer a question. Look here before you write SQL "
+            "about the data. If one answers the same question, run it as it is. If the user wants another period, "
+            "group or filter, change only that. Without a question: all of them.",
+            "analyst",
+            _obj({"question": {"type": "string", "maxLength": 1000, "description": "What the user asked"}}),
+            _find_checked_queries,
         ),
         Tool(
             "review_metrics",

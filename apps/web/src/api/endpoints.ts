@@ -189,6 +189,10 @@ export const api = {
   saved: () => request<SavedQuery[]>("/sql/saved"),
   saveQuery: (body: { name: string; sql: string; description?: string }) =>
     request<SavedQuery>("/sql/saved", { method: "POST", body }),
+  brokenSaved: () => request<{ id: string; question: string; error: string }[]>("/sql/saved/broken"),
+  checkSaved: (id: SavedQuery["id"], question: string) =>
+    request<SavedQuery>(`/sql/saved/${enc(String(id))}/question`, { method: "PUT", body: { question } }),
+  uncheckSaved: (id: SavedQuery["id"]) => request<SavedQuery>(`/sql/saved/${enc(String(id))}/question`, { method: "DELETE" }),
   deleteSaved: (id: SavedQuery["id"]) => request<void>(`/sql/saved/${enc(String(id))}`, { method: "DELETE" }),
   exportQuery: (sql: string, format: "csv" | "parquet", env?: string) =>
     download("/sql/export", { sql, format, environment: env ?? "prod" }, `query-result.${format}`),

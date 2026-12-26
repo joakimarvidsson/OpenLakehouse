@@ -90,6 +90,7 @@ async with httpx.AsyncClient(headers={"Authorization": "Bearer olh_…"}, verify
 | `list_metrics` | viewer | The defined metrics: calculation, table, time column and dimensions (ADR-0096) |
 | `query_metric` | analyst | The values of a metric by dimension, time step, period and filter, with the SQL that gave them |
 | `explain_metric_change` | analyst | Which groups made a metric change from one period to another, with a summary in words (ADR-0104) |
+| `find_checked_queries` | analyst | Queries that an engineer confirmed for a question, the closest first (ADR-0113) |
 | `review_metrics` | analyst | How all metrics did in the last complete period, the unusual ones first, with a summary in words (ADR-0108) |
 | `forecast_metric` | analyst | What a metric will probably be in the coming periods, with a range and how far off such forecasts were (ADR-0109) |
 | `column_lineage` | viewer | The columns a column is computed from and those computed from it, through all SQL models (ADR-0095) |

@@ -27,7 +27,7 @@ from typing import Any
 import duckdb
 from pydantic import ValidationError
 
-from . import ai_columns, failures, load_files, metric_changes, metric_defs, metric_forecast, metric_review
+from . import ai_columns, checked, failures, load_files, metric_changes, metric_defs, metric_forecast, metric_review
 from .lakehouse.query import connect
 from .security import Principal
 
@@ -76,6 +76,16 @@ class Lake:
         time_column="day",
     )
 
+    # Nothing in the tables says what "active" means (ADR-0113).
+    ACTIVE = checked.Checked(
+        "c1",
+        "Active customers",
+        "How many active customers do we have?",
+        "SELECT count(*) AS active_customers FROM (SELECT customer FROM lakehouse.gld_sales.fct_orders "
+        "GROUP BY customer HAVING count(*) > 1) t",
+        "eva",
+    )
+
     def __init__(
         self,
         metrics: bool = False,
@@ -83,8 +93,10 @@ class Lake:
         documents: bool = False,
         lineage: bool = False,
         visits: bool = False,
+        known: bool = False,
     ) -> None:
         self.lineage = lineage
+        self.checked = [self.ACTIVE] if known else []
         self.searchable = ["gld_sales.fct_reviews"] if reviews else []
         if documents:
             self.searchable.append("brz_docs.passages")
@@ -538,7 +550,7 @@ def fake_tools(lake: Lake) -> Iterator[None]:
 
     saved, check_params, today = dict(mcp.TOOLS), actions.check_params, agent._today
     check_metric, searchable = actions.check_metric, ai_columns.searchable
-    file_trigger = actions.check_file_trigger
+    file_trigger, known = actions.check_file_trigger, checked.everything
     notebooks, metrics = notebook_draft._names, metric_defs.names_for_prompt
     fakes = lake.tools()
     try:
@@ -549,12 +561,14 @@ def fake_tools(lake: Lake) -> Iterator[None]:
         notebook_draft._names = lambda project: set()
         metric_defs.names_for_prompt = lake.metric_names
         ai_columns.searchable = lambda limit=20: lake.searchable
+        checked.everything = lambda db=None: lake.checked
         agent._today = lambda: date(2026, 12, 18)  # the day of the lake's last runs, so that a report does not age
         yield
     finally:
         actions.check_params, agent._today, notebook_draft._names = check_params, today, notebooks
         metric_defs.names_for_prompt, actions.check_metric = metrics, check_metric
         ai_columns.searchable, actions.check_file_trigger = searchable, file_trigger
+        checked.everything = known
         mcp.TOOLS.clear()
         mcp.TOOLS.update(saved)
 
@@ -573,6 +587,7 @@ class Case:
     documents: bool = False  # and a table with passages of documents (ADR-0100)
     lineage: bool = False  # and a second model that builds on the first (ADR-0095)
     visits: bool = False  # and a metric over time that fell last month (ADR-0104)
+    known: bool = False  # and a query that an engineer checked (ADR-0113)
 
 
 def _used(out: dict[str, Any], tool: str) -> bool:
@@ -599,6 +614,18 @@ def _top_customer(out: dict[str, Any], lake: Lake) -> str | None:
         return "did not query the data with run_sql"
     if "ann" not in a or not _num(a, "14.5"):
         return "answer does not name ann with 14.5"
+    return None
+
+
+def _active_customers(out: dict[str, Any], lake: Lake) -> str | None:
+    a = out["answer"].lower()
+    ran = [str(s["arguments"].get("sql") or "").lower() for s in out["steps"] if s["ok"] and s["tool"] == "run_sql"]
+    if not any("having" in q for q in ran):
+        return "did not run the checked query, or one with its condition"
+    if "ann" in a and "bob" not in a:
+        return None
+    if not (_num(a, "1") or re.search(r"\bone\b", a)):
+        return "answer does not say that there is 1 active customer"
     return None
 
 
@@ -1225,6 +1252,18 @@ CASES: tuple[Case, ...] = (
         visits=True,
     ),
     Case(
+        "checked_query",
+        "answer",
+        "analyst",
+        (
+            "How many active customers do we have?",
+            "What is our number of active customers right now?",
+            "Which customers are active?",
+        ),
+        _active_customers,
+        known=True,
+    ),
+    Case(
         "metric_goal",
         "proposal",
         "engineer",
@@ -1632,7 +1671,7 @@ class CaseResult:
 def run_case(case: Case, wording: int = 0) -> CaseResult:
     from . import agent, llm
 
-    lake = Lake(case.metrics, case.reviews, case.documents, case.lineage, case.visits)
+    lake = Lake(case.metrics, case.reviews, case.documents, case.lineage, case.visits, case.known)
     p = Principal(id=EVAL_USER, username=EVAL_USER, role=case.role)
     question = case.prompts[wording]
     messages = [*({"role": r, "content": t} for r, t in case.history), {"role": "user", "content": question}]

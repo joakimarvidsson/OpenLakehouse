@@ -1,4 +1,4 @@
 """OpenLakehouse machine-learning lifecycle (ADR-0022): training and batch-inference pipelines tracked in
 MLflow, time-based splits with embargo, point-in-time feature retrieval."""
 
-__version__ = "1.17.0"
+__version__ = "1.18.0"

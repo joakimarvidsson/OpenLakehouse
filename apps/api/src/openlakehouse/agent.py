@@ -24,7 +24,7 @@ from typing import Any
 import sqlglot
 from sqlglot import exp
 
-from . import actions, ai_columns, drafts, grounding, llm, load_files, metric_defs, notebook_draft
+from . import actions, ai_columns, checked, drafts, grounding, llm, load_files, metric_defs, notebook_draft
 from .config import get_settings
 from .routers import mcp
 from .security import Principal
@@ -624,6 +624,8 @@ class Turn:
     passages: list[tuple[str, str]] = field(default_factory=list)  # text and source of the passages that were read
     unverified: list[str] = field(default_factory=list)  # numbers in the answer that were not looked up (ADR-0067)
 
+    checked: list[dict[str, str]] = field(default_factory=list)  # checked queries that were run as they are (ADR-0113)
+
     def out(self) -> dict[str, Any]:
         return {
             "answer": self.answer,
@@ -632,6 +634,7 @@ class Turn:
             "model": self.model,
             "provider": self.provider,
             "unverified": self.unverified,
+            "checked": self.checked,
             "executes": False,
         }
 
@@ -648,7 +651,8 @@ def memories_of(user_id: str) -> list[str]:
 
 
 # For coding agents that work on files (ADR-0090). The assistant has list_models, get_dashboard and its proposals.
-NOT_OFFERED = {"get_project_files"}
+# The checked queries that fit a question are in its instructions (ADR-0113).
+NOT_OFFERED = {"get_project_files", "find_checked_queries"}
 # Offered once a metric exists (ADR-0096), so that a workspace without any keeps its shorter prompt.
 METRIC_TOOLS = {"list_metrics", "query_metric"}
 METRICS_HEADER = """
@@ -673,6 +677,12 @@ it, so do not make up a cause.
 """
 
 
+CHECKED_HEADER = """
+An engineer checked these queries for questions like this one. If the user asks the same, call run_sql with the query
+exactly as it is, and answer from its result. If they ask for another period, group or filter, change only that and keep
+its other conditions: they say which rows count. If the question is about something else, ignore them.
+{queries}
+"""
 SEARCH_HEADER = """
 The text in the rows of these tables can be searched by meaning with search_rows: {tables}. Use it when the user asks
 what the texts say. Answer from the rows it returns, quote them, and give their keys, or the file and page if they have
@@ -1126,11 +1136,14 @@ def run(
     offered_tools = {t["function"]["name"] for t in tools}
     turn = Turn()
     question = next((m["content"] for m in reversed(history) if m["role"] == "user"), "")
+    known = checked.everything() if "run_sql" in offered_tools else []
+    if fitting := checked.close_to(question, known):
+        messages[0]["content"] += CHECKED_HEADER.format(queries=checked.for_prompt(fitting))
     challenged = offered = claimed = False
     # Asked once at most, and not when an alert was tried: then the model knows what it was about.
     alert = "propose_metric_alert" in offered_tools and bool(TELL_ME.search(question))
     empty = 0  # replies without text or a tool call
-    sources = [_today().isoformat(), *(m["content"] for m in history)]
+    sources = [_today().isoformat(), checked.for_prompt(fitting), *(m["content"] for m in history)]
     for step in range(s.assistant_agent_max_steps + 1):
         local_only = unattended or (turn.rows_seen and not s.assistant_cloud_rows)
         last = step == s.assistant_agent_max_steps
@@ -1178,6 +1191,7 @@ def run(
             if CLAIM.search(text) and not turn.proposals:
                 text += f"\n\n{NOT_CHANGED}"
             turn.answer = text + _sources(text, turn) if text else "I could not find an answer with the tools I have."
+            turn.checked = checked.used(turn.steps, known)
             if not unattended:
                 _queries_in_answer(p, text, turn, [m["content"] for m in history])
             return turn

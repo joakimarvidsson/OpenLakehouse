@@ -6,6 +6,7 @@ import type { AgentMessage, AgentProposal, AgentStep, AgentTurn, ChartSpec, Conv
 import { BuildNow } from "../components/BuildNow";
 import AddFiles from "../components/AddFiles";
 import { AppRequests, describeTest } from "../components/AppRequests";
+import { CheckedAnswer } from "../components/CheckedAnswer";
 import { describeAlert, describeUsual } from "../components/MetricAlerts";
 import { MetricChange } from "../components/MetricChange";
 import { ModelChange, SqlDiff } from "../components/ModelChange";
@@ -554,6 +555,7 @@ function toEntries(c: Conversation): Entry[] {
             model: m.model ?? null,
             provider: m.provider ?? null,
             unverified: m.unverified ?? [],
+            checked: m.checked ?? [],
             executes: false,
           },
         }
@@ -746,6 +748,9 @@ export default function AgentPage() {
                             Check before you use: {x.turn?.unverified?.join(", ")}. This was not in anything the assistant looked up, so
                             it may be calculated or wrong.
                           </div>
+                        )}
+                        {x.turn && (
+                          <CheckedAnswer turn={x.turn} question={entries[i - 1]?.message.content ?? ""} canCheck={hasRole(user, "engineer")} />
                         )}
                         {x.turn && <Steps turn={x.turn} />}
                         {x.turn?.proposals.map((p, j) => (

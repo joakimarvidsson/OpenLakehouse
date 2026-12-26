@@ -200,3 +200,21 @@ def test_semantic_search_finds_tables_by_meaning(users):
     assert hits and all({"namespace", "table", "score"} <= set(h) for h in hits)
     assert "gld_markets.fct_daily_features" in [f"{h['namespace']}.{h['table']}" for h in hits[:5]], hits
     assert hits == sorted(hits, key=lambda h: -h["score"])
+
+
+@needs_model
+def test_a_checked_query_is_used_for_its_question(users):
+    """ADR-0113: an engineer confirms a query on the live catalog, and an analyst's answer says that it used it."""
+    sql = f"SELECT count(*) AS n FROM {TABLE}"
+    question = "How many feature rows are there?"
+    saved = users["analyst"].ok("POST", "/sql/saved", json={"name": "Feature rows", "sql": sql})
+    url = f"/sql/saved/{saved['id']}"
+    try:
+        assert users["analyst"].put(f"{url}/question", json={"question": question}).status_code == 403
+        assert users["engineer"].ok("PUT", f"{url}/question", json={"question": question})["checked_by"]
+        body = {"messages": [{"role": "user", "content": "how many feature rows"}], "save": False}
+        out = users["analyst"].ok("POST", "/assistant/agent", json=body)
+        assert [c["question"] for c in out["checked"]] == [question], out
+        assert "An engineer checked these queries" in _fixture_last()["messages"][0]["content"]
+    finally:
+        users["analyst"].ok("DELETE", url)
