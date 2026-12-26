@@ -512,6 +512,12 @@ _POSITIONS = (
 )
 _NEWEST = f"{_POSITIONS} AND f.report_date = m.last_report AND m.in_newest_report"
 
+_COMMODITIES = (
+    "FROM lakehouse.gld_commodities.fct_commodity_month f JOIN lakehouse.gld_commodities.dim_commodity c "
+    "USING (commodity) WHERE f.month BETWEEN $start_date AND $end_date AND ($commodity_group = '' "
+    "OR c.commodity_group = $commodity_group)"
+)
+
 TEMPLATES: dict[str, dict[str, Any]] = {
     "weather-overview": {
         "title": "Weather overview",
@@ -629,6 +635,54 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 f"f.year_ended_on {_FILINGS} ORDER BY f.revenue DESC NULLS LAST LIMIT 100",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 7, "w": 12, "h": 6},
+            },
+        ],
+    },
+    "commodities-overview": {
+        "title": "Commodity prices",
+        "description": "Monthly prices of raw materials from the World Bank "
+        "(needs the commodities_medallion pipeline).",
+        "parameters": [
+            {"name": "start_date", "type": "date", "label": "From", "default": "2000-01-01"},
+            {"name": "end_date", "type": "date", "label": "To", "default": "2099-12-31"},
+            {"name": "commodity_group", "type": "string", "label": "Group (empty = all)", "default": ""},
+        ],
+        "widgets": [
+            {
+                "title": "Commodities",
+                "sql": f"SELECT count(DISTINCT f.commodity) AS commodities {_COMMODITIES}",
+                "chart": {"type": "kpi", "y": ["commodities"]},
+                "position": {"x": 0, "y": 0, "w": 6, "h": 2},
+            },
+            {
+                "title": "Newest month",
+                "sql": f"SELECT strftime(max(f.month), '%Y-%m') AS newest_month {_COMMODITIES}",
+                "chart": {"type": "kpi", "y": ["newest_month"]},
+                "position": {"x": 6, "y": 0, "w": 6, "h": 2},
+            },
+            {
+                "title": "Oil, copper, maize and gold (average of 2010 = 100)",
+                "sql": f"SELECT f.month, c.commodity_name, round(f.index_2010, 1) AS price_index {_COMMODITIES} "
+                "AND f.commodity IN ('crude_oil_wti', 'copper', 'maize', 'gold') ORDER BY 1, 2",
+                "chart": {"type": "line", "x": "month", "y": ["price_index"], "series": "commodity_name"},
+                "position": {"x": 0, "y": 2, "w": 12, "h": 5},
+            },
+            {
+                "title": "Average change in a year by group, newest month (%)",
+                "sql": f"SELECT c.commodity_group, round(100 * avg(f.change_12m), 1) AS change_pct {_COMMODITIES} "
+                "AND f.month = (SELECT max(month) FROM lakehouse.gld_commodities.fct_commodity_month "
+                "WHERE month <= $end_date) GROUP BY 1 ORDER BY 2 DESC",
+                "chart": {"type": "bar", "x": "commodity_group", "y": ["change_pct"]},
+                "position": {"x": 0, "y": 7, "w": 12, "h": 5},
+            },
+            {
+                "title": "Newest price of each commodity",
+                "sql": "SELECT c.commodity_name, c.commodity_group, arg_max(f.price, f.month) AS price, c.unit, "
+                "round(100 * arg_max(f.change_1m, f.month), 1) AS month_pct, "
+                "round(100 * arg_max(f.change_12m, f.month), 1) AS year_pct, strftime(max(f.month), '%Y-%m') AS month "
+                f"{_COMMODITIES} GROUP BY ALL ORDER BY 6 DESC NULLS LAST",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 12, "w": 12, "h": 6},
             },
         ],
     },

@@ -128,6 +128,8 @@ class Settings(BaseSettings):
     hyperliquid_url: str = "https://api.hyperliquid.xyz/info"
     # Commitments of Traders of the US Commodity Futures Trading Commission (ADR-0120).
     cftc_url: str = "https://publicreporting.cftc.gov/resource/6dca-aqww.csv"
+    # The World Bank's page that links to the workbook of commodity prices (ADR-0121), or a workbook at a mirror.
+    commodities_url: str = "https://www.worldbank.org/en/research/commodity-markets"
 
     # Platform backups (ADR-0024): archives are encrypted with OLH_BACKUP_KEY (32 random bytes, urlsafe base64),
     # written to backup_dir (default <data_dir>/backups, a dedicated volume) and the newest backup_retention kept.

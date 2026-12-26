@@ -162,3 +162,11 @@ export function fmtKpi(v: number | string | null): string {
   const digits = Number.isInteger(v) ? 0 : abs >= 100 ? 1 : abs >= 1 ? 2 : 4;
   return v.toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: 0 });
 }
+
+/** Every bar gets its name while there are few enough to read. Long names are written at an angle, and cut when they still do not fit. */
+export function barLabels(categories: string[]): { interval?: number; hideOverlap?: boolean; rotate?: number; width?: number; overflow?: "truncate" } {
+  if (categories.length > 24) return {};
+  const longest = Math.max(0, ...categories.map((c) => c.length));
+  const every = { interval: 0, hideOverlap: false };
+  return longest * categories.length <= 70 ? every : { ...every, rotate: 35, width: 120, overflow: "truncate" };
+}

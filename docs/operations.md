@@ -285,6 +285,13 @@ schedule, use a time after 16:00 Central European Time on working days, with `da
 In a closed network, set `OLH_RATES_URL` to a mirror. When you upgrade from a version before 1.18, the first run removes the prices that those versions
 made up.
 
+## Commodity prices (ADR-0121)
+**Pipelines, Commodity prices: Bronze → Silver → Gold** loads the World Bank's workbook with monthly prices since 1960 from `thedocs.worldbank.org`, without a key, in a few
+seconds. A new edition comes out in the first days of a month, so a weekly schedule is enough: an edition that is loaded already is not stored again. In a
+closed network, set `OLH_COMMODITIES_URL` to a copy of the workbook, with an address that ends in `.xlsx`. Cells that were set aside are in
+`slv_commodities.rejects`. To see what funds hold in the futures of the same goods, join `gld_commodities.dim_commodity.futures_market_code` to
+`gld_positions.dim_market.market_code`.
+
 ## Futures positions (ADR-0120)
 **Pipelines, Futures positions: Bronze → Silver → Gold** loads three years of the CFTC's weekly report from `publicreporting.cftc.gov`, without a key, in a few seconds.
 The report comes out on Friday at 15:30 in Washington, a few days later around holidays. So after the first run, schedule it for Saturday with `weeks` = 8: that

@@ -42,6 +42,11 @@ TEMPLATES = [
         "description": "Yearly figures of US listed companies from their filings with the SEC (filings_medallion).",
     },
     {
+        "name": "commodity-prices",
+        "title": "Commodity prices",
+        "description": "Monthly prices of raw materials since 1960 from the World Bank (commodities_medallion).",
+    },
+    {
         "name": "futures-positions",
         "title": "Futures positions",
         "description": "Who holds US futures, from the weekly report of the CFTC (positions_medallion).",

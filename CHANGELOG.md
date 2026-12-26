@@ -9,6 +9,14 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Added
+- **Commodity prices** (ADR-0121). The new pipeline **Commodity prices: Bronze → Silver → Gold** loads the World Bank's monthly prices of about 70 raw materials since
+  1960. Gold has `gld_commodities.dim_commodity` (group, unit, what exactly is priced) and `gld_commodities.fct_commodity_month` with changes and an index. It joins to
+  the futures positions of the same goods. A dashboard **Commodity prices** shows it. It needs access to `www.worldbank.org` and `thedocs.worldbank.org`.
+
+### Changed
+- Bar charts name every bar when there are 24 or fewer. Before, long names hid each other.
+
 ## [1.19.0] - 2026-12-26
 
 This is the first published release after 1.16.0. It has the changes of 1.17.0 and 1.18.0 below, which were not published on their own.
