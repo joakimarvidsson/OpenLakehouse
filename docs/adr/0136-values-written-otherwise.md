@@ -13,6 +13,8 @@ data. The hint for a query without rows named other tables with a column `produc
   upper and lower case alike. If the column has some, and none is what the query asked for, the assistant gets them: `product has 'Wheat', and not 'wheat'`.
 - The lookup is one small query for each filter, and runs as the user. So it shows nothing that the user could not see, and it is in the query history.
 - The same is said when a proposed query returns no rows.
+- A query that fails because a number is too large for the `DECIMAL` that it casts to comes back corrected, with `DOUBLE`. That was the next mistake of the same question.
+- The assistant may take 16 steps instead of 12: a question over two sources needs about ten without a mistake.
 
 ## Alternatives
 - List the values of every column in the prompt: long, and out of date.

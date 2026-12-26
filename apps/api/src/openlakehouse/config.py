@@ -230,7 +230,7 @@ class Settings(BaseSettings):
     assistant_cloud_rows: bool = False
     # Explain failed runs that were not started by hand, with the local model only (ADR-0071).
     assistant_explain_failures: bool = True
-    assistant_agent_max_steps: int = Field(12, ge=1, le=20)
+    assistant_agent_max_steps: int = Field(16, ge=1, le=20)
     assistant_openrouter_api_key: SecretStr | None = None
     assistant_openrouter_model: str | None = None
     assistant_cerebras_api_key: SecretStr | None = None

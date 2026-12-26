@@ -1228,3 +1228,21 @@ def test_a_value_that_the_table_writes_otherwise_is_named():  # ADR-0136
             p, "propose_query", {"title": "t", "sql": f"SELECT * FROM {fact} WHERE product = 'wheat'"}, agent.Turn()
         )
         assert not ok and "product has 'Wheat', and not 'wheat'" in text
+
+
+def test_a_number_that_a_decimal_cannot_hold():  # ADR-0136
+    from openlakehouse import agent, evals
+    from openlakehouse.security import Principal
+
+    with evals.fake_tools(evals.Lake(world=True)):
+        p = Principal(id="u", username="u", role="analyst")
+        sql = (
+            "SELECT CAST(production_t AS DECIMAL(10, 2)) / 2 AS half "
+            "FROM lakehouse.gld_agriculture.fct_product_country_year WHERE country_code = 'CH'"
+        )
+        text, ok = agent._call(p, "run_sql", {"sql": sql}, agent.Turn())
+        assert not ok and "too large for that DECIMAL" in text
+        fixed = text.split("Use exactly this query: ")[1]
+        assert "AS DOUBLE" in fixed and "DECIMAL" not in fixed
+        text, ok = agent._call(p, "run_sql", {"sql": fixed}, agent.Turn())
+        assert ok and "half = 70049500.0" in text

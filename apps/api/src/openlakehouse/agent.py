@@ -841,6 +841,7 @@ def _no_values(result: dict[str, Any]) -> bool:
 NO_COLUMN = re.compile(r'column "([^"]+)" not found|does not have a column named "([^"]+)"', re.I)
 
 
+TOO_LARGE = re.compile(r"cast(ing)? value .* to (type )?DECIMAL", re.I)
 ALIASED = re.compile(r'Referenced table "([^"]+)" not found')
 SQL_BLOCK = re.compile(r"```sql\s*\n(.*?)```", re.I | re.S)
 MAX_ANSWER_QUERIES = 3
@@ -876,6 +877,18 @@ def _with_alias(sql: str, table: str) -> str | None:
         if c.table.lower() == table.lower():
             c.replace(exp.column(c.this.copy(), table=found[0].alias))
     return tree.sql(dialect="duckdb")
+
+
+def _without_decimals(sql: str) -> str | None:
+    """The same query with DOUBLE where it casts to a DECIMAL, which is too small for large numbers (ADR-0136)."""
+    try:
+        tree = sqlglot.parse_one(sql, read="duckdb")
+    except sqlglot.errors.SqlglotError:
+        return None
+    casts = [c for c in tree.find_all(exp.Cast) if c.to.is_type("decimal")]
+    for c in casts:
+        c.set("to", exp.DataType.build("double"))
+    return tree.sql(dialect="duckdb") if casts else None
 
 
 def _one_row(result: dict[str, Any]) -> str:
@@ -1084,6 +1097,8 @@ def _query_hint(p: Principal, error: str, sql: str) -> str:
             f"\nIf the FROM clause gives {m.group(1)} an alias, columns need that alias: with FROM {m.group(1)} t, "
             f"write t.column, not {m.group(1)}.column."
         )
+    if TOO_LARGE.search(error) and (fixed := _without_decimals(sql)):
+        return f"\nThe number is too large for that DECIMAL. Use exactly this query: {fixed}"
     if "returns no rows" in error and (other := _written_otherwise(p, sql)):
         return f"\n{'; '.join(other)}."
     m = NO_COLUMN.search(error)
