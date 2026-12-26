@@ -44,6 +44,8 @@ def installed(monkeypatch):
         ("Is the real interest rate of Japan below zero?", "central_banks_medallion"),
         ("Which bank failures cost the most?", "us_banks_medallion"),
         ("Which American banks have many uninsured deposits?", "us_banks_medallion"),
+        ("In which states did house prices rise most?", "house_prices_medallion"),
+        ("How far did home prices fall after 2007?", "house_prices_medallion"),
     ],
 )
 def test_a_question_finds_the_pipeline_that_has_the_data(installed, question, pipeline):

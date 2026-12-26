@@ -25,6 +25,7 @@ COPY domains/europe/pyproject.toml domains/europe/pyproject.toml
 COPY domains/electricity/pyproject.toml domains/electricity/pyproject.toml
 COPY domains/centralbanks/pyproject.toml domains/centralbanks/pyproject.toml
 COPY domains/banks/pyproject.toml domains/banks/pyproject.toml
+COPY domains/housing/pyproject.toml domains/housing/pyproject.toml
 COPY domains/countries/pyproject.toml domains/countries/pyproject.toml
 COPY packages/sdk-python/pyproject.toml packages/sdk-python/pyproject.toml
 COPY packages/connectors/pyproject.toml packages/connectors/pyproject.toml
@@ -46,6 +47,7 @@ COPY domains/europe/src domains/europe/src
 COPY domains/electricity/src domains/electricity/src
 COPY domains/centralbanks/src domains/centralbanks/src
 COPY domains/banks/src domains/banks/src
+COPY domains/housing/src domains/housing/src
 COPY domains/countries/src domains/countries/src
 COPY packages/sdk-python/src packages/sdk-python/src
 COPY packages/connectors/src packages/connectors/src
@@ -65,6 +67,7 @@ RUN uv sync --frozen --no-dev --no-editable --package openlakehouse-api --packag
       --package openlakehouse-electricity \
       --package openlakehouse-centralbanks \
       --package openlakehouse-banks \
+      --package openlakehouse-housing \
       --package openlakehouse-countries \
       --package openlakehouse-sdk --package openlakehouse-connectors --package openlakehouse-orchestration-dagster \
       --package openlakehouse-ml \

@@ -401,6 +401,15 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: US house prices by state and city",
+        "implemented",
+        "M9",
+        "house_prices_medallion: price indexes of every state and 410 cities by quarter since 1975 from the Federal "
+        "Housing Finance Agency, gld_house_prices.dim_place, fct_place_quarter and fct_place_month, dashboard template "
+        "(ADR-0143)",
+    ),
+    _c(
+        "domains",
         "Real data: farm goods by country from the USDA",
         "implemented",
         "M9",

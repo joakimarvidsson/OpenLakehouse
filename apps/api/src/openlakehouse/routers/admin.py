@@ -78,6 +78,11 @@ TEMPLATES = [
         "description": "Deposits, hidden losses and failures of American banks (us_banks_medallion).",
     },
     {
+        "name": "house-prices",
+        "title": "US house prices",
+        "description": "House prices of every American state and 410 cities (house_prices_medallion).",
+    },
+    {
         "name": "farm-goods",
         "title": "Farm goods",
         "description": "Harvests, trade and stocks by country from the US Department of Agriculture "

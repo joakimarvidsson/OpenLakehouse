@@ -311,6 +311,11 @@ ones, back to 1984. Later runs ask for new quarters, and for the last five again
 the list of banks changes every week, so a schedule once a week fits. In a closed network, set `OLH_FDIC_URL` to a mirror that answers in the same way.
 Assets, deposits and equity are of the last day of a quarter: add them up over banks, never over quarters. The dashboard template is **Banks of the United States**.
 
+## US house prices (ADR-0143)
+**Pipelines, US house prices: Bronze → Silver → Gold** loads one file of 17 MB from `www.fhfa.gov`, without a key, in about 10 seconds. New months come at the end of each month,
+and new quarters two months after their end, so a schedule once a week fits; a file that is loaded already is not stored again. The agency revises old figures with every edition.
+In a closed network, set `OLH_FHFA_URL` to a folder with `hpi_master.csv`. The dashboard template is **US house prices**.
+
 ## Central banks (ADR-0137)
 **Pipelines, Central banks: Bronze → Silver → Gold** loads two files from `data.bis.org`, without a key, in about 10 seconds. The BIS updates them every week or two, so a
 schedule once a week fits; a file that is loaded already is not stored again. In a closed network, set `OLH_BIS_URL` to a folder with both files. Inflation comes weeks after the
