@@ -346,10 +346,11 @@ The SEC wants to know who runs a program that reads its data. So first add a lin
 OLH_SEC_CONTACT="Example Ltd data@example.com"
 ```
 
-Then start **Pipelines, Company filings: Bronze → Silver → Gold**. It loads the yearly figures of all US listed companies for three years from `data.sec.gov`. The
-first run takes about two minutes, because it also asks for ticker, industry and city of the 300 largest companies, one by one. For history, give `years` up to 20 (from
+Then start **Pipelines, Company filings: Bronze → Silver → Gold**. It loads the yearly and quarterly figures of all US listed companies for three years from `data.sec.gov`. The
+first run takes about three minutes, because it also asks for ticker, industry and city of the 300 largest companies, one by one. For history, give `years` up to 20 (from
 2009 on). A weekly schedule is enough. In a closed network, set `OLH_SEC_URL` to a mirror. Figures that were set aside are in
-`slv_filings.figure_rejects`, with the reason. To start again, delete the tables of `brz_filings`, `slv_filings` and `gld_filings`.
+`slv_filings.figure_rejects`, with the reason. In `gld_filings.fct_company_quarter`, `is_calculated` marks quarters that no filing has by themselves: they are the
+year without its other three quarters (ADR-0130). `quarters: false` leaves the quarters out. To start again, delete the tables of `brz_filings`, `slv_filings` and `gld_filings`.
 
 To let the weekly check of this repository ask the SEC too, save the same text as the repository secret `SEC_CONTACT`. Without it, that check is left out.
 

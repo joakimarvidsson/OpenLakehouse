@@ -8,7 +8,7 @@ WITH newest AS (
     SELECT *, row_number() OVER (PARTITION BY cik, concept, frame ORDER BY _ingested_at DESC) AS rn FROM batch
 ), typed AS (
     SELECT *, try_cast(cik AS BIGINT) AS cik_n, try_cast(value AS DOUBLE) AS v, frame LIKE '%I' AS at_day,
-           try_cast(period_start AS DATE) AS d0, try_cast(period_end AS DATE) AS d1
+           frame LIKE 'CY____Q_' AS of_quarter, try_cast(period_start AS DATE) AS d0, try_cast(period_end AS DATE) AS d1
     FROM newest WHERE rn = 1
 )
 SELECT lpad(CAST(cik_n AS VARCHAR), 10, '0') AS company_id, concept, unit, frame,
@@ -18,7 +18,8 @@ SELECT lpad(CAST(cik_n AS VARCHAR), 10, '0') AS company_id, concept, unit, frame
        CASE WHEN cik_n IS NULL OR cik_n <= 0 THEN 'missing company'
             WHEN d1 IS NULL OR (NOT at_day AND d0 IS NULL) THEN 'unparseable period'
             WHEN v IS NULL OR NOT isfinite(v) THEN 'not a number'
-            WHEN NOT at_day AND d1 - d0 NOT BETWEEN 340 AND 390 THEN 'not a whole year'
+            WHEN of_quarter AND d1 - d0 NOT BETWEEN 60 AND 125 THEN 'not a quarter'
+            WHEN NOT at_day AND NOT of_quarter AND d1 - d0 NOT BETWEEN 340 AND 390 THEN 'not a whole year'
             WHEN unit = 'USD' AND abs(v) > 2e13 THEN 'more than any company has'
             WHEN unit <> 'USD' AND abs(v) > 1e6 THEN 'more than any share earns'
             WHEN concept = 'Assets' AND v < 0 THEN 'negative assets'
@@ -47,7 +48,9 @@ WITH seen AS (
            arg_max(loc, last_day) FILTER (length(loc) > 1) AS loc,
            min(calendar_year) FILTER (frame NOT LIKE '%I') AS first_year,
            max(calendar_year) FILTER (frame NOT LIKE '%I') AS last_year
-    FROM figures GROUP BY company_id
+    FROM (SELECT * FROM figures
+          UNION ALL BY NAME SELECT * REPLACE ('' AS frame, NULL AS calendar_year) FROM quarter_figures)
+    GROUP BY company_id
 )
 SELECT s.company_id, coalesce(c.name, s.entity_name, s.company_id) AS name, c.ticker, c.exchange, c.sic, c.industry,
        upper(c.city) AS city, c.postal_code, l.state_code, l.state, l.region,
@@ -88,6 +91,51 @@ SELECT y.company_id, y.calendar_year, y.first_day AS year_started_on, y.last_day
 FROM yearly y LEFT JOIN year_end e ON e.company_id = y.company_id AND e.last_day = y.last_day
      LEFT JOIN yearly p ON p.company_id = y.company_id AND p.calendar_year = y.calendar_year - 1
 ORDER BY y.calendar_year, y.company_id
+"""
+
+# Few companies report their last quarter by itself: it is in the figures of the year. So it is the year without the
+# three quarters before, where all three are there and fill the rest of the year. Profits for one share do not add up.
+QUARTERS_SQL = """
+WITH reported AS (
+    SELECT company_id, concept, unit, first_day, last_day, amount, accession, false AS is_calculated,
+           calendar_year * 4 + CAST(substr(frame, 8, 1) AS INTEGER) - 1 AS n
+    FROM quarter_figures
+), calculated AS (
+    SELECT y.company_id, y.concept, y.unit, max(q.last_day) + 1 AS first_day, y.last_day,
+           y.amount - sum(q.amount) AS amount, y.accession, true AS is_calculated, max(q.n) + 1 AS n
+    FROM figures y JOIN reported q ON q.company_id = y.company_id AND q.concept = y.concept
+         AND q.first_day >= y.first_day - 7 AND q.last_day < y.last_day - 60
+    WHERE y.frame NOT LIKE '%I' AND y.unit = 'USD'
+    GROUP BY y.company_id, y.concept, y.unit, y.frame, y.first_day, y.last_day, y.amount, y.accession
+    HAVING count(*) = 3 AND max(q.n) - min(q.n) = 2 AND abs(min(q.first_day) - y.first_day) <= 7
+       AND y.last_day - max(q.last_day) BETWEEN 61 AND 126
+), every AS (
+    SELECT * FROM reported
+    UNION ALL
+    SELECT c.* FROM calculated c ANTI JOIN reported r USING (company_id, concept, n)
+    WHERE c.amount >= 0 OR c.concept IN ('NetIncomeLoss', 'OperatingIncomeLoss')
+), quarterly AS (
+    SELECT company_id, n, max(first_day) AS first_day, max(last_day) AS last_day,
+           coalesce(max(amount) FILTER (concept = 'Revenues'),
+                    max(amount) FILTER (concept = 'RevenuesNetOfInterestExpense'),
+                    max(amount) FILTER (concept = 'RevenueFromContractWithCustomerExcludingAssessedTax'),
+                    max(amount) FILTER (concept = 'RevenueFromContractWithCustomerIncludingAssessedTax')) AS revenue,
+           max(amount) FILTER (concept = 'OperatingIncomeLoss') AS operating_income,
+           max(amount) FILTER (concept = 'NetIncomeLoss') AS net_income,
+           max(amount) FILTER (concept = 'ResearchAndDevelopmentExpense') AS research_and_development,
+           max(amount) FILTER (concept = 'EarningsPerShareDiluted') AS earnings_per_share,
+           bool_or(is_calculated) AS is_calculated, arg_max(accession, last_day) AS accession
+    FROM every GROUP BY company_id, n
+)
+SELECT q.company_id, CAST(q.n // 4 AS INTEGER) AS calendar_year, CAST(q.n % 4 + 1 AS INTEGER) AS calendar_quarter,
+       q.first_day AS quarter_started_on, q.last_day AS quarter_ended_on, q.revenue, q.operating_income, q.net_income,
+       q.research_and_development, q.earnings_per_share,
+       CASE WHEN q.revenue > 0 THEN q.net_income / q.revenue END AS net_margin,
+       CASE WHEN p.revenue > 0 THEN q.revenue / p.revenue - 1 END AS revenue_growth_1y, q.is_calculated,
+       'https://www.sec.gov/Archives/edgar/data/' || CAST(CAST(q.company_id AS BIGINT) AS VARCHAR) || '/'
+           || replace(q.accession, '-', '') || '/' AS filing_url
+FROM quarterly q LEFT JOIN quarterly p ON p.company_id = q.company_id AND p.n = q.n - 4
+ORDER BY q.n, q.company_id
 """
 
 LARGEST_SQL = """

@@ -19,7 +19,7 @@ from openlakehouse_filings import source
 from pyiceberg.catalog.sql import SqlCatalog
 
 RECORDED = json.loads((Path(__file__).parents[3] / "infra/compose/fixtures/sec_filings.json").read_text())
-PARAMS = {"years": 2, "end_year": 2025, "details": 100}
+PARAMS = {"years": 2, "end_year": 2025, "details": 100, "quarters": True}
 CONTACT = "Unit test test@example.com"
 APPLE, ACCENTURE = "0000320193", "0001467373"
 
@@ -122,6 +122,58 @@ def test_figures_become_facts_with_their_company(run):
     assert {r.headers["user-agent"] for r in ctx.asked} == {CONTACT}
 
 
+QUARTER = "lakehouse.gld_filings.fct_company_quarter"
+
+
+def test_quarters_join_to_their_company_and_the_last_one_is_calculated(run):  # ADR-0130
+    ctx = run()
+    apple = ctx.rows(
+        "SELECT calendar_quarter, quarter_ended_on, revenue, net_income, earnings_per_share, is_calculated "
+        f"FROM {QUARTER} WHERE company_id = '{APPLE}' AND calendar_year = 2025 ORDER BY 1"
+    )
+    # As Apple reported them. Its year ends in September, and no filing has that quarter by itself: the press release
+    # said 102.466 billion dollars of sales and 27.466 of profit.
+    assert apple[:3] == [
+        (1, dt.date(2025, 3, 29), 95_359e6, 24_780e6, 1.65, False),
+        (2, dt.date(2025, 6, 28), 94_036e6, 23_434e6, 1.57, False),
+        (3, dt.date(2025, 9, 27), 102_466e6, 27_466e6, None, True),
+    ]
+    # Its year 2024 began in October 2023, and that quarter is loaded, too.
+    assert ctx.rows(
+        f"SELECT count(*), min(quarter_ended_on), count(revenue) FROM {QUARTER} WHERE company_id = '{APPLE}'"
+    ) == [(9, dt.date(2023, 12, 30), 9)]
+    joined = f"{QUARTER} JOIN lakehouse.gld_filings.dim_company USING (company_id)"
+    assert ctx.rows(f"SELECT count(*) FROM {joined}") == ctx.rows(f"SELECT count(*) FROM {QUARTER}")
+    # The four quarters of a calendar year make the year, for the companies whose year it is.
+    assert ctx.rows(
+        "SELECT count(*), count_if(abs(q.revenue - y.revenue) > 1e6) FROM lakehouse.gld_filings.fct_company_year y "
+        f"JOIN (SELECT company_id, calendar_year, sum(revenue) AS revenue FROM {QUARTER} "
+        "GROUP BY ALL HAVING count(revenue) = 4) q USING (company_id, calendar_year) "
+        "WHERE month(y.year_ended_on) = 12"
+    ) == [(14, 0)]  # seven companies, two years
+
+
+def test_a_quarter_that_is_missing_is_not_guessed(run, data):  # ADR-0130
+    q2 = data["frames"]["NetIncomeLoss/USD/CY2025Q2"]
+    data["frames"]["NetIncomeLoss/USD/CY2025Q2"] = [r for r in q2 if r["cik"] != 320193]
+    next(r for r in data["frames"]["Revenues/USD/CY2025Q1"] if r["cik"] == 1045810)["start"] = "2024-10-01"
+    ctx = run(data)
+    assert ctx.rows(
+        f"SELECT calendar_quarter, net_income, revenue FROM {QUARTER} WHERE company_id = '{APPLE}' "
+        "AND calendar_year = 2025 AND calendar_quarter IN (2, 3) ORDER BY 1"
+    ) == [(2, None, 94_036e6), (3, None, 102_466e6)]
+    assert ctx.rows("SELECT frame, reason FROM lakehouse.slv_filings.figure_rejects") == [("CY2025Q1", "not a quarter")]
+
+
+def test_quarters_can_be_left_out(run):  # ADR-0130
+    ctx = run(quarters=False)
+    assert ctx.rows(f"SELECT count(*) FROM {QUARTER}") == [(0,)]
+    assert ctx.rows("SELECT count(*) FROM lakehouse.gld_filings.fct_company_year") == [(26,)]
+    assert not [r for r in ctx.asked if re.search(r"Q\d\.json", r.url.path)]
+    run()
+    assert run(quarters=False).rows(f"SELECT count(*) > 0 FROM {QUARTER}") == [(True,)]  # what is there stays
+
+
 def test_the_same_years_again_change_nothing(run):
     q = "SELECT count(*), sum(amount) FROM lakehouse.slv_filings.company_figures"
     first = run()
@@ -214,7 +266,7 @@ def test_a_run_without_a_contact_is_refused_before_it_starts(monkeypatch):
     with pytest.raises(ValueError, match="Set OLH_SEC_CONTACT"):
         mod.pipeline.resolve_params({})
     monkeypatch.setattr(get_settings(), "sec_contact", CONTACT)
-    assert mod.pipeline.resolve_params({}) == {"years": 3, "end_year": None, "details": 300}
+    assert mod.pipeline.resolve_params({}) == {"years": 3, "end_year": None, "details": 300, "quarters": True}
     with pytest.raises(ValueError, match="details must be"):
         mod.pipeline.resolve_params({"details": 100_000})
 
@@ -241,4 +293,4 @@ def test_years():
 def test_an_unknown_format_is_an_error():
     page = httpx.MockTransport(lambda r: httpx.Response(200, text="<html>maintenance</html>"))
     with pytest.raises(source.SourceError, match="does not know"):
-        list(source.fetch_figures("http://x", CONTACT, [2025], page, 0, 0))
+        list(source.fetch_figures("http://x", CONTACT, source.frames([2025]), page, 0, 0))

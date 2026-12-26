@@ -1,17 +1,22 @@
-"""Filings medallion pipeline: yearly figures of US listed companies, SEC → Bronze → Silver → Gold (ADR-0117).
+"""Filings medallion pipeline: yearly and quarterly figures of US listed companies, SEC → Bronze → Silver → Gold
+(ADR-0117, ADR-0130).
 
 Tables (all Iceberg, catalog-managed by Polaris):
 
 * ``brz_filings.figures_raw``       figures as delivered, as text, with ingestion metadata (append-only)
+* ``brz_filings.quarter_figures_raw``       figures of three months as delivered (append-only)
 * ``brz_filings.companies_raw``     details of companies as delivered, as JSON (append-only)
 * ``slv_filings.company_figures``   typed figures, one row for each company, figure and period
+* ``slv_filings.company_quarter_figures``   the same for figures of three months
 * ``slv_filings.companies``         name, ticker, industry and address of the largest companies
 * ``slv_filings.figure_rejects``    figures that were set aside, with the reason
 * ``gld_filings.dim_company``       every company, with its state and region
 * ``gld_filings.fct_company_year``  the year of each company; joins to the dimension on ``company_id``
+* ``gld_filings.fct_company_quarter``       the quarters of each company; joins in the same way
 
 Companies correct earlier years in later filings. The SEC answers with the newest figure, so a run loads its years again
-and replaces them.
+and replaces them. Quarters have tables of their own, so that an earlier version, which does not know them, still works
+on the same data.
 """
 
 from __future__ import annotations
@@ -31,19 +36,22 @@ from pyiceberg.expressions import In
 from pyiceberg.partitioning import PartitionField, PartitionSpec
 from pyiceberg.schema import Schema
 from pyiceberg.transforms import IdentityTransform
-from pyiceberg.types import DateType, DoubleType, IntegerType, NestedField, StringType, TimestamptzType
+from pyiceberg.types import BooleanType, DateType, DoubleType, IntegerType, NestedField, StringType, TimestamptzType
 
 from . import source
-from .rules import COMPANY_CONTRACT, FACT_CONTRACT, SILVER_CONTRACT
-from .transforms import COMPANIES_SQL, DIM_SQL, FACT_SQL, FIGURES_SQL, LARGEST_SQL
+from .rules import COMPANY_CONTRACT, FACT_CONTRACT, QUARTER_CONTRACT, SILVER_CONTRACT
+from .transforms import COMPANIES_SQL, DIM_SQL, FACT_SQL, FIGURES_SQL, LARGEST_SQL, QUARTERS_SQL
 
 BRONZE = "brz_filings.figures_raw"
+BRONZE_QUARTERS = "brz_filings.quarter_figures_raw"
 BRONZE_COMPANIES = "brz_filings.companies_raw"
 SILVER = "slv_filings.company_figures"
+SILVER_QUARTERS = "slv_filings.company_quarter_figures"
 COMPANIES = "slv_filings.companies"
 REJECTS = "slv_filings.figure_rejects"
 DIM_COMPANY = "gld_filings.dim_company"
 FACT = "gld_filings.fct_company_year"
+FACT_QUARTER = "gld_filings.fct_company_quarter"
 SOURCE = "https://data.sec.gov/api/xbrl/frames"
 SOURCE_COMPANIES = "https://data.sec.gov/submissions"
 CREDIT = "Source: US Securities and Exchange Commission, EDGAR"
@@ -87,7 +95,11 @@ SILVER_SCHEMA = _schema(
     [
         _ID,
         ("concept", StringType(), "Which figure, as the US accounting taxonomy (us-gaap) names it"),
-        ("frame", StringType(), "Period as the SEC names it. CY2025: a year, CY2025Q4I: a day in that quarter"),
+        (
+            "frame",
+            StringType(),
+            "Period as the SEC names it. CY2025: a year, CY2025Q4: a quarter, CY2025Q4I: a day in it",
+        ),
         ("calendar_year", IntegerType(), "Calendar year that the period is mostly in"),
         ("unit", StringType(), "USD or USD-per-shares"),
         ("first_day", DateType(), "First day of the period. Empty for figures of a day"),
@@ -169,6 +181,25 @@ FACT_SCHEMA = _schema(
     ],
     key=2,
 )
+QUARTER_SCHEMA = _schema(
+    [
+        ("company_id", StringType(), "Which company: joins to dim_company"),
+        ("calendar_year", IntegerType(), "Calendar year that the quarter is mostly in"),
+        ("calendar_quarter", IntegerType(), "Calendar quarter, 1 to 4, that the company's quarter is mostly in"),
+        ("quarter_started_on", DateType(), "First day of the company's quarter"),
+        ("quarter_ended_on", DateType(), "Last day of the company's quarter"),
+        ("revenue", DoubleType(), "Sales of the quarter, USD"),
+        ("operating_income", DoubleType(), "Profit of the business before interest and taxes, USD"),
+        ("net_income", DoubleType(), "Profit of the quarter, USD. Negative: a loss"),
+        ("research_and_development", DoubleType(), "Spent on research and development, USD"),
+        ("earnings_per_share", DoubleType(), "Diluted profit for one share, USD. Empty where only the year has it"),
+        ("net_margin", DoubleType(), "net_income / revenue"),
+        ("revenue_growth_1y", DoubleType(), "Change of the revenue to the same quarter a year before, 0.1 = 10%"),
+        ("is_calculated", BooleanType(), "At least one figure is the year without its other three quarters"),
+        ("filing_url", StringType(), "The filing that the figures are from"),
+    ],
+    key=3,
+)
 
 
 def _t(ident: str) -> str:
@@ -202,36 +233,56 @@ def _with_meta(ctx: StepContext, raw: pa.Table, origin: str) -> pa.Table:
 
 
 # ---------------------------------------------------------------------------------------------- steps
-def ingest_figures(ctx: StepContext) -> StepOutcome:
+def _ingest(ctx: StepContext, table: str, wanted: list[tuple[str, str, str]], what: str) -> StepOutcome:
     s, years = get_settings(), wanted_years(ctx.params)
-    ctx.log(f"Asking the SEC for the figures of all companies, {years[0]} to {years[-1]}")
+    span = f"{years[0]} to {years[-1]}"
+    ctx.log(f"Asking the SEC for the {what} of all companies, {span}")
     parts = [
         pa.Table.from_pylist(rows, schema=pa.schema([(c, pa.string()) for c in _RAW]))
-        for rows in source.fetch_figures(s.sec_url, s.sec_contact, years)
+        for rows in source.fetch_figures(s.sec_url, s.sec_contact, wanted)
     ]
     n = sum(p.num_rows for p in parts)
-    if not ctx.quality(BRONZE, "the source has figures for these years", n > 0, n, "> 0"):
-        raise DataQualityError(f"The SEC has no figures from {years[0]} to {years[-1]}")
+    if not ctx.quality(table, f"the source has {what} for these years", n > 0, n, "> 0"):
+        raise DataQualityError(f"The SEC has no {what} from {span}")
     ensure_namespace(ctx.catalog, "brz_filings", {"comment": f"Bronze: company filings as delivered. {CREDIT}"})
-    tbl = ensure_table(ctx.catalog, BRONZE, BRONZE_SCHEMA, properties={"comment": f"Figures as delivered. {CREDIT}"})
+    tbl = ensure_table(ctx.catalog, table, BRONZE_SCHEMA, properties={"comment": f"As delivered: {what}. {CREDIT}"})
     data = _with_meta(ctx, pa.concat_tables(parts), SOURCE)
     tbl.append(conform(data, tbl), snapshot_properties={"olh.run_id": ctx.run_id})
-    ctx.lineage([SOURCE], [BRONZE])
-    return StepOutcome(rows_in=n, rows_out=n, snapshot_id=ctx.catalog.load_table(BRONZE).current_snapshot().snapshot_id)
+    ctx.lineage([SOURCE], [table])
+    return StepOutcome(rows_in=n, rows_out=n, snapshot_id=ctx.catalog.load_table(table).current_snapshot().snapshot_id)
+
+
+def ingest_figures(ctx: StepContext) -> StepOutcome:
+    return _ingest(ctx, BRONZE, list(source.frames(wanted_years(ctx.params))), "figures")
+
+
+def ingest_quarters(ctx: StepContext) -> StepOutcome:
+    if not ctx.params["quarters"]:
+        return StepOutcome(rows_in=0, rows_out=0, message="left out")
+    return _ingest(ctx, BRONZE_QUARTERS, list(source.quarter_frames(wanted_years(ctx.params))), "quarterly figures")
 
 
 def refine_figures(ctx: StepContext) -> StepOutcome:
+    return _refine(ctx, BRONZE, SILVER, "Checked figures of each company and period")
+
+
+def refine_quarters(ctx: StepContext) -> StepOutcome:
+    ensure_table(ctx.catalog, BRONZE_QUARTERS, BRONZE_SCHEMA)  # without quarters there is nothing in it
+    return _refine(ctx, BRONZE_QUARTERS, SILVER_QUARTERS, "Checked figures of each company and quarter")
+
+
+def _refine(ctx: StepContext, bronze: str, table: str, comment: str) -> StepOutcome:
     ensure_namespace(ctx.catalog, "slv_filings", {"comment": f"Silver: checked figures of companies. {CREDIT}"})
     silver = ensure_table(
         ctx.catalog,
-        SILVER,
+        table,
         SILVER_SCHEMA,
         _by(4, "calendar_year"),
-        properties={"comment": f"Checked figures of each company and period. {CREDIT}"},
+        properties={"comment": f"{comment}. {CREDIT}"},
     )
     rejects = ensure_table(ctx.catalog, REJECTS, REJECTS_SCHEMA, properties={"comment": "Figures that were set aside"})
     wm = silver.properties.get(WATERMARK)
-    batch = ctx.sql(f"SELECT * FROM {_t(BRONZE)}" + (f" WHERE _ingested_at > TIMESTAMPTZ '{wm}'" if wm else ""))
+    batch = ctx.sql(f"SELECT * FROM {_t(bronze)}" + (f" WHERE _ingested_at > TIMESTAMPTZ '{wm}'" if wm else ""))
     ctx.log(f"{batch.num_rows} new rows in Bronze (watermark={wm})")
     if batch.num_rows == 0:
         return StepOutcome(rows_in=0, rows_out=0, message="no new bronze rows")
@@ -248,9 +299,9 @@ def refine_figures(ctx: StepContext) -> StepOutcome:
     ).to_arrow_table()
     total = good.num_rows + bad.num_rows
     rate = bad.num_rows / total
-    if not ctx.quality(SILVER, "less than 5% of the figures set aside", rate < 0.05, f"{rate:.3%}", "< 5%"):
+    if not ctx.quality(table, "less than 5% of the figures set aside", rate < 0.05, f"{rate:.3%}", "< 5%"):
         raise DataQualityError(f"{bad.num_rows} of {total} figures broke a rule, so the source may have changed")
-    validate(ctx, SILVER, SILVER_CONTRACT, good)
+    validate(ctx, table, SILVER_CONTRACT, good)
     if bad.num_rows:
         rejects.append(conform(bad, rejects), snapshot_properties={"olh.run_id": ctx.run_id})
         ctx.log(f"Set {bad.num_rows} figures aside in {REJECTS}", "WARN")
@@ -262,12 +313,12 @@ def refine_figures(ctx: StepContext) -> StepOutcome:
         snapshot_properties={"olh.run_id": ctx.run_id},
     )
     # Last: a run that fails before this reads the same Bronze rows again.
-    set_properties(ctx.catalog.load_table(SILVER), **{WATERMARK: pc.max(batch["_ingested_at"]).as_py().isoformat()})
-    ctx.lineage([BRONZE], [SILVER, REJECTS])
+    set_properties(ctx.catalog.load_table(table), **{WATERMARK: pc.max(batch["_ingested_at"]).as_py().isoformat()})
+    ctx.lineage([bronze], [table, REJECTS])
     return StepOutcome(
         rows_in=batch.num_rows,
         rows_out=good.num_rows,
-        snapshot_id=ctx.catalog.load_table(SILVER).current_snapshot().snapshot_id,
+        snapshot_id=ctx.catalog.load_table(table).current_snapshot().snapshot_id,
         message=f"{good.num_rows} figures, {bad.num_rows} set aside",
     )
 
@@ -312,7 +363,9 @@ def load_companies(ctx: StepContext) -> StepOutcome:
 
 
 def build_gold(ctx: StepContext) -> StepOutcome:
-    ensure_namespace(ctx.catalog, "gld_filings", {"comment": f"Gold: yearly figures by company. {CREDIT}"})
+    ensure_namespace(
+        ctx.catalog, "gld_filings", {"comment": f"Gold: yearly and quarterly figures by company. {CREDIT}"}
+    )
     dim = ensure_table(
         ctx.catalog,
         DIM_COMPANY,
@@ -329,48 +382,66 @@ def build_gold(ctx: StepContext) -> StepOutcome:
             f"calculated. {CREDIT}"
         },
     )
+    quarter = ensure_table(
+        ctx.catalog,
+        FACT_QUARTER,
+        QUARTER_SCHEMA,
+        _by(2, "calendar_year"),
+        properties={
+            "comment": f"Quarters of each company. Join dim_company on company_id. Few companies report their last "
+            f"quarter by itself, so it is mostly the year without the other three: see is_calculated. {CREDIT}"
+        },
+    )
     con = duckdb.connect()
     con.register("figures", ctx.sql(f"SELECT * FROM {_t(SILVER)}"))
+    con.register("quarter_figures", ctx.sql(f"SELECT * FROM {_t(SILVER_QUARTERS)}"))
     con.register("companies", ctx.sql(f"SELECT * FROM {_t(COMPANIES)}"))
     con.register(
         "states",
         pa.Table.from_pylist([{"state_code": c, "state": s, "region": r} for c, (s, r, _) in STATES.items()]),
     )
     con.execute(f"CREATE TABLE facts AS {FACT_SQL}")
+    con.execute(f"CREATE TABLE quarters AS {QUARTERS_SQL}")
     con.execute(f"CREATE TABLE dim AS {DIM_SQL}")
     facts = con.sql("SELECT * FROM facts ORDER BY calendar_year, company_id").to_arrow_table()
     n = con.execute(
         "SELECT count(DISTINCT (company_id, calendar_year)) FROM figures WHERE frame NOT LIKE '%I'"
     ).fetchall()[0][0]
     lost = con.execute("SELECT count(*) FROM facts ANTI JOIN dim USING (company_id)").fetchall()[0][0]
+    lost_quarters = con.execute("SELECT count(*) FROM quarters ANTI JOIN dim USING (company_id)").fetchall()[0][0]
     checks = [
         ctx.quality(FACT, "one row for each company and year", facts.num_rows == n > 0, facts.num_rows, n),
         ctx.quality(FACT, "every company_id is in dim_company", lost == 0, lost, 0),
+        ctx.quality(FACT_QUARTER, "every company_id is in dim_company", lost_quarters == 0, lost_quarters, 0),
     ]
     if not all(checks):
         raise DataQualityError("the facts and the companies do not fit together")
     companies = con.sql("SELECT * FROM dim ORDER BY company_id").to_arrow_table()
     validate(ctx, DIM_COMPANY, COMPANY_CONTRACT, companies)
     validate(ctx, FACT, FACT_CONTRACT, facts)
+    quarters = con.sql("SELECT * FROM quarters ORDER BY calendar_year, calendar_quarter, company_id").to_arrow_table()
+    if quarters.num_rows:
+        validate(ctx, FACT_QUARTER, QUARTER_CONTRACT, quarters)
     # Only after every check: a run that fails leaves Gold as it was. The dimension goes first, so that no fact is
     # without its company in between.
     dim.overwrite(conform(companies, dim), snapshot_properties={"olh.run_id": ctx.run_id})
     fact.overwrite(conform(facts, fact), snapshot_properties={"olh.run_id": ctx.run_id})
-    ctx.lineage([SILVER, COMPANIES], [DIM_COMPANY, FACT])
+    quarter.overwrite(conform(quarters, quarter), snapshot_properties={"olh.run_id": ctx.run_id})
+    ctx.lineage([SILVER, SILVER_QUARTERS, COMPANIES], [DIM_COMPANY, FACT, FACT_QUARTER])
     return StepOutcome(
         rows_in=n,
         rows_out=facts.num_rows,
         snapshot_id=ctx.catalog.load_table(FACT).current_snapshot().snapshot_id,
-        message=f"{companies.num_rows} companies",
+        message=f"{companies.num_rows} companies, {quarters.num_rows} quarters",
     )
 
 
 pipeline = Pipeline(
     name="filings_medallion",
     title="Company filings: Bronze → Silver → Gold",
-    description="Loads the yearly figures of all US listed companies from their filings with the SEC (revenue, "
-    "profit, cash flow, assets), and builds a company dimension with state and industry and a fact table in Gold. The "
-    "SEC wants to know who asks: set OLH_SEC_CONTACT first.",
+    description="Loads the yearly and quarterly figures of all US listed companies from their filings with the SEC "
+    "(revenue, profit, cash flow, assets), and builds a company dimension with state and industry and two fact tables "
+    "in Gold. The SEC wants to know who asks: set OLH_SEC_CONTACT first.",
     domain="filings",
     example="Which ten listed companies have the highest net income?",
     refresh=Refresh("0 5 * * 0", params={"end_year": None}),
@@ -379,6 +450,9 @@ pipeline = Pipeline(
         "sec filing",
         "edgar",
         "10 k",
+        "10 q",
+        "quarterly result",
+        "quarterly figure",
         "annual report",
         "company filing",
         "listed company",
@@ -391,10 +465,19 @@ pipeline = Pipeline(
         Param("years", "integer", 3, "How many years to load, up to the last one"),
         Param("end_year", "integer", None, "Last year to load. Empty: this year"),
         Param("details", "integer", 300, "How many of the largest companies get ticker, industry and city"),
+        Param("quarters", "boolean", True, "Also load the figures of each quarter"),
     ],
     steps=[
         Step("ingest_figures", "Download the figures and append them", ingest_figures, [SOURCE], [BRONZE]),
         Step("refine_figures", "Check each figure, set bad ones aside", refine_figures, [BRONZE], [SILVER, REJECTS]),
+        Step("ingest_quarters", "Download the figures of the quarters", ingest_quarters, [SOURCE], [BRONZE_QUARTERS]),
+        Step(
+            "refine_quarters",
+            "Check each figure of a quarter, set bad ones aside",
+            refine_quarters,
+            [BRONZE_QUARTERS],
+            [SILVER_QUARTERS, REJECTS],
+        ),
         Step(
             "load_companies",
             "Download the details of the largest companies",
@@ -404,10 +487,10 @@ pipeline = Pipeline(
         ),
         Step(
             "build_gold",
-            "Build the company dimension and the yearly facts",
+            "Build the company dimension, and the facts of years and quarters",
             build_gold,
-            [SILVER, COMPANIES],
-            [DIM_COMPANY, FACT],
+            [SILVER, SILVER_QUARTERS, COMPANIES],
+            [DIM_COMPANY, FACT, FACT_QUARTER],
         ),
     ],
     validate=_check,

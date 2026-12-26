@@ -9,6 +9,14 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.22.0] - 2026-12-26
+
+### Added
+- **Quarterly figures of US companies** (ADR-0130). The pipeline **Company filings: Bronze → Silver → Gold** also loads each quarter: revenue, operating income, profit,
+  research and development, and earnings per share, in `gld_filings.fct_company_quarter`. Most companies do not report their last quarter by itself, so it is calculated
+  from the year and marked with `is_calculated`. The dashboard **Companies overview** has a chart with the quarters of one company; dashboards that you made before stay as
+  they are. A run takes about a minute longer. The parameter `quarters: false` leaves the quarters out.
+
 ## [1.21.0] - 2026-12-26
 
 ### Added
