@@ -605,6 +605,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
         "parameters": [
             {"name": "year", "type": "integer", "label": "Year", "default": 2025},
             {"name": "state", "type": "string", "label": "State, two letters (empty = all)", "default": ""},
+            {"name": "ticker", "type": "string", "label": "Company, ticker", "default": "AAPL"},
         ],
         "widgets": [
             {
@@ -655,6 +656,15 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 f"f.year_ended_on {_FILINGS} ORDER BY f.revenue DESC NULLS LAST LIMIT 100",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 7, "w": 12, "h": 6},
+            },
+            {
+                "title": "Quarters of one company (billion USD)",
+                "sql": "SELECT q.calendar_year || ' Q' || q.calendar_quarter AS quarter, "
+                "round(q.revenue / 1e9, 1) AS revenue_bn, round(q.net_income / 1e9, 1) AS net_income_bn "
+                "FROM lakehouse.gld_filings.fct_company_quarter q JOIN lakehouse.gld_filings.dim_company c "
+                "USING (company_id) WHERE c.ticker = upper($ticker) ORDER BY 1",
+                "chart": {"type": "bar", "x": "quarter", "y": ["revenue_bn", "net_income_bn"]},
+                "position": {"x": 0, "y": 13, "w": 12, "h": 5},
             },
         ],
     },

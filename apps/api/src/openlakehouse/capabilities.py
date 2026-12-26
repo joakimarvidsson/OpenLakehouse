@@ -313,8 +313,8 @@ CAPABILITIES: list[dict[str, Any]] = [
         "Real company filings with a company dimension",
         "implemented",
         "M9",
-        "filings_medallion: yearly figures of all US listed companies from the SEC, impossible values set aside, "
-        "gld_filings.dim_company and gld_filings.fct_company_year, dashboard template (ADR-0117)",
+        "filings_medallion: years and quarters of all US listed companies from the SEC, impossible values set aside, "
+        "gld_filings.dim_company, fct_company_year and fct_company_quarter, dashboard template (ADR-0117, ADR-0130)",
     ),
     _c(
         "domains",

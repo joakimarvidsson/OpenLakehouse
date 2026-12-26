@@ -35,6 +35,15 @@ def test_years_join_to_a_company_with_its_state(users, filings):
     ]
 
 
+def test_quarters_join_to_the_same_companies(users, filings):  # ADR-0130
+    a, quarter = users["analyst"], "lakehouse.gld_filings.fct_company_quarter"
+    assert sql(
+        a,
+        f"SELECT calendar_quarter, round(revenue / 1e9, 1), is_calculated FROM {quarter} JOIN {DIM} USING (company_id) "
+        "WHERE ticker = 'AAPL' AND calendar_year = 2025 AND calendar_quarter <= 3 ORDER BY 1",
+    ) == [[1, 95.4, False], [2, 94.0, False], [3, 102.5, True]]
+
+
 def test_the_ready_made_dashboard_shows_it(users, filings, suffix):
     eng = users["engineer"]
     board = eng.ok("POST", "/dashboard-templates/companies-overview", json={"name": f"Companies {suffix}"})
@@ -42,6 +51,7 @@ def test_the_ready_made_dashboard_shows_it(users, filings, suffix):
     assert {r["status"] for r in results.values()} == {"ok"}, results
     ids = {w["title"]: w["id"] for w in board["widgets"]}
     assert results[ids["Companies"]]["rows"] == [[13]]
+    assert len(results[ids["Quarters of one company (billion USD)"]]["rows"]) == 9
 
 
 def test_wrong_parameters_are_refused_before_a_run(users):

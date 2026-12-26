@@ -11,7 +11,7 @@ SILVER_CONTRACT = pa.DataFrameSchema(
     {
         "company_id": pa.Column(str, _ID, nullable=False),
         "concept": pa.Column(str, nullable=False),
-        "frame": pa.Column(str, pa.Check.str_matches(r"^CY\d{4}(Q[1-4]I)?$"), nullable=False),
+        "frame": pa.Column(str, pa.Check.str_matches(r"^CY\d{4}(Q[1-4]I?)?$"), nullable=False),
         "last_day": pa.Column(nullable=False),
         "amount": pa.Column(float, pa.Check.in_range(-2e13, 2e13), nullable=False),
     },
@@ -29,4 +29,14 @@ FACT_CONTRACT = pa.DataFrameSchema(
         "year_ended_on": pa.Column(nullable=False),
     },
     unique=["company_id", "calendar_year"],
+)
+
+QUARTER_CONTRACT = pa.DataFrameSchema(
+    {
+        "company_id": pa.Column(str, _ID, nullable=False),
+        "calendar_year": pa.Column(nullable=False),
+        "calendar_quarter": pa.Column(checks=pa.Check.in_range(1, 4), nullable=False),
+        "quarter_ended_on": pa.Column(nullable=False),
+    },
+    unique=["company_id", "calendar_year", "calendar_quarter"],
 )

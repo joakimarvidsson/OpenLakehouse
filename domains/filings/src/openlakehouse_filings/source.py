@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import re
 import time
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from typing import Any
 
 import httpx
@@ -29,6 +29,8 @@ YEARLY = {
     "ResearchAndDevelopmentExpense": "USD",
     "EarningsPerShareDiluted": "USD-per-shares",
 }
+# Figures of three months. Cash flows are left out: companies report them for the year up to the quarter.
+QUARTERLY = {c: u for c, u in YEARLY.items() if c != "NetCashProvidedByUsedInOperatingActivities"}
 # Figures of a day. A company's year can end in any quarter, so each quarter is asked for.
 # The year 2025 of a company can end as late as June 2026, so two quarters of the year after are asked for, too.
 AT_YEAR_END = {"Assets": "USD", "StockholdersEquity": "USD"}
@@ -55,6 +57,13 @@ def frames(years: list[int]) -> Iterator[tuple[str, str, str]]:
             yield concept, unit, quarter
 
 
+def quarter_frames(years: list[int]) -> Iterator[tuple[str, str, str]]:
+    """Financial years can start in the half year before, and the last quarter is calculated from the three others."""
+    for quarter in [f"CY{min(years) - 1}Q{q}" for q in (3, 4)] + [f"CY{y}Q{q}" for y in years for q in range(1, 5)]:
+        for concept, unit in QUARTERLY.items():
+            yield concept, unit, quarter
+
+
 def _json(text: str, key: str) -> dict[str, Any]:
     try:
         out = json.loads(text)
@@ -72,14 +81,14 @@ def _text(v: Any) -> str | None:
 def fetch_figures(
     url: str,
     contact: str | None,
-    years: list[int],
+    wanted: Iterable[tuple[str, str, str]],
     transport: httpx.BaseTransport | None = None,
     wait_s: float = 1.0,
     pause_s: float = PAUSE_S,
 ) -> Iterator[list[dict[str, str | None]]]:
     """The figures of all companies, as text, one frame after the other. A frame that does not exist yet is empty."""
     with client(transport, headers(contact)) as http:
-        for concept, unit, frame in frames(years):
+        for concept, unit, frame in wanted:
             address = f"{url.rstrip('/')}/api/xbrl/frames/us-gaap/{concept}/{unit}/{frame}.json"
             rows = _json(get_text(http, address, {}, WHAT, wait_s, missing='{"data": []}'), "data")["data"]
             yield [
