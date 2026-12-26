@@ -263,6 +263,7 @@ pipeline = Pipeline(
     description="Loads the weekly report of the CFTC on who holds US futures, from corn and gold to interest rates and "
     "share indexes, and builds a market dimension and a fact table in Gold.",
     domain="positions",
+    example="In which commodity futures do hedge funds hold the largest net long positions?",
     refresh=Refresh("0 6 * * 6", params={"weeks": 8}),
     topics=(
         "futures position",

@@ -59,6 +59,8 @@ export interface DataSource {
   run_id: string | null;
   loaded_at: string | null;
   dashboard_template: string | null;
+  /** A question that the data answers. */
+  example: string | null;
   /** The schedule that would keep the data up to date (ADR-0129). */
   refresh: { name: string; cron: string; timezone: string; params: Record<string, unknown> } | null;
   schedule: { id: string; enabled: boolean; next_run_at: string | null } | null;

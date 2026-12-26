@@ -303,6 +303,7 @@ pipeline = Pipeline(
     description="Loads 27 yearly figures of every country since 1960 from the World Bank, such as population, GDP, "
     "inflation, life expectancy and CO2, and builds a location dimension of countries and two fact tables in Gold.",
     domain="countries",
+    example="Which ten countries have the highest life expectancy?",
     refresh=Refresh("20 7 * * 1"),
     topics=(
         "gdp",

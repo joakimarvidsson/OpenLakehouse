@@ -87,6 +87,8 @@ class Pipeline:
     topics: tuple[str, ...] = ()
     # Address of the terms that whoever loads the data agrees to. Such a source is never loaded along with others.
     terms: str | None = None
+    # A question that its Gold tables answer. The page of the assistant offers it once the data is loaded (ADR-0128).
+    example: str | None = None
     # The schedule that keeps loaded data up to date, offered with one click (ADR-0129).
     refresh: Refresh | None = None
 

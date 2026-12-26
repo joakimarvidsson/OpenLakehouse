@@ -73,6 +73,7 @@ class DataSource(BaseModel):
     run_id: str | None = Field(description="The latest run")
     loaded_at: datetime | None
     dashboard_template: str | None
+    example: str | None = Field(description="A question that the data answers")
     refresh: RefreshPlan | None = Field(description="The schedule that would keep the data up to date (ADR-0129)")
     schedule: RefreshSchedule | None = Field(description="The schedule that the pipeline has")
 

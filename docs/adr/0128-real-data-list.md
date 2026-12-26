@@ -16,6 +16,8 @@ dashboards: they are on three pages, and a dashboard says only in its descriptio
   pipeline names them in its new field `terms`.
 - **What cannot run says why.** The SEC wants a contact, so the list shows which setting is missing, and has no button that fails.
 - **A source is loaded when its Gold tables exist**, not when a run succeeded once. Somebody may have deleted them.
+- **Each source has a question that its data answers**, in the new field `example`. A new conversation with the assistant offers those of the loaded sources, so that
+  nobody has to guess what can be asked.
 - **`GET /pipelines/sources`** is new and only reads. Loading is a normal run of the pipeline, for engineers, with its entry in the audit log.
 
 ## Alternatives

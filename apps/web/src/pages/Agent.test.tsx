@@ -64,6 +64,32 @@ function renderPage(path: string | { pathname: string; state: unknown } = "/assi
 }
 
 describe("Assistant (workspace agent)", () => {
+  it("offers questions that the loaded data answers, and asks one with a click", async () => {
+    const sources = [
+      { pipeline: "debt_medallion", state: "loaded", example: "How much did the debt grow?" },
+      { pipeline: "weather_medallion", state: "not_loaded", example: "Where did it rain?" },
+      { pipeline: "own_medallion", state: "loaded", example: null },
+    ];
+    const asked: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === "/api/assistant/agent/stream") {
+          asked.push(JSON.parse(String(init?.body)).messages);
+          return sse(["turn", TURN]);
+        }
+        return url === "/api/assistant/status" ? json(STATUS) : json(url === "/api/pipelines/sources" ? sources : []);
+      }),
+    );
+    renderPage();
+    const idea = await screen.findByRole("button", { name: "How much did the debt grow?" });
+    expect(screen.queryByRole("button", { name: "Where did it rain?" })).toBeNull();
+    await userEvent.click(idea);
+    await waitFor(() => expect(screen.getByTestId("agent-assistant")).toBeInTheDocument());
+    expect(asked).toEqual([[{ role: "user", content: "How much did the debt grow?" }]]);
+    expect(screen.queryByTestId("agent-ideas")).toBeNull(); // the conversation has begun
+  });
+
   it("opens the conversation that a link names", async () => {
     const saved = { id: "c9", title: "t", messages: [{ role: "assistant", content: "Two checks fail." }] };
     vi.stubGlobal(

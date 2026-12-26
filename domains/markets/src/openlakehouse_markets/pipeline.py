@@ -355,6 +355,7 @@ pipeline = Pipeline(
     "reusable Gold features (returns, volatility, momentum, ranks across currencies). New rates come at about 16:00 "
     "Central European Time on working days.",
     domain="markets",
+    example="Which exchange rates moved the most against the euro in the last month?",
     refresh=Refresh("0 17 * * 1-5", "Europe/Berlin", {"days": 14}),
     topics=("exchange rate", "currency rate", "fx", "euro rate", "eur usd", "eurusd", "foreign exchange", "ecb"),
     params=[

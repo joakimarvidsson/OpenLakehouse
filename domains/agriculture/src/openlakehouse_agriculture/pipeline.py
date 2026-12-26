@@ -326,6 +326,7 @@ pipeline = Pipeline(
     description="Loads harvests, trade and stocks of about 60 farm goods in over 200 countries from the US Department "
     "of Agriculture, and builds a country dimension, a product dimension and a yearly fact table in Gold.",
     domain="agriculture",
+    example="Which countries have the largest coffee harvest?",
     refresh=Refresh("0 7 * * 1"),
     topics=(
         "harvest",

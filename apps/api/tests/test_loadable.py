@@ -223,3 +223,10 @@ def test_a_source_is_kept_up_to_date_by_its_schedule(control_db, installed, monk
     got = rates()["schedule"]
     assert (got["id"], got["enabled"]) == (made.id, True)
     assert got["next_run_at"].replace(tzinfo=None) == made.next_run_at.replace(tzinfo=None)  # SQLite drops the zone
+
+
+def test_every_source_has_a_question_that_is_about_its_data(installed):  # ADR-0128
+    for p in discover_pipelines().values():
+        if p.topics:
+            assert p.example, p.name
+            assert p.name in [x["pipeline"] for x in loadable.fitting(p.example)], p.example
