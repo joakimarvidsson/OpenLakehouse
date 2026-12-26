@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { Link, useSearchParams } from "react-router";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { api } from "../api/endpoints";
 import type { AgentMessage, AgentProposal, AgentStep, AgentTurn, ChartSpec, Conversation } from "../api/types";
 import { BuildNow } from "../components/BuildNow";
@@ -685,15 +685,31 @@ export default function AgentPage() {
     ask.reset();
   };
 
+  const send = (q: string) => {
+    const next = [...entries, { message: { role: "user" as const, content: q } }];
+    setEntries(next);
+    ask.mutate(next.map((x) => x.message).slice(-40));
+  };
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const q = text.trim();
     if (!q || ask.isPending) return;
-    const next = [...entries, { message: { role: "user" as const, content: q } }];
-    setEntries(next);
     setText("");
-    ask.mutate(next.map((x) => x.message).slice(-40));
+    send(q);
   };
+  // A question typed on the home page is sent at once. It comes with the navigation inside the app and not in the
+  // address, so that no link from elsewhere can ask something in the user's name.
+  const { state, pathname } = useLocation();
+  const navigate = useNavigate();
+  const typed = (state as { ask?: string } | null)?.ask;
+  const sent = useRef(false);
+  const configured = status.data?.configured;
+  useEffect(() => {
+    if (!typed || !configured || sent.current) return;
+    sent.current = true;
+    void navigate(pathname, { replace: true, state: null }); // a reload does not ask again
+    send(typed);
+  });
 
   return (
     <>

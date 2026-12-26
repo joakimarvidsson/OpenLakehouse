@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { api } from "../api/endpoints";
+import { HomeAsk, HomeGoals } from "../components/HomeAsk";
 import { HomeAlerts } from "../components/MetricAlerts";
 import { FailingPipelines } from "../components/FailingPipelines";
 import type { Overview } from "../api/types";
@@ -37,6 +38,7 @@ export default function HomePage() {
     <div className="page">
       <PageHeader title={`Welcome, ${user.display_name || user.username}`} subtitle="Platform overview" />
       <div className="grid-home">
+        <HomeAsk />
         <Card
           title="Platform health"
           testId="home-health"
@@ -68,6 +70,8 @@ export default function HomePage() {
         </Card>
 
         <HomeAlerts />
+
+        <HomeGoals />
 
         <FailingPipelines />
 
