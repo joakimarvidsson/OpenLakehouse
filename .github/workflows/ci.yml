@@ -32,7 +32,7 @@ concurrency:
 jobs:
   changes:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15  # a checkout tries three times, two minutes each, when GitHub does not answer
     outputs:
       acceptance: ${{ steps.decide.outputs.acceptance }}
       arm64: ${{ steps.decide.outputs.arm64 }}
