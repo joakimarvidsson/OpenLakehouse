@@ -2,9 +2,9 @@ name: live-data
 
 # Runs the pipelines on real data against their sources every week, so that a change of a format is noticed: weather
 # (NOAA, ADR-0115), markets (European Central Bank, ADR-0116), filings (SEC, ADR-0117), crypto (Hyperliquid, ADR-0118),
-# positions (CFTC, ADR-0120), commodities (World Bank, ADR-0121), agriculture (USDA, ADR-0122), yields (US Treasury,
-# ADR-0123) and countries (World Bank, ADR-0125). The other tests use answers that were recorded once or written by hand. Not a gate for changes: a service
-# can be down.
+# positions (CFTC, ADR-0120), commodities (World Bank, ADR-0121), agriculture (USDA, ADR-0122), yields (US Treasury
+# and European Central Bank, ADR-0123 and ADR-0126) and countries (World Bank, ADR-0125). The other tests use answers
+# that were recorded once or written by hand. Not a gate for changes: a service can be down.
 
 on:
   schedule:

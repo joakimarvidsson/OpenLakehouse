@@ -159,6 +159,7 @@ Done (ADR-0071): failed runs explained without asking. Tests: `test_failures.py`
 Done (ADR-0072): failing pipelines in one list. Tests: `test_failing_pipelines.py`, `FailingPipelines.test.tsx`.
 Done (ADR-0073): fixes for failed SQL models. Tests: `test_agent_models.py`, `RunDetail.test.tsx`.
 Done (ADR-0096): the assistant suggests metrics for a table. Tests: `test_metric_defs.py`, `Metrics.test.tsx`, e2e `test_17`.
+Done (ADR-0126): interest rates of the euro area next to the US. Tests: `domains/yields/tests`, e2e `test_38`, weekly `live-data.yml`.
 Done (ADR-0125): countries of the world as a location dimension. Tests: `domains/countries/tests`, e2e `test_39`, weekly `live-data.yml`.
 Done (ADR-0124): the assistant offers to load data that is missing. Tests: `test_loadable.py`, `test_evals.py`.
 Done (ADR-0123): interest rates of US government bonds. Tests: `domains/yields/tests`, e2e `test_38`, weekly `live-data.yml`.

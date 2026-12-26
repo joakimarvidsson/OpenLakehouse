@@ -1,15 +1,16 @@
-"""Yields medallion pipeline: what US government bonds pay, from the US Treasury → Bronze → Silver → Gold (ADR-0123).
+"""Yields medallion pipeline: what government bonds pay in the US and the euro area (ADR-0123, ADR-0126).
 
 Tables (all Iceberg, catalog-managed by Polaris):
 
-* ``brz_yields.rates_raw``     cells of the Treasury's tables as delivered, as text, with metadata (append-only)
+* ``brz_yields.rates_raw``     cells of the Treasury's and the ECB's tables as delivered, as text (append-only)
 * ``slv_yields.rates``         one checked rate for each maturity and day
 * ``slv_yields.rejects``       cells that were set aside, with the reason
 * ``gld_yields.dim_maturity``  every maturity: curve, length, kind of bond
 * ``gld_yields.fct_rate_day``  rates and their changes; joins on ``maturity_key``
 * ``gld_yields.fct_curve_day`` one row a day: spreads, whether the curve is inverted, and expected inflation
 
-A rate here is what the Treasury calls the par yield: what a new bond would pay in a year, in percent.
+A rate here is the par yield: what a new bond would pay in a year, in percent. The Treasury and
+the ECB calculate it slightly differently, so a distance of a few basis points between them means little.
 """
 
 from __future__ import annotations
@@ -39,7 +40,11 @@ DIM_MATURITY = "gld_yields.dim_maturity"
 FACT = "gld_yields.fct_rate_day"
 CURVE = "gld_yields.fct_curve_day"
 SOURCE = "https://home.treasury.gov/resource-center/data-chart-center/interest-rates"
-CREDIT = "Source: US Department of the Treasury, daily par yield curve rates"
+EURO_SOURCE = "https://data-api.ecb.europa.eu/service/data/YC"
+CREDIT = (
+    "Sources: US Department of the Treasury, daily par yield curve rates; European Central Bank, euro area yield "
+    "curves, rounded to 3 decimals"
+)
 WATERMARK = "olh.watermark.bronze_ingested_at"
 
 Column = tuple[str, Any, str]
@@ -59,7 +64,11 @@ def _schema(columns: list[Column], key: int = 0) -> Schema:
 
 BRONZE_SCHEMA = _schema(
     [
-        ("curve", StringType(), "nominal, or real for bonds that rise with consumer prices"),
+        (
+            "curve",
+            StringType(),
+            "US: nominal, or real for bonds that rise with consumer prices. Euro area: euro_aaa, euro_all",
+        ),
         ("rate_date", StringType(), "Day as delivered, such as 12/24/2026"),
         ("maturity", StringType(), "Name of the column as delivered, such as 10 Yr"),
         ("rate", StringType(), "Rate as delivered. Empty: none on this day"),
@@ -70,8 +79,12 @@ BRONZE_SCHEMA = _schema(
 SILVER_SCHEMA = _schema(
     [
         ("maturity_key", StringType(), "Curve and length, such as nominal_10y or real_5y"),
-        ("rate_date", DateType(), "Day of the rate, a working day in the US"),
-        ("curve", StringType(), "nominal, or real for bonds that rise with consumer prices"),
+        ("rate_date", DateType(), "Day of the rate, a working day in the US or the euro area"),
+        (
+            "curve",
+            StringType(),
+            "US: nominal, or real for bonds that rise with consumer prices. Euro area: euro_aaa, euro_all",
+        ),
         ("months", DoubleType(), "Months until the bond is paid back"),
         ("rate_pct", DoubleType(), "Interest in a year, in percent"),
         *_META,
@@ -91,10 +104,15 @@ REJECTS_SCHEMA = _schema(
 DIM_SCHEMA = _schema(
     [
         ("maturity_key", StringType(), "The key that fct_rate_day joins to, such as nominal_10y"),
-        ("curve", StringType(), "nominal, or real for bonds that rise with consumer prices"),
+        (
+            "curve",
+            StringType(),
+            "US: nominal, or real for bonds that rise with consumer prices. Euro area: euro_aaa, euro_all",
+        ),
         ("months", DoubleType(), "Months until the bond is paid back. Sort by this"),
+        ("area", StringType(), "United States or Euro area"),
         ("maturity", StringType(), "In words, such as 10 years"),
-        ("kind", StringType(), "Bill (up to a year), Note (up to 10 years), Bond, or Inflation-protected"),
+        ("kind", StringType(), "US: Bill, Note, Bond or Inflation-protected. Euro area: whose bonds"),
         ("first_date", DateType(), "First loaded day"),
         ("last_date", DateType(), "Last loaded day"),
         ("days", LongType(), "Number of loaded days"),
@@ -113,7 +131,7 @@ FACT_SCHEMA = _schema(
 )
 CURVE_SCHEMA = _schema(
     [
-        ("rate_date", DateType(), "Day of the rates"),
+        ("rate_date", DateType(), "Day of the rates, a working day in the US"),
         ("rate_3m", DoubleType(), "Rate for 3 months, in percent"),
         ("rate_2y", DoubleType(), "Rate for 2 years, in percent"),
         ("rate_5y", DoubleType(), "Rate for 5 years, in percent"),
@@ -126,6 +144,11 @@ CURVE_SCHEMA = _schema(
         ("is_inverted", BooleanType(), "Whether 10 years pay less than 2 years"),
         ("expected_inflation_5y", DoubleType(), "rate_5y - real_5y: inflation a year that the market expects, in %"),
         ("expected_inflation_10y", DoubleType(), "rate_10y - real_10y: the same for 10 years"),
+        ("euro_2y", DoubleType(), "Rate of euro area governments rated AAA for 2 years, in percent"),
+        ("euro_10y", DoubleType(), "Rate of euro area governments rated AAA for 10 years, in percent"),
+        ("euro_all_10y", DoubleType(), "Rate of all euro area governments for 10 years, in percent"),
+        ("spread_us_euro_10y_bp", DoubleType(), "rate_10y - euro_10y, in basis points"),
+        ("spread_euro_credit_10y_bp", DoubleType(), "euro_all_10y - euro_10y: the price of risk in the euro area"),
     ],
     key=1,
 )
@@ -144,15 +167,17 @@ def check(p: dict[str, Any]) -> None:
         raise ValueError(f"from_year must be from {source.FIRST_YEAR} to {this_year()}")
 
 
-def first_year(ctx: StepContext) -> int:
+def first_year(ctx: StepContext, euro: bool = False) -> int:
     """The year that was asked for. Without one, everything at first, and later the year before the newest rate."""
+    earliest = source.EURO_FIRST_YEAR if euro else source.FIRST_YEAR
     if ctx.params.get("from_year"):
-        return int(ctx.params["from_year"])
+        return max(int(ctx.params["from_year"]), earliest)
     if ctx.catalog.table_exists(SILVER):
-        newest = ctx.sql(f"SELECT max(rate_date) AS d FROM {_t(SILVER)}")["d"][0].as_py()
+        kind = "LIKE" if euro else "NOT LIKE"
+        newest = ctx.sql(f"SELECT max(rate_date) AS d FROM {_t(SILVER)} WHERE curve {kind} 'euro%'")["d"][0].as_py()
         if newest:
-            return max(newest.year - 1, source.FIRST_YEAR)
-    return source.FIRST_YEAR
+            return max(newest.year - 1, earliest)
+    return earliest
 
 
 # ---------------------------------------------------------------------------------------------- steps
@@ -167,19 +192,27 @@ def ingest(ctx: StepContext) -> StepOutcome:
         rows += found
         if not found and year < last:  # the first working day of this year may be still to come
             empty.append(f"{curve} {year}")
+    us = len(rows)
+    if ctx.params.get("euro_area", True):
+        since = first_year(ctx, euro=True)
+        ctx.log(f"Asking the ECB for {since} to {last}")
+        for curve, found in source.fetch_euro(get_settings().euro_yields_url, since, last):
+            rows += found
+            years = {str(r["rate_date"])[:4] for r in found}
+            empty += [f"{curve} {y}" for y in range(since, last) if str(y) not in years]
     if not ctx.quality(BRONZE, "every past year has rates", not empty, ", ".join(empty) or "all", "all"):
-        raise DataQualityError(f"The US Treasury has no rates for {', '.join(empty)}, so the source may have changed")
+        raise DataQualityError(f"There are no rates for {', '.join(empty)}, so the source may have changed")
     if not ctx.quality(BRONZE, "the source has rates", bool(rows), len(rows), "> 0"):
-        raise DataQualityError(f"The US Treasury has no rates from {first} to {last}")
+        raise DataQualityError(f"There are no rates from {first} to {last}")
     data = pa.Table.from_pylist(rows, schema=pa.schema([(c, pa.string()) for c in source.COLUMNS]))
     now = dt.datetime.now(dt.UTC)
     data = (
-        data.append_column("_source", pa.array([SOURCE] * len(rows)))
+        data.append_column("_source", pa.array([SOURCE] * us + [EURO_SOURCE] * (len(rows) - us)))
         .append_column("_batch_id", pa.array([ctx.run_id] * len(rows)))
         .append_column("_ingested_at", pa.array([now] * len(rows), pa.timestamp("us", tz="UTC")))
     )
     tbl.append(conform(data, tbl), snapshot_properties={"olh.run_id": ctx.run_id})
-    ctx.lineage([SOURCE], [BRONZE])
+    ctx.lineage([SOURCE, EURO_SOURCE] if len(rows) > us else [SOURCE], [BRONZE])
     return StepOutcome(rows_in=len(rows), rows_out=len(rows), message=f"{first} to {last}, {len(rows)} cells")
 
 
@@ -236,13 +269,17 @@ def refine(ctx: StepContext) -> StepOutcome:
 
 
 def build_gold(ctx: StepContext) -> StepOutcome:
-    ensure_namespace(ctx.catalog, "gld_yields", {"comment": f"Gold: what US government bonds pay. {CREDIT}"})
+    ensure_namespace(ctx.catalog, "gld_yields", {"comment": f"Gold: what government bonds pay. {CREDIT}"})
     dim, fact, curve = (
         ensure_table(ctx.catalog, ident, schema, properties={"comment": f"{what}. {CREDIT}"})
         for ident, schema, what in (
-            (DIM_MATURITY, DIM_SCHEMA, "How long US government bonds run"),
-            (FACT, FACT_SCHEMA, "What each US government bond pays, by day. Join dim_maturity on maturity_key"),
-            (CURVE, CURVE_SCHEMA, "The US yield curve, one row a day, with spreads and expected inflation, calculated"),
+            (DIM_MATURITY, DIM_SCHEMA, "Government bonds of the US and the euro area, and how long they run"),
+            (FACT, FACT_SCHEMA, "What each government bond pays, by day. Join dim_maturity on maturity_key"),
+            (
+                CURVE,
+                CURVE_SCHEMA,
+                "The US yield curve, one row a day, with spreads, expected inflation and the euro area, calculated",
+            ),
         )
     )
     con = duckdb.connect()
@@ -277,8 +314,9 @@ def build_gold(ctx: StepContext) -> StepOutcome:
 pipeline = Pipeline(
     name="yields_medallion",
     title="Interest rates: Bronze → Silver → Gold",
-    description="Loads what US government bonds pay on each working day since 1990 from the US Treasury, and builds a "
-    "dimension of maturities, the daily rates, and the yield curve with expected inflation in Gold.",
+    description="Loads what government bonds pay on each working day, in the US since 1990 from the US Treasury and in "
+    "the euro area since 2004 from the European Central Bank, and builds a dimension of maturities, the daily rates, "
+    "and the yield curve with expected inflation in Gold.",
     domain="yields",
     topics=(
         "interest rate",
@@ -291,6 +329,8 @@ pipeline = Pipeline(
         "expected inflation",
         "breakeven inflation",
         "t bill",
+        "euro area bond",
+        "bund",
     ),
     params=[
         Param(
@@ -299,9 +339,10 @@ pipeline = Pipeline(
             None,
             "First year to load, from 1990. Empty: everything on the first run, later the last two years",
         ),
+        Param("euro_area", "boolean", True, "Also load the euro area from the European Central Bank"),
     ],
     steps=[
-        Step("ingest", "Download the rates and append them", ingest, [SOURCE], [BRONZE]),
+        Step("ingest", "Download the rates and append them", ingest, [SOURCE, EURO_SOURCE], [BRONZE]),
         Step("refine", "Check each rate, set bad ones aside", refine, [BRONZE], [SILVER, REJECTS]),
         Step(
             "build_gold",

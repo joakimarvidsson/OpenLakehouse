@@ -65,6 +65,7 @@ OLH_CFTC_URL=http://synthetic-api:8000/cftc
 OLH_COMMODITIES_URL=http://synthetic-api:8000/worldbank
 OLH_WORLD_BANK_URL=http://synthetic-api:8000/wdi
 OLH_TREASURY_URL=http://synthetic-api:8000/treasury
+OLH_EURO_YIELDS_URL=http://synthetic-api:8000/ecb-yields
 OLH_USDA_PSD_URL=http://synthetic-api:8000/usda/psd_alldata_csv.zip
 OLH_HYPERLIQUID_URL=http://synthetic-api:8000/hyperliquid
 OLH_SEC_URL=http://synthetic-api:8000/sec

@@ -724,14 +724,15 @@ TEMPLATES: dict[str, dict[str, Any]] = {
         ],
     },
     "interest-rates": {
-        "title": "US interest rates",
-        "description": "What US government bonds pay, from the US Treasury (needs the yields_medallion pipeline).",
+        "title": "Interest rates",
+        "description": "What government bonds pay in the US and the euro area, from the US Treasury and the European "
+        "Central Bank (needs the yields_medallion pipeline).",
         "parameters": [
             {"name": "days", "type": "integer", "label": "Days", "default": 1100},
         ],
         "widgets": [
             {
-                "title": "A bond of 10 years pays (% a year)",
+                "title": "A US bond of 10 years pays (% a year)",
                 "sql": "SELECT arg_max(rate_10y, rate_date) AS rate_10y FROM lakehouse.gld_yields.fct_curve_day",
                 "chart": {"type": "kpi", "y": ["rate_10y"]},
                 "position": {"x": 0, "y": 0, "w": 4, "h": 2},
@@ -751,13 +752,13 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "position": {"x": 8, "y": 0, "w": 4, "h": 2},
             },
             {
-                "title": "Rates (% a year)",
+                "title": "US rates (% a year)",
                 "sql": f"SELECT rate_date, rate_3m, rate_2y, rate_10y, rate_30y {_CURVE} ORDER BY 1",
                 "chart": {"type": "line", "x": "rate_date", "y": ["rate_3m", "rate_2y", "rate_10y", "rate_30y"]},
                 "position": {"x": 0, "y": 2, "w": 12, "h": 5},
             },
             {
-                "title": "The curve now and a year ago (% a year)",
+                "title": "The US curve now and a year ago (% a year)",
                 "sql": "SELECT d.maturity, f.rate_pct AS now, round(f.rate_pct - f.change_1y_bp / 100, 2) AS year_ago "
                 "FROM lakehouse.gld_yields.fct_rate_day f "
                 "JOIN lakehouse.gld_yields.dim_maturity d USING (maturity_key) WHERE d.curve = 'nominal' "
@@ -773,11 +774,22 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "position": {"x": 6, "y": 7, "w": 6, "h": 5},
             },
             {
+                "title": "Bonds of 10 years in the US and the euro area (% a year)",
+                "sql": "SELECT rate_date, rate_10y AS united_states, euro_10y AS euro_area_rated_aaa, "
+                f"euro_all_10y AS euro_area_all {_CURVE} AND euro_10y IS NOT NULL ORDER BY 1",
+                "chart": {
+                    "type": "line",
+                    "x": "rate_date",
+                    "y": ["united_states", "euro_area_rated_aaa", "euro_area_all"],
+                },
+                "position": {"x": 0, "y": 12, "w": 12, "h": 5},
+            },
+            {
                 "title": "Days in a year on which bonds of 10 years paid less than those of 2 years",
                 "sql": "SELECT year(rate_date) AS year, count_if(is_inverted) AS days "
                 "FROM lakehouse.gld_yields.fct_curve_day GROUP BY 1 HAVING count_if(is_inverted) > 0 ORDER BY 1",
                 "chart": {"type": "bar", "x": "year", "y": ["days"]},
-                "position": {"x": 0, "y": 12, "w": 12, "h": 4},
+                "position": {"x": 0, "y": 17, "w": 12, "h": 4},
             },
         ],
     },

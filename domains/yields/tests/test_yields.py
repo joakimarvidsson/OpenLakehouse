@@ -1,5 +1,5 @@
 """The yields pipeline on the Treasury's own files of 2024 to 2026 (work of the US government, free of copyright in the
-United States). ``live.py`` asks the Treasury itself."""
+United States) and the ECB's rates of the same years. ``live.py`` asks both themselves."""
 
 from __future__ import annotations
 
@@ -16,8 +16,11 @@ from openlakehouse_yields import pipeline as mod
 from openlakehouse_yields import source
 from pyiceberg.catalog.sql import SqlCatalog
 
-ZIPPED = zipfile.ZipFile(Path(__file__).parents[3] / "infra/compose/fixtures/treasury_rates.zip")
+FIXTURES = Path(__file__).parents[3] / "infra/compose/fixtures"
+ZIPPED = zipfile.ZipFile(FIXTURES / "treasury_rates.zip")
 FILES = {n.removesuffix(".csv"): ZIPPED.read(n).decode() for n in ZIPPED.namelist()}
+with zipfile.ZipFile(FIXTURES / "ecb_yields.zip") as euro:
+    EURO = {n.removesuffix(".csv"): euro.read(n).decode() for n in euro.namelist()}
 NOMINAL, REAL = "daily_treasury_yield_curve", "daily_treasury_real_yield_curve"
 FACTS = "SELECT * FROM lakehouse.gld_yields.fct_rate_day ORDER BY ALL"
 
@@ -54,10 +57,11 @@ class Ctx:
 @pytest.fixture
 def run(tmp_path, monkeypatch):
     cat = SqlCatalog("t", uri=f"sqlite:///{tmp_path}/c.db", warehouse=f"file://{tmp_path}/wh")
-    fetch = source.fetch
+    fetch, fetch_euro = source.fetch, source.fetch_euro
     monkeypatch.setattr(mod, "this_year", lambda: 2026)
 
-    def go(files=FILES, from_year=2024):
+    def go(files=FILES, from_year=2024, euro=None):
+        """The US alone, or with the euro area where ``euro`` has the ECB's answers."""
         asked = []
 
         def answer(r: httpx.Request) -> httpx.Response:
@@ -68,7 +72,18 @@ def run(tmp_path, monkeypatch):
             return httpx.Response(404, text="<html>Page not found") if text is None else httpx.Response(200, text=text)
 
         monkeypatch.setattr(source, "fetch", lambda url, a, b: fetch(url, a, b, httpx.MockTransport(answer), 0))
-        ctx = Ctx(cat, {"from_year": from_year})
+
+        def answer_euro(r: httpx.Request) -> httpx.Response:
+            bonds, first = r.url.path.split(".")[-3], r.url.params["startPeriod"]
+            asked.append(f"{bonds} {first}")
+            head, *rows = euro[bonds].splitlines(keepends=True)
+            hit = [row for row in rows if first <= row.split(",")[1] <= r.url.params["endPeriod"]]
+            return httpx.Response(200, text="".join([head, *hit])) if hit else httpx.Response(404, text="No results")
+
+        monkeypatch.setattr(
+            source, "fetch_euro", lambda url, a, b: fetch_euro(url, a, b, httpx.MockTransport(answer_euro), 0)
+        )
+        ctx = Ctx(cat, {"from_year": from_year, "euro_area": euro is not None})
         ctx.out = [s.fn(ctx) for s in mod.pipeline.steps]
         ctx.asked = asked
         return ctx
@@ -184,14 +199,66 @@ def test_a_run_that_fails_leaves_gold_alone(run):
     assert Ctx(run.catalog, {}).rows(FACTS) == before
 
 
+def test_the_euro_area_is_next_to_the_us(run):
+    ctx = run(euro=EURO)
+    # Against the ECB's own page: 3.2692294146% for governments rated AAA on December 23, 2026.
+    assert ctx.rows(
+        "SELECT rate_pct, area, maturity, kind FROM lakehouse.gld_yields.fct_rate_day "
+        "JOIN lakehouse.gld_yields.dim_maturity USING (maturity_key) "
+        "WHERE months = 120 AND curve LIKE 'euro%' AND rate_date = '2026-12-23' ORDER BY rate_pct"
+    ) == [
+        (3.269, "Euro area", "10 years", "Governments rated AAA"),
+        (3.837, "Euro area", "10 years", "All governments"),
+    ]
+    assert ctx.rows(
+        "SELECT rate_10y, euro_10y, spread_us_euro_10y_bp, spread_euro_credit_10y_bp "
+        "FROM lakehouse.gld_yields.fct_curve_day WHERE rate_date >= '2026-12-23' ORDER BY rate_date"
+    ) == [(5.03, 3.269, 176.1, 56.8), (5.04, None, None, None)]  # the ECB publishes a day later
+    assert ctx.rows("SELECT DISTINCT area FROM lakehouse.gld_yields.dim_maturity ORDER BY 1") == [
+        ("Euro area",),
+        ("United States",),
+    ]
+    assert ctx.rows("SELECT count(*) FROM lakehouse.slv_yields.rejects") == [(0,)] and all(ctx.checks.values())
+    assert ctx.rows("SELECT count(DISTINCT _source) FROM lakehouse.brz_yields.rates_raw") == [(2,)]
+
+
+def test_a_day_that_only_the_euro_area_works_is_no_day_of_the_us_curve(run):
+    """The markets of the US are closed on Independence Day."""
+    ctx = run(euro=EURO)
+    q = "SELECT count(*) FROM lakehouse.gld_yields.{} WHERE rate_date = '2025-07-04'"
+    assert ctx.rows(q.format("fct_curve_day")) == [(0,)] and ctx.rows(q.format("fct_rate_day")) == [(22,)]
+
+
+def test_an_installation_with_only_us_rates_gets_all_of_the_euro_area(run, monkeypatch):
+    monkeypatch.setattr(source, "EURO_FIRST_YEAR", 2024)
+    first = run()
+    us = "SELECT * FROM lakehouse.gld_yields.fct_rate_day WHERE maturity_key NOT LIKE 'euro%' ORDER BY ALL"
+    before = first.rows(us)
+    assert not any("G_N" in a for a in first.asked)
+    ctx = run(from_year=None, euro=EURO)
+    assert ctx.asked[-2:] == ["G_N_A 2024-01-01", "G_N_C 2024-01-01"]
+    assert run(from_year=None, euro=EURO).asked[-2:] == ["G_N_A 2025-01-01", "G_N_C 2025-01-01"]
+    assert ctx.rows(us) == before
+
+
+def test_a_past_year_without_euro_rates_stops_the_run(run):
+    before = run(euro=EURO).rows(FACTS)
+    without = {**EURO, "G_N_C": "".join(r for r in EURO["G_N_C"].splitlines(True) if ",2025-" not in r)}
+    with pytest.raises(DataQualityError, match="no rates for euro_all 2025"):
+        run(euro=without)
+    assert Ctx(run.catalog, {}).rows(FACTS) == before
+
+
 def test_an_unknown_format_is_an_error():
+    with pytest.raises(source.SourceError, match="without the columns OBS_VALUE"):
+        source.parse_euro("DATA_TYPE_FM,TIME_PERIOD\n", "euro_aaa")
     for text in ("<html>maintenance</html>", "Date\n12/24/2026\n", "Day,1 Mo\n"):
         with pytest.raises(source.SourceError, match="is not its table of daily rates"):
             source.parse(text, "nominal")
 
 
 def test_parameters():
-    assert mod.pipeline.resolve_params({}) == {"from_year": None}
+    assert mod.pipeline.resolve_params({}) == {"from_year": None, "euro_area": True}
     for bad in (1989, 2999):
         with pytest.raises(ValueError, match="from_year must be"):
             mod.pipeline.resolve_params({"from_year": bad})

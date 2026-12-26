@@ -291,10 +291,12 @@ edition comes out every few weeks, so a weekly schedule is enough: an edition th
 `OLH_WORLD_BANK_URL` to a mirror of the interface. Impossible values that were set aside are in `slv_countries.rejects`. To join other data, use the ISO code
 `country_code`, or `iso2` for codes of two letters, and leave out rows with `is_group` in sums.
 
-## Interest rates (ADR-0123)
+## Interest rates (ADR-0123, ADR-0126)
 **Pipelines, Interest rates: Bronze → Silver → Gold** loads the US Treasury's daily rates from `home.treasury.gov`, without a key, in a few seconds. The first run loads
 everything since 1990, later runs the last two years. New rates come in the evening of a working day in the US, so a daily schedule at 23:00 UTC fits. In a closed
 network, set `OLH_TREASURY_URL` to a mirror that answers at `/<year>/all`. Rates that were set aside are in `slv_yields.rejects`.
+The rates of the euro area come from `data-api.ecb.europa.eu`, all since 2004 at first. `OLH_EURO_YIELDS_URL` names a mirror, and the parameter `euro_area: false` leaves
+them out.
 
 ## Farm goods (ADR-0122)
 **Pipelines, Farm goods: Bronze → Silver → Gold** loads the USDA's file from `apps.fas.usda.gov`, without a key, in a few seconds. A new edition comes out around the
