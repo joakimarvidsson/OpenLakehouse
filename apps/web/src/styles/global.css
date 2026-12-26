@@ -2164,3 +2164,9 @@ table.list tr.selected td {
   margin-left: -1px;
   background: var(--fg);
 }
+.span-all {
+  grid-column: 1 / -1;
+}
+.home-ideas {
+  margin-top: var(--sp-3);
+}

@@ -52,7 +52,7 @@ function sse(...events: [string, unknown][]) {
   return new Response(text, { status: 200, headers: { "Content-Type": "text/event-stream" } });
 }
 
-function renderPage(path = "/assistant") {
+function renderPage(path: string | { pathname: string; state: unknown } = "/assistant") {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={qc}>
@@ -559,6 +559,23 @@ describe("Assistant (workspace agent)", () => {
     );
     renderPage(`/assistant?q=${encodeURIComponent("Why did run r1 fail?")}`);
     expect(await screen.findByTestId("agent-input")).toHaveValue("Why did run r1 fail?");
+  });
+
+  it("sends a question that was typed on the home page, once", async () => {
+    const bodies: { messages: unknown }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === "/api/assistant/status") return json(STATUS);
+        if (url !== "/api/assistant/agent/stream") return json([]);
+        bodies.push(JSON.parse(String(init?.body)));
+        return sse(["turn", { ...TURN, conversation_id: "c1" }]);
+      }),
+    );
+    renderPage({ pathname: "/assistant", state: { ask: "Who spends the most?" } });
+    expect(await screen.findByText("ann has the highest total, 14.5.")).toBeInTheDocument();
+    expect(bodies.map((b) => b.messages)).toEqual([[{ role: "user", content: "Who spends the most?" }]]);
+    expect(screen.getByTestId("agent-input")).toHaveValue("");
   });
 
   it("uploads files for an engineer and asks to load them", async () => {

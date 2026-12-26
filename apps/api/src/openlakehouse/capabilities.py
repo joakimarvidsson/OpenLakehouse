@@ -85,6 +85,13 @@ CAPABILITIES: list[dict[str, Any]] = [
         "One aggregate, split by columns of its table or of other tables, by time step and period (ADR-0096, 0103)",
     ),
     _c(
+        "assistant",
+        "Ask from the Home page",
+        "implemented",
+        "M9",
+        "A question box with questions that fit, and the goals of metrics (ADR-0112)",
+    ),
+    _c(
         "sql",
         "Goals on metrics",
         "implemented",

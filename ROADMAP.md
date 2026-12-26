@@ -159,6 +159,7 @@ Done (ADR-0071): failed runs explained without asking. Tests: `test_failures.py`
 Done (ADR-0072): failing pipelines in one list. Tests: `test_failing_pipelines.py`, `FailingPipelines.test.tsx`.
 Done (ADR-0073): fixes for failed SQL models. Tests: `test_agent_models.py`, `RunDetail.test.tsx`.
 Done (ADR-0096): the assistant suggests metrics for a table. Tests: `test_metric_defs.py`, `Metrics.test.tsx`, e2e `test_17`.
+Done (ADR-0112): ask from the Home page. Tests: `HomeAsk.test.tsx`, `Agent.test.tsx`, browser `test_assistant.py`.
 Done (ADR-0111): goals on metrics. Tests: `test_metric_goals.py`, `MetricGoal.test.tsx`, e2e `test_29`.
 Done (ADR-0110): share a restricted schema with people. Tests: `test_schema_shares.py`, `RestrictedSchemas.test.tsx`, e2e `test_26`.
 Done (ADR-0109): forecasts of metrics. Tests: `test_metric_forecast.py`, `MetricForecast.test.tsx`, e2e `test_29`.

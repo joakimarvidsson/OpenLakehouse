@@ -44,3 +44,15 @@ def test_agent_chat_answers_and_only_proposes(page: Page, admin_password):
     page.get_by_test_id("agent-send").click()
     expect(page.get_by_test_id("agent-assistant")).to_contain_text("lakehouse.gld_markets.fct_daily_features has")
     expect(page.get_by_test_id("agent-steps")).to_contain_text("Used 1 tool")
+
+
+def test_a_question_from_the_home_page_is_sent_once(page: Page, admin_password):
+    """ADR-0112: it is answered right away, and a reload does not ask it again."""
+    login(page, ADMIN, admin_password)
+    page.get_by_test_id("home-ask-input").fill("How many feature rows?")
+    page.get_by_test_id("home-ask-send").click()
+    expect(page.get_by_test_id("agent-assistant")).to_contain_text("lakehouse.gld_markets.fct_daily_features has")
+    expect(page.get_by_test_id("agent-user")).to_have_text("How many feature rows?")
+    page.reload()
+    expect(page.get_by_test_id("agent-input")).to_have_value("")
+    expect(page.get_by_test_id("agent-user")).to_have_count(0)
