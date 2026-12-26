@@ -6,7 +6,7 @@ import * as echarts from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
 import { useEffect, useMemo, useRef } from "react";
 import type { Cell, ChartSpec } from "../api/types";
-import { categoryData, fmtKpi, kpiValue, missingFields, scatterData, SERIES_DARK, SERIES_LIGHT, type Column } from "../lib/charts";
+import { barLabels, categoryData, fmtKpi, kpiValue, missingFields, scatterData, SERIES_DARK, SERIES_LIGHT, type Column } from "../lib/charts";
 import { useTheme } from "../lib/theme";
 import { ResultTable } from "./ResultTable";
 
@@ -66,7 +66,14 @@ function buildOption(spec: ChartSpec, columns: Column[], rows: Cell[][], dark: b
     option: {
       ...base,
       legend: { show: d.series.length > 1, top: 0, textStyle: { color: ink.muted }, type: "scroll" },
-      xAxis: { type: "category", data: d.categories, boundaryGap: spec.type === "bar", ...axisCommon, splitLine: { show: false } },
+      xAxis: {
+        type: "category",
+        data: d.categories,
+        boundaryGap: spec.type === "bar",
+        ...axisCommon,
+        axisLabel: { ...axisCommon.axisLabel, ...(spec.type === "bar" ? barLabels(d.categories) : {}) },
+        splitLine: { show: false },
+      },
       yAxis: { type: "value", scale: spec.type !== "bar", ...axisCommon },
       series: d.series.map((s) =>
         spec.type === "bar"

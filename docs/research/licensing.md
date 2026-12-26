@@ -159,6 +159,14 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - The ECB allows free reuse of its statistics when it is named as the source, and changes to the figures are said
   ([copyright notice](https://www.ecb.europa.eu/services/using-our-site/disclaimer/html/index.en.html)). The table comments do both.
 
+### Commodity prices (2026-12-26, ADR-0121)
+- Commodity Price Data (The Pink Sheet), World Bank. The pipeline downloads it; the prices of five commodities since 2008 are in the repository for tests
+  (`infra/compose/fixtures/world_bank_prices.xlsx`, a part of the edition of December 2, 2026, values unchanged).
+- The [page of the data](https://www.worldbank.org/en/research/commodity-markets) links to the World Bank's terms for datasets and to
+  [CC BY 4.0](https://datacatalog.worldbank.org/public-licenses#cc-by) as its licence. It allows any use when the source is named, which the tables do. We could not open the
+  entry in the World Bank's catalog from here.
+- New dependency: `openpyxl` 3.1.5 (MIT) with `et-xmlfile` 2.0.0 (MIT). `openlakehouse-commodities` also uses `openlakehouse-api` and `httpx`, already in use.
+
 ### Futures positions (2026-12-26, ADR-0120)
 - Commitments of Traders, US Commodity Futures Trading Commission. The pipeline downloads them; 416 rows are in the repository for tests
   (`infra/compose/fixtures/cftc_positions.csv`, values unchanged).

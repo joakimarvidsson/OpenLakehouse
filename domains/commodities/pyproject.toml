@@ -1,0 +1,24 @@
+[project]
+name = "openlakehouse-commodities"
+version = "1.19.0"
+description = "OpenLakehouse domain plugin: monthly commodity prices of the World Bank"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+dependencies = [
+  "openlakehouse-api",
+  "httpx==0.29.0",
+  "openpyxl==3.1.5",
+]
+
+[project.entry-points."openlakehouse.pipelines"]
+commodities_medallion = "openlakehouse_commodities.pipeline:pipeline"
+
+[build-system]
+requires = ["hatchling==1.32.4"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/openlakehouse_commodities"]
+
+[tool.uv.sources]
+openlakehouse-api = { workspace = true }

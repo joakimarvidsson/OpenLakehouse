@@ -16,6 +16,7 @@ services:
       - ./fixtures/ecb_rates.csv:/app/ecb_rates.csv:ro
       - ./fixtures/sec_filings.json:/app/sec_filings.json:ro
       - ./fixtures/cftc_positions.csv:/app/cftc_positions.csv:ro
+      - ./fixtures/world_bank_prices.xlsx:/app/world_bank_prices.xlsx:ro
       - ./fixtures/hyperliquid_example.json:/app/hyperliquid_example.json:ro
       - ./fixtures/numerai_example.json:/app/numerai_example.json:ro
     healthcheck:

@@ -12,6 +12,8 @@ Serves the same 250 generated records through several pagination styles plus two
   /sec/api/xbrl/frames/us-gaap/Assets/USD/CY2025Q4I.json, /sec/submissions/CIK0000320193.json
                                         real figures of 13 companies, recorded in sec_filings.json (ADR-0117)
   /cftc?$where=... between '' and ''     real positions in 4 futures markets, recorded in cftc_positions.csv (ADR-0120)
+  /worldbank, /worldbank/CMO-Historical-Data-Monthly.xlsx
+                                        real prices of 5 commodities, recorded in world_bank_prices.xlsx (ADR-0121)
   POST /hyperliquid                     coins, candles and funding rates, a few written by hand (ADR-0118)
   POST /numerai, /numerai-files/v6.0/   Numerai's API and files, a few rows written by hand (ADR-0119)
   /files/items.csv, /files/items.jsonl  the first 120 records as files
@@ -32,6 +34,7 @@ NOAA = Path(__file__).with_name("noaa_daily.csv")
 ECB = Path(__file__).with_name("ecb_rates.csv")
 SEC = Path(__file__).with_name("sec_filings.json")
 CFTC = Path(__file__).with_name("cftc_positions.csv")
+WORLD_BANK = Path(__file__).with_name("world_bank_prices.xlsx")
 NUMERAI = Path(__file__).with_name("numerai_example.json")
 HYPERLIQUID = Path(__file__).with_name("hyperliquid_example.json")
 CATEGORIES = ("alpha", "beta", "gamma", "delta")
@@ -130,6 +133,12 @@ class Handler(BaseHTTPRequestHandler):
             first = num("$offset", 0)
             hit = [r for r in rows if start <= r.split('","')[1][:10] <= end][first : first + num("$limit", 1000)]
             return self._send(200, "".join([head, *hit]).encode(), "text/csv")
+        if u.path == "/worldbank":
+            return self._send(
+                200, b'<a href="/worldbank/CMO-Historical-Data-Monthly.xlsx">Monthly prices</a>', "text/html"
+            )
+        if u.path == "/worldbank/CMO-Historical-Data-Monthly.xlsx":
+            return self._send(200, WORLD_BANK.read_bytes(), "application/octet-stream")
         if u.path.startswith("/numerai-files/v6.0/"):
             known, name = json.loads(NUMERAI.read_text()), u.path.rsplit("/", 1)[1]
             if name == "features.json":

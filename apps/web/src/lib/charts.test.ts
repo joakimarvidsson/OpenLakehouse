@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChartSpec } from "../api/types";
-import { aggregate, categoryData, fmtKpi, kpiValue, MAX_SERIES, missingFields, scatterData, suggestChart, toNumber } from "./charts";
+import { aggregate, barLabels, categoryData, fmtKpi, kpiValue, MAX_SERIES, missingFields, scatterData, suggestChart, toNumber } from "./charts";
 
 const cols = [
   { name: "trade_date", type: "DATE" },
@@ -61,5 +61,17 @@ describe("chart data", () => {
     expect(toNumber("1.5")).toBe(1.5);
     expect(toNumber("")).toBeNull();
     expect(toNumber({ a: 1 })).toBeNull();
+  });
+});
+
+describe("barLabels", () => {
+  it("names every bar while there are few, and writes long names at an angle", () => {
+    expect(barLabels(["AT", "BE", "CH"])).toEqual({ interval: 0, hideOverlap: false });
+    expect(barLabels(["Energy", "Metals and minerals", "Precious metals", "Other raw materials"])).toMatchObject({ interval: 0, rotate: 35, overflow: "truncate" });
+    expect(barLabels([])).toMatchObject({ interval: 0 });
+  });
+
+  it("leaves many bars to the chart, which hides names that overlap", () => {
+    expect(barLabels(Array.from({ length: 25 }, (_, i) => `c${i}`))).toEqual({});
   });
 });

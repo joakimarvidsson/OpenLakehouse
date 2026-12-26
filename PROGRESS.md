@@ -195,6 +195,8 @@ Step 83 (ADR-0119): `numerai_medallion` downloads Numerai's real data in the ins
 `test_11` on 16 rows written by hand. Not run against Numerai itself: its terms and ADR-0023 keep the data out of this environment.
 Step 84 (ADR-0120): `positions_medallion` loads the CFTC's Commitments of Traders (53,029 rows, 157 reports, 509 markets in 6 seconds on 2026-12-26).
 `domains/positions/tests` (13), e2e `test_35`, weekly `live-data.yml`.
+Step 85 (ADR-0121): `commodities_medallion` loads the World Bank's monthly prices (50,583 prices of 71 commodities since 1960 on 2026-12-26).
+`domains/commodities/tests` (9), e2e `test_36` with a join to the futures positions, weekly `live-data.yml`. Bar charts name every bar (`charts.test.ts`).
 
 Release 1.8.0 published 2026-12-26 (tag `v1.8.0`, release run 51869150403).
 Release 1.7.0 published 2026-12-25 (tag `v1.7.0`, release run 51852646896).

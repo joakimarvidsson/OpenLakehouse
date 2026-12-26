@@ -311,6 +311,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: commodity prices from the World Bank",
+        "implemented",
+        "M9",
+        "commodities_medallion: monthly prices of about 70 raw materials since 1960, every edition kept in Bronze, "
+        "gld_commodities.dim_commodity and gld_commodities.fct_commodity_month, dashboard template (ADR-0121)",
+    ),
+    _c(
+        "domains",
         "Real data: who holds US futures, from the CFTC",
         "implemented",
         "M9",

@@ -1,16 +1,16 @@
 name: live-data
 
 # Runs the pipelines on real data against their sources every week, so that a change of a format is noticed: weather
-# (NOAA, ADR-0115), markets (European Central Bank, ADR-0116), filings (SEC, ADR-0117), crypto (Hyperliquid, ADR-0118)
-# and positions (CFTC, ADR-0120). The other tests use answers that were recorded once or written by hand. Not a gate for
-# changes: a service can be down.
+# (NOAA, ADR-0115), markets (European Central Bank, ADR-0116), filings (SEC, ADR-0117), crypto (Hyperliquid, ADR-0118),
+# positions (CFTC, ADR-0120) and commodities (World Bank, ADR-0121). The other tests use answers that were recorded once
+# or written by hand. Not a gate for changes: a service can be down.
 
 on:
   schedule:
     - cron: "17 5 * * 1"
   workflow_dispatch:
   pull_request:
-    paths: [.github/workflows/live-data.yml, "domains/weather/**", "domains/markets/**", "domains/filings/**", "domains/crypto/**", "domains/positions/**"]
+    paths: [.github/workflows/live-data.yml, "domains/weather/**", "domains/markets/**", "domains/filings/**", "domains/crypto/**", "domains/positions/**", "domains/commodities/**"]
 
 permissions:
   contents: read
@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        domain: [weather, markets, filings, crypto, positions]
+        domain: [weather, markets, filings, crypto, positions, commodities]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

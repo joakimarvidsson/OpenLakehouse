@@ -20,6 +20,7 @@ apps/web            React/TypeScript unified workspace
 domains/markets     Markets plugin (real daily exchange rates from the European Central Bank)
 domains/crypto      Crypto futures plugin (daily prices and funding from Hyperliquid, read only)
 domains/positions   Futures positions plugin (real weekly reports of the CFTC, market dimension)
+domains/commodities Commodity prices plugin (real monthly prices of the World Bank, commodity dimension)
 domains/filings     Company filings plugin (real yearly figures from the SEC, company dimension)
 domains/weather     Weather plugin (real daily measurements from NOAA, location dimension)
 infra/compose       Docker Compose deployment (lite profile)
