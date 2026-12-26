@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-crypto"
-version = "1.19.0"
+version = "1.20.0"
 description = "OpenLakehouse domain plugin: daily prices and funding of perpetual futures on Hyperliquid, read only"
 license = "Apache-2.0"
 requires-python = ">=3.12"
