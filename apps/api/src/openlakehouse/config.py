@@ -116,6 +116,8 @@ class Settings(BaseSettings):
     # Weather (ADR-0115): where the daily measurements come from. Another address serves the same format, for example a
     # mirror inside a closed network.
     weather_url: str = "https://www.ncei.noaa.gov/access/services/data/v1"
+    # The European Central Bank's exchange rates (ADR-0116), or a mirror of them.
+    rates_url: str = "https://data-api.ecb.europa.eu/service/data/EXR"
 
     # Platform backups (ADR-0024): archives are encrypted with OLH_BACKUP_KEY (32 random bytes, urlsafe base64),
     # written to backup_dir (default <data_dir>/backups, a dedicated volume) and the newest backup_retention kept.

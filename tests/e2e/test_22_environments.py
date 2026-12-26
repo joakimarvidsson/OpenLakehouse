@@ -11,7 +11,7 @@ from __future__ import annotations
 import pytest
 
 MARKETS = "slv_markets.ohlcv_daily"
-DEV_PARAMS = {"symbols": 3, "seed": 99, "start_date": "2024-02-01", "end_date": "2024-02-29"}
+DEV_PARAMS = {"symbols": 3, "start_date": "2024-02-01", "end_date": "2024-02-29"}
 
 
 def sql(api, q: str, environment: str = "prod", engine: str = "duckdb"):

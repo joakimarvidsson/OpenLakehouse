@@ -1,14 +1,15 @@
 name: live-data
 
-# Runs the weather pipeline against NOAA itself (ADR-0115) every week, so that a change of their format is noticed. The
-# other tests use measurements that were recorded once. Not a gate for changes: NOAA can be down.
+# Runs the weather pipeline against NOAA (ADR-0115) and the markets pipeline against the European Central Bank (ADR-0116)
+# every week, so that a change of a format is noticed. The other tests use data that was recorded once. Not a gate for
+# changes: a service can be down.
 
 on:
   schedule:
     - cron: "17 5 * * 1"
   workflow_dispatch:
   pull_request:
-    paths: [.github/workflows/live-data.yml, "domains/weather/**"]
+    paths: [.github/workflows/live-data.yml, "domains/weather/**", "domains/markets/**"]
 
 permissions:
   contents: read
@@ -18,7 +19,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  weather:
+  sources:
+    strategy:
+      fail-fast: false
+      matrix:
+        domain: [weather, markets]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -29,4 +34,4 @@ jobs:
         with:
           version: "0.11.32"
       - run: uv sync --frozen
-      - run: uv run pytest domains/weather/tests/live.py -q -s
+      - run: uv run pytest domains/${{ matrix.domain }}/tests/live.py -q -s

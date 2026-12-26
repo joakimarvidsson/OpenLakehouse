@@ -279,6 +279,12 @@ group: when your identity provider removes somebody, the access ends at once.
 To undo it, choose **Remove restriction**. Before downgrading to 1.6.0 or older, move restricted data elsewhere: those versions let
 everyone read it again.
 
+## Real exchange rates (ADR-0116)
+**Pipelines, Markets: Bronze → Silver → Gold** loads the last year of the European Central Bank's daily rates from `data-api.ecb.europa.eu`. For a daily
+schedule, use a time after 16:00 Central European Time on working days, with `days` = 14. Give `start_date` for more history, back to 1999-01-04.
+In a closed network, set `OLH_RATES_URL` to a mirror. When you upgrade from a version before 1.18, the first run removes the prices that those versions
+made up.
+
 ## Real weather data (ADR-0115)
 Start **Pipelines, Weather: Bronze → Silver → Gold**. The first run loads a year for 52 US cities from `www.ncei.noaa.gov` in under a minute. Then add a
 daily schedule with `days` = 30: NOAA is about ten days behind and corrects values later, and loading days again replaces them. For other

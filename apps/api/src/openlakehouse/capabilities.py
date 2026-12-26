@@ -288,6 +288,13 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real exchange rates (markets)",
+        "implemented",
+        "M5",
+        "markets_medallion: daily reference rates of the European Central Bank, features, symbols (ADR-0116)",
+    ),
+    _c(
+        "domains",
         "Real weather data with a location dimension",
         "implemented",
         "M9",

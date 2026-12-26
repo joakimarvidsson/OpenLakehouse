@@ -11,7 +11,7 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | 2 | Sign into the unified interface | ✅ | `tests/browser/test_ui.py::test_login_and_navigate` |
 | 3 | Create a project | ✅ | `tests/e2e/test_01_slice.py::test_create_project`, browser test |
 | 4 | Register a catalog and schema | ✅ | `test_register_schema` (namespace); dev/test catalogs next to prod created by bootstrap, namespaces per environment: `tests/e2e/test_22_environments.py::test_dev_only_table_and_namespace_creation` |
-| 5 | Ingest a synthetic stock-market dataset | ✅ | `test_run_medallion_pipeline` |
+| 5 | Ingest a market dataset (real exchange rates since ADR-0116) | ✅ | `test_run_medallion_pipeline` |
 | 6 | Commit raw data into Bronze Iceberg tables | ✅ | `test_bronze_silver_gold_tables_exist` |
 | 7 | Clean and transform into Silver | ✅ | `test_silver_is_clean` |
 | 8 | Generate reusable Gold features | ✅ | `test_bronze_silver_gold_tables_exist`, `domains/markets/tests/test_features_sql.py` |
@@ -64,7 +64,7 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | Table-change triggers: a new snapshot of a watched table fires the schedule once (trigger `table`); the first check is a baseline; a run's own write to a watched table does not re-fire it; changes during an active run fire after it | ✅ | `tests/e2e/test_15_table_triggers.py`; `apps/api/tests/test_table_triggers.py` |
 | File-arrival triggers: each file uploaded to a watched landing folder after the baseline fires exactly one `ingest_file` run with `source` set to it, one at a time, oldest first; non-matching files and files present at the baseline fire nothing; manual run refused | ✅ | `tests/e2e/test_18_file_triggers.py`; `apps/api/tests/test_file_triggers.py` |
 | Declarative data contracts (Pandera) block bad Silver/Gold writes | ✅ | `apps/api/tests/test_quality.py`, `domains/markets/tests/test_rules.py`, `test_lineage_and_quality` |
-| Deterministic synthetic fixtures | ✅ | `domains/markets/tests/test_synthetic.py` |
+| Real market data: exchange rates of the European Central Bank through Bronze, Silver and Gold; the generated rows of earlier versions are removed; old schedules keep working (ADR-0116) | ✅ | `domains/markets/tests/test_rates.py`, `tests/e2e/test_01_slice.py`; weekly against the ECB itself: `live-data.yml` |
 | Ingestion connectors: Postgres table/query → Bronze (append, incremental watermark, merge on key) | ✅ | `tests/e2e/test_05_connectors.py::test_ingest_sql_*`, `packages/connectors/tests/test_connectors_sql.py` |
 | Ingestion connectors: REST API with page-number, cursor, Link-header and offset pagination; bearer auth | ✅ | `test_05_connectors.py::test_ingest_rest_*` (synthetic fixture API), `test_connectors_rest.py` |
 | Ingestion connectors: CSV/Parquet uploads to the landing zone, JSONL over HTTP, additive schema evolution with drift warning | ✅ | `test_05_connectors.py::test_ingest_files_from_landing_and_http`, `test_connectors_files.py` |

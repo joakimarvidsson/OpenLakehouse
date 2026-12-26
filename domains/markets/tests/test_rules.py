@@ -1,36 +1,40 @@
-import datetime as dt
+from pathlib import Path
 
 import duckdb
 import pandas as pd
 import pyarrow as pa
 from openlakehouse.quality import run_checks
-from openlakehouse_markets import synthetic
-from openlakehouse_markets.pipeline import FEATURES_SQL
+from openlakehouse_markets import source
+from openlakehouse_markets.pipeline import CLASSIFY_SQL, FEATURES_SQL, GOOD_SQL
 from openlakehouse_markets.rules import GOLD_FEATURES_CONTRACT, SILVER_CONTRACT
+
+RATES = Path(__file__).parents[3] / "infra/compose/fixtures/ecb_rates.csv"
 
 
 def clean_silver() -> pa.Table:
-    raw = synthetic.generate(6, dt.date(2024, 1, 1), dt.date(2024, 3, 29), seed=3, corrupt=False)  # noqa: F841 — read by name in the SQL
-    return duckdb.sql("""SELECT upper(symbol) AS symbol, CAST(date AS DATE) AS trade_date, open, high, low, close,
-                                volume, upper(currency) AS currency FROM raw""").to_arrow_table()
+    batch = pa.Table.from_pylist(source.parse(RATES.read_text()))
+    con = duckdb.connect()
+    con.register("batch", batch.append_column("_ingested_at", pa.array([0] * len(batch))))
+    con.execute(f"CREATE TABLE classified AS {CLASSIFY_SQL}")
+    return con.execute(GOOD_SQL.replace("_batch_id, _ingested_at", "0 AS n")).to_arrow_table().drop(["n"])
 
 
 def failures(schema, table) -> dict[str, int]:
     return {r.name: r.failures for r in run_checks(schema, table.to_pandas())[0] if r.failures}
 
 
-def test_clean_synthetic_silver_satisfies_contract():
+def test_real_rates_satisfy_contract():
     assert failures(SILVER_CONTRACT, clean_silver()) == {}
 
 
 def test_silver_contract_catches_bad_rows():
     df = clean_silver().to_pandas()
-    df.loc[0, "high"] = df.loc[0, "low"] - 1
+    df.loc[0, "symbol"] = "EURXYZ"
     df.loc[1, "currency"] = "XXX"
     df = pd.concat([df, df.iloc[[2]]], ignore_index=True)
     f = failures(SILVER_CONTRACT, pa.Table.from_pandas(df, preserve_index=False))
-    assert f["high >= low"] >= 1
-    assert f["currency: isin(allowed_values=['USD', 'EUR', 'GBP', 'SEK', 'JPY'])"] == 1
+    assert f["symbol is EUR and the currency"] == 2
+    assert next(n for k, n in f.items() if k.startswith("currency: isin")) == 1
     assert f["unique (symbol, trade_date)"] == 2
 
 

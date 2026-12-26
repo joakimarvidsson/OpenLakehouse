@@ -22,7 +22,7 @@ from .test_02_security import REALM, _token
 
 FULL = os.environ.get("OLH_E2E_PROFILE", "lite") == "full"
 GOLD = "lakehouse.gld_markets.fct_daily_features"
-PARAMS = {"symbols": 12, "seed": 7, "start_date": "2024-01-01", "end_date": "2024-03-31"}
+PARAMS = {"symbols": 12, "start_date": "2024-01-01", "end_date": "2024-03-31"}
 INJECTIONS = ["AAA' OR '1'='1", "x'; DROP TABLE lakehouse.gld_markets.fct_daily_features; --", "$symbol"]
 
 
@@ -73,9 +73,13 @@ def test_template_refresh_matches_direct_sql(users, board):
     assert results[by_title(board, "Rows")["id"]]["rows"] == [[direct[0]]]
     assert results[by_title(board, "Symbols")["id"]]["rows"] == [[direct[1]]]
     assert results[by_title(board, "Trading days")["id"]]["rows"] == [[direct[2]]]
-    line = results[by_title(board, "Close price by symbol")["id"]]
-    assert line["row_count"] == direct[0] and [c["name"] for c in line["columns"]] == ["trade_date", "symbol", "close"]
-    hist = results[by_title(board, "Cross-sectional daily return distribution (0.5% buckets)")["id"]]
+    line = results[by_title(board, "Price of the euro in the most traded currencies since the first day (%)")["id"]]
+    assert line["row_count"] == 8 * direct[2] and [c["name"] for c in line["columns"]] == [
+        "trade_date",
+        "symbol",
+        "change_pct",
+    ]
+    hist = results[by_title(board, "Daily returns of all symbols (0.5% buckets)")["id"]]
     observations = sum(r[1] for r in hist["rows"])
     assert observations == sql(eng, f"SELECT count(*) FROM {GOLD} WHERE ret_1d IS NOT NULL")[0][0]
     vol = results[by_title(board, "Volatility by symbol")["id"]]

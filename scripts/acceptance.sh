@@ -56,8 +56,10 @@ OLH_MAINTENANCE_ORPHAN_MIN_AGE_S=10
 OLH_ASSISTANT_URL=http://olh-fake-model:8000/v1
 OLH_ASSISTANT_MODEL=fake-model
 OLH_ASSISTANT_OCR_MODEL=fake-ocr
-# Weather (ADR-0115): real measurements that were recorded once, so that the suite does not depend on NOAA being up.
+# Weather (ADR-0115) and exchange rates (ADR-0116): real data that was recorded once, so that the suite does not depend
+# on NOAA and the European Central Bank being up.
 OLH_WEATHER_URL=http://synthetic-api:8000/noaa
+OLH_RATES_URL=http://synthetic-api:8000/ecb
 # MCP write tools (ADR-0052): agents may request changes that the user approves; tested by tests/e2e/test_13_mcp.py.
 OLH_MCP_WRITE_TOOLS=true
 # Single sign-on (ADR-0032) against the Keycloak test realm that scripts/test-e2e.sh starts (fixture credentials).
@@ -87,9 +89,10 @@ fi
 
 log "browser"
 set -a; source "$OLH_ENV_FILE"; set +a
-# The scripted assistant model (ADR-0030) for the SQL editor's Ask panel; removed right after.
+# The scripted assistant model (ADR-0030) for the SQL editor's Ask panel, and the recorded rates for the
+# pipeline runs; removed right after.
 FAKE_MODEL=(docker compose -p "$OLH_NETWORK-fixtures" -f infra/compose/docker-compose.test.yml)
-"${FAKE_MODEL[@]}" up -d --wait --wait-timeout 120 fake-model >/dev/null
+"${FAKE_MODEL[@]}" up -d --wait --wait-timeout 120 fake-model synthetic-api >/dev/null
 OLH_UI_URL="https://127.0.0.1:$OLH_WEB_TLS_PORT" OLH_UI_CA="$ROOT/.tls/$OLH_PROJECT/ca.crt" \
   uv run pytest tests/browser -v --junitxml="$REPORTS/acc-browser-junit.xml"
 "${FAKE_MODEL[@]}" down --remove-orphans >/dev/null 2>&1 || true

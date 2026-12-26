@@ -11,7 +11,7 @@ from __future__ import annotations
 import pytest
 
 GOLD = "lakehouse.gld_markets.fct_daily_features"
-PARAMS = {"symbols": 12, "seed": 7, "start_date": "2024-01-01", "end_date": "2024-03-31"}
+PARAMS = {"symbols": 12, "start_date": "2024-01-01", "end_date": "2024-03-31"}
 
 
 def sql(api, q: str) -> list[list]:

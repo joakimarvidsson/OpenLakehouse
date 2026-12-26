@@ -6,9 +6,9 @@ import os
 import time
 
 PIPELINE = "markets_medallion"
-GOOD = {"symbols": 12, "seed": 7}
+GOOD = {"symbols": 12, "seed": 7}  # seed: a parameter of earlier versions, which stored schedules may still send
 # end before start → the Bronze step rejects the window before writing anything.
-BAD = {"start_date": "2024-02-01", "end_date": "2024-01-01", "symbols": 3, "seed": 1}
+BAD = {"start_date": "2024-02-01", "end_date": "2024-01-01", "symbols": 3}
 
 
 def wait_for(fn, timeout: float, what: str, interval: float = 2):
@@ -167,7 +167,7 @@ def test_backfill_runs_windows_in_order(users):
 def test_backfill_rejects_bad_requests(users):
     eng = users["engineer"]
     base = {"pipeline": PIPELINE, "start": "2024-01-01", "end": "2024-01-31"}
-    assert eng.c.post("/backfills", json={**base, "start_param": "seed"}).status_code == 422
+    assert eng.c.post("/backfills", json={**base, "start_param": "symbols"}).status_code == 422
     assert eng.c.post("/backfills", json={**base, "end": "2023-01-01"}).status_code == 422
     assert eng.c.post("/backfills", json={**base, "params": {"start_date": "2024-01-01"}}).status_code == 422
     assert (

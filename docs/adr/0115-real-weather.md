@@ -34,6 +34,6 @@ growing, be messy enough to need a Silver layer, and have real places.
 ## Consequences
 - The pipeline needs access to `www.ncei.noaa.gov`. `OLH_WEATHER_URL` names a mirror in a closed network. Without it, a run fails with the reason and
   nothing changes.
-- Generated market prices and Numerai rows are still there. They are replaced or removed next.
+- The generated market prices are replaced by real exchange rates in ADR-0116.
 - **Rollback:** delete the schemas `brz_weather`, `slv_weather` and `gld_weather`, or go back to an earlier snapshot of a table. Reverting the change
   removes the pipeline and leaves the tables.

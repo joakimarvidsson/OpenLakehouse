@@ -143,6 +143,10 @@ def train(ctx: StepContext) -> StepOutcome:
     features = select_feature_columns(
         types, target=target, exclude=[time_col, entity_col], requested=_columns_param(p.get("features")) or None
     )
+    if not p.get("features"):  # a column without any value teaches nothing, and some model families refuse it
+        features = [c for c in features if arrow[c].null_count < arrow.num_rows]
+        if not features:
+            raise ValueError("no feature column has a value")
     df = _frame(arrow, time_col, entity_col)
     labelled = df[df[target].notna()]
     if not ctx.quality(table, "rows with a label", len(labelled) > 0, len(labelled), "> 0"):

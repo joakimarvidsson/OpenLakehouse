@@ -159,7 +159,8 @@ Done (ADR-0071): failed runs explained without asking. Tests: `test_failures.py`
 Done (ADR-0072): failing pipelines in one list. Tests: `test_failing_pipelines.py`, `FailingPipelines.test.tsx`.
 Done (ADR-0073): fixes for failed SQL models. Tests: `test_agent_models.py`, `RunDetail.test.tsx`.
 Done (ADR-0096): the assistant suggests metrics for a table. Tests: `test_metric_defs.py`, `Metrics.test.tsx`, e2e `test_17`.
-Next: real data instead of generated market prices and Numerai rows.
+Next: Numerai data that each installation downloads itself, instead of generated rows.
+Done (ADR-0116): real exchange rates instead of generated market prices. Tests: `domains/markets/tests`, e2e `test_01`, weekly `live-data.yml`.
 Done (ADR-0115): real daily weather with a location dimension in Gold. Tests: `domains/weather/tests`, e2e `test_32`, weekly `live-data.yml`.
 Done (ADR-0114): share a restricted schema with a group. Tests: `test_schema_group_shares.py`, `RestrictedSchemas.test.tsx`, e2e `test_25`.
 Done (ADR-0113): checked answers. Tests: `test_checked_queries.py`, `CheckedAnswer.test.tsx`, e2e `test_17`.

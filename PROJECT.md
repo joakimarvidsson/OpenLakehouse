@@ -15,7 +15,7 @@ pipelines, ML lifecycle, governance and an AI/MCP layer, delivered as one unifie
 
 ## Scope
 Domain-agnostic core. Financial research (Numerai Classic/Signals/Crypto, markets) ships as
-plugins under `domains/` using synthetic fixtures for public tests. No real-money actions,
+plugins under `domains/`, on openly licensed real data where there is any (ADR-0115, ADR-0116). No real-money actions,
 ever, without explicit configuration (see `ACCEPTANCE.md` → financial safety).
 
 ## Primary target

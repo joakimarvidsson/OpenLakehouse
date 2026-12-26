@@ -18,8 +18,8 @@ pytestmark = pytest.mark.skipif(os.environ.get("OLH_E2E_PROFILE") != "full", rea
 DAGSTER = os.environ.get("OLH_E2E_DAGSTER", "http://dagster-webserver:3000")
 MARQUEZ = os.environ.get("OLH_E2E_MARQUEZ", "http://marquez:5000")
 PIPELINE = "markets_medallion"
-GOOD = {"symbols": 12, "seed": 7, "start_date": "2024-01-01", "end_date": "2024-02-29"}
-BAD = {"start_date": "2024-02-01", "end_date": "2024-01-01", "symbols": 3, "seed": 1}
+GOOD = {"symbols": 12, "start_date": "2024-01-01", "end_date": "2024-02-29"}
+BAD = {"start_date": "2024-02-01", "end_date": "2024-01-01", "symbols": 3}
 DS_NS = "polaris://lakehouse"
 
 

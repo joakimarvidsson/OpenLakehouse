@@ -487,6 +487,7 @@ def fire_due_refreshes(now: datetime | None = None) -> list[str]:
 # ------------------------------------------------------------------ templates
 
 _MARKETS_FILTER = "trade_date BETWEEN $start_date AND $end_date AND ($symbol = '' OR symbol = $symbol)"
+_MOST_TRADED = "'EURUSD', 'EURJPY', 'EURGBP', 'EURCNY', 'EURCHF', 'EURAUD', 'EURCAD', 'EURHKD'"  # one colour each
 _FEATURES = "lakehouse.gld_markets.fct_daily_features"
 
 _WEATHER = (
@@ -556,8 +557,8 @@ TEMPLATES: dict[str, dict[str, Any]] = {
     },
     "markets-overview": {
         "title": "Markets overview",
-        "description": "KPIs, close prices by symbol, the cross-sectional distribution of daily returns and a "
-        "volatility table from the Gold markets features (needs the markets_medallion pipeline).",
+        "description": "How the euro moved against other currencies, from the real daily rates of the European Central "
+        "Bank: changes, daily returns and volatility (needs the markets_medallion pipeline).",
         "parameters": [
             {"name": "start_date", "type": "date", "label": "From", "default": "2000-01-01"},
             {"name": "end_date", "type": "date", "label": "To", "default": "2099-12-31"},
@@ -589,14 +590,16 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "position": {"x": 9, "y": 0, "w": 3, "h": 2},
             },
             {
-                "title": "Close price by symbol",
-                "sql": f"SELECT trade_date, symbol, close FROM {_FEATURES} WHERE {_MARKETS_FILTER} "
+                "title": "Price of the euro in the most traded currencies since the first day (%)",
+                "sql": "SELECT trade_date, symbol, round(100 * (close / first_value(close) OVER "
+                f"(PARTITION BY symbol ORDER BY trade_date) - 1), 2) AS change_pct "
+                f"FROM {_FEATURES} WHERE {_MARKETS_FILTER} AND ($symbol <> '' OR symbol IN ({_MOST_TRADED})) "
                 "ORDER BY trade_date, symbol",
-                "chart": {"type": "line", "x": "trade_date", "y": ["close"], "series": "symbol"},
+                "chart": {"type": "line", "x": "trade_date", "y": ["change_pct"], "series": "symbol"},
                 "position": {"x": 0, "y": 2, "w": 12, "h": 5},
             },
             {
-                "title": "Cross-sectional daily return distribution (0.5% buckets)",
+                "title": "Daily returns of all symbols (0.5% buckets)",
                 "sql": "SELECT round(floor(ret_1d * 200) / 2, 1) AS ret_1d_bucket_pct, count(*) AS observations "
                 f"FROM {_FEATURES} WHERE ret_1d IS NOT NULL AND {_MARKETS_FILTER} GROUP BY 1 ORDER BY 1",
                 "chart": {"type": "bar", "x": "ret_1d_bucket_pct", "y": ["observations"]},

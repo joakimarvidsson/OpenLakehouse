@@ -29,7 +29,7 @@ TEMPLATES = [
     {
         "name": "markets-research",
         "title": "Markets research",
-        "description": "Synthetic OHLCV medallion pipeline with Gold features (markets_medallion).",
+        "description": "Daily exchange rates of the European Central Bank, with Gold features (markets_medallion).",
     },
     {
         "name": "weather",

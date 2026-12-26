@@ -153,6 +153,12 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - Whether any Superset or JupyterHub extension we would add pulls in GPL code.
 - The exact ELv2 scope of the remaining dbt Fusion components after dbt Core v2 (Apache-2.0) shipped.
 
+### Exchange rates (2026-12-26, ADR-0116)
+- Euro foreign exchange reference rates, European Central Bank. The pipeline downloads them; 1,890 rows are in the repository for tests
+  (`infra/compose/fixtures/ecb_rates.csv`, five of the columns, values unchanged).
+- The ECB allows free reuse of its statistics when it is named as the source, and changes to the figures are said
+  ([copyright notice](https://www.ecb.europa.eu/services/using-our-site/disclaimer/html/index.en.html)). The table comments do both.
+
 ### Weather data (2026-12-26, ADR-0115)
 - GHCN-Daily, NOAA National Centers for Environmental Information. The pipeline downloads it; 160 rows are in the repository for tests
   (`infra/compose/fixtures/noaa_daily.csv`).
