@@ -16,9 +16,10 @@ import pytest
 from openlakehouse.config import get_settings
 from openlakehouse.pipelines.base import DataQualityError
 from openlakehouse.pipelines.execution import discover_pipelines
+from openlakehouse.pipelines.us_states import STATES
 from openlakehouse_weather import pipeline as mod
 from openlakehouse_weather import source
-from openlakehouse_weather.places import CITIES, STATES
+from openlakehouse_weather.places import CITIES
 from pyiceberg.catalog.sql import SqlCatalog
 
 RECORDED = (Path(__file__).parents[3] / "infra/compose/fixtures/noaa_daily.csv").read_text()

@@ -143,6 +143,8 @@ Domain plugins (`domains/*`) register pipelines via the `openlakehouse.pipelines
 
 - `domains/weather` (ADR-0115): real daily weather of US cities from NOAA (`brz_weather` → `slv_weather` with values set aside → the star schema
   `gld_weather.dim_location` and `gld_weather.fct_daily_weather`).
+- `domains/filings` (ADR-0117): real yearly figures of US listed companies from the SEC (`brz_filings` → `slv_filings` with figures set aside → the
+  star schema `gld_filings.dim_company` and `gld_filings.fct_company_year`).
 - `domains/numerai` (ADR-0023): Numerai Classic medallion on synthetic Numerai-shaped rows (`brz_numerai` → `slv_numerai`
   with quarantine → `gld_numerai.fct_tournament_features` with per-era rank features). Training and batch scoring reuse
   `train_tabular` and `batch_inference`. `numerai_submit` is refused on every path: submissions are disabled by default

@@ -36,6 +36,11 @@ TEMPLATES = [
         "title": "Weather",
         "description": "Real daily weather of 52 US cities from NOAA, with a location dimension (weather_medallion).",
     },
+    {
+        "name": "companies",
+        "title": "Companies",
+        "description": "Yearly figures of US listed companies from their filings with the SEC (filings_medallion).",
+    },
 ]
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.-]{0,127}$")
 

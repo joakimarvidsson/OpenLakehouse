@@ -56,10 +56,12 @@ OLH_MAINTENANCE_ORPHAN_MIN_AGE_S=10
 OLH_ASSISTANT_URL=http://olh-fake-model:8000/v1
 OLH_ASSISTANT_MODEL=fake-model
 OLH_ASSISTANT_OCR_MODEL=fake-ocr
-# Weather (ADR-0115) and exchange rates (ADR-0116): real data that was recorded once, so that the suite does not depend
-# on NOAA and the European Central Bank being up.
+# Weather (ADR-0115), exchange rates (ADR-0116) and company filings (ADR-0117): real data that was recorded once, so that the suite does not depend
+# on NOAA, the European Central Bank and the SEC being up.
 OLH_WEATHER_URL=http://synthetic-api:8000/noaa
 OLH_RATES_URL=http://synthetic-api:8000/ecb
+OLH_SEC_URL=http://synthetic-api:8000/sec
+OLH_SEC_CONTACT="Acceptance run test@example.com"
 # MCP write tools (ADR-0052): agents may request changes that the user approves; tested by tests/e2e/test_13_mcp.py.
 OLH_MCP_WRITE_TOOLS=true
 # Single sign-on (ADR-0032) against the Keycloak test realm that scripts/test-e2e.sh starts (fixture credentials).

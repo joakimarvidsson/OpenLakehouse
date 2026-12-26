@@ -1,7 +1,7 @@
 name: live-data
 
-# Runs the weather pipeline against NOAA (ADR-0115) and the markets pipeline against the European Central Bank (ADR-0116)
-# every week, so that a change of a format is noticed. The other tests use data that was recorded once. Not a gate for
+# Runs the weather pipeline against NOAA (ADR-0115), the markets pipeline against the European Central Bank (ADR-0116) and
+# the filings pipeline against the SEC (ADR-0117) every week, so that a change of a format is noticed. The other tests use data that was recorded once. Not a gate for
 # changes: a service can be down.
 
 on:
@@ -9,7 +9,7 @@ on:
     - cron: "17 5 * * 1"
   workflow_dispatch:
   pull_request:
-    paths: [.github/workflows/live-data.yml, "domains/weather/**", "domains/markets/**"]
+    paths: [.github/workflows/live-data.yml, "domains/weather/**", "domains/markets/**", "domains/filings/**"]
 
 permissions:
   contents: read
@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        domain: [weather, markets]
+        domain: [weather, markets, filings]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -34,4 +34,13 @@ jobs:
         with:
           version: "0.11.32"
       - run: uv sync --frozen
-      - run: uv run pytest domains/${{ matrix.domain }}/tests/live.py -q -s
+      # The SEC wants to know who asks, so its run needs a name and an e-mail address. It is a secret, because logs are public.
+      - env:
+          DOMAIN: ${{ matrix.domain }}
+          OLH_SEC_CONTACT: ${{ matrix.domain == 'filings' && secrets.SEC_CONTACT || '' }}
+        run: |
+          if [ "$DOMAIN" = filings ] && [ -z "$OLH_SEC_CONTACT" ]; then
+            echo "::notice::The repository secret SEC_CONTACT is not set, so the SEC is not asked."
+            exit 0
+          fi
+          uv run pytest "domains/$DOMAIN/tests/live.py" -q -s

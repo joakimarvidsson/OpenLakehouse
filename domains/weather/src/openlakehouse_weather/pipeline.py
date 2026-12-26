@@ -24,6 +24,7 @@ import pyarrow.compute as pc
 from openlakehouse.config import get_settings
 from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_table, set_properties
 from openlakehouse.pipelines.base import DataQualityError, Param, Pipeline, Step, StepContext, StepOutcome
+from openlakehouse.pipelines.us_states import STATES
 from openlakehouse.quality import validate
 from pyiceberg.expressions import And, GreaterThanOrEqual, LessThanOrEqual
 from pyiceberg.partitioning import PartitionField, PartitionSpec
@@ -32,7 +33,7 @@ from pyiceberg.transforms import YearTransform
 from pyiceberg.types import BooleanType, DateType, DoubleType, LongType, NestedField, StringType, TimestamptzType
 
 from . import source
-from .places import CITIES, STATES
+from .places import CITIES
 from .rules import LOCATION_CONTRACT, SILVER_CONTRACT
 from .transforms import LOCATION_SQL, ROW_REJECTS_SQL, ROWS_SQL, STATIONS_SQL, WEATHER_SQL, silver_sql, values_sql
 
