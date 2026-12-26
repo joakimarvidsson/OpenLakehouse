@@ -20,6 +20,7 @@ from pyiceberg.catalog.sql import SqlCatalog
 with zipfile.ZipFile(Path(__file__).parents[3] / "infra/compose/fixtures/us_debt.zip") as z:
     RECORDS = {n.removesuffix(".json"): json.loads(z.read(n)) for n in z.namelist()}
 DAY, MONTH, RATE, INTEREST = "debt_to_penny", "mspd_table_1", "avg_interest_rates", "interest_expense"
+AUCTION, RECENT = "auctions_query", "auctioned"
 ACCRUED = "ACCRUED INTEREST EXPENSE"
 FACTS = "SELECT * FROM lakehouse.gld_debt.fct_security_month ORDER BY ALL"
 
@@ -56,13 +57,16 @@ class Ctx:
 @pytest.fixture
 def run(tmp_path, monkeypatch):
     cat = SqlCatalog("t", uri=f"sqlite:///{tmp_path}/c.db", warehouse=f"file://{tmp_path}/wh")
-    fetch = source.fetch
+    fetch, fetch_recent = source.fetch, source.fetch_recent
 
     def go(records=RECORDS, from_year=2024):
         asked = []
 
         def answer(r: httpx.Request) -> httpx.Response:
             q = r.url.params
+            if r.url.path.endswith("/securities/auctioned"):
+                assert (q["format"], q["days"]) == ("json", "90")
+                return httpx.Response(200, json=records[RECENT])
             name, since, page, size = (
                 r.url.path.rsplit("/", 1)[1],
                 q["filter"].removeprefix("record_date:gte:"),
@@ -77,7 +81,9 @@ def run(tmp_path, monkeypatch):
                 200, json={"data": hit[(page - 1) * size : page * size], "meta": {"total-pages": pages}}
             )
 
-        monkeypatch.setattr(source, "fetch", lambda url, first: fetch(url, first, httpx.MockTransport(answer), 0))
+        service = httpx.MockTransport(answer)
+        monkeypatch.setattr(source, "fetch", lambda url, first: fetch(url, first, service, 0))
+        monkeypatch.setattr(source, "fetch_recent", lambda url: fetch_recent(url, service, 0))
         ctx = Ctx(cat, {"from_year": from_year})
         ctx.out = [s.fn(ctx) for s in mod.pipeline.steps]
         ctx.asked = asked
@@ -136,7 +142,7 @@ def test_later_runs_ask_for_two_years_and_corrections_count(run):
     first = run()
     where = {"record_date": "2026-11-30", "security_desc": "Treasury Bills"}
     ctx = run(edited(RATE, where, {"avg_interest_rate_amt": "4.2"}), from_year=None)
-    assert ctx.asked == [f"{n} 2025-01-01 1" for n in (DAY, MONTH, RATE, INTEREST)]
+    assert ctx.asked == [f"{n} 2025-01-01 1" for n in (DAY, MONTH, RATE, INTEREST, AUCTION)]
     assert ctx.rows(
         "SELECT avg_rate_pct FROM lakehouse.gld_debt.fct_security_month "
         "WHERE security_key = 'bills' AND month_end = '2026-11-30'"
@@ -210,7 +216,10 @@ def test_an_installation_without_the_interest_gets_all_of_it(run):
     for table in (mod.INTEREST, mod.FACT_INTEREST):  # as an installation from before ADR-0131 is
         run.catalog.drop_table(table)
     ctx = run(from_year=None)
-    assert ctx.asked == [f"{n} 2025-01-01 1" for n in (DAY, MONTH, RATE)] + [f"{INTEREST} 1993-01-01 1"]
+    assert ctx.asked == [
+        f"{n} {year}-01-01 1"
+        for n, year in ((DAY, 2025), (MONTH, 2025), (RATE, 2025), (INTEREST, 1993), (AUCTION, 2025))
+    ]
     assert ctx.rows("SELECT count(*) FROM lakehouse.gld_debt.fct_interest_month") == [(35,)]
 
 
@@ -257,6 +266,87 @@ def test_an_unknown_format_is_an_error():
             source.parse(text, "day")
     with pytest.raises(source.SourceError, match="without the columns debt_held_public_amt"):
         source.parse('{"data": [{"record_date": "2026-12-23"}], "meta": {"total-pages": 1}}', "day")
+
+
+def test_auctions_say_what_was_sold_and_to_whom(run):  # ADR-0147
+    ctx = run()
+    # Against the Treasury's announcement of results of October 15, 2026, which Fiscal Data has ...
+    assert ctx.rows(
+        "SELECT security_key, term, is_reopening, yield_pct, bid_to_cover, round(sold_usd / 1e9, 1), "
+        "indirect_share_pct, round(indirect_share_pct + direct_share_pct + dealers_share_pct, 1) "
+        "FROM lakehouse.gld_debt.fct_auction WHERE cusip = '912797WF0' AND auction_date = '2026-10-15'"
+    ) == [("bills", "8-Week", True, 4.132, 2.26, 112.1, 46.93, 100.0)]
+    # ... and of December 24, 2026, which only TreasuryDirect has yet.
+    assert ctx.rows(
+        "SELECT security_key, term, yield_pct, bid_to_cover, round(sold_usd / 1e9, 1), indirect_share_pct "
+        "FROM lakehouse.gld_debt.fct_auction WHERE cusip = '912797WR4' AND auction_date = '2026-12-24'"
+    ) == [("bills", "4-Week", 4.237, 2.89, 96.9, 67.38)]
+    assert ctx.checks["no three weeks without an auction"]
+    facts, joined = ctx.rows(
+        "SELECT count(*) FROM lakehouse.gld_debt.fct_auction UNION ALL SELECT count(*) FROM "
+        "lakehouse.gld_debt.fct_auction JOIN lakehouse.gld_debt.dim_security USING (security_key)"
+    )
+    assert facts == joined and facts[0] > 1200
+
+
+def test_an_auction_is_compared_with_those_before_of_its_kind_and_term(run):
+    rows = run().rows(
+        "SELECT yield_pct, yield_change_pct, bid_to_cover, bid_to_cover_before FROM lakehouse.gld_debt.fct_auction "
+        "WHERE security_key = 'notes' AND term = '10-Year' ORDER BY auction_date"
+    )
+    assert len(rows) > 30 and rows[0][1] is None and rows[0][3] is None
+    assert rows[7][1] == round(rows[7][0] - rows[6][0], 3)
+    assert rows[7][3] == pytest.approx(sum(r[2] for r in rows[1:7]) / 6, abs=0.006)
+
+
+def test_both_services_have_the_same_auctions(run):
+    """The Treasury runs both, and an auction that both have must not count twice."""
+    ctx = run()
+    recent = {(r["cusip"], r["auction_date"]): r for r in source.parse_recent(json.dumps(RECORDS[RECENT]))}
+    old = {(r["cusip"], r["auction_date"]): r for r in RECORDS[AUCTION] if r["total_accepted"] != "null"}
+    both = recent.keys() & old.keys()
+    assert len(both) > 10
+    for column in source.DATASETS["auction"][1]:
+        for key in both:
+            a, b = recent[key][column], old[key][column]
+            if column != "floating_rate" and "null" not in (a, b):
+                assert a == b or float(a) == float(b), (key, column)
+    assert ctx.rows("SELECT count(*) FROM lakehouse.gld_debt.fct_auction") == [(len(recent.keys() | old.keys()),)]
+
+
+def test_auctions_go_on_when_one_service_is_behind(run):
+    ctx = run({**RECORDS, AUCTION: []})
+    assert ctx.rows("SELECT count(*) FROM lakehouse.gld_debt.fct_auction") == [(len(RECORDS[RECENT]),)]
+    ctx = run({**RECORDS, AUCTION: [r for r in RECORDS[AUCTION] if r["auction_date"] < "2024-07-01"]})
+    assert not ctx.checks["no three weeks without an auction"]  # a warning, and the rest is there
+
+
+@pytest.mark.parametrize(
+    "new, reason",
+    [
+        ({"total_accepted": "x"}, "not a number"),
+        ({"total_accepted": "999999999999999"}, "impossible amount"),
+        ({"high_investment_rate": "41.32"}, "impossible rate"),
+        ({"maturity_date": "soon"}, "unreadable date"),
+        ({"security_type": "Coin"}, "unknown security"),
+        ({"direct_bidder_accepted": "1"}, "the parts are not the total"),
+    ],
+)
+def test_bad_auctions_are_set_aside(run, new, reason):
+    where = {"cusip": "912797WF0", "auction_date": "2026-10-15"}
+    records = {**edited(AUCTION, where, new), RECENT: [r for r in RECORDS[RECENT] if r["cusip"] != "912797WF0"]}
+    ctx = run(records)
+    assert ctx.rows("SELECT dataset, reason FROM lakehouse.slv_debt.rejects") == [("auction", reason)]
+
+
+def test_an_unknown_answer_about_auctions_is_an_error():
+    for text in ("<html>maintenance</html>", '{"error": "no"}', "[1]"):
+        with pytest.raises(source.SourceError, match="is not its list of auctions"):
+            source.parse_recent(text)
+    with pytest.raises(source.SourceError, match="without bidToCoverRatio"):
+        source.parse_recent(
+            json.dumps([{k: v for k, v in r.items() if k != "bidToCoverRatio"} for r in RECORDS[RECENT]])
+        )
 
 
 def test_parameters():

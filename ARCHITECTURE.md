@@ -152,7 +152,7 @@ Domain plugins (`domains/*`) register pipelines via the `openlakehouse.pipelines
 - `domains/countries` (ADR-0125): yearly figures of every country from the World Bank (`brz_countries` with every edition → `slv_countries` → the location dimension
   `gld_countries.dim_country`, `gld_countries.dim_indicator` and two fact tables).
 - `domains/debt` (ADR-0127): the US national debt from the US Treasury (`brz_debt` → `slv_debt` → `gld_debt.dim_security`, `gld_debt.fct_debt_day` and
-  `gld_debt.fct_security_month`; the interest by month in `gld_debt.fct_interest_month`, ADR-0131).
+  `gld_debt.fct_security_month`; the interest by month in `gld_debt.fct_interest_month`, ADR-0131; every auction in `gld_debt.fct_auction`, ADR-0147).
 - `domains/europe` (ADR-0132): monthly figures of European economies from Eurostat (`brz_europe` → `slv_europe` → `gld_europe.dim_country`, `gld_europe.dim_indicator`,
   `gld_europe.fct_indicator_month` and `gld_europe.fct_country_month`).
 - `domains/electricity` (ADR-0135): electricity of every country by source from Ember (`brz_electricity` → `slv_electricity` → `gld_electricity.dim_country`,

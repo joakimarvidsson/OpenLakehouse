@@ -134,6 +134,8 @@ class Settings(BaseSettings):
     world_bank_url: str = "https://api.worldbank.org/v2"
     # What the US government owes, from the US Treasury (ADR-0127). The pipeline adds the name of each table.
     debt_url: str = "https://api.fiscaldata.treasury.gov/services/api/fiscal_service"
+    # The newest auctions of US debt (ADR-0147).
+    treasury_direct_url: str = "https://www.treasurydirect.gov/TA_WS"
     # Monthly figures of European economies from Eurostat (ADR-0132). The pipeline adds the name of each table.
     eurostat_url: str = "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data"
     # Electricity of every country by source from Ember (ADR-0135). The pipeline adds the names of the two files.

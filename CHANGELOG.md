@@ -16,6 +16,12 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   debt, American stocks and bonds, and what Americans hold of theirs, by month since 2020, from the US Treasury. Gold has the location dimension
   `gld_foreign_holdings.dim_country`, shares and changes in a year in `fct_country_month`, and central banks next to private investors in `fct_sector_month`. A dashboard shows
   them on maps. It needs access to `ticdata.treasury.gov`.
+- **Auctions of US government debt** (ADR-0147). The pipeline **US national debt** also loads every auction since 1993 into `gld_debt.fct_auction`: yield, demand and the kinds of
+  buyers, next to the auctions before. The dashboard **US national debt** shows them; make it again from its template to get them. An installation with this pipeline gets the
+  auctions with its next run, which also needs access to `www.treasurydirect.gov`.
+
+### Fixed
+- When two sources fit a question equally well, the assistant proposes the same one in every installation. Before, it depended on the order in which Python found the plugins.
 
 ## [1.26.0] - 2026-12-26
 

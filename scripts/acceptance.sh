@@ -67,6 +67,7 @@ OLH_WORLD_BANK_URL=http://synthetic-api:8000/wdi
 OLH_TREASURY_URL=http://synthetic-api:8000/treasury
 OLH_EURO_YIELDS_URL=http://synthetic-api:8000/ecb-yields
 OLH_DEBT_URL=http://synthetic-api:8000/debt
+OLH_TREASURY_DIRECT_URL=http://synthetic-api:8000/treasurydirect
 OLH_EUROSTAT_URL=http://synthetic-api:8000/eurostat
 OLH_ELECTRICITY_URL=http://synthetic-api:8000/ember
 OLH_BIS_URL=http://synthetic-api:8000/bis

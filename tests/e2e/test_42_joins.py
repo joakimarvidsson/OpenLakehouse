@@ -69,6 +69,7 @@ def test_every_join_finds_its_rows(users, loaded):
         ("gld_us_banks.dim_bank", "gld_us_banks.dim_state"),
         ("gld_house_prices.fct_place_quarter", "gld_house_prices.dim_place"),
         ("gld_house_prices.dim_place", "gld_us_banks.dim_state"),
+        ("gld_debt.fct_auction", "gld_debt.dim_security"),
         ("gld_foreign_holdings.fct_country_month", "gld_foreign_holdings.dim_country"),
         ("gld_foreign_holdings.dim_country", "gld_countries.dim_country"),
     } <= checked
