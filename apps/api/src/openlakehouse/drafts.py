@@ -403,7 +403,7 @@ def check_metric(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
     name = re.sub(r"\W+", "_", str(args.get("name") or "").strip().lower()).strip("_")
     if not name:
         raise ValueError("name is required, for example net_revenue")
-    fields = ("description", "table", "expression", "filter", "time_column", "dimensions", "unit")
+    fields = ("description", "table", "expression", "filter", "time_column", "dimensions", "lookups", "unit")
     given = {k: args[k] for k in fields if args.get(k) is not None}
     if "table" in given:
         given["table"] = str(given["table"]).removeprefix("lakehouse.")

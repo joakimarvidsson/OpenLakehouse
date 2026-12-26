@@ -23,7 +23,7 @@ import { Card, EmptyState, PageHeader, QueryView, StatusChip } from "../componen
 import { hasRole, useUser } from "../lib/auth";
 import { suggestChart } from "../lib/charts";
 import { fmtDate, fmtRelative } from "../lib/format";
-import { chartOf, GRAINS } from "../lib/metrics";
+import { chartOf, GRAINS, splitsOf } from "../lib/metrics";
 
 const CHART_TYPES: { id: ChartType; label: string }[] = [
   { id: "table", label: "Table" },
@@ -245,12 +245,12 @@ function WidgetEditor({ dashboard, onDone }: { dashboard: Dashboard; onDone: () 
               ))}
             </select>
           </label>
-          {metric && metric.dimensions.length > 0 && (
+          {metric && splitsOf(metric).length > 0 && (
             <label className="field">
               <span>Split by</span>
               <select value={d.by} onChange={(e) => setMetric({ by: e.target.value })} data-testid="widget-metric-by">
                 <option value="">Nothing</option>
-                {metric.dimensions.map((x) => (
+                {splitsOf(metric).map((x) => (
                   <option key={x}>{x}</option>
                 ))}
               </select>

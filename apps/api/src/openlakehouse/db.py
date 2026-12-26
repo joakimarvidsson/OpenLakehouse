@@ -664,6 +664,8 @@ class MetricDef(Base):
     filter: Mapped[str] = mapped_column(Text, default="")
     time_column: Mapped[str | None] = mapped_column(String(255), nullable=True)
     dimensions: Mapped[list[str]] = mapped_column(JSON, default=list)
+    # Tables with one row per key, whose columns the metric may also be split by (ADR-0103): [{table, on, key, columns}]
+    lookups: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, server_default="[]")
     unit: Mapped[str] = mapped_column(String(32), default="")
     created_by: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

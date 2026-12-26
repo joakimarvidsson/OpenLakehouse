@@ -64,6 +64,14 @@ const SCHEMA = {
         { name: "amount", type: "double" },
       ],
     },
+    {
+      namespace: "gld_sales",
+      table: "countries",
+      columns: [
+        { name: "code", type: "string" },
+        { name: "region", type: "string" },
+      ],
+    },
   ],
 };
 
@@ -108,6 +116,33 @@ describe("MetricForm", () => {
       method: "POST",
       body: { name: "revenue", table: "gld_sales.orders", expression: "amount", time_column: "day", dimensions: ["country"] },
     });
+  });
+
+  it("splits by columns of another table, and keeps them when the metric is changed", async () => {
+    const lookups = [{ table: "gld_sales.countries", on: "country", key: "code", columns: ["region"] }];
+    const calls = stub(() => json(METRIC));
+    const user = userEvent.setup();
+    const { unmount } = wrap(<MetricForm metric={METRIC} onSaved={() => {}} onCancel={() => {}} />);
+    await user.click(await screen.findByTestId("metric-add-lookup"));
+    await user.type(screen.getByLabelText("Table with one row per key"), "gld_sales.countries");
+    await user.selectOptions(screen.getByLabelText("Key in this metric’s table"), "country");
+    await user.selectOptions(screen.getByLabelText("Key in the other table"), "code");
+    await user.click(screen.getByLabelText("region"));
+    await user.click(screen.getByTestId("metric-save"));
+    await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body).toMatchObject({ dimensions: ["country"], lookups }));
+    unmount();
+
+    wrap(<MetricForm metric={{ ...METRIC, lookups }} onSaved={() => {}} onCancel={() => {}} />);
+    await user.click(await screen.findByTestId("metric-save"));
+    await waitFor(() => expect(calls.filter((c) => c.method === "PUT")).toHaveLength(2));
+    expect(calls.filter((c) => c.method === "PUT")[1]?.body).toMatchObject({ lookups });
+  });
+
+  it("offers a column of another table to split by", async () => {
+    stub(() => json({ metric: "revenue", unit: "EUR", description: "", sql: "SELECT 1", columns: [], rows: [[1]], truncated: false }));
+    const lookups = [{ table: "gld_sales.countries", on: "country", key: "code", columns: ["region"] }];
+    wrap(<MetricExplorer metric={{ ...METRIC, lookups }} />);
+    expect(await screen.findByRole("option", { name: "region" })).toBeInTheDocument();
   });
 
   it("fills the form with a suggestion", async () => {

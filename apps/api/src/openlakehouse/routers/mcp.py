@@ -271,7 +271,7 @@ def _query_metric(p: Principal, a: dict[str, Any]) -> Any:
 def _list_metrics(p: Principal, a: dict[str, Any]) -> Any:
     with session_scope() as db:
         rows = db.scalars(select(MetricDef).order_by(MetricDef.name)).all()
-        return {"metrics": [metric_defs.content(r) for r in rows]}
+        return {"metrics": [metric_defs.for_model(metric_defs.definition(r)) for r in rows]}
 
 
 def _preview_table(p: Principal, a: dict[str, Any]) -> Any:
@@ -602,7 +602,7 @@ WRITE_TOOLS: tuple[Tool, ...] = (
     Tool(
         "request_metric",
         "Request a metric",
-        "Ask the user to define a metric, or to change the one with this name: an aggregate over one table that people "
+        "Ask the user to define a metric, or to change the one with this name: an aggregate over a table that people "
         "and agents then ask for with query_metric. Call list_metrics first. For a change, give only what changes. The "
         "definition is checked against the table; nothing is saved until the user approves.",
         "engineer",
@@ -619,6 +619,24 @@ WRITE_TOOLS: tuple[Tool, ...] = (
                     "maxItems": 50,
                     "items": {"type": "string"},
                     "description": "Columns to split and filter by",
+                },
+                "lookups": {
+                    "type": "array",
+                    "maxItems": 5,
+                    "description": "Only to split by a column of another table, which has one row per key",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "table": {"type": "string", "description": "The other table, namespace.table"},
+                            "on": {"type": "string", "description": "Column of the metric's table that holds the key"},
+                            "key": {
+                                "type": "string",
+                                "description": "Key column of the other table, if named otherwise",
+                            },
+                            "columns": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+                        },
+                        "required": ["table", "on", "columns"],
+                    },
                 },
                 "unit": {"type": "string", "maxLength": 32},
                 "reason": _REASON,

@@ -195,6 +195,90 @@ def test_a_metric_shows_up_in_what_uses_a_column(lake):
     assert len(lake["req"]("GET", f"{url}?column=amount", "viewer").json()["used_by"]) == 1
 
 
+# ------------------------------------------------------------------ columns of other tables (ADR-0103)
+
+COUNTRIES = {"table": "gld_sales.countries", "on": "country", "key": "code", "columns": ["Region", "currency"]}
+
+
+@pytest.fixture
+def countries(lake):
+    """A table with one row per country. NO is not in it."""
+    from openlakehouse.routers import catalog as catalog_routes
+    from openlakehouse.routers import mcp
+
+    names = [pa.field(n, pa.string()) for n in ("code", "Region", "currency", "status")]
+    catalog_routes.principal_catalog(None).create_table("gld_sales.countries", schema=pa.schema(names))
+    con = mcp.query_service()._engine("read").con
+    con.execute("CREATE TABLE lakehouse.gld_sales.countries (code TEXT, Region TEXT, currency TEXT, status TEXT)")
+    con.execute("INSERT INTO lakehouse.gld_sales.countries VALUES ('SE', 'North', 'SEK', 'x'), (NULL, 'a', 'b', 'c')")
+    return con
+
+
+def _values(lake, **question):
+    r = _post(lake, "/revenue/query", "analyst", **question)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_a_metric_splits_by_columns_of_another_table(lake, countries):
+    made = _post(lake, **REVENUE, lookups=[COUNTRIES])
+    assert made.status_code == 201, made.text
+    assert made.json()["dimensions"] == ["country"] and made.json()["lookups"] == [COUNTRIES]
+    out = _values(lake, by=["region"])  # orders without a match keep their value
+    assert out["rows"] == [["North", 30.0], [None, 5.0]] and [c["name"] for c in out["columns"]] == [
+        "Region",
+        "revenue",
+    ]
+    # A column that both tables have, here status, is the one of the metric's table.
+    out = _values(lake, grain="month", by=["currency"], filters=[{"column": "Region", "value": "North"}])
+    assert [r[1:] for r in out["rows"]] == [["SEK", 10.0], ["SEK", 20.0]]
+    assert "countries" not in _values(lake, by=["country"])["sql"]  # read only when it is needed
+    assert _values(lake)["rows"] == [[35.0]]
+
+    countries.execute("INSERT INTO lakehouse.gld_sales.countries VALUES ('SE', 'North', 'EUR', 'x')")
+    assert _values(lake, by=["Region"])["rows"] == [["North", 30.0], [None, 5.0]]  # never counted twice
+    again = _post(lake, **{**REVENUE, "name": "again"}, lookups=[COUNTRIES])
+    assert again.status_code == 422 and "code is not unique in gld_sales.countries" in again.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"table": "gld_sales.nope"}, "Table gld_sales.nope not found"),
+        ({"on": "nope"}, "lookup column 'nope' is not a column of gld_sales.orders"),
+        ({"key": ""}, "The key 'country' is not a column of gld_sales.countries"),
+        ({"columns": ["nope"]}, "The dimension 'nope' is not a column of gld_sales.countries"),
+        ({"columns": []}, "at least 1 item"),
+    ],
+)
+def test_lookups_that_cannot_work_are_refused(lake, countries, change, message):
+    r = _post(lake, **REVENUE, lookups=[COUNTRIES | change])
+    assert r.status_code == 422 and message in r.text
+
+
+def test_dimension_names_are_unique_and_a_missing_one_explains_lookups(lake, countries):
+    r = _post(lake, **REVENUE, lookups=[COUNTRIES, COUNTRIES])
+    assert r.status_code == 422 and "same name" in r.text
+    r = _post(lake, **REVENUE | {"dimensions": ["region"]})
+    assert r.status_code == 422 and "for a column of another table, use lookups" in r.text
+    # Names of a lookup may come back as dimensions, as list_metrics shows them.
+    r = _post(lake, **REVENUE | {"dimensions": ["country", "Region"]}, lookups=[COUNTRIES])
+    assert r.status_code == 201 and r.json()["dimensions"] == ["country"]
+
+
+def test_a_lookup_shows_up_in_what_uses_its_columns(lake, countries):
+    _post(lake, **REVENUE, lookups=[COUNTRIES])
+    use = lambda t, q="": lake["req"]("GET", f"/catalog/tables/gld_sales/{t}/usage{q}", "viewer").json()["used_by"]  # noqa: E731
+    assert use("countries") == [{"kind": "metric", "name": "revenue", "columns": ["code", "Region", "currency"]}]
+    assert use("countries", "?column=status") == [] and len(use("orders", "?column=status")) == 1
+
+
+def test_a_model_sees_all_dimensions():
+    m = md.MetricIn(**REVENUE, lookups=[COUNTRIES])
+    assert md.for_model(m)["dimensions"] == ["country", "Region", "currency"]
+    assert "lookups" in md.content(type("Row", (), {**m.model_dump(), "table_name": m.table}))
+
+
 # ------------------------------------------------------------------ on dashboards
 
 

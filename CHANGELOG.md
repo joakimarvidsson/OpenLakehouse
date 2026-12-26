@@ -9,6 +9,12 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.14.0] - 2026-12-26
+
+### Added
+- **Split a metric by columns of another table** (ADR-0103), such as revenue by the country of the customer. The platform writes the join, and no row
+  is lost or counted twice. It works on the Metrics page, on dashboards, with the assistant and in connected apps.
+
 ## [1.13.0] - 2026-12-26
 
 ### Added

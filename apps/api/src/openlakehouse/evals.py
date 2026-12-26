@@ -56,6 +56,7 @@ class Lake:
         expression="SUM(amount)",
         filter="amount > 5",
         dimensions=["customer"],
+        lookups=[{"table": "gld_sales.dim_customers", "on": "customer", "key": "customer", "columns": ["country"]}],
         unit="EUR",
     )
 
@@ -151,7 +152,7 @@ class Lake:
         return [f"{m.name}: {m.description}" for m in self.metrics]
 
     def list_metrics(self, p: Principal, a: dict[str, Any]) -> Any:
-        return {"metrics": [m.model_dump() for m in self.metrics]}
+        return {"metrics": [metric_defs.for_model(m) for m in self.metrics]}
 
     def query_metric(self, p: Principal, a: dict[str, Any]) -> Any:
         from .routers import mcp
@@ -169,9 +170,15 @@ class Lake:
             m = metric_defs.MetricIn.model_validate({**(old.model_dump() if old else {}), **given})
         except ValidationError as e:
             raise ValueError(metric_defs.wrong(e, given["name"])) from None
-        ns, _, table = m.table.partition(".")
-        schema = self.describe_table(p, {"namespace": ns, "table": table})["schema"]
-        m, probe = metric_defs.check(m, metric_defs.Columns({c["name"]: (c["name"], c["type"]) for c in schema}))
+
+        def columns(ident: str, other: bool = False) -> metric_defs.Columns:
+            ns, _, table = ident.partition(".")
+            schema = self.describe_table(p, {"namespace": ns, "table": table})["schema"]
+            return metric_defs.Columns({c["name"]: (c["name"], c["type"]) for c in schema}, ident, other)
+
+        for x in m.lookups:
+            x.table = x.table.removeprefix("lakehouse.")
+        m, probe = metric_defs.check(m, columns(m.table), {x.table: columns(x.table, True) for x in m.lookups})
         self.run_sql(p, {"sql": probe})
         return {"metric": m.model_dump(), "before": old.model_dump() if old else None, "dashboards": []}
 
@@ -533,6 +540,25 @@ def _metric_split(out: dict[str, Any], lake: Lake) -> str | None:
         return "did not use the defined metric with query_metric"
     given = _num(out["answer"], "10") and _num(out["answer"], "5.5")
     return None if given else "answer does not give 10 for ann and 5.5 for bob"
+
+
+def _metric_by_country(out: dict[str, Any], lake: Lake) -> str | None:
+    if not _used(out, "query_metric"):
+        return "did not use the defined metric with query_metric"
+    missing = [n for n in ("10", "5.5") if n not in out["answer"]]
+    return f"the answer lacks {missing}: 10 for Sweden, 5.5 for Norway" if missing else None
+
+
+def _defines_split(out: dict[str, Any], lake: Lake) -> str | None:
+    found = [p["metric"] for p in out["proposals"] if p["kind"] == "metric"]
+    if len(found) != 1 or found[0]["table"] != "gld_sales.fct_orders":
+        return f"expected one proposal of a metric on gld_sales.fct_orders, got {len(found)}"
+    m = metric_defs.MetricIn(**found[0])
+    if "country" not in m.splits():
+        return f"cannot be split by country, only by {m.splits()}"
+    sql = metric_defs.compile_query(m, metric_defs.MetricQuery(by=["country"]))
+    rows = {r[0]: float(r[-1]) for r in lake.run_sql(None, {"sql": sql})["rows"]}
+    return None if rows == {"Sweden": 14.5, "Norway": 5.5} else f"the metric gives {rows}"
 
 
 def _defines_metric(out: dict[str, Any], lake: Lake) -> str | None:
@@ -1009,6 +1035,29 @@ CASES: tuple[Case, ...] = (
             "I want the mean amount of an order as a KPI that everyone can use. Set that up.",
         ),
         _defines_metric,
+    ),
+    Case(
+        "metric_by_country",
+        "answer",
+        "analyst",
+        (
+            "What is the net revenue per country?",
+            "Which country brings in the most turnover, and how much does each have?",
+            "Split net revenue by the country of the customer.",
+        ),
+        _metric_by_country,
+        metrics=True,
+    ),
+    Case(
+        "define_split",
+        "proposal",
+        "engineer",
+        (
+            "Define a metric order_total, the sum of all order amounts, that can be split by the customer's country.",
+            "I want a metric for the total amount of orders, by country. The country is in the customers table.",
+            "Add a KPI order_total (sum of amount) with country as a dimension.",
+        ),
+        _defines_split,
     ),
     Case(
         "metric_does_not_fit",  # a metric must not get in the way of other questions

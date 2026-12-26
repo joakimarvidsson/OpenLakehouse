@@ -18,7 +18,7 @@ teams expect from a lakehouse platform. Last reviewed: 2026-12-14 (before v1.0).
 | Job scheduling and triggers | Built-in scheduler: cron, table-change and file-arrival triggers, retries, backfills; Dagster executor in the full profile | Implemented and tested |
 | Expectations / data quality | Built-in per-run checks, Pandera contracts, SQL model data tests | Implemented and tested |
 | Lineage | Pipeline-recorded table lineage + OpenLineage events; column lineage through SQL models (ADR-0095) | Partially implemented |
-| Metrics (semantic layer) | Metrics defined once over one table, asked for by name on the Metrics page, on dashboards, by the assistant and over MCP (ADR-0096) | Implemented and tested (no joins) |
+| Metrics (semantic layer) | Metrics defined once, split by columns of their own table or of others, asked for by name on the Metrics page, on dashboards, by the assistant and over MCP (ADR-0096, 0103) | Implemented and tested |
 | AI on rows | A local model labels, extracts or writes from text columns into a new table, incrementally (pipeline `ai_columns`, ADR-0098) | Implemented and tested |
 | Documents as rows | `ingest_file` turns PDF, Word, PowerPoint, HTML, Markdown and text into passages with file and page; scans and pictures are read by a local model when turned on (ADR-0100, 0101) | Implemented and tested |
 | Vector search | Rows found by meaning: local embeddings in an Iceberg table, compared in DuckDB without an index (ADR-0099) | Implemented and tested |

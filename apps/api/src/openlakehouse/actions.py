@@ -411,7 +411,7 @@ def approve(row: ActionRequest, p: Principal, db: Session) -> dict[str, Any]:
                 metric_routes.create_metric(metric, p, db)
             else:
                 now = db.scalar(select(MetricDef).where(MetricDef.name == metric.name))
-                if now is None or metric_defs.content(now) != pl["before"]:
+                if now is None or metric_defs.definition(now) != metric_defs.MetricIn(**pl["before"]):
                     raise HTTPException(409, f"The metric {metric.name} was changed since the request")
                 metric_routes.update_metric(metric.name, metric, p, db)
             result = {"metric": metric.name}
