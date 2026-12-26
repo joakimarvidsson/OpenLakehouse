@@ -46,13 +46,16 @@ function buildOption(spec: ChartSpec, columns: Column[], rows: Cell[][], dark: b
       hidden: d.hiddenSeries,
       option: {
         ...base,
+        grid: { ...base.grid, bottom: 28 }, // room for the name of the axis
         legend: { show: d.series.length > 1, top: 0, textStyle: { color: ink.muted }, type: "scroll" },
-        xAxis: { type: "value", name: spec.x ?? "", nameTextStyle: { color: ink.muted }, scale: true, ...axisCommon, splitLine: { show: false } },
+        xAxis: { type: "value", name: spec.x ?? "", nameLocation: "middle", nameGap: 26, nameTextStyle: { color: ink.muted }, scale: true, ...axisCommon, splitLine: { show: false } },
         yAxis: { type: "value", scale: true, ...axisCommon },
         series: d.series.map((s) => ({
           type: "scatter",
           name: s.name,
-          data: s.data,
+          data: s.data.map((value, i) => ({ value, name: s.names[i] })),
+          dimensions: [spec.x ?? "x", spec.y[0] ?? "y"],
+          encode: { x: 0, y: 1, tooltip: [0, 1] },
           symbolSize: 8,
           itemStyle: { borderColor: ink.surface, borderWidth: 2 },
         })),

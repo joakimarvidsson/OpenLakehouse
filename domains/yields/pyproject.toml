@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-yields"
-version = "1.20.0"
+version = "1.21.0"
 description = "OpenLakehouse domain plugin: daily interest rates of US government bonds from the US Treasury"
 license = "Apache-2.0"
 requires-python = ">=3.12"

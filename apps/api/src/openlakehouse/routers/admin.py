@@ -42,6 +42,11 @@ TEMPLATES = [
         "description": "Yearly figures of US listed companies from their filings with the SEC (filings_medallion).",
     },
     {
+        "name": "countries",
+        "title": "Countries of the world",
+        "description": "Population, economy, health and energy of every country since 1960 (countries_medallion).",
+    },
+    {
         "name": "interest-rates",
         "title": "Interest rates",
         "description": "What US government bonds pay, the yield curve and expected inflation (yields_medallion).",

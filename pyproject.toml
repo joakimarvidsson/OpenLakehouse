@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-workspace"
-version = "1.20.0"
+version = "1.21.0"
 description = "OpenLakehouse monorepo (uv workspace root; not published)"
 requires-python = ">=3.12"
 dependencies = []
@@ -9,7 +9,7 @@ dependencies = []
 package = false
 
 [tool.uv.workspace]
-members = ["apps/api", "domains/markets", "domains/numerai", "domains/weather", "domains/filings", "domains/crypto", "domains/positions", "domains/commodities", "domains/agriculture", "domains/yields", "packages/sdk-python", "packages/connectors", "packages/orchestration-dagster", "packages/notebooks", "packages/ml"]
+members = ["apps/api", "domains/markets", "domains/numerai", "domains/weather", "domains/filings", "domains/crypto", "domains/positions", "domains/commodities", "domains/agriculture", "domains/yields", "domains/countries", "packages/sdk-python", "packages/connectors", "packages/orchestration-dagster", "packages/notebooks", "packages/ml"]
 
 [dependency-groups]
 dev = [
@@ -27,6 +27,7 @@ dev = [
   "openlakehouse-commodities",
   "openlakehouse-agriculture",
   "openlakehouse-yields",
+  "openlakehouse-countries",
   "openlakehouse-connectors",
   "openlakehouse-sdk",
   "openlakehouse-orchestration-dagster",
@@ -53,6 +54,7 @@ openlakehouse-positions = { workspace = true }
 openlakehouse-commodities = { workspace = true }
 openlakehouse-agriculture = { workspace = true }
 openlakehouse-yields = { workspace = true }
+openlakehouse-countries = { workspace = true }
 openlakehouse-connectors = { workspace = true }
 openlakehouse-sdk = { workspace = true }
 openlakehouse-orchestration-dagster = { workspace = true }
@@ -83,6 +85,7 @@ testpaths = [
   "domains/commodities/tests",
   "domains/agriculture/tests",
   "domains/yields/tests",
+  "domains/countries/tests",
   "packages/sdk-python/tests",
   "packages/connectors/tests",
   "packages/orchestration-dagster/tests",

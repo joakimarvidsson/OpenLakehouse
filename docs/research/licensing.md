@@ -159,6 +159,13 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - The ECB allows free reuse of its statistics when it is named as the source, and changes to the figures are said
   ([copyright notice](https://www.ecb.europa.eu/services/using-our-site/disclaimer/html/index.en.html)). The table comments do both.
 
+### Countries of the world (2026-12-26, ADR-0125)
+- World Development Indicators, World Bank, under [CC BY 4.0](https://datacatalog.worldbank.org/public-licenses#cc-by). The pipeline downloads them; the figures of 12
+  countries and 3 groups since 2015 are in the repository for tests (`infra/compose/fixtures/world_bank_wdi.zip`, a part of the edition of December 16, 2026, values
+  unchanged). The table comments name the source and the licence.
+- The World Bank's metadata names the licence of each figure. Military spending has the terms of SIPRI, so we left it out.
+- No new dependency: `openlakehouse-countries` uses `openlakehouse-api` and `httpx`, already in use.
+
 ### Interest rates (2026-12-26, ADR-0123)
 - Daily par yield curve rates and par real yield curve rates, US Department of the Treasury. The pipeline downloads them; the files of 2024 to 2026 are in the
   repository for tests (`infra/compose/fixtures/treasury_rates.zip`, values unchanged).

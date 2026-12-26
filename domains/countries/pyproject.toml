@@ -1,0 +1,23 @@
+[project]
+name = "openlakehouse-countries"
+version = "1.21.0"
+description = "OpenLakehouse domain plugin: countries of the world and their yearly figures from the World Bank"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+dependencies = [
+  "openlakehouse-api",
+  "httpx==0.29.0",
+]
+
+[project.entry-points."openlakehouse.pipelines"]
+countries_medallion = "openlakehouse_countries.pipeline:pipeline"
+
+[build-system]
+requires = ["hatchling==1.32.4"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/openlakehouse_countries"]
+
+[tool.uv.sources]
+openlakehouse-api = { workspace = true }

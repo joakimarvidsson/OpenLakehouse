@@ -518,6 +518,10 @@ _COMMODITIES = (
     "OR c.commodity_group = $commodity_group)"
 )
 
+_COUNTRIES = (
+    "FROM lakehouse.gld_countries.fct_country_year JOIN lakehouse.gld_countries.dim_country USING (country_code) "
+    "WHERE NOT is_group AND year = $year"
+)
 _CURVE = (
     "FROM lakehouse.gld_yields.fct_curve_day WHERE rate_date > "
     "(SELECT max(rate_date) FROM lakehouse.gld_yields.fct_curve_day) - $days"
@@ -645,6 +649,77 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 f"f.year_ended_on {_FILINGS} ORDER BY f.revenue DESC NULLS LAST LIMIT 100",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 7, "w": 12, "h": 6},
+            },
+        ],
+    },
+    "countries": {
+        "title": "Countries of the world",
+        "description": "Population, economy and health by country, from the World Bank "
+        "(needs the countries_medallion pipeline).",
+        "parameters": [
+            {"name": "year", "type": "integer", "label": "Year", "default": 2024},
+            {"name": "country", "type": "string", "label": "Country, such as India", "default": "India"},
+        ],
+        "widgets": [
+            {
+                "title": "People in the world (billion)",
+                "sql": "SELECT round(population / 1e9, 2) AS billion FROM lakehouse.gld_countries.fct_country_year "
+                "WHERE country_code = 'WLD' AND year = $year",
+                "chart": {"type": "kpi", "y": ["billion"]},
+                "position": {"x": 0, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Life expectancy in the world (years)",
+                "sql": "SELECT round(life_expectancy_years, 1) AS years FROM lakehouse.gld_countries.fct_country_year "
+                "WHERE country_code = 'WLD' AND year = $year",
+                "chart": {"type": "kpi", "y": ["years"]},
+                "position": {"x": 4, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Economy of the world (trillion US dollars)",
+                "sql": "SELECT round(gdp_usd / 1e12, 1) AS trillion_usd FROM lakehouse.gld_countries.fct_country_year "
+                "WHERE country_code = 'WLD' AND year = $year",
+                "chart": {"type": "kpi", "y": ["trillion_usd"]},
+                "position": {"x": 8, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Largest economies (trillion US dollars)",
+                "sql": f"SELECT country_name, round(gdp_usd / 1e12, 2) AS trillion_usd {_COUNTRIES} "
+                "AND gdp_usd IS NOT NULL ORDER BY 2 DESC LIMIT 12",
+                "chart": {"type": "bar", "x": "country_name", "y": ["trillion_usd"]},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 5},
+            },
+            {
+                "title": "Richer countries live longer (dollars per person, years)",
+                "sql": "SELECT country_name, round(gdp_per_person_ppp) AS dollars_per_person, "
+                f"round(life_expectancy_years, 1) AS life_expectancy {_COUNTRIES} "
+                "AND gdp_per_person_ppp IS NOT NULL AND life_expectancy_years IS NOT NULL ORDER BY 2",
+                "chart": {"type": "scatter", "x": "dollars_per_person", "y": ["life_expectancy"]},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 5},
+            },
+            {
+                "title": "Growth and inflation of the country (% a year)",
+                "sql": "SELECT year, round(gdp_growth_pct, 1) AS growth, round(inflation_pct, 1) AS inflation "
+                "FROM lakehouse.gld_countries.fct_country_year JOIN lakehouse.gld_countries.dim_country "
+                "USING (country_code) WHERE country_name = $country ORDER BY 1",
+                "chart": {"type": "line", "x": "year", "y": ["growth", "inflation"]},
+                "position": {"x": 0, "y": 7, "w": 6, "h": 5},
+            },
+            {
+                "title": "People by region (million)",
+                "sql": "SELECT region, round(sum(population) / 1e6) AS million "
+                f"{_COUNTRIES} GROUP BY 1 ORDER BY 2 DESC",
+                "chart": {"type": "bar", "x": "region", "y": ["million"]},
+                "position": {"x": 6, "y": 7, "w": 6, "h": 5},
+            },
+            {
+                "title": "Countries",
+                "sql": "SELECT country_name, region, income_group, round(population / 1e6, 1) AS people_million, "
+                "round(gdp_per_person_usd) AS gdp_per_person, round(gdp_growth_pct, 1) AS growth_pct, "
+                "round(inflation_pct, 1) AS inflation_pct, round(unemployment_pct, 1) AS unemployment_pct, "
+                f"round(co2_tonnes_per_person, 1) AS co2_tonnes {_COUNTRIES} ORDER BY population DESC NULLS LAST",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 12, "w": 12, "h": 6},
             },
         ],
     },

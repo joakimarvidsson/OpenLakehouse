@@ -14,6 +14,7 @@ Serves the same 250 generated records through several pagination styles plus two
   /cftc?$where=... between '' and ''     real positions in 4 futures markets, recorded in cftc_positions.csv (ADR-0120)
   /worldbank, /worldbank/CMO-Historical-Data-Monthly.xlsx
                                         real prices of 5 commodities, recorded in world_bank_prices.xlsx (ADR-0121)
+  /wdi/country, /wdi/indicator/<code>   real figures of 12 countries since 2015, from the World Bank (ADR-0125)
   /treasury/<year>/all                  the US Treasury's own tables of daily rates, 2024 to 2026 (ADR-0123)
   /usda/psd_alldata_csv.zip             real balances of 5 farm goods in 8 countries, from the USDA (ADR-0122)
   POST /hyperliquid                     coins, candles and funding rates, a few written by hand (ADR-0118)
@@ -38,6 +39,7 @@ ECB = Path(__file__).with_name("ecb_rates.csv")
 SEC = Path(__file__).with_name("sec_filings.json")
 CFTC = Path(__file__).with_name("cftc_positions.csv")
 WORLD_BANK = Path(__file__).with_name("world_bank_prices.xlsx")
+WDI = Path(__file__).with_name("world_bank_wdi.zip")
 TREASURY = Path(__file__).with_name("treasury_rates.zip")
 USDA = Path(__file__).with_name("usda_psd.zip")
 NUMERAI = Path(__file__).with_name("numerai_example.json")
@@ -144,6 +146,11 @@ class Handler(BaseHTTPRequestHandler):
             )
         if u.path == "/worldbank/CMO-Historical-Data-Monthly.xlsx":
             return self._send(200, WORLD_BANK.read_bytes(), "application/octet-stream")
+        if u.path.startswith("/wdi/"):
+            *_, kind, last = u.path.split("/")
+            name = "country" if last == "country" else f"{'values' if '/all/' in u.path else kind}-{last}"
+            with zipfile.ZipFile(WDI) as z:
+                return self._send(200, z.read(f"{name}.json"), "application/json")
         if u.path.startswith("/treasury/"):
             name = f"{q.get('type')}-{u.path.split('/')[2]}.csv"
             with zipfile.ZipFile(TREASURY) as z:

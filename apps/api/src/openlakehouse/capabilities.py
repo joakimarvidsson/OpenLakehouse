@@ -318,6 +318,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: countries of the world",
+        "implemented",
+        "M9",
+        "countries_medallion: 27 yearly figures since 1960 from the World Bank, the location dimension "
+        "gld_countries.dim_country, dim_indicator and two fact tables, dashboard template (ADR-0125)",
+    ),
+    _c(
+        "domains",
         "Real data: interest rates of US government bonds",
         "implemented",
         "M9",

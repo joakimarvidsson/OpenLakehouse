@@ -203,6 +203,8 @@ Step 87 (ADR-0123): `yields_medallion` loads the US Treasury's daily rates (128,
 `domains/yields/tests` (12), e2e `test_38`, weekly `live-data.yml`.
 Step 88 (ADR-0124): the assistant offers to load data that is missing. `test_loadable.py` (23), `test_evals.py`, evaluation cases `load_missing` and
 `missing_for_analyst`.
+Step 89 (ADR-0125): `countries_medallion` loads 27 yearly figures of every country (289,763 values of 217 countries and 79 groups on 2026-12-26).
+`domains/countries/tests` (15), e2e `test_39`, weekly `live-data.yml`. Scatter plots name their points (`charts.test.ts`).
 
 Release 1.8.0 published 2026-12-26 (tag `v1.8.0`, release run 51869150403).
 Release 1.7.0 published 2026-12-25 (tag `v1.7.0`, release run 51852646896).

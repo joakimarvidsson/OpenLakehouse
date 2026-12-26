@@ -9,6 +9,17 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.21.0] - 2026-12-26
+
+### Added
+- **Countries of the world** (ADR-0125). The new pipeline **Countries: Bronze → Silver → Gold** loads 27 yearly figures of every country since 1960 from the World Bank,
+  such as population, economic output, inflation and life expectancy. Gold has the location dimension `gld_countries.dim_country` (ISO codes, region, income group, capital,
+  coordinates), `gld_countries.dim_indicator`, `gld_countries.fct_country_indicator` and `gld_countries.fct_country_year`. A dashboard **Countries of the world** shows it.
+  It needs access to `api.worldbank.org`.
+
+### Changed
+- The tooltip of a scatter plot says which point it is, and the name of the horizontal axis is no longer cut off.
+
 ## [1.20.0] - 2026-12-26
 
 ### Added
