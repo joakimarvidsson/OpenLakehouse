@@ -173,7 +173,7 @@ def test_loading_again_replaces_a_year_and_keeps_the_others(run, answers):
 
 
 def test_a_run_that_fails_leaves_gold_alone(run, answers):
-    built = f"SELECT count(*), sum(amount_usd) FROM {GOLD}.fct_place_year"
+    built = f"SELECT count(*), sum(amount_usd::DECIMAL(38, 2)) FROM {GOLD}.fct_place_year"
     before = run().rows(built)
     agencies = answers["spending_by_category/awarding_agency 2025 1"]
     agencies["results"] = [r for r in agencies["results"] if r["code"] != "DOD"]
