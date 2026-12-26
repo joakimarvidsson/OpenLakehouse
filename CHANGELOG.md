@@ -12,6 +12,7 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 ### Added
 - **Read scans** (ADR-0101): scanned PDFs and pictures (PNG, JPEG, TIFF, WebP) can be loaded as documents. A small open model on your own machine
   reads them. Turn it on with `./olh assistant scans on` (1.8 GB).
+- Documents that have not changed since the last load are not read again.
 - One checkbox makes documents searchable by meaning as they are loaded, also when a file trigger loads them.
 
 ### Changed

@@ -109,6 +109,29 @@ def test_a_document_that_is_loaded_again_is_replaced(make_ctx, catalog, folder):
     assert after[0]["passage_id"] == before[0]["passage_id"]  # so a search index only reads what changed
 
 
+def test_a_document_that_did_not_change_is_not_read_again(make_ctx, catalog, folder, monkeypatch):
+    from openlakehouse import llm
+
+    (folder / "a.txt").write_text("One.")
+    (folder / "b.txt").write_text("Two.")
+    load(make_ctx, catalog, "landing/docs/*.txt")
+    read = []
+    real = documents.table
+    monkeypatch.setattr(documents, "table", lambda name, *a: read.append(name[-5:]) or real(name, *a))
+    out, rows, _ = load(make_ctx, catalog, "landing/docs/*.txt")
+    assert read == [] and out.message == "2 document(s) unchanged" and len(rows) == 2
+    (folder / "b.txt").write_text("Two, changed.")
+    out, rows, _ = load(make_ctx, catalog, "landing/docs/*.txt")
+    assert read == ["b.txt"] and [r["text"] for r in rows] == ["One.", "Two, changed."]
+    assert "1 document(s) unchanged" in out.message
+    monkeypatch.setattr(llm, "ocr_configured", lambda: True)
+    monkeypatch.setattr(documents.get_settings(), "assistant_ocr_model", "m")  # it may find more
+    load(make_ctx, catalog, "landing/docs/a.txt")
+    assert read == ["b.txt", "a.txt"]
+    load(make_ctx, catalog, "landing/docs/a.txt", mode="replace")  # what is replaced has to be read
+    assert read == ["b.txt", "a.txt", "a.txt"]
+
+
 def test_what_cannot_be_read_is_skipped_and_named(make_ctx, catalog, folder):
     (folder / "good.txt").write_text("Fine.")
     (folder / "broken.docx").write_bytes(b"not a zip file")

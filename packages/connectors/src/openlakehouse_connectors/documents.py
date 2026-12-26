@@ -18,6 +18,7 @@ from pathlib import Path
 
 import pyarrow as pa
 from openlakehouse import llm
+from openlakehouse.config import get_settings
 
 KINDS = {
     ".pdf": "pdf",
@@ -35,6 +36,7 @@ KINDS = {
     ".webp": "image",
 }
 PASSAGE = 1500  # characters
+READER = 1  # raise it when documents have to be read again, because the passages come out better
 TIMEOUT_S = 600
 SCHEMA = pa.schema(
     [
@@ -44,6 +46,7 @@ SCHEMA = pa.schema(
         pa.field("page", pa.int32()),
         pa.field("passage", pa.int32()),
         pa.field("text", pa.string()),
+        pa.field("_file_version", pa.string()),  # see ``version``
     ]
 )
 
@@ -94,6 +97,14 @@ def split(text: str, size: int = PASSAGE) -> list[str]:
     return out
 
 
+def version(path: Path) -> str:
+    """Changes when the document has to be read again: with its content, and with the model that reads scans."""
+    with path.open("rb") as f:
+        content = hashlib.file_digest(f, "sha256").hexdigest()
+    scans = get_settings().assistant_ocr_model if llm.ocr_configured() else ""
+    return hashlib.sha256(f"{READER} {scans} {content}".encode()).hexdigest()[:32]
+
+
 def table(file: str, path: Path, kind: str, log: Callable[[str], None] = lambda _: None) -> pa.Table:
     """The passages of one document. Raises ``DocumentError``, also when there is no text in it, and
     ``llm.ModelUnavailable`` when scanned pages cannot be read now."""
@@ -106,11 +117,12 @@ def table(file: str, path: Path, kind: str, log: Callable[[str], None] = lambda 
         log(
             f"{file}: {len(scans)} scanned page(s) not read, because text recognition is off (./olh assistant scans on)"
         )
-    rows = []
+    rows, read = [], version(path)
     for page, text in pages:
         for n, passage in enumerate(split(text), 1):
             key = hashlib.sha256(json.dumps([file, page, n]).encode()).hexdigest()[:20]
-            rows.append({"passage_id": key, "file": file, "title": title, "page": page, "passage": n, "text": passage})
+            row = {"passage_id": key, "file": file, "title": title, "page": page, "passage": n, "text": passage}
+            rows.append({**row, "_file_version": read})
     if not rows:
         why = " but scans; ./olh assistant scans on lets a local model read them" if scans else ""
         raise DocumentError(f"there is no text in it{why}")

@@ -297,12 +297,16 @@ def run_file(ctx: StepContext, secrets: list[str | None]) -> StepOutcome:
     kind, src = params.file_source(p["source"])
     fmt = params.file_format(p.get("format"), src)
     delim = p.get("csv_delimiter") or ","
-    s, failed = get_settings(), []
+    s = get_settings()
+    known = _versions(ctx, ident) if fmt == "document" and mode == "append" else {}
+    docs = files.Documents(known, ctx.log)
+    tables: list[pa.Table] = []
+    paths: list[str] = []
     if kind == "landing":
         key = landing_key(src, allow_glob=True)
         uri = f"s3://{key}"
         if fmt == "document":
-            tables, paths, failed = files.read_documents(platform_s3(), key, s.landing_max_bytes, ctx.log)
+            files.read_documents(platform_s3(), key, s.landing_max_bytes, docs)
         else:
             tables, paths = files.read_from_fs(platform_s3(), key, fmt, delim)
     elif kind == "s3":
@@ -311,9 +315,7 @@ def run_file(ctx: StepContext, secrets: list[str | None]) -> StepOutcome:
         files.check_s3_bucket(conn, src)
         uri = conn.public_uri(files.s3_path(src).split("/", 1)[1])
         if fmt == "document":
-            tables, paths, failed = files.read_documents(
-                conn.s3_filesystem(), files.s3_path(src), s.landing_max_bytes, ctx.log
-            )
+            files.read_documents(conn.s3_filesystem(), files.s3_path(src), s.landing_max_bytes, docs)
         else:
             tables, paths = files.read_from_fs(conn.s3_filesystem(), files.s3_path(src), fmt, delim)
     else:
@@ -322,24 +324,53 @@ def run_file(ctx: StepContext, secrets: list[str | None]) -> StepOutcome:
             secrets.append(conn.secret)
         uri = files.source_uri_http(src)
         if fmt == "document":
-            tables, paths, failed = files.read_http_document(src, conn, s.landing_max_bytes, ctx.log)
+            files.read_http_document(src, conn, s.landing_max_bytes, docs)
         else:
             tables, paths = files.read_http(src, conn, fmt, delim, s.connector_max_download_bytes), [uri]
-    for name, reason in failed:
-        ctx.log(f"Skipped {name}: {reason}", "WARN")
-    if failed and not tables:
-        raise params.ParamError(f"no document could be read. {failed[0][0]}: {failed[0][1]}")
+    if fmt == "document":
+        return _write_documents(ctx, ident, mode, uri, docs)
     data = arrow.concat(tables)
     ctx.log(f"Read {data.num_rows} rows from {len(paths)} {fmt} file(s) at {uri}")
-    instead_of = None
-    if fmt == "document":
-        ctx.quality(ident, "documents that could be read", not failed, len(paths), len(paths) + len(failed), True)
-        instead_of = ("file", paths)
-    res = bronze.write(ctx, ident, data, mode=mode, merge_keys=keys, source_uri=uri, instead_of=instead_of)
-    message = f"{res.message}, {len(failed)} document(s) skipped, see the log" if failed else res.message
-    if p.get("searchable"):
-        message += f", {_make_searchable(ctx, ident)} passages made searchable"
-    return StepOutcome(rows_in=data.num_rows, rows_out=res.rows, snapshot_id=res.snapshot_id, message=message)
+    res = bronze.write(ctx, ident, data, mode=mode, merge_keys=keys, source_uri=uri)
+    return StepOutcome(rows_in=data.num_rows, rows_out=res.rows, snapshot_id=res.snapshot_id, message=res.message)
+
+
+def _versions(ctx: StepContext, ident: str) -> dict[str, str]:
+    """The version of each document in the table, to leave out those that did not change."""
+    from pyiceberg.exceptions import NoSuchTableError
+
+    try:
+        tbl = ctx.catalog.load_table(ident)
+    except NoSuchTableError:
+        return {}
+    if not {"file", "_file_version"} <= {f.name for f in tbl.schema().fields}:
+        return {}
+    rows = tbl.scan(selected_fields=("file", "_file_version")).to_arrow()
+    return dict(zip(rows["file"].to_pylist(), rows["_file_version"].to_pylist(), strict=True))
+
+
+def _write_documents(ctx: StepContext, ident: str, mode: str, uri: str, docs: Any) -> StepOutcome:
+    read, same, failed = docs.read, docs.same, docs.failed
+    for name, reason in failed:
+        ctx.log(f"Skipped {name}: {reason}", "WARN")
+    if failed and not read and not same:
+        raise params.ParamError(f"no document could be read. {failed[0][0]}: {failed[0][1]}")
+    ctx.log(f"Read {len(read)} document(s) at {uri}; {len(same)} did not change since the last load")
+    found = len(read) + len(same)
+    ctx.quality(ident, "documents that could be read", not failed, found, found + len(failed), True)
+    done, notes, snapshot = 0, [], None
+    if read:
+        data = arrow.concat(docs.tables)
+        res = bronze.write(ctx, ident, data, mode=mode, merge_keys=[], source_uri=uri, instead_of=("file", read))
+        done, snapshot = res.rows, res.snapshot_id
+        notes.append(res.message)
+    if same:
+        notes.append(f"{len(same)} document(s) unchanged")
+    if failed:
+        notes.append(f"{len(failed)} document(s) skipped, see the log")
+    if ctx.params.get("searchable"):
+        notes.append(f"{_make_searchable(ctx, ident)} passages made searchable")
+    return StepOutcome(rows_in=done, rows_out=done, snapshot_id=snapshot, message=", ".join(notes))
 
 
 ingest_file = ConnectorPipeline(

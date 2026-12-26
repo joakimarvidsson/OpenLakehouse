@@ -20,12 +20,15 @@ Many documents are scans or photos: pictures of text. ADR-0100 skips them.
 - Loading documents gets the parameter `searchable`, a checkbox that is on in the form. The same run then makes the vectors of ADR-0099, for what
   is new or changed. So a file trigger keeps a folder of documents searchable without a second schedule.
 
+- With `append`, a document that has not changed since the last load is not read again. Its version, a hash of the content and of the model that
+  reads scans, is kept with its passages in `_file_version`.
+
 ## Alternatives
 - Classic text recognition such as Tesseract or PP-OCR is faster on a CPU. It adds native libraries and language files, and it loses the order of
   columns and tables more often.
 
 ## Consequences
-- A page took 97 seconds on four CPU cores, so a long scan is work for the night or a GPU. Loading a document again reads its scans again.
+- A page took 97 seconds on four CPU cores, so a long scan is work for the night or a GPU.
 - A model can misread. The log names each scanned page that it read.
 - A page that has both a picture and more than a few words of text counts as text. What is in the picture is not read.
 - **Rollback:** `./olh assistant scans off`, or revert the change. There is no migration.

@@ -12,6 +12,7 @@ import json
 import shutil
 import tempfile
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -82,11 +83,26 @@ def read_from_fs(
     return tables, paths
 
 
-def read_documents(
-    filesystem: fs.FileSystem, path: str, max_bytes: int, log: Callable[[str], None]
-) -> tuple[list[pa.Table], list[str], list[tuple[str, str]]]:
-    """Passages of the documents, the files they came from, and the files that could not be read with the reason."""
-    tables, read, failed = [], [], []
+@dataclass
+class Documents:
+    """What a run read: the passages, and the names of the documents by what happened to them."""
+
+    known: dict[str, str]  # versions that were loaded before, by name
+    log: Callable[[str], None]
+    tables: list[pa.Table] = field(default_factory=list)
+    read: list[str] = field(default_factory=list)
+    same: list[str] = field(default_factory=list)
+    failed: list[tuple[str, str]] = field(default_factory=list)
+
+    def add(self, name: str, path: Path, kind: str) -> None:
+        if self.known.get(name) == documents.version(path):
+            self.same.append(name)  # a scan takes minutes a page, so do not read it for nothing
+            return
+        self.tables.append(documents.table(name, path, kind, self.log))
+        self.read.append(name)
+
+
+def read_documents(filesystem: fs.FileSystem, path: str, max_bytes: int, out: Documents) -> None:
     with tempfile.TemporaryDirectory(prefix="olh-ingest-") as d:
         for p in _expand(filesystem, path):
             name, target = p.split("/", 1)[-1], Path(d) / "document"
@@ -96,27 +112,23 @@ def read_documents(
                     raise documents.DocumentError(f"it is not one of {', '.join(documents.KINDS)}")
                 if filesystem.get_file_info(p).size > max_bytes:
                     raise documents.DocumentError(f"it is larger than {max_bytes} bytes")
-                with filesystem.open_input_stream(p) as f, target.open("wb") as out:
-                    shutil.copyfileobj(f, out, 1 << 20)
-                tables.append(documents.table(name, target, kind, log))
-                read.append(name)
+                with filesystem.open_input_stream(p) as f, target.open("wb") as copy:
+                    shutil.copyfileobj(f, copy, 1 << 20)
+                out.add(name, target, kind)
             except documents.DocumentError as e:
-                failed.append((name, str(e)))
-    return tables, read, failed
+                out.failed.append((name, str(e)))
 
 
-def read_http_document(
-    url: str, conn: ResolvedConnection | None, max_bytes: int, log: Callable[[str], None]
-) -> tuple[list[pa.Table], list[str], list[tuple[str, str]]]:
+def read_http_document(url: str, conn: ResolvedConnection | None, max_bytes: int, out: Documents) -> None:
     name = source_uri_http(url)
     with tempfile.TemporaryDirectory(prefix="olh-ingest-") as d:
         path = download(url, conn, max_bytes, Path(d))
         with path.open("rb") as f:  # the address of a page often has no file ending
             kind = documents.kind_of(name) or ("pdf" if f.read(5) == b"%PDF-" else "html")
         try:
-            return [documents.table(name, path, kind, log)], [name], []
+            out.add(name, path, kind)
         except documents.DocumentError as e:
-            return [], [], [(name, str(e))]
+            out.failed.append((name, str(e)))
 
 
 def s3_path(url: str) -> str:

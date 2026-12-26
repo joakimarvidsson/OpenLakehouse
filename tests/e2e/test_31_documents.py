@@ -84,7 +84,7 @@ def test_documents_are_loaded_and_found(users, suffix):
     try:
         run = load(f"landing/e2e_docs_{suffix}/*")
         assert run["steps"][0]["rows_out"] == 2 and "1 document(s) skipped" in run["steps"][0]["message"]
-        load(pdf)  # again: its passages are replaced, not added
+        assert load(pdf)["steps"][0]["message"] == "1 document(s) unchanged"
         sql = f"SELECT file, page, title, text FROM lakehouse.{ns}.passages ORDER BY file DESC"
         assert ana.ok("POST", "/sql/execute", json={"sql": sql})["rows"] == [
             [pdf, 1, None, "Goods can be returned within 45 days."],
