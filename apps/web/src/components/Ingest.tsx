@@ -250,10 +250,13 @@ export function IngestPanel({ connections, onClose }: { connections: Connection[
         )}
 
         {isDocument(form) && (
-          <small className="muted" data-testid="ingest-documents">
-            Each row of the new table is one passage, with its file and page. Loading a document again replaces its passages. To let people and the
-            assistant find them by meaning, open the table afterwards and choose AI columns.
-          </small>
+          <div className="stack" data-testid="ingest-documents">
+            <label className="check">
+              <input type="checkbox" checked={form.searchable} onChange={(e) => set("searchable", e.target.checked)} data-testid="ingest-searchable" /> Let people and
+              the assistant find passages by meaning (needs the local model)
+            </label>
+            <small className="muted">Each row of the new table is one passage, with its file and page. Loading a document again replaces its passages.</small>
+          </div>
         )}
 
         {form.source === "sql" && (

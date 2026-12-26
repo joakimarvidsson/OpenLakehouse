@@ -17,6 +17,9 @@ Many documents are scans or photos: pictures of text. ADR-0100 skips them.
 - The pictures are taken out of the document in the limited process of ADR-0100, turned upright and made smaller there, with Pillow.
 - At most 200 scanned pages per document. A line that the model repeats more than three times in a row is cut, because such models can get stuck.
 
+- Loading documents gets the parameter `searchable`, a checkbox that is on in the form. The same run then makes the vectors of ADR-0099, for what
+  is new or changed. So a file trigger keeps a folder of documents searchable without a second schedule.
+
 ## Alternatives
 - Classic text recognition such as Tesseract or PP-OCR is faster on a CPU. It adds native libraries and language files, and it loses the order of
   columns and tables more often.

@@ -52,14 +52,17 @@ def test_a_picture_is_read_by_the_model(users, suffix):  # ADR-0101
     eng, ns = users["engineer"], f"brz_e2e_scans_{suffix}"
     files = {"file": ("invoice.png", picture())}
     path = eng.c.post("/files/landing", files=files, data={"folder": f"e2e_scans_{suffix}"}).json()["path"]
-    params = {"source": path, "target_namespace": ns, "target_table": "scans"}
+    params = {"source": path, "target_namespace": ns, "target_table": "scans", "searchable": True}
     try:
         eng.assert_succeeded(eng.ok("POST", "/pipelines/ingest_file/runs", json={"params": params})["id"])
         sql = f"SELECT file, text FROM lakehouse.{ns}.scans"
         rows = users["analyst"].ok("POST", "/sql/execute", json={"sql": sql})["rows"]
         assert rows == [[path, "Invoice 4711 was paid in May."]]
+        found = users["analyst"].ok("GET", f"/catalog/tables/{ns}/scans/search", params={"q": "which invoice was paid"})
+        assert found["rows"][0][1] == "Invoice 4711 was paid in May."
     finally:
-        eng.post("/sql/execute", json={"sql": f"DROP TABLE IF EXISTS lakehouse.{ns}.scans"})
+        for t in ("scans", "scans_search"):
+            eng.post("/sql/execute", json={"sql": f"DROP TABLE IF EXISTS lakehouse.{ns}.{t}"})
 
 
 def test_documents_are_loaded_and_found(users, suffix):

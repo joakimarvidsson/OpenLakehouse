@@ -416,4 +416,7 @@ def test_people_and_the_assistant_search_once_a_table_is_searchable(lake, monkey
     assert ai.searchable() == ["gld_sales.notes"] and "search_rows" in names()
     system = assistant._system(p, assistant.tool_specs(p))
     assert "with search_rows: gld_sales.notes." in system and "hr.files" not in system
+    loaded = {"target_namespace": "brz_docs", "target_table": "passages"}  # documents (ADR-0100)
+    assert ai._made_searchable("ingest_file", {**loaded, "searchable": True}) == "brz_docs.passages"
+    assert ai._made_searchable("ingest_file", loaded) is None
     assert "search_rows" in assistant.ROW_TOOLS  # what it returns stays with the local model

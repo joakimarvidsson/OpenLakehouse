@@ -187,6 +187,40 @@ def test_password_and_size_are_named(tmp_path, monkeypatch):
     assert "more than" in read_document.read("pdf", tmp_path / "a.pdf")["error"]
 
 
+def test_one_load_makes_documents_searchable(make_ctx, catalog, folder, monkeypatch):
+    import duckdb
+    from openlakehouse import llm
+
+    given = {"target_namespace": "brz_docs", "target_table": "passages", "source": "landing/docs/a.txt"}
+    (folder / "a.txt").write_text("Goods can be returned.")
+    with pytest.raises(ValueError, match="needs the local model"):
+        ingest_file.resolve_params({**given, "searchable": True})
+    seen = []
+    monkeypatch.setattr(llm, "embedding_configured", lambda: True)
+    monkeypatch.setattr(llm, "embed", lambda texts: seen.extend(texts) or [[1.0, 0.0] for _ in texts])
+    monkeypatch.setattr("openlakehouse.lakehouse.restricted.names", lambda: set())
+    with pytest.raises(ValueError, match="searchable is for documents"):
+        ingest_file.resolve_params({**given, "source": "landing/docs/a.csv", "searchable": True})
+
+    def sql(query):
+        con = duckdb.connect()
+        con.execute("ATTACH ':memory:' AS lakehouse; CREATE SCHEMA lakehouse.brz_docs")
+        for t in ("passages", "passages_search"):
+            if catalog.table_exists(f"brz_docs.{t}"):
+                rows = catalog.load_table(f"brz_docs.{t}").scan().to_arrow()  # noqa: F841 - read by DuckDB
+                con.execute(f"CREATE TABLE lakehouse.brz_docs.{t} AS SELECT * FROM rows")
+        return con.execute(query).to_arrow_table()
+
+    def run():
+        ctx = make_ctx(ingest_file.resolve_params({**given, "searchable": True}))
+        ctx.sql = sql
+        return STEP(ctx).message
+
+    assert "1 passages made searchable" in run() and seen == ["Goods can be returned."]
+    assert "0 passages made searchable" in run()  # nothing changed, so nothing to read
+    assert catalog.load_table("brz_docs.passages_search").scan().to_arrow().num_rows == 1
+
+
 # ------------------------------------------------------------------ scans (ADR-0101)
 
 

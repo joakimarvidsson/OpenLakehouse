@@ -85,6 +85,7 @@ export interface IngestForm {
   fileConnection: string;
   format: (typeof FILE_FORMATS)[number];
   csvDelimiter: string;
+  searchable: boolean;
 }
 
 export function emptyIngestForm(source: IngestSource = "file"): IngestForm {
@@ -113,6 +114,7 @@ export function emptyIngestForm(source: IngestSource = "file"): IngestForm {
     fileConnection: "",
     format: "auto",
     csvDelimiter: "",
+    searchable: true,
   };
 }
 
@@ -240,6 +242,7 @@ export function buildIngestParams(f: IngestForm): { pipeline: string; params: Re
     // landing/ paths are read with platform credentials; a connection is only for s3:// and http(s):// sources.
     if (!f.fileSource.trim().startsWith("landing/")) set("connection", f.fileConnection);
     params.format = f.format;
+    if (isDocument(f) && f.searchable) params.searchable = true;
     if (f.csvDelimiter) {
       if (f.csvDelimiter.length !== 1) throw new IngestFormError("CSV delimiter must be a single character");
       params.csv_delimiter = f.csvDelimiter;

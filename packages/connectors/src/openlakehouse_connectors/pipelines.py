@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import pyarrow as pa
+from openlakehouse import ai_columns, llm
 from openlakehouse.config import get_settings
 from openlakehouse.connections import ConnectionConfigError, ResolvedConnection, redact, resolve
 from openlakehouse.pipelines.base import Param, Pipeline, Step, StepContext, StepOutcome
@@ -254,9 +255,35 @@ def validate_file(p: dict[str, Any]) -> None:
             raise params.ParamError(str(e)) from None
     if params.file_format(p.get("format"), src) == "document" and p.get("mode") == "merge":
         raise params.ParamError("documents need no merge: with append, a document that is loaded again is replaced")
+    if p.get("searchable"):
+        if params.file_format(p.get("format"), src) != "document":
+            raise params.ParamError("searchable is for documents; for other tables, use AI columns on the table's page")
+        if not llm.embedding_configured():
+            raise params.ParamError("searchable needs the local model (./olh assistant enable)")
     delim = p.get("csv_delimiter") or ","
     if len(delim) != 1:
         raise params.ParamError("csv_delimiter must be a single character")
+
+
+class _With:
+    """The context of a run with other parameters, to call another pipeline's step from this one."""
+
+    def __init__(self, ctx: StepContext, given: dict[str, Any]) -> None:
+        self._ctx, self.params = ctx, given
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._ctx, name)
+
+
+def _make_searchable(ctx: StepContext, ident: str) -> int:
+    """Vectors for the passages that are new or changed (ADR-0099)."""
+    given = {"source": ident, "key": "passage_id", "columns": "text", "task": "embed", "max_rows": 10_000}
+    done = 0
+    while True:
+        rows = ai_columns.run(_With(ctx, ai_columns.pipeline.resolve_params(given))).rows_out or 0
+        done += rows
+        if rows < given["max_rows"]:
+            return done
 
 
 def run_file(ctx: StepContext, secrets: list[str | None]) -> StepOutcome:
@@ -310,6 +337,8 @@ def run_file(ctx: StepContext, secrets: list[str | None]) -> StepOutcome:
         instead_of = ("file", paths)
     res = bronze.write(ctx, ident, data, mode=mode, merge_keys=keys, source_uri=uri, instead_of=instead_of)
     message = f"{res.message}, {len(failed)} document(s) skipped, see the log" if failed else res.message
+    if p.get("searchable"):
+        message += f", {_make_searchable(ctx, ident)} passages made searchable"
     return StepOutcome(rows_in=data.num_rows, rows_out=res.rows, snapshot_id=res.snapshot_id, message=message)
 
 
@@ -325,6 +354,7 @@ ingest_file = ConnectorPipeline(
         Param("connection", "string", None, "s3 connection (s3:// sources) or http connection (optional)"),
         Param("format", "string", "auto", "auto | csv | json | jsonl | parquet | document"),
         Param("csv_delimiter", "string", ",", "CSV field delimiter"),
+        Param("searchable", "boolean", False, "Documents: let people and the assistant find passages by meaning"),
         *_target_params(),
     ],
     steps=[
