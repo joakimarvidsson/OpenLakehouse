@@ -104,6 +104,20 @@ def test_change_columns_and_go_back(page: Page, admin_password):  # ADR-0094
     expect(page.get_by_test_id("preview-table")).to_contain_text("kept")
 
 
+def test_ai_columns_can_be_set_up_from_a_table(page: Page, admin_password):  # ADR-0098
+    login(page, ADMIN, admin_password)
+    page.goto(f"{UI}/data/gld_markets/fct_daily_features")
+    page.get_by_test_id("ai-columns-open").click()
+    dialog = page.get_by_test_id("ai-columns")
+    expect(dialog.get_by_test_id("ai-columns-output")).to_have_value("gld_markets.fct_daily_features_ai")
+    expect(dialog.get_by_test_id("ai-columns-run")).to_be_disabled()
+    dialog.get_by_role("checkbox", name="symbol").check()
+    dialog.get_by_test_id("ai-columns-options").fill("share, index")
+    expect(dialog.get_by_test_id("ai-columns-run")).to_be_enabled()
+    page.keyboard.press("Escape")
+    expect(dialog).to_have_count(0)
+
+
 def test_define_a_metric_and_see_it_split(page: Page, admin_password):  # ADR-0096
     login(page, ADMIN, admin_password)
     table = "lakehouse.sbx_ui_metrics.orders"

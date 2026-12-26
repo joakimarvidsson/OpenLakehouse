@@ -62,6 +62,12 @@ OLH_ASSISTANT_OPENROUTER_API_KEY=...
 OLH_ASSISTANT_CEREBRAS_API_KEY=...
 ```
 
+## AI columns
+A table's page has **AI columns** (ADR-0098): the model reads chosen text columns row by row and writes a label, values it finds or a short text to
+a new table. Say what each label or value means. In a test with `bonsai-2:9b`, "product" alone was found in 2 of 5 reviews, and in 5 of 5 with the
+words "product is the kind of item, like pen or paper". That model needs 8 to 15 seconds per row on four CPU cores, so start with few rows. `OLH_ASSISTANT_TIMEOUT_S`
+is per row.
+
 ## Keeping the picks current
 Open models change monthly. When a new open family ships, check: the Ollama library (tools capability, sizes),
 the model's licence on Hugging Face (prefer Apache-2.0 or MIT), and the real-model SQL test

@@ -9,7 +9,7 @@ import { Dialog } from "./ui";
 
 const TASKS = {
   classify: { label: "Label each row", options: "Labels to choose from", example: "positive, negative, neutral", instruction: "More about the labels (optional)" },
-  extract: { label: "Find values in the text", options: "Values to find", example: "product, city, order_number", instruction: "More about the values (optional)" },
+  extract: { label: "Find values in the text", options: "Values to find", example: "product, city, order_number", instruction: "What each value is, such as: product is the kind of item, like pen or paper" },
   write: { label: "Write a short text", options: "", example: "", instruction: "What to write, such as: Summarize the review in one sentence" },
 } as const;
 type Task = keyof typeof TASKS;
@@ -152,7 +152,7 @@ export function AiColumnsDialog({ t, open, onClose }: { t: TableDetail; open: bo
         )}
         {preview.data && (
           <div className="table-wrap" data-testid="ai-columns-result">
-            <table>
+            <table className="list small">
               <thead>
                 <tr>
                   <th>{key}</th>

@@ -114,7 +114,8 @@ def messages(d: Definition, row: dict[str, Any]) -> list[dict[str, str]]:
         "classify": "Choose the one label that fits the record best. Labels: " + json.dumps(list(d.options)),
         "extract": "Find these values in the record: "
         + ", ".join(d.options)
-        + ". Copy each as it is written. Use null for a value that the record does not give; never guess.",
+        + ". Give each in the words of the record, also when it is only mentioned in passing. Use null only for a "
+        "value that the record says nothing about, and never make one up.",
         "write": d.instruction,
     }[d.task]
     if d.instruction and d.task != "write":
@@ -364,7 +365,9 @@ pipeline = Pipeline(
         Param("columns", "string", "", "Columns the model reads, separated by commas"),
         Param("task", "string", "classify", "classify, extract or write"),
         Param("options", "string", "", "Labels to choose from (classify) or fields to find (extract), with commas"),
-        Param("instruction", "string", "", "What to write (write), or more about the labels or fields"),
+        Param(
+            "instruction", "string", "", "What to write (write), or what each label or field means (helps small models)"
+        ),
         Param("output", "string", "", "Table to write, namespace.table; it is made by the first run"),
         Param("max_rows", "integer", 100, "Rows per run at most, 1 to 10000"),
         Param("redo", "boolean", False, "Read rows again that already have a result, for example with a new model"),
