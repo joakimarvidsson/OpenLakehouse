@@ -2164,9 +2164,9 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "position": {"x": 6, "y": 0, "w": 3, "h": 2},
             },
             {
-                "title": "Newest year",
-                "sql": f"SELECT {_YEAR_OF_PEOPLE}::VARCHAR AS year",
-                "chart": {"type": "kpi", "y": ["year"]},
+                "title": "Newest count of people",
+                "sql": f"SELECT 'Jul ' || {_YEAR_OF_PEOPLE} AS month",
+                "chart": {"type": "kpi", "y": ["month"]},
                 "position": {"x": 9, "y": 0, "w": 3, "h": 2},
             },
             {
@@ -2176,7 +2176,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "position": {"x": 0, "y": 2, "w": 6, "h": 7},
             },
             {
-                "title": "People who moved in from other states, for each 1,000 who live there",
+                "title": "Moved in from other states (for each 1,000 people)",
                 "sql": "SELECT state_code, round(1000.0 * moved_within_usa / population, 1) AS moved_in "
                 f"{_STATES_PEOPLE} ORDER BY 2 DESC",
                 "chart": {"type": "map", "places": "us_states", "x": "state_code", "y": ["moved_in"]},
@@ -2189,14 +2189,14 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "position": {"x": 0, "y": 9, "w": 6, "h": 6},
             },
             {
-                "title": "What they leave (people in a year)",
+                "title": "Where they move away from (people in a year)",
                 "sql": f"SELECT d.place, -y.moved_within_usa AS people {_COUNTIES_PEOPLE} ORDER BY 2 DESC LIMIT 12",
                 "chart": {"type": "bar", "x": "place", "y": ["people"]},
                 "position": {"x": 6, "y": 9, "w": 6, "h": 6},
             },
             {
                 "title": "The highest incomes, counties with 50,000 people or more",
-                "sql": "SELECT y.income_per_person_usd, y.income_vs_usa_pct, y.population, d.place "
+                "sql": "SELECT y.income_per_person_usd AS usd, y.income_vs_usa_pct AS vs_usa_pct, d.place "
                 "FROM lakehouse.gld_us_counties.fct_county_year y "
                 "JOIN lakehouse.gld_us_counties.dim_county d USING (county_code) "
                 f"WHERE y.year = {_YEAR_OF_INCOME} AND y.population >= 50000 ORDER BY 1 DESC LIMIT 15",
@@ -2205,7 +2205,8 @@ TEMPLATES: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "House prices up most in five years, 100,000 people or more",
-                "sql": "SELECT y.house_price_change_5y_pct, y.house_price_change_pct, y.population, d.place "
+                "sql": "SELECT y.house_price_change_5y_pct AS five_years_pct, y.house_price_change_pct AS year_pct, "
+                "d.place "
                 "FROM lakehouse.gld_us_counties.fct_county_year y "
                 "JOIN lakehouse.gld_us_counties.dim_county d USING (county_code) "
                 "WHERE y.year = (SELECT max(year) FROM lakehouse.gld_us_counties.fct_county_year "
