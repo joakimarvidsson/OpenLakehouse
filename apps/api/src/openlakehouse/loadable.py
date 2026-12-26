@@ -38,6 +38,13 @@ def matches(question: str, topics: tuple[str, ...]) -> int:
     return sum(f" {' '.join(words(t))} " in asked for t in topics)
 
 
+def _rank(question: str, pipeline: Pipeline) -> tuple[int, int, str]:
+    """More topics first, then the longer ones, which say more, then by name: the order in which Python finds the
+    plugins differs from one installation to the next."""
+    hit = [t for t in pipeline.topics if matches(question, (t,))]
+    return -len(hit), -sum(len(words(t)) for t in hit), pipeline.name
+
+
 def gold_tables(pipeline: Pipeline) -> list[str]:
     return [t for s in pipeline.steps for t in s.outputs if t.startswith("gld_")]
 
@@ -49,10 +56,11 @@ def _exists(ident: str) -> bool:
 def fitting(question: str, limit: int = 2) -> list[dict[str, Any]]:
     """The pipelines that would bring what the question is about, best first. One whose tables are there is left out,
     also when the user may not read them: then the answer is not to load them again."""
-    scored = [(matches(question, p.topics), p) for p in runner().pipelines.values() if p.topics]
-    ranked = sorted((x for x in scored if x[0]), key=lambda x: -x[0])
+    ranked = sorted(
+        (p for p in runner().pipelines.values() if matches(question, p.topics)), key=lambda p: _rank(question, p)
+    )
     out: list[dict[str, Any]] = []
-    for _, p in ranked:
+    for p in ranked:
         if len(out) == limit:
             break
         tables = gold_tables(p)
