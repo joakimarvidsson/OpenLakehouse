@@ -364,6 +364,7 @@ class MetricAlert(Base):
     state_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     value: Mapped[float | None] = mapped_column(Float, nullable=True)
     compared: Mapped[float | None] = mapped_column(Float, nullable=True)  # what the limit was compared with
+    usual: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)  # low, high, periods (ADR-0107)
     why: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)  # the groups that changed (ADR-0105)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

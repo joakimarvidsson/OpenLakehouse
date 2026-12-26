@@ -5,4 +5,4 @@ submission path exists: ``numerai_submit`` is refused unless the operator enable
 this release contains no upload client.
 """
 
-__version__ = "1.14.0"
+__version__ = "1.15.0"

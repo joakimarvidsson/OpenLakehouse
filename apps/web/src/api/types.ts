@@ -398,9 +398,16 @@ export interface MetricSuggestions {
 }
 
 /** A limit on a metric that is checked on a schedule (ADR-0097). Only its owner sees it. */
+export interface MetricUsual {
+  low: number;
+  high: number;
+  periods: number;
+}
+
 export interface MetricAlertIn {
   metric: string;
-  measure: "value" | "change_pct";
+  /** `unusual`: how far it is from its own history, in times the usual spread (ADR-0107). */
+  measure: "value" | "change_pct" | "unusual";
   period: MetricGrain | null;
   op: "above" | "below";
   threshold: number;
@@ -419,8 +426,10 @@ export interface MetricAlert extends MetricAlertIn {
   state: "ok" | "alert" | "no_data" | "error" | null;
   state_since: string | null;
   value: number | null;
-  /** What the limit was compared with: the value, or its change in percent. */
+  /** What the limit was compared with: the value, its change in percent, or its distance from what is usual. */
   compared: number | null;
+  /** For `unusual`: the usual range, and how many earlier periods it comes from. */
+  usual?: MetricUsual | null;
   /** The groups that made the difference since the period before, when it reached its limit (ADR-0105). */
   why?: { by: string; change: number; change_pct: number | null; rows: MetricGroupChange[] } | null;
   error: string | null;
@@ -1199,6 +1208,7 @@ export type AgentProposal =
       /** What it says now, and whether that is past the limit. */
       value: number | null;
       compared: number | null;
+      usual?: MetricUsual | null;
       reached: boolean;
     }
   | { kind: "model_tests"; project: string; model: string; tests: SqlModelTest[] }

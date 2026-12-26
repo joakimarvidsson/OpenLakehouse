@@ -114,6 +114,22 @@ describe("MetricAlerts", () => {
     await waitFor(() => expect(posted[1]?.url).toBe("/api/metric-alerts/a1/check"));
   });
 
+  it("needs no limit to look for something unusual", async () => {
+    const usual = { low: 160, high: 200, periods: 12 };
+    const found = { ...ALERT, measure: "unusual" as const, period: "month" as const, state: "alert" as const, value: 125, usual };
+    const posted = stub([found]);
+    wrap(<MetricAlerts metric={METRIC} />);
+    expect(await screen.findByTestId("metric-alert")).toHaveTextContent("Alert: revenue of the last month is unusual");
+    expect(screen.getByTestId("metric-alert")).toHaveTextContent("Now 125 EUR, usually 160 to 200");
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByTestId("metric-alert-period"), "year");
+    await user.selectOptions(screen.getByTestId("metric-alert-measure"), "unusual");
+    expect(screen.getByTestId("metric-alert-period")).toHaveValue("month"); // years have too little history
+    expect(screen.queryByTestId("metric-alert-limit")).toBeNull();
+    await user.click(screen.getByTestId("metric-alert-create"));
+    await waitFor(() => expect(posted[0]?.body).toMatchObject({ measure: "unusual", period: "month", op: "above", threshold: 3 }));
+  });
+
   it("does not ask for a period without a time column", () => {
     stub([]);
     wrap(<MetricAlerts metric={{ ...METRIC, time_column: null }} />);

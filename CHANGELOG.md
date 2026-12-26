@@ -9,9 +9,13 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.15.0] - 2026-12-26
+
 ### Added
 - **Set an alert by asking** (ADR-0106): "tell me when visits fall by more than 20%". The assistant proposes the alert with what the metric says now,
   and you confirm it.
+- **Alerts for something unusual** (ADR-0107), when you do not know a limit. The platform compares the last day, week, month or quarter with the
+  metric's own history, and shows the usual range: "Now 125, usually 160 to 200".
 
 ## [1.14.0] - 2026-12-26
 

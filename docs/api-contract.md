@@ -83,8 +83,8 @@ Tokens authenticate like a bearer session: `Authorization: Bearer olh_<id>_<secr
 - `GET /catalog/tables/{ns}/{table}/search?q=&limit=` (analyst) → `{table, key, columns, rows}`, best match first; 409 when the table was not made searchable (ADR-0099)
 - `POST /assistant/ai-columns/preview` (engineer) `{params, environment}` → `{fields, rows:[{key, input, output}], writes:false}`: three rows, as pipeline `ai_columns` would (ADR-0098)
 - `POST /assistant/metrics` (engineer) `{table}` → `{metrics:[MetricIn], rejected:[{name, reason}], model, provider, writes:false}`: drafts from metadata
-- `GET /metric-alerts`: the caller's own; `POST` (analyst, signed in) `{metric, measure?:value|change_pct, period?, op:above|below, threshold, filters?, cron?,
-  timezone?}` → `MetricAlert` (201) with `{state:ok|alert|no_data|error, value, compared, why:{by, change, change_pct, rows:[]}|null, checked_at, ...}`; `GET /metric-alerts/active` → `{count}`;
+- `GET /metric-alerts`: the caller's own; `POST` (analyst, signed in) `{metric, measure?:value|change_pct|unusual, period?, op:above|below, threshold, filters?, cron?,
+  timezone?}` → `MetricAlert` (201) with `{state:ok|alert|no_data|error, value, compared, usual:{low, high, periods}|null (ADR-0107), why:{by, change, change_pct, rows:[]}|null, checked_at, ...}`; `GET /metric-alerts/active` → `{count}`;
   `POST /metric-alerts/{id}/check`; `PATCH /metric-alerts/{id}` `{enabled}`; `DELETE` → 204 (ADR-0097)
 - `GET /catalog/tables/{ns}/{table}/maintenance?limit=20` (viewer+) → `{table, snapshot_count, oldest_snapshot_ms, data_files,
   delete_files, total_size_bytes, avg_file_size_bytes, records, refs:[{name, snapshot_id, type:"branch"|"tag"}],

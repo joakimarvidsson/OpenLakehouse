@@ -197,3 +197,48 @@ def test_the_assistant_is_told_what_is_wrong_with_an_alert(alerts, args, why):
 
     with pytest.raises(ValueError, match=why):
         drafts.check_alert(Principal("a", "a", "analyst"), {"metric": "revenue", "op": "above", "threshold": 1, **args})
+
+
+def _history(period, *values, now=100.0):
+    """Values of the periods before the one that starts on Monday 2 March 2026, the latest first."""
+    start = date(2026, 3, 2)
+    step = timedelta(days=7)  # also right for days: the same day of earlier weeks
+    found = {start: now} | {start - step * (i + 1): v for i, v in enumerate(values)}
+    return ma.against_usual(found, start, period, 3)
+
+
+def test_what_is_usual_comes_from_the_history():
+    steady = (100, 104, 96, 102, 98, 100, 103, 97)
+    m = _history("week", *steady, now=101)
+    assert m.compared < 1 and m.usual["low"] < 96 and m.usual["high"] > 104 and m.usual["periods"] == 8
+    assert _history("week", *steady, now=60).compared > 3
+    assert _history("week", *steady[:7], 9000, now=60).compared > 3  # an old outlier hides nothing
+    assert _history("week", *[100] * 8, now=102).compared == 2  # no spread at all: 1% of the value is
+    assert _history("week", *[100] * 4, now=5) == ma.Measured(5, None)  # too little history
+    assert _history("week", *steady, now=None).compared is None
+    assert _history("week", 1, 9, 2, 8, 1, 9).usual["low"] == 0  # a count is never below 0
+
+
+def test_a_day_is_compared_with_the_same_day_of_earlier_weeks():
+    start = date(2026, 3, 1)  # a Sunday, when little happens
+    found = {start - timedelta(days=i): 10.0 if i % 7 == 0 else 500.0 for i in range(57)}
+    m = ma.against_usual(found, start, "day", 3)
+    assert (m.value, m.compared, m.usual["periods"]) == (10, 0, 8)
+
+
+def test_an_alert_for_something_unusual(alerts, lake, monkeypatch):  # noqa: F811, ADR-0107
+    r = alerts("POST", metric="revenue", measure="unusual", period="month")
+    assert r.status_code == 201 and (r.json()["op"], r.json()["threshold"]) == ("above", 3)
+    assert r.json()["state"] == "no_data" and r.json()["value"] == 25  # two months are no history
+    for body, why in (({"period": "year"}, "needs a period"), ({}, "needs a period"), ({"threshold": 0}, "above 0")):
+        bad = alerts(
+            "POST",
+            **{"metric": "revenue", "measure": "unusual", "period": "week" if why == "above 0" else None, **body},
+        )
+        assert bad.status_code == 422 and why in bad.text
+
+    found = ma.Measured(25, 5.0, {"low": 40, "high": 60, "periods": 12})
+    monkeypatch.setattr(ma, "measure", lambda *a: found)
+    again = alerts("POST", f"/{r.json()['id']}/check").json()
+    assert again["state"] == "alert" and again["usual"] == {"low": 40, "high": 60, "periods": 12}
+    assert again["why"]["by"] == "country"

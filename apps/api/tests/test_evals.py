@@ -239,6 +239,10 @@ GOOD = {
         ),
         {"content": "I proposed the alert. Visits already fell by 30.6%, so it shows at once."},
     ],
+    "unusual_alert": [
+        call("propose_metric_alert", {"metric": "visits", "measure": "unusual", "period": "week"}),
+        {"content": "I proposed the alert."},
+    ],
     "define_split": [
         call(
             "propose_metric",

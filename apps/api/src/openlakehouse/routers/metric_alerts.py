@@ -25,7 +25,7 @@ class AlertPatch(BaseModel):
 
 
 def _out(a: MetricAlert, units: dict[str, str]) -> dict[str, Any]:
-    state = ("value", "compared", "why", "state", "state_since", "error", "checked_at")
+    state = ("value", "compared", "usual", "why", "state", "state_since", "error", "checked_at")
     return {
         "id": a.id,
         **ma.definition(a).model_dump(),
