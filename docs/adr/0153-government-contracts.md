@@ -25,5 +25,5 @@ fits what we have on companies, states and the budget. USAspending.gov answers w
 - Grants and loans: paid mostly to states for health care, another question. They can follow with the same plugin.
 
 ## Consequences
-- The pipeline needs access to `api.usaspending.gov` and takes about four minutes for ten years.
+- The pipeline needs access to `api.usaspending.gov` and takes about eight minutes for ten years. The weekly refresh asks for the newest three, because later changes are mostly there.
 - **Rollback:** go back to the earlier version, or delete the schemas `brz_contracts`, `slv_contracts` and `gld_contracts`. Nothing else reads them.

@@ -365,7 +365,7 @@ pipeline = Pipeline(
     "contracts for each person and yearly changes in Gold.",
     domain="contracts",
     example="Which companies got the most US government contracts in 2025?",
-    refresh=Refresh("40 8 * * 1"),
+    refresh=Refresh("40 8 * * 1", params={"years": 3}),
     joins=(
         Join(PLACE, DIM_PLACE, "place_code"),
         Join(AGENCY, DIM_AGENCY, "agency_code"),

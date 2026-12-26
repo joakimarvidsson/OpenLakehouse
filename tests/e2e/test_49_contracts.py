@@ -39,7 +39,9 @@ def test_the_ready_made_dashboard_shows_them(users, contracts, suffix):
     results = eng.ok("POST", f"/dashboards/{board['id']}/refresh", json={})["results"]
     assert {r["status"] for r in results.values()} == {"ok"}, results
     ids = {w["title"]: w["id"] for w in board["widgets"]}
-    assert results[ids["Fiscal year"]]["rows"] == [[2025]] and results[ids["Contracts (bn $)"]]["rows"] == [[779.0]]
+    assert results[ids["Fiscal year"]]["rows"] == [["FY 2025"]] and results[ids["Contracts (bn $)"]]["rows"] == [
+        [779.0]
+    ]
     assert results[ids["Contracts by state (bn $)"]]["rows"][0] == ["VA", 120.6]
     assert results[ids["Work done abroad (million $)"]]["rows"][0][0] == "JPN"
 
