@@ -30,5 +30,5 @@ def test_the_ready_made_dashboard_shows_the_deficit(users, budget, suffix):
     results = eng.ok("POST", f"/dashboards/{board['id']}/refresh", json={})["results"]
     assert {r["status"] for r in results.values()} == {"ok"}, results
     widgets = {w["title"]: w for w in board["widgets"]}
-    assert results[widgets["Spending in 12 months (trillion dollars)"]["id"]]["rows"] == [[7.51]]
-    assert results[widgets["Cash in the account (billion dollars)"]["id"]]["rows"] == [[873.0]]
+    assert results[widgets["Spending in a year (tn $)"]["id"]]["rows"] == [[7.51]]
+    assert results[widgets["Cash in the account (bn $)"]["id"]]["rows"] == [[873.0]]
