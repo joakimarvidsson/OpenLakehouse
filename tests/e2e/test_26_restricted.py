@@ -87,6 +87,29 @@ def test_engineers_read_it_and_new_schemas_are_open(users, secret):
     _sql(eng, f"DROP TABLE lakehouse.{name}.t")
 
 
+def test_it_can_be_shared_with_one_person(users, secret):
+    """ADR-0110: Polaris lets that person read it, and nobody else."""
+    admin, a, v = users["admin"], users["analyst"], users["viewer"]
+    name = a.ok("GET", "/auth/me")["username"]
+    path = f"/catalog/restricted-schemas/{NS}/people/{name}"
+    try:
+        got = admin.ok("PUT", path)
+        assert [(r["people"], r["enforced"]) for r in got if r["name"] == NS] == [([name], True)]
+        assert _sql(a, f"SELECT pay FROM {secret}").json()["rows"] == [[4242]]
+        assert a.ok("GET", f"/catalog/tables/{NS}/pay/preview")["rows"]
+        assert [t["name"] for t in a.ok("GET", f"/catalog/namespaces/{NS}/tables")] == ["pay"]
+        assert _sql(a, f"SELECT count(*) FROM {OPEN}").status_code == 200
+        assert _sql(a, f"INSERT INTO {secret} VALUES ('eve', 1)").status_code >= 400
+        assert v.get(f"/catalog/tables/{NS}/pay/preview").status_code == 403
+        with reader_principal() as (cid, key):
+            h, base = _catalog_headers(cid, key)
+            assert httpx.get(f"{base}/namespaces/{NS}/tables/pay", headers=h).status_code == 403
+    finally:
+        admin.delete(path)
+    assert _sql(a, f"SELECT pay FROM {secret}").status_code == 403
+    assert a.get(f"/catalog/namespaces/{NS}/tables").status_code == 403
+
+
 def test_lifting_it_shows_the_tables_again(users, secret):
     users["admin"].ok("DELETE", f"/catalog/restricted-schemas/{NS}")
     assert _sql(users["analyst"], f"SELECT pay FROM {secret}").json()["rows"] == [[4242]]

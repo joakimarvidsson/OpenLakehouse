@@ -6,7 +6,7 @@ import { RestrictedSchemas } from "./RestrictedSchemas";
 
 afterEach(() => vi.unstubAllGlobals());
 
-const row = (name: string, enforced = true) => ({ name, reason: "Salaries", created_by: "root", created_at: "2026-12-25T10:00:00Z", enforced });
+const row = (name: string, enforced = true, people: string[] = []) => ({ people, name, reason: "Salaries", created_by: "root", created_at: "2026-12-25T10:00:00Z", enforced });
 
 function show(canEdit: boolean, start: ReturnType<typeof row>[]) {
   let rows = start;
@@ -16,8 +16,14 @@ function show(canEdit: boolean, start: ReturnType<typeof row>[]) {
     vi.fn(async (url: string, init?: RequestInit) => {
       const method = init?.method ?? "GET";
       if (method !== "GET") calls.push([method, url, init?.body ? JSON.parse(String(init.body)) : null]);
-      if (method === "PUT") rows = [...rows, row("gld_hr", false)];
-      if (method === "DELETE") rows = [];
+      const who = url.match(/people\/(\w+)/)?.[1];
+      if (who) rows = [row("gld_hr", true, method === "PUT" ? [who] : [])];
+      else if (method === "PUT") rows = [...rows, row("gld_hr", false)];
+      else if (method === "DELETE") rows = [];
+      if (url.includes("/users")) {
+        const people = ["ann analyst", "vic viewer", "eve engineer"].map((x) => x.split(" "));
+        return new Response(JSON.stringify(people.map(([username, role]) => ({ id: username, username, role, disabled: false }))));
+      }
       const body = url.includes("/catalog/namespaces") ? [{ name: "gld_hr", layer: "gold", properties: {}, restricted: false }] : rows;
       return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
     }),
@@ -53,9 +59,26 @@ describe("Restricted schemas", () => {
     expect(await screen.findByText("No restricted schemas")).toBeInTheDocument();
   });
 
+  it("lets an admin share a schema with one person and stop it again", async () => {
+    const calls = show(true, [row("gld_hr")]);
+    const box = await screen.findByTestId("shared-gld_hr");
+    expect(box).toHaveTextContent("Shared with nobody.");
+    await waitFor(() => expect([...box.querySelectorAll("option")].map((o) => o.value)).toEqual(["ann", "vic"]));
+    await userEvent.type(screen.getByTestId("share-name-gld_hr"), "ann");
+    await userEvent.click(screen.getByTestId("share-gld_hr"));
+    await userEvent.click(await screen.findByRole("button", { name: "Stop sharing gld_hr with ann" }));
+    await waitFor(() => expect(box).toHaveTextContent("Shared with nobody."));
+    expect(calls.map(([method, url]) => [method, url.split("/catalog")[1]])).toEqual([
+      ["PUT", "/restricted-schemas/gld_hr/people/ann"],
+      ["DELETE", "/restricted-schemas/gld_hr/people/ann"],
+    ]);
+  });
+
   it("only shows the list to engineers", async () => {
-    show(false, [row("gld_hr")]);
+    show(false, [row("gld_hr", true, ["ann"])]);
     expect(await screen.findByTestId("restricted-gld_hr")).toHaveTextContent("Salaries");
+    expect(screen.getByTestId("shared-gld_hr")).toHaveTextContent("Shared withann");
+    expect(screen.queryByTestId("share-gld_hr")).toBeNull();
     expect(screen.queryByTestId("restrict-submit")).toBeNull();
     expect(screen.queryByTestId("unrestrict-gld_hr")).toBeNull();
   });

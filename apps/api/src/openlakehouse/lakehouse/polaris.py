@@ -53,6 +53,14 @@ READER_DATA_PRIVILEGES = [
 WRITER_PRIVILEGES = ["CATALOG_MANAGE_CONTENT"]
 
 
+SHARE_PREFIX = "olh_schema_"
+
+
+def share_role(schema: str) -> str:
+    """The principal role, and in each catalog the catalog role, of those a restricted schema is shared with."""
+    return f"{SHARE_PREFIX}{schema}"
+
+
 @dataclass(frozen=True)
 class ClientCredential:
     client_id: str
@@ -135,6 +143,15 @@ class PolarisAdmin:
 
     def ensure_principal_role(self, name: str) -> None:
         self._req("POST", "/principal-roles", ok=(201, 409), json={"principalRole": {"name": name}})
+
+    def list_principal_roles(self) -> list[str]:
+        return [r["name"] for r in self._req("GET", "/principal-roles").json().get("roles", [])]
+
+    def delete_principal_role(self, name: str) -> None:
+        self._req("DELETE", f"/principal-roles/{name}", ok=(204, 404))
+
+    def delete_catalog_role(self, catalog: str, name: str) -> None:
+        self._req("DELETE", f"/catalogs/{catalog}/catalog-roles/{name}", ok=(204, 404))
 
     def ensure_catalog_role(self, catalog: str, name: str) -> None:
         self._req("POST", f"/catalogs/{catalog}/catalog-roles", ok=(201, 409), json={"catalogRole": {"name": name}})

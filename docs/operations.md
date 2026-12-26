@@ -269,6 +269,10 @@ tables with any engine or in any environment; the assistant and connected apps c
 force yet, for example because Polaris is restarting; it is tried again every minute. Restrict a schema before loading data into it:
 table credentials handed out earlier stay valid for up to an hour.
 
+To let one viewer or analyst read it, type the username next to the schema and choose **Share** (ADR-0110). The person sees it in the Data
+Explorer, the SQL editor and metrics, but not in dashboards, notebooks, Trino, Spark or the assistant. The cross next to a name takes
+it away again at once. Removing the restriction also ends its shares.
+
 To undo it, choose **Remove restriction**. Before downgrading to 1.6.0 or older, move restricted data elsewhere: those versions let
 everyone read it again.
 

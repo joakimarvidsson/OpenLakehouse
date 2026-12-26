@@ -101,8 +101,8 @@ class CatalogPrincipal(Base):
     principal: Mapped[str] = mapped_column(String(64), unique=True)
     client_id: Mapped[str] = mapped_column(String(128))
     secret_encrypted: Mapped[str] = mapped_column(Text)
-    # Comma-separated Polaris principal roles currently assigned (olh_readers[,olh_writers]).
-    roles: Mapped[str] = mapped_column(String(128), default="", server_default="")
+    # Comma-separated Polaris principal roles currently assigned (olh_readers[,olh_writers][,olh_schema_<name>...]).
+    roles: Mapped[str] = mapped_column(Text, default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
@@ -681,6 +681,16 @@ class RestrictedSchema(Base):
     __tablename__ = "restricted_schemas"
     name: Mapped[str] = mapped_column(String(63), primary_key=True)
     reason: Mapped[str] = mapped_column(String(300), default="")
+    created_by: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class SchemaShare(Base):
+    """A person who may read a restricted schema although their role may not (ADR-0110)."""
+
+    __tablename__ = "schema_shares"
+    schema: Mapped[str] = mapped_column(ForeignKey("restricted_schemas.name", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True)
     created_by: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 

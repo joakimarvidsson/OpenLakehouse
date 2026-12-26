@@ -18,6 +18,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - **Forecast a metric** (ADR-0109). Ask "what will signups be next month?", or use **What comes next** on the page of a metric. It gives a value and a
   range for each coming day, week, month or quarter, and says how far off such forecasts were on the recent past. Connected apps have the tool
   `forecast_metric`.
+- **Share a restricted schema with people** (ADR-0110). Under **Settings, Catalogs**, an admin lets a chosen viewer or analyst read a restricted schema,
+  such as salaries, without making them an engineer. The catalog enforces it. The assistant, connected apps, notebooks and dashboards still never show it
+  to them.
 
 ## [1.15.0] - 2026-12-26
 
