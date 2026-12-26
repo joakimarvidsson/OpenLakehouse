@@ -18,6 +18,7 @@ Read `PROGRESS.md` first: it is the resume point (what is verified, what is next
 apps/api            FastAPI control plane (package `openlakehouse`)
 apps/web            React/TypeScript unified workspace
 domains/markets     Markets plugin (real daily exchange rates from the European Central Bank)
+domains/crypto      Crypto futures plugin (daily prices and funding from Hyperliquid, read only)
 domains/filings     Company filings plugin (real yearly figures from the SEC, company dimension)
 domains/weather     Weather plugin (real daily measurements from NOAA, location dimension)
 infra/compose       Docker Compose deployment (lite profile)

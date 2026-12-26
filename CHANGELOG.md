@@ -15,6 +15,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - **Real company figures from the SEC** (ADR-0117). The new pipeline **Company filings: Bronze → Silver → Gold** loads revenue, profit, cash flow and assets of all US listed
   companies, year by year. Gold has `gld_filings.dim_company` (state, region, industry, ticker) and `gld_filings.fct_company_year` with a link to each
   filing. A dashboard **Companies overview** shows it. The SEC wants to know who asks, so set `OLH_SEC_CONTACT` first ([how](docs/operations.md)).
+- **Crypto futures** (ADR-0118). The new pipeline **Crypto: Bronze → Silver → Gold** loads daily prices and hourly funding rates of the most traded coins from
+  Hyperliquid. Gold has `gld_crypto.dim_coin` and `gld_crypto.fct_coin_day` with returns, volatility and funding. A dashboard **Crypto overview** shows it. It
+  only reads public data: no key, no wallet, no orders. It needs access to `api.hyperliquid.xyz`.
 
 ## [1.18.0] - 2026-12-26
 

@@ -11,6 +11,7 @@ Serves the same 250 generated records through several pagination styles plus two
   /ecb/D.USD+JPY.EUR.SP00.A?startPeriod=&endPeriod=   real ECB rates, recorded in ecb_rates.csv (ADR-0116)
   /sec/api/xbrl/frames/us-gaap/Assets/USD/CY2025Q4I.json, /sec/submissions/CIK0000320193.json
                                         real figures of 13 companies, recorded in sec_filings.json (ADR-0117)
+  POST /hyperliquid                     coins, candles and funding rates, a few written by hand (ADR-0118)
   /files/items.csv, /files/items.jsonl  the first 120 records as files
 """
 
@@ -27,6 +28,7 @@ N = 250
 NOAA = Path(__file__).with_name("noaa_daily.csv")
 ECB = Path(__file__).with_name("ecb_rates.csv")
 SEC = Path(__file__).with_name("sec_filings.json")
+HYPERLIQUID = Path(__file__).with_name("hyperliquid_example.json")
 CATEGORIES = ("alpha", "beta", "gamma", "delta")
 
 
@@ -58,6 +60,23 @@ class Handler(BaseHTTPRequestHandler):
 
     def _json(self, obj, headers: dict | None = None) -> None:
         self._send(200, json.dumps(obj).encode(), headers=headers)
+
+    def do_POST(self):  # noqa: N802
+        if urlparse(self.path).path != "/hyperliquid":
+            return self._send(404, b"not found", "text/plain")
+        ask = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        known, req = json.loads(HYPERLIQUID.read_text()), ask.get("req", ask)
+
+        def of_coin(rows, name, time):
+            return [r for r in rows if r[name] == req["coin"] and req["startTime"] <= r[time] <= req["endTime"]]
+
+        if ask["type"] == "metaAndAssetCtxs":
+            return self._json([{"universe": known["universe"]}, known["now"]])
+        if ask["type"] == "candleSnapshot":
+            return self._json(of_coin(known["candles"], "s", "t"))
+        if ask["type"] == "fundingHistory":
+            return self._json(of_coin(known["funding"], "coin", "time"))
+        return self._send(422, b"Failed to deserialize the JSON body into the target type", "text/plain")
 
     def do_GET(self) -> None:  # noqa: N802 — http.server API
         u = urlparse(self.path)

@@ -28,6 +28,7 @@ resolution-markers = [
 members = [
     "openlakehouse-api",
     "openlakehouse-connectors",
+    "openlakehouse-crypto",
     "openlakehouse-filings",
     "openlakehouse-markets",
     "openlakehouse-ml",
@@ -2565,6 +2566,21 @@ requires-dist = [
 ]
 
 [[package]]
+name = "openlakehouse-crypto"
+version = "1.18.0"
+source = { editable = "domains/crypto" }
+dependencies = [
+    { name = "httpx" },
+    { name = "openlakehouse-api" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = "==0.29.0" },
+    { name = "openlakehouse-api", editable = "apps/api" },
+]
+
+[[package]]
 name = "openlakehouse-filings"
 version = "1.18.0"
 source = { editable = "domains/filings" }
@@ -2743,6 +2759,7 @@ dev = [
     { name = "httpx" },
     { name = "openlakehouse-api" },
     { name = "openlakehouse-connectors" },
+    { name = "openlakehouse-crypto" },
     { name = "openlakehouse-filings" },
     { name = "openlakehouse-markets" },
     { name = "openlakehouse-ml" },
@@ -2763,6 +2780,7 @@ dev = [
     { name = "httpx", specifier = "==0.29.0" },
     { name = "openlakehouse-api", editable = "apps/api" },
     { name = "openlakehouse-connectors", editable = "packages/connectors" },
+    { name = "openlakehouse-crypto", editable = "domains/crypto" },
     { name = "openlakehouse-filings", editable = "domains/filings" },
     { name = "openlakehouse-markets", editable = "domains/markets" },
     { name = "openlakehouse-ml", editable = "packages/ml" },

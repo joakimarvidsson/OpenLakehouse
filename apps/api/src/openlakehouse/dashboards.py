@@ -500,6 +500,11 @@ _FILINGS = (
     "WHERE f.calendar_year = $year AND ($state = '' OR c.state_code = $state)"
 )
 
+_CRYPTO = (
+    "FROM lakehouse.gld_crypto.fct_coin_day WHERE trade_date BETWEEN $start_date AND $end_date "
+    "AND ($coin = '' OR coin = $coin)"
+)
+
 TEMPLATES: dict[str, dict[str, Any]] = {
     "weather-overview": {
         "title": "Weather overview",
@@ -617,6 +622,58 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 f"f.year_ended_on {_FILINGS} ORDER BY f.revenue DESC NULLS LAST LIMIT 100",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 7, "w": 12, "h": 6},
+            },
+        ],
+    },
+    "crypto-overview": {
+        "title": "Crypto overview",
+        "description": "Prices, volatility and funding rates of perpetual futures on Hyperliquid (needs the "
+        "crypto_medallion pipeline).",
+        "parameters": [
+            {"name": "start_date", "type": "date", "label": "From", "default": "2000-01-01"},
+            {"name": "end_date", "type": "date", "label": "To", "default": "2099-12-31"},
+            {"name": "coin", "type": "string", "label": "Coin (empty = all)", "default": ""},
+        ],
+        "widgets": [
+            {
+                "title": "Coins",
+                "sql": f"SELECT count(DISTINCT coin) AS coins {_CRYPTO}",
+                "chart": {"type": "kpi", "y": ["coins"]},
+                "position": {"x": 0, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Newest day",
+                "sql": f"SELECT CAST(max(trade_date) AS VARCHAR) AS newest_day {_CRYPTO}",
+                "chart": {"type": "kpi", "y": ["newest_day"]},
+                "position": {"x": 4, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Average volume per day (million USD)",
+                "sql": "SELECT round(sum(volume_usd) / count(DISTINCT trade_date) / 1e6) AS volume_musd " + _CRYPTO,
+                "chart": {"type": "kpi", "y": ["volume_musd"]},
+                "position": {"x": 8, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Price since the first day (%)",
+                "sql": "SELECT trade_date, coin, round(100 * (close / first_value(close) OVER "
+                f"(PARTITION BY coin ORDER BY trade_date) - 1), 2) AS change_pct {_CRYPTO} ORDER BY trade_date, coin",
+                "chart": {"type": "line", "x": "trade_date", "y": ["change_pct"], "series": "coin"},
+                "position": {"x": 0, "y": 2, "w": 12, "h": 5},
+            },
+            {
+                "title": "Average funding rate for a year (%)",
+                "sql": "SELECT coin, round(100 * sum(funding_rate) / sum(funding_hours) * 24 * 365, 2) AS yearly_pct "
+                f"{_CRYPTO} AND funding_hours > 0 GROUP BY coin ORDER BY 2 DESC LIMIT 20",
+                "chart": {"type": "bar", "x": "coin", "y": ["yearly_pct"]},
+                "position": {"x": 0, "y": 7, "w": 6, "h": 5},
+            },
+            {
+                "title": "Coins on their newest day",
+                "sql": "SELECT coin, max(trade_date) AS newest_day, arg_max(close, trade_date) AS close, "
+                "round(100 * arg_max(volatility_30d, trade_date), 1) AS volatility_pct, "
+                f"round(avg(volume_usd) / 1e6, 1) AS volume_musd {_CRYPTO} GROUP BY coin ORDER BY 5 DESC",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 7, "w": 6, "h": 5},
             },
         ],
     },

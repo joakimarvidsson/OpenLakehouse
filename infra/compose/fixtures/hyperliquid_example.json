@@ -1,0 +1,25 @@
+{
+"note": "Written by hand in the format of Hyperliquid's answers, to test the pipeline. These are not market prices: the exchange publishes no licence to copy them (ADR-0118).",
+"universe": [
+{"name": "BTC", "szDecimals": 5, "maxLeverage": 40},
+{"name": "kPEPE", "szDecimals": 0, "maxLeverage": 10},
+{"name": "ETH", "szDecimals": 4, "maxLeverage": 25},
+{"name": "MATIC", "szDecimals": 1, "maxLeverage": 20, "isDelisted": true}
+],
+"now": [{"dayNtlVlm": "3000.5"}, {"dayNtlVlm": "2000.0"}, {"dayNtlVlm": "1000.0"}, {"dayNtlVlm": "0.0"}],
+"candles": [
+{"t": 1767225600000, "s": "BTC", "i": "1d", "o": "100.0", "h": "110.0", "l": "90.0", "c": "100.0", "v": "2.0", "n": 7},
+{"t": 1767312000000, "s": "BTC", "i": "1d", "o": "100.0", "h": "125.0", "l": "100.0", "c": "120.0", "v": "3.0", "n": 9},
+{"t": 1767398400000, "s": "BTC", "i": "1d", "o": "120.0", "h": "120.0", "l": "80.0", "c": "90.0", "v": "4.0", "n": 5},
+{"t": 1767225600000, "s": "kPEPE", "i": "1d", "o": "0.01", "h": "0.01", "l": "0.01", "c": "0.01", "v": "0.0", "n": 0},
+{"t": 1767312000000, "s": "kPEPE", "i": "1d", "o": "0.01", "h": "0.03", "l": "0.01", "c": "0.02", "v": "500.0", "n": 3},
+{"t": 1767398400000, "s": "kPEPE", "i": "1d", "o": "0.02", "h": "0.02", "l": "0.01", "c": "0.01", "v": "800.0", "n": 4},
+{"t": 1767225600000, "s": "ETH", "i": "1d", "o": "10.0", "h": "11.0", "l": "9.0", "c": "10.0", "v": "6.0", "n": 2}
+],
+"funding": [
+{"coin": "BTC", "fundingRate": "0.0001", "premium": "0.001", "time": 1767225600058},
+{"coin": "BTC", "fundingRate": "0.0003", "premium": "0.002", "time": 1767229200012},
+{"coin": "BTC", "fundingRate": "-0.0002", "premium": "-0.001", "time": 1767312000003},
+{"coin": "kPEPE", "fundingRate": "0.0000125", "premium": "0.0", "time": 1767398400044}
+]
+}
