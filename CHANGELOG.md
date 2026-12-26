@@ -9,10 +9,13 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.32.0] - 2026-12-26
+
 ### Added
 - **Storms and earthquakes** (ADR-0161). The new pipeline loads 1.8 million reports of tornadoes, hurricanes, floods, hail, heat and other storms in the USA since 1996, with deaths and damage by
   county and month, and the earthquakes of magnitude 4.5 and more worldwide. With a location dimension of counties, states, sea areas and countries. Without a key. With a dashboard and a project
   template. It needs access to `www.ncei.noaa.gov` and `earthquake.usgs.gov`.
+- **What is new, every weekday morning** (ADR-0160). A button on the home page has the assistant sum up what is new in the data at 07:00 from Monday to Friday.
 
 ### Fixed
 - The assistant notices a query that sets a figure for twelve months against one for a single month, and names the column with the change since a year before (ADR-0157).

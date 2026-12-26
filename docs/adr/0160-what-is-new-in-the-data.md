@@ -18,6 +18,8 @@ team defined. An installation that has just loaded public data has none.
   It gets the tool only for questions about what is new. A question with "now" or "highest" is not one: a small model answered "Which country has the highest inflation now?" from the three countries among the news.
 - **Read once for each run.** The numbers of a pipeline are read when somebody first asks after a run, and kept in memory until the next run. They are read with the platform's own access, and each
   person gets only those of tables that they may read.
+- **Every weekday morning.** A button on the card schedules the question "What is new in the data?" for Monday to Friday at 07:00 (ADR-0069). It is an ordinary scheduled question: the person sees its
+  answer on the home page, and pauses or deletes it on the Assistant page.
 - The tool is offered only when a question is about news and data is loaded, so other questions keep their shorter prompt.
 
 ## Alternatives

@@ -1,11 +1,12 @@
 // What is new in the data: the newest numbers that people follow, and what stands out about them (ADR-0160).
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
 import { api } from "../api/endpoints";
 import type { NewsItem } from "../api/types";
 import { hasRole, useUser } from "../lib/auth";
-import { Card } from "./ui";
+import { browserTimezone, toCron, when } from "./ScheduledQuestions";
+import { Card, ErrorState } from "./ui";
 
 const SHOWN = 8;
 
@@ -36,6 +37,37 @@ function upper(text: string): string {
 /** 3,821 of "3,821 USD per ounce": the unit is written smaller. A percentage stays whole. */
 function bare(n: NewsItem): string {
   return n.unit && n.shown.endsWith(` ${n.unit}`) ? n.shown.slice(0, -n.unit.length - 1) : n.shown;
+}
+
+export const MORNING = "What is new in the data?";
+
+/** Has the assistant say what is new every weekday morning, in one conversation (ADR-0069, ADR-0160). */
+function EveryMorning() {
+  const qc = useQueryClient();
+  const status = useQuery({ queryKey: ["assistant-status"], queryFn: api.assistantStatus, staleTime: 60_000, retry: false });
+  const configured = Boolean(status.data?.configured);
+  const tasks = useQuery({ queryKey: ["agent-tasks"], queryFn: api.agentTasks, enabled: configured, retry: false });
+  const create = useMutation({
+    mutationFn: () => api.createAgentTask({ question: MORNING, cron: toCron("07:00", "weekdays"), timezone: browserTimezone() }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["agent-tasks"] }),
+  });
+  if (!configured || !Array.isArray(tasks.data)) return null;
+  const task = tasks.data.find((t) => t.question === MORNING);
+  if (task) {
+    return (
+      <span className="muted small" data-testid="news-scheduled">
+        The assistant sums this up: {task.enabled ? when(task) : "paused"}. <Link to="/assistant">Read or change</Link>
+      </span>
+    );
+  }
+  return (
+    <>
+      <button type="button" className="btn btn-sm" disabled={create.isPending} onClick={() => create.mutate()} data-testid="news-morning">
+        {create.isPending ? "Saving" : "Sum this up every weekday at 07:00"}
+      </button>
+      {create.isError && <ErrorState error={create.error} title="Could not schedule the question" />}
+    </>
+  );
 }
 
 export function News() {
@@ -76,11 +108,14 @@ export function News() {
           </li>
         ))}
       </ul>
-      {news.length > SHOWN && (
-        <button type="button" className="btn btn-sm" onClick={() => setAll(!all)} data-testid="news-all">
-          {all ? "Show less" : `Show all ${news.length}`}
-        </button>
-      )}
+      <div className="row-wrap">
+        {news.length > SHOWN && (
+          <button type="button" className="btn btn-sm" onClick={() => setAll(!all)} data-testid="news-all">
+            {all ? "Show less" : `Show all ${news.length}`}
+          </button>
+        )}
+        <EveryMorning />
+      </div>
     </Card>
   );
 }

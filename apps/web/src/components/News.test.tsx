@@ -67,4 +67,35 @@ describe("News", () => {
     user.role = "viewer";
     expect(show([RATE])).not.toHaveBeenCalled();
   });
+
+  it("schedules a summary for every weekday morning, once", async () => {
+    let tasks: object[] = [];
+    const posted: Record<string, string>[] = [];
+    const answer = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (String(url).includes("/assistant/status")) return answer({ configured: true });
+        if (!String(url).includes("/assistant/tasks")) return answer([RATE]);
+        if (init?.method === "POST") {
+          posted.push(JSON.parse(String(init.body)));
+          tasks = [{ ...posted[0], id: "t1", enabled: true }];
+          return answer(tasks[0]);
+        }
+        return answer(tasks);
+      }),
+    );
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter>
+          <News />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByTestId("news-morning"));
+    expect(await screen.findByTestId("news-scheduled")).toHaveTextContent("Monday to Friday at 07:00");
+    expect(posted).toHaveLength(1);
+    expect(posted[0]).toMatchObject({ question: "What is new in the data?", cron: "0 7 * * 1-5" });
+    expect(screen.queryByTestId("news-morning")).toBeNull();
+  });
 });
