@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 import sqlglot
 from pydantic import ValidationError
@@ -30,7 +30,8 @@ WIDGETS_SCHEMA: dict[str, Any] = {
             "chart": {"type": "string", "enum": ["kpi", "bar", "line", "area", "scatter", "map", "table"]},
             "x": {
                 "type": "string",
-                "description": "Column on the x axis; for a map, the countries or the states of the USA",
+                "description": "Column on the x axis; for a map, the countries, the states of the USA, or the names of "
+                "points, whose query also has latitude and longitude",
             },
             "y": {
                 "type": "array",
@@ -231,6 +232,14 @@ def _chart_fields(chart: str, x: Any, y: Any, columns: list[dict[str, Any]]) -> 
     return x, y
 
 
+def _places(x: str, columns: list[str]) -> Literal["countries", "us_states", "points"]:
+    """What a drafted map shows. Coordinates in the query are there for a reason."""
+    names = {c.lower() for c in columns}
+    if {"latitude", "longitude"} <= names:
+        return "points"
+    return "us_states" if STATE_COLUMN.search(x) else "countries"
+
+
 def _widget(
     p: Principal,
     w: Any,
@@ -267,7 +276,7 @@ def _widget(
     try:
         chart = ChartSpec(**{**(base or {}), "type": kind, "x": x, "y": y})
         # "CA" is Canada or California: the name of the column says which (ADR-0142).
-        chart.places = ("us_states" if STATE_COLUMN.search(chart.x or "") else "countries") if kind == "map" else None
+        chart.places = _places(chart.x or "", columns) if kind == "map" else None
     except ValidationError as e:
         raise ValueError(f"{e.errors()[0]['msg']}; the columns of its query are {columns}") from None
     missing = [f for f in [chart.x, *chart.y, chart.series] if f and f not in columns]

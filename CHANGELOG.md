@@ -13,6 +13,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - **House prices of 57 countries** (ADR-0144). The pipeline **Central banks** also loads house prices by quarter, as they are and after inflation, from the Bank for International
   Settlements. Gold has them in `gld_central_banks.fct_country_quarter`, next to policy rates and inflation, and the dashboard **Central banks** shows them on a map. An
   installation with this pipeline gets them with its next run.
+- **Maps of points** (ADR-0145). A map widget can draw a circle for each row of a query with `latitude` and `longitude`, as large as its value. The dashboards of weather and of
+  banks have one.
 
 ## [1.26.0] - 2026-12-26
 

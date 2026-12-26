@@ -68,7 +68,7 @@ class ChartSpec(BaseModel):
     series: str | None = Field(None, max_length=128)
     aggregation: Aggregation = "none"
     stacked: bool = False
-    places: Literal["countries", "us_states"] | None = None  # what a map colours (ADR-0142); None: countries
+    places: Literal["countries", "us_states", "points"] | None = None  # for a map (ADR-0142, ADR-0145)
 
     @field_validator("x", "series")
     @classmethod
@@ -621,6 +621,13 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "GROUP BY l.location_id, l.city, l.state, l.elevation_m ORDER BY hottest_c DESC NULLS LAST",
                 "chart": {"type": "table"},
                 "position": {"x": 6, "y": 7, "w": 6, "h": 5},
+            },
+            {
+                "title": "Average temperature by place (°C)",
+                "sql": "SELECT concat_ws(', ', l.city, l.state_code) AS place, l.latitude, l.longitude, "
+                f"round(avg(w.tmean_c), 1) AS average_c {_WEATHER} GROUP BY ALL ORDER BY 1",
+                "chart": {"type": "map", "places": "points", "x": "place", "y": ["average_c"]},
+                "position": {"x": 0, "y": 12, "w": 12, "h": 7},
             },
         ],
     },
@@ -1267,6 +1274,16 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "WHERE f.kind = 'failure' ORDER BY 1 DESC, 2 LIMIT 25",
                 "chart": {"type": "table"},
                 "position": {"x": 5, "y": 20, "w": 7, "h": 6},
+            },
+            {
+                "title": "Where banks failed since 2008 (million dollars of assets)",
+                "sql": "SELECT f.bank_name || ', ' || f.city || ' ' || year(f.failed_on) AS bank, b.latitude, "
+                "b.longitude, round(f.assets_usd / 1e6) AS million_dollars "
+                "FROM lakehouse.gld_us_banks.fct_bank_failure f "
+                "JOIN lakehouse.gld_us_banks.dim_bank b USING (bank_id) WHERE f.kind = 'failure' "
+                "AND f.failed_on >= DATE '2008-01-01' AND b.latitude IS NOT NULL ORDER BY 4 DESC",
+                "chart": {"type": "map", "places": "points", "x": "bank", "y": ["million_dollars"]},
+                "position": {"x": 0, "y": 26, "w": 12, "h": 8},
             },
         ],
     },
