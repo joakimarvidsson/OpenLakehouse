@@ -9,6 +9,10 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Added
+- **Set an alert by asking** (ADR-0106): "tell me when visits fall by more than 20%". The assistant proposes the alert with what the metric says now,
+  and you confirm it.
+
 ## [1.14.0] - 2026-12-26
 
 ### Added

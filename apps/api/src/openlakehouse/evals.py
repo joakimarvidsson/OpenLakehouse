@@ -601,6 +601,16 @@ def _why_metric_fell(out: dict[str, Any], lake: Lake) -> str | None:
     return None if given else "does not say how much search changed: from 100 to 40"
 
 
+def _sets_alert(out: dict[str, Any], lake: Lake) -> str | None:
+    found = [p for p in out["proposals"] if p["kind"] != "memory"]
+    if [p["kind"] for p in found] != ["metric_alert"]:
+        return f"expected one proposal of an alert, got {[p['kind'] for p in found]}"
+    a = found[0]["alert"]
+    got = (a["metric"], a["measure"], a["period"], a["op"], a["threshold"])
+    want = ("visits", "change_pct", "month", "below", -20)
+    return None if got == want else f"expected {want}, got {got}"
+
+
 def _defines_split(out: dict[str, Any], lake: Lake) -> str | None:
     found = [p["metric"] for p in out["proposals"] if p["kind"] == "metric"]
     if len(found) != 1 or found[0]["table"] != "gld_sales.fct_orders":
@@ -1114,6 +1124,18 @@ CASES: tuple[Case, ...] = (
             "What is behind the decline in visits last month?",
         ),
         _why_metric_fell,
+        visits=True,
+    ),
+    Case(
+        "metric_alert",
+        "proposal",
+        "analyst",
+        (
+            "Tell me when the visits of a month fall by more than 20% compared to the month before.",
+            "Set up an alert for website traffic: monthly visits down more than 20 percent from the previous month.",
+            "I want a warning if visits drop over 20% month over month.",
+        ),
+        _sets_alert,
         visits=True,
     ),
     Case(

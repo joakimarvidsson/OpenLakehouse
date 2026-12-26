@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import math
 import threading
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
 from typing import Any, Literal
@@ -65,15 +66,20 @@ def _number(out: dict[str, Any]) -> float | None:
     return number if math.isfinite(number) else None
 
 
-def measure(p: Principal, a: AlertIn, today: date) -> tuple[float | None, float | None]:
+Query = Callable[[Principal, str, metric_defs.MetricQuery], dict[str, Any]]
+
+
+def measure(p: Principal, a: AlertIn, today: date, query: Query | None = None) -> tuple[float | None, float | None]:
     """The value to show and the number to compare with the limit. None when there is no data to say it from."""
     from .routers import mcp
+
+    query = query or mcp.query_metric
 
     def ask(since: date | None = None, until: date | None = None) -> float | None:
         q = metric_defs.MetricQuery(
             since=since.isoformat() if since else None, until=until.isoformat() if until else None, filters=a.filters
         )
-        return _number(mcp.query_metric(p, a.metric, q))
+        return _number(query(p, a.metric, q))
 
     if not a.period:
         value = ask()
@@ -105,6 +111,10 @@ def explain(p: Principal, a: AlertIn, today: date) -> dict[str, Any] | None:
     return {"by": first["by"], "change": out["change"], "change_pct": out["change_pct"], "rows": rows} if rows else None
 
 
+def reached(a: AlertIn, compared: float) -> bool:
+    return compared > a.threshold if a.op == "above" else compared < a.threshold
+
+
 def definition(row: MetricAlert) -> AlertIn:
     return AlertIn(**{k: getattr(row, k) for k in AlertIn.model_fields})
 
@@ -134,7 +144,7 @@ def check(alert_id: str, now: datetime | None = None) -> None:
     elif compared is None:
         state = "no_data"
     else:
-        hit = compared > a.threshold if a.op == "above" else compared < a.threshold
+        hit = reached(a, compared)
         state = "alert" if hit else "ok"
         why = explain(p, a, today) if hit and p else None
     with session_scope() as db:

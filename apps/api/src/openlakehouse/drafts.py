@@ -8,9 +8,11 @@ and audit apply, and it never returns row values.
 from __future__ import annotations
 
 import re
+from datetime import UTC, datetime
 from typing import Any
 
 import sqlglot
+from pydantic import ValidationError
 from sqlglot import exp
 
 from .security import Principal
@@ -376,6 +378,38 @@ def check_question(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("question is required: what to ask each time, complete in itself")
     check_cron(cron, timezone or "UTC")
     return {"question": question, "cron": cron, "timezone": timezone or None}
+
+
+def check_alert(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
+    """An alert on a metric (ADR-0106), checked the way ``POST /metric-alerts`` will, with what it says now. Without a
+    time zone the page uses the one of the user's browser."""
+    from . import metric_alerts, metric_defs
+    from .agent_tasks import check_cron
+
+    name = _line(args.get("metric"), 63).lower()
+    known = [m["name"] for m in _tool(p, "list_metrics", {})["metrics"]]
+    if name not in known:
+        raise ValueError(f"unknown metric {name!r}; metrics are {known[:50]}. An alert needs a metric")
+    given = {k: v for k, v in args.items() if k in metric_alerts.AlertIn.model_fields and v not in (None, "")}
+    try:
+        a = metric_alerts.AlertIn.model_validate({**given, "metric": name})
+    except ValidationError as e:
+        first = e.errors()[0]
+        raise ValueError(f"{'.'.join(str(x) for x in first['loc'])}: {first['msg']}".lstrip(": ")) from None
+    if a.measure == "change_pct" and a.op == "below" and a.threshold > 0:
+        raise ValueError(f"a fall of {a.threshold:g}% is a change below -{a.threshold:g}, so threshold is negative")
+    check_cron(a.cron, a.timezone, what="a metric can be checked")
+
+    def query(_p: Principal, metric: str, q: metric_defs.MetricQuery) -> dict[str, Any]:
+        return _tool(p, "query_metric", {"metric": metric, **q.model_dump(exclude_none=True)})
+
+    value, compared = metric_alerts.measure(p, a, datetime.now(UTC).date(), query)
+    return {
+        "alert": a.model_dump(mode="json") | {"timezone": given.get("timezone")},
+        "value": value,
+        "compared": compared,
+        "reached": compared is not None and metric_alerts.reached(a, compared),
+    }
 
 
 def check_model_tests(p: Principal, args: dict[str, Any]) -> dict[str, Any]:

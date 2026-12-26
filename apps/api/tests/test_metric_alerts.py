@@ -143,3 +143,57 @@ def test_due_alerts_are_checked_and_problems_stay_on_them(alerts, lake, monkeypa
         db.commit()
     ma.check(a["id"])
     assert "may no longer query" in alerts().json()[0]["error"]
+
+
+def test_the_assistant_proposes_an_alert_that_can_be_set(alerts, lake, monkeypatch):  # noqa: F811, ADR-0106
+    from openlakehouse import agent as assistant
+    from openlakehouse import drafts
+    from openlakehouse.security import Principal
+    from test_agent import call as says
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return NOW
+
+    monkeypatch.setattr(drafts, "datetime", Clock)
+    asked = {"metric": "Revenue", "measure": "change_pct", "period": "month", "op": "above", "threshold": 100}
+    lake["local"].script = [
+        says("propose_metric_alert", {**asked, "metric": "sales"}),
+        says("propose_metric_alert", {**asked, "op": "below", "threshold": 10}, "c2"),
+        says("propose_metric_alert", asked, "c3"),
+        {"content": "I proposed the alert."},
+    ]
+    out = lake["turn"]("analyst", "Tell me when revenue doubles").json()
+    told = [m["content"] for m in lake["local"].requests[-1]["messages"] if m["role"] == "tool"]
+    assert "metrics are ['revenue']" in told[0] and "threshold is negative" in told[1]
+    assert "it would show at once" in told[2]
+    (found,) = out["proposals"]
+    assert (found["kind"], found["value"], found["compared"], found["reached"]) == ("metric_alert", 25, 150, True)
+    assert found["alert"]["timezone"] is None and alerts().json() == []  # nothing is set yet
+    made = alerts("POST", **{**found["alert"], "timezone": "Europe/Oslo"})
+    assert made.status_code == 201 and made.json()["state"] == "alert"
+
+    def offered(role, text):
+        specs = assistant.tool_specs(Principal("a", "a", role), text)
+        return "propose_metric_alert" in {t["function"]["name"] for t in specs}
+
+    assert offered("analyst", "Let me know if sales go down") and not offered("viewer", "Alert me when sales drop")
+    assert not offered("analyst", "What is the revenue?")
+
+
+@pytest.mark.parametrize(
+    ("args", "why"),
+    [
+        ({"measure": "change_pct"}, "needs a period"),
+        ({"threshold": "many"}, "threshold: "),
+        ({"cron": "* * * * *"}, "at most once an hour"),
+        ({"filters": [{"column": "status", "value": "paid"}]}, "Its dimensions: country"),
+    ],
+)
+def test_the_assistant_is_told_what_is_wrong_with_an_alert(alerts, args, why):
+    from openlakehouse import drafts
+    from openlakehouse.security import Principal
+
+    with pytest.raises(ValueError, match=why):
+        drafts.check_alert(Principal("a", "a", "analyst"), {"metric": "revenue", "op": "above", "threshold": 1, **args})

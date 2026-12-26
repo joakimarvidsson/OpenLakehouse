@@ -165,6 +165,8 @@ Step 68 (ADR-0104): why a metric changed (`metric_changes.py`, tool `explain_met
 `test_metric_changes.py`, `MetricWhy.test.tsx`, `test_evals.py` (one new case), e2e `test_29`.
 Step 69 (ADR-0105): alerts say which groups made the difference (`metric_alerts.explain`, migration `a7c9e1b3d5f8`).
 `test_metric_alerts.py`, `MetricAlerts.test.tsx`, e2e `test_29`.
+Step 70 (ADR-0106): set an alert by asking (`propose_metric_alert`, `drafts.check_alert`). `test_metric_alerts.py`,
+`Agent.test.tsx`, `test_evals.py` (one new case).
 
 Release 1.8.0 published 2026-12-26 (tag `v1.8.0`, release run 51869150403).
 Release 1.7.0 published 2026-12-25 (tag `v1.7.0`, release run 51852646896).

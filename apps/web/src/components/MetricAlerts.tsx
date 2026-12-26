@@ -12,13 +12,19 @@ import { Card } from "./ui";
 const num = (v: number) => v.toLocaleString(undefined, { maximumFractionDigits: 2 });
 
 /** "revenue of the last month is below 30 EUR" */
-export function describeAlert(a: MetricAlert): string {
+export function describeAlert(a: Pick<MetricAlert, "metric" | "measure" | "period" | "op" | "threshold" | "filters" | "unit">): string {
   const only = a.filters.map((f) => ` where ${f.column} ${f.op} ${Array.isArray(f.value) ? f.value.join(", ") : String(f.value)}`).join(" and");
   const period = a.period ? ` of the last ${a.period}` : "";
   const unit = a.unit ? ` ${a.unit}` : "";
+  const moved =
+    a.op === "below" && a.threshold < 0
+      ? `fell by more than ${num(-a.threshold)}%`
+      : a.op === "above" && a.threshold >= 0
+        ? `rose by more than ${num(a.threshold)}%`
+        : `changed by ${a.op === "above" ? "more" : "less"} than ${num(a.threshold)}%`;
   return a.measure === "value"
     ? `${a.metric}${period}${only} is ${a.op} ${num(a.threshold)}${unit}`
-    : `${a.metric}${period}${only} changed by ${a.op === "above" ? "more" : "less"} than ${num(a.threshold)}% from the ${a.period} before`;
+    : `${a.metric}${period}${only} ${moved} from the ${a.period} before`;
 }
 
 /** What the last check found. */
