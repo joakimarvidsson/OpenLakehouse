@@ -987,3 +987,18 @@ def test_a_lost_source_is_added_and_a_wrong_page_is_a_mistake(model):
     assert r["passed"] and r["answer"].endswith("Source: terms.pdf, page 3.")
     model.script.extend([look, {"content": "Within 45 days (terms.pdf, page 0)."}])
     assert "page 0" in evals.run_suite(["read_documents"])["results"][0]["reason"]
+
+
+def test_every_wording_gets_the_tool_that_is_only_offered_on_request():
+    from openlakehouse import agent, evals
+
+    wanted = {
+        "why_metric_fell": agent.SAYS_WHY,
+        "review_numbers": agent.SAYS_REVIEW,
+        "forecast_metric": agent.SAYS_NEXT,
+        "metric_alert": agent.SAYS_ALERT,
+        "unusual_alert": agent.SAYS_ALERT,
+    }
+    cases = {c.id: c for c in evals.CASES}
+    missed = [q for name, says in wanted.items() for q in cases[name].prompts if not says.search(q)]
+    assert missed == []
