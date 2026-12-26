@@ -222,6 +222,7 @@ Step 98 (ADR-0134): pipelines and metrics name their joins. `test_joins.py`, `Ta
 Step 102 (ADR-0138): a table search of the assistant brings columns and joins. `test_evals.py`.
 Step 103 (ADR-0139): a query that mixes the rows of every year is noticed. `test_joins.py`, `test_evals.py`.
 Step 104 (ADR-0140): `us_banks_medallion` loads 27,845 banks, 241,765 bank quarters and 4,120 failures from the FDIC (2026-12-26). `domains/banks/tests` (14), e2e `test_45`, weekly `live-data.yml`.
+Step 118 (ADR-0156): `complaints_medallion`, complaints about banks, credit bureaus and lenders from the CFPB. `domains/complaints/tests` (8), e2e `test_51`, weekly `live-data.yml`.
 Step 117 (ADR-0153): `contracts_medallion`, what the US government buys, from whom and where, from USAspending.gov (2,517 sums of three fiscal years on 2026-12-26). `domains/contracts/tests`, e2e `test_49`, weekly `live-data.yml`.
 Step 116 (ADR-0152): open interest of every coin and funding at three exchanges by day. `domains/crypto/tests/test_crypto.py` (+6), `live.py` against the exchange.
 Step 115 (ADR-0151): checks whether a query answers the question. `apps/api/tests/test_asked.py` (13).

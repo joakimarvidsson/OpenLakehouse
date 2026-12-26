@@ -343,6 +343,11 @@ daily schedule fits. In a closed network, set `OLH_DEBT_URL` to a mirror of the 
 fit together" means that the Treasury's tables contradict each other: run it again a day later. What the interest really cost is in `gld_debt.fct_interest_month` since May
 2010 (ADR-0131). `interest_a_year_usd` in `gld_debt.fct_security_month` is an estimate at the rates of that month.
 
+## Complaints about banks and lenders (ADR-0156)
+**Pipelines, Complaints about banks and lenders: Bronze → Silver → Gold** asks `www.consumerfinance.gov` for the numbers of the last five years, without a key, in some minutes; `years: 15`
+gets everything since 2012. A quarter is loaded a month after its end. In a closed network, set `OLH_COMPLAINTS_URL` to a mirror. The dashboard template is **Complaints about banks and
+lenders**. To start again, delete the tables of `brz_complaints`, `slv_complaints` and `gld_complaints`.
+
 ## US government contracts (ADR-0153)
 **Pipelines, US government contracts: Bronze → Silver → Gold** asks `api.usaspending.gov` for the sums of the last 10 fiscal years, without a key, in about eight minutes; the weekly refresh asks for the newest three only. A fiscal year starts in
 October of the year before. The armed forces publish 90 days late, so a year is marked `is_complete` from the end of December. `end_year` and `years` choose other years, back to 2008. Amounts

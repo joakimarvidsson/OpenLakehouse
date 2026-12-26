@@ -28,6 +28,7 @@ Serves the same 250 generated records through several pagination styles plus two
   /tic/slt_table1.txt    who abroad holds American securities, from the US Treasury (ADR-0146)
   /ecb-yields/B.U2.EUR.4F.G_N_A.SV_C_YM.PY_10Y  the ECB's euro area yield curves, 2024 to 2026 (ADR-0126)
   /usda/psd_alldata_csv.zip             real balances of 5 farm goods in 8 countries, from the USDA (ADR-0122)
+  /cfpb?date_received_min=&product=     complaints about US banks and lenders in 2024 and 2025, from the CFPB (ADR-0156)
   POST /usaspending/search/...          contracts of the US government in 2024 and 2025, from USAspending.gov (ADR-0153)
   POST /hyperliquid                     coins, open interest, candles and funding, a few written by hand (ADR-0118)
   POST /numerai, /numerai-files/v6.0/   Numerai's API and files, a few rows written by hand (ADR-0119)
@@ -61,6 +62,7 @@ BIS = Path(__file__).with_name("bis_statistics.zip")
 FDIC = Path(__file__).with_name("fdic_banks.zip")
 FHFA = Path(__file__).with_name("fhfa_house_prices.zip")
 CONTRACTS = Path(__file__).with_name("us_contracts.zip")
+CFPB = Path(__file__).with_name("cfpb_complaints.zip")
 TIC = Path(__file__).with_name("treasury_holdings.zip")
 USDA = Path(__file__).with_name("usda_psd.zip")
 NUMERAI = Path(__file__).with_name("numerai_example.json")
@@ -253,6 +255,13 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body[start:end])
             return None
+        if u.path == "/cfpb":
+            with zipfile.ZipFile(CFPB) as z:
+                answers = json.loads(z.read("answers.json"))
+            key = f"{q['date_received_min']} {q['date_received_max']} {q.get('product', '')}".strip()
+            if key not in answers:
+                return self._send(404, b"not recorded", "text/plain")
+            return self._json(answers[key])
         if u.path.startswith("/sec/"):
             known = json.loads(SEC.read_text())
             name = u.path.removesuffix(".json")

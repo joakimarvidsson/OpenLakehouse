@@ -438,6 +438,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: complaints about banks and lenders",
+        "implemented",
+        "M9",
+        "complaints_medallion: complaints to the CFPB by company, product, state, problem and quarter since 2012, "
+        "gld_complaints.dim_company, dim_product, dim_state, four facts by quarter, dashboard template (ADR-0156)",
+    ),
+    _c(
+        "domains",
         "Real data: farm goods by country from the USDA",
         "implemented",
         "M9",

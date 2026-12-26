@@ -518,6 +518,8 @@ _CONTRACT_PLACES = (
     "FROM lakehouse.gld_contracts.fct_place_year f JOIN lakehouse.gld_contracts.dim_place d USING (place_code) "
     f"WHERE f.fiscal_year = {_CONTRACT_YEAR}"
 )
+_COMPLAINTS_NOW = "(SELECT max(quarter_end) FROM lakehouse.gld_complaints.fct_product_quarter)"
+_COMPLAINTS_YEAR = f"quarter_end > {_COMPLAINTS_NOW} - INTERVAL 1 YEAR"
 _CRYPTO_NOW = (
     "FROM lakehouse.gld_crypto.fct_coin_snapshot WHERE snapshot_date = (SELECT max(snapshot_date) "
     "FROM lakehouse.gld_crypto.fct_coin_snapshot) AND ($coin = '' OR coin = $coin)"
@@ -1737,6 +1739,95 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "AND d.kind = 'state' ORDER BY 2 DESC LIMIT 15",
                 "chart": {"type": "bar", "x": "place_name", "y": ["usd_per_person"]},
                 "position": {"x": 6, "y": 20, "w": 6, "h": 6},
+            },
+        ],
+    },
+    "complaints": {
+        "title": "Complaints about banks and lenders",
+        "pipeline": "complaints_medallion",
+        "description": "What people complain about to the US Consumer Financial Protection Bureau: companies, "
+        "products, problems and states in the last four quarters (needs the complaints_medallion pipeline).",
+        "parameters": [
+            {
+                "name": "product",
+                "type": "string",
+                "label": "Product, such as Mortgages, Bank accounts or Credit and prepaid cards",
+                "default": "Bank accounts",
+            },
+        ],
+        "widgets": [
+            {
+                "title": "Newest quarter ends",
+                "sql": f"SELECT strftime({_COMPLAINTS_NOW}, '%d %b %Y') AS quarter_end",
+                "chart": {"type": "kpi", "y": ["quarter_end"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Complaints (thousands)",
+                "sql": "SELECT round(sum(complaints) / 1e3) AS thousands "
+                f"FROM lakehouse.gld_complaints.fct_product_quarter WHERE quarter_end = {_COMPLAINTS_NOW}",
+                "chart": {"type": "kpi", "y": ["thousands"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "About credit reports (%)",
+                "sql": "SELECT round(share_pct, 1) AS percent FROM lakehouse.gld_complaints.fct_product_quarter "
+                f"WHERE product_key = 'credit_reporting' AND quarter_end = {_COMPLAINTS_NOW}",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Answered in time (%)",
+                "sql": "SELECT round(sum(timely_pct * complaints) / sum(complaints), 1) AS percent "
+                f"FROM lakehouse.gld_complaints.fct_product_quarter WHERE quarter_end = {_COMPLAINTS_NOW}",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Companies with the most complaints about this product",
+                "sql": "SELECT f.company, sum(f.complaints) AS complaints "
+                "FROM lakehouse.gld_complaints.fct_company_quarter f "
+                "JOIN lakehouse.gld_complaints.dim_product p USING (product_key) "
+                f"WHERE p.product = $product AND f.{_COMPLAINTS_YEAR} GROUP BY 1 ORDER BY 2 DESC LIMIT 12",
+                "chart": {"type": "bar", "x": "company", "y": ["complaints"]},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "This product: complaints per 100,000 people",
+                "sql": "SELECT f.state_code, round(sum(f.per_100k_people), 1) AS per_100k "
+                "FROM lakehouse.gld_complaints.fct_state_quarter f "
+                "JOIN lakehouse.gld_complaints.dim_product p USING (product_key) "
+                "JOIN lakehouse.gld_complaints.dim_state s USING (state_code) "
+                f"WHERE p.product = $product AND s.kind = 'state' AND f.{_COMPLAINTS_YEAR} GROUP BY 1 ORDER BY 2 DESC",
+                "chart": {"type": "map", "places": "us_states", "x": "state_code", "y": ["per_100k"]},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "This product by quarter",
+                "sql": "SELECT f.quarter_end, f.complaints FROM lakehouse.gld_complaints.fct_product_quarter f "
+                "JOIN lakehouse.gld_complaints.dim_product p USING (product_key) WHERE p.product = $product ORDER BY 1",
+                "chart": {"type": "line", "x": "quarter_end", "y": ["complaints"]},
+                "position": {"x": 0, "y": 8, "w": 6, "h": 5},
+            },
+            {
+                "title": "What is wrong with this product",
+                "sql": "SELECT f.issue, sum(f.complaints) AS complaints "
+                "FROM lakehouse.gld_complaints.fct_issue_quarter f "
+                "JOIN lakehouse.gld_complaints.dim_product p USING (product_key) "
+                f"WHERE p.product = $product AND f.{_COMPLAINTS_YEAR} GROUP BY 1 ORDER BY 2 DESC LIMIT 10",
+                "chart": {"type": "bar", "x": "issue", "y": ["complaints"]},
+                "position": {"x": 6, "y": 8, "w": 6, "h": 5},
+            },
+            {
+                "title": "All products, newest quarter",
+                "sql": "SELECT f.complaints, round(f.change_1y_pct, 1) AS change_1y_pct, "
+                "round(f.timely_pct, 1) AS timely_pct, round(f.money_back_pct, 1) AS money_back_pct, "
+                "round(f.other_relief_pct, 1) AS other_relief_pct, p.product "
+                "FROM lakehouse.gld_complaints.fct_product_quarter f "
+                "JOIN lakehouse.gld_complaints.dim_product p USING (product_key) "
+                f"WHERE f.quarter_end = {_COMPLAINTS_NOW} ORDER BY 1 DESC",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 13, "w": 12, "h": 5},
             },
         ],
     },

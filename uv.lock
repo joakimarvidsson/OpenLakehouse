@@ -31,6 +31,7 @@ members = [
     "openlakehouse-banks",
     "openlakehouse-centralbanks",
     "openlakehouse-commodities",
+    "openlakehouse-complaints",
     "openlakehouse-connectors",
     "openlakehouse-contracts",
     "openlakehouse-countries",
@@ -2629,6 +2630,21 @@ requires-dist = [
 ]
 
 [[package]]
+name = "openlakehouse-complaints"
+version = "1.29.0"
+source = { editable = "domains/complaints" }
+dependencies = [
+    { name = "httpx" },
+    { name = "openlakehouse-api" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = "==0.29.0" },
+    { name = "openlakehouse-api", editable = "apps/api" },
+]
+
+[[package]]
 name = "openlakehouse-connectors"
 version = "1.29.0"
 source = { editable = "packages/connectors" }
@@ -2966,6 +2982,7 @@ dev = [
     { name = "openlakehouse-banks" },
     { name = "openlakehouse-centralbanks" },
     { name = "openlakehouse-commodities" },
+    { name = "openlakehouse-complaints" },
     { name = "openlakehouse-connectors" },
     { name = "openlakehouse-contracts" },
     { name = "openlakehouse-countries" },
@@ -3000,6 +3017,7 @@ dev = [
     { name = "openlakehouse-banks", editable = "domains/banks" },
     { name = "openlakehouse-centralbanks", editable = "domains/centralbanks" },
     { name = "openlakehouse-commodities", editable = "domains/commodities" },
+    { name = "openlakehouse-complaints", editable = "domains/complaints" },
     { name = "openlakehouse-connectors", editable = "packages/connectors" },
     { name = "openlakehouse-contracts", editable = "domains/contracts" },
     { name = "openlakehouse-countries", editable = "domains/countries" },

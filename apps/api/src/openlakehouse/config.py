@@ -120,6 +120,8 @@ class Settings(BaseSettings):
     weather_url: str = "https://www.ncei.noaa.gov/access/services/data/v1"
     # The European Central Bank's exchange rates (ADR-0116), or a mirror of them.
     rates_url: str = "https://data-api.ecb.europa.eu/service/data/EXR"
+    # Complaints about banks and lenders, from the Consumer Financial Protection Bureau (ADR-0156), or a mirror of them.
+    complaints_url: str = "https://www.consumerfinance.gov/data-research/consumer-complaints/search/api/v1/"
     # Company filings of the US Securities and Exchange Commission (ADR-0117), or a mirror of them. The SEC wants
     # programs to say who runs them, so each installation gives its own name and e-mail address. Only sec_url gets it.
     sec_url: str = "https://data.sec.gov"

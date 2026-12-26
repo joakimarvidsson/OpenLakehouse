@@ -54,6 +54,8 @@ def installed(monkeypatch):
         ("Which foreign holders of treasuries sold the most?", "foreign_holdings_medallion"),
         ("Which countries hold the most US government debt?", "foreign_holdings_medallion"),
         ("How much US debt does China hold? Which country holds the most?", "foreign_holdings_medallion"),
+        ("Which banks have the most consumer complaints?", "complaints_medallion"),
+        ("What do people complain about at Equifax?", "complaints_medallion"),
         ("How far did home prices fall after 2007?", "house_prices_medallion"),
     ],
 )
