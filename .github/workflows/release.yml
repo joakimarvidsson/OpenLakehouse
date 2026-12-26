@@ -5,10 +5,12 @@ name: release
 # tested commit at the end, only once everything passed, so no person or git push is needed:
 #   1. checks that the tag, every version string and the CHANGELOG section agree;
 #   2. runs the unit tests and the supply-chain checks (SBOM, licence policy, secret scan);
-#   3. builds every OpenLakehouse image for linux/amd64 and linux/arm64 (ADR-0041), scans each platform for known
+#   3. runs the full acceptance test on this commit (fresh deployment, every engine, browser, restart, backup and
+#      restore; ADR-0093), so nothing is published that did not pass it;
+#   4. builds every OpenLakehouse image for linux/amd64 and linux/arm64 (ADR-0041), scans each platform for known
 #      vulnerabilities (ADR-0037) and pushes one multi-platform image per name to GHCR as
 #      ghcr.io/<owner>/openlakehouse/<name>:<version> with an SBOM and provenance attestation;
-#   4. creates a GitHub release with the CHANGELOG section and the Python SBOM attached.
+#   5. creates a GitHub release with the CHANGELOG section, the Python SBOM and the acceptance report attached.
 # Deploy a release with OLH_IMAGE_PREFIX=ghcr.io/<owner>/openlakehouse and OLH_VERSION=<version> in .env.
 
 on:
@@ -71,8 +73,56 @@ jobs:
           path: reports/supply-chain/
           if-no-files-found: error
 
-  images:
+  acceptance:
     needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Free runner disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          docker system prune -af >/dev/null || true
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884  # v10.3.0
+        with:
+          version: "0.11.32"
+      - run: uv sync --frozen
+      - run: uv run playwright install --with-deps chromium
+      - name: Full acceptance run
+        run: scripts/acceptance.sh
+        env:
+          OLH_ACC_PROFILE: full
+          OLH_ACC_KEEP: "1"  # so that a failure leaves the logs to collect
+      - name: Collect container logs on failure
+        if: failure()
+        run: |
+          mkdir -p reports/containers
+          for p in $(docker compose ls -aq); do
+            docker compose -p "$p" ps -a > "reports/containers/$p-ps.txt" 2>&1 || true
+            docker compose -p "$p" logs --no-color --tail 400 > "reports/containers/$p-logs.txt" 2>&1 || true
+          done
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: acceptance-failure
+          path: reports/
+      - name: Report
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 scripts/acceptance_report.py reports --version "$VERSION" --commit "$GITHUB_SHA" --profile full \
+            --run-url "$RUN_URL" > acceptance-report.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: acceptance-report
+          path: acceptance-report.md
+          if-no-files-found: error
+
+  images:
+    needs: [verify, acceptance]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -122,7 +172,7 @@ jobs:
           done
 
   release:
-    needs: [verify, images]
+    needs: [verify, acceptance, images]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -138,6 +188,10 @@ jobs:
         with:
           name: supply-chain
           path: supply-chain
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: acceptance-report
+          path: acceptance
       - name: Create GitHub release
         run: |
           set -euo pipefail
@@ -155,12 +209,14 @@ jobs:
             # Published from GitHub's web interface (which creates the tag): complete that release.
             gh release edit "$TAG" --title "OpenLakehouse $VERSION" --notes-file notes.md \
               "${prerelease[@]}"
-            gh release upload "$TAG" supply-chain/sbom-python.cdx.json --clobber
+            gh release upload "$TAG" supply-chain/sbom-python.cdx.json acceptance/acceptance-report.md --clobber
           elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
             # Run by hand: the tag is created now, on the commit that was verified and built.
             gh release create "$TAG" --target "$GITHUB_SHA" --title "OpenLakehouse $VERSION" \
-              --notes-file notes.md "${prerelease[@]}" supply-chain/sbom-python.cdx.json
+              --notes-file notes.md "${prerelease[@]}" supply-chain/sbom-python.cdx.json \
+              acceptance/acceptance-report.md
           else
             gh release create "$TAG" --verify-tag --title "OpenLakehouse $VERSION" \
-              --notes-file notes.md "${prerelease[@]}" supply-chain/sbom-python.cdx.json
+              --notes-file notes.md "${prerelease[@]}" supply-chain/sbom-python.cdx.json \
+              acceptance/acceptance-report.md
           fi

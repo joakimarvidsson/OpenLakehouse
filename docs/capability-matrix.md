@@ -7,6 +7,7 @@ teams expect from a lakehouse platform. Last reviewed: 2026-12-14 (before v1.0).
 | Capability | OpenLakehouse equivalent | Status |
 |---|---|---|
 | Open table format, ACID commits | Apache Iceberg v2 via Polaris (atomic catalog commits) | Implemented and tested |
+| Schema evolution | Add, rename, widen and drop columns with the uses in view, and go back (ADR-0094); not for nested columns | Implemented and tested |
 | Time travel | Iceberg snapshots; `AT (VERSION => id)` in SQL; snapshot picker in UI | Implemented and tested |
 | Governed catalog: catalogs/schemas/tables | Polaris catalogs per environment (prod, dev, test; ADR-0034) + namespaces (brz/slv/gld/plt/sbx); table promotion between environments | Implemented and tested (environments; no arbitrary user-created catalogs) |
 | Governed catalog: grants | Polaris catalog roles; every interactive request runs as the caller's own Polaris principal (ADR-0035) | Partially implemented (per role, for the whole catalog or without restricted schemas, ADR-0086; no per-table grants) |
@@ -16,7 +17,7 @@ teams expect from a lakehouse platform. Last reviewed: 2026-12-14 (before v1.0).
 | Declarative / medallion pipelines | Plugin pipelines with steps, quality checks, quarantine, watermarks; declarative SQL models (`{{ ref() }}`, data tests, incremental) | Partially implemented (no streaming tables) |
 | Job scheduling and triggers | Built-in scheduler: cron, table-change and file-arrival triggers, retries, backfills; Dagster executor in the full profile | Implemented and tested |
 | Expectations / data quality | Built-in per-run checks, Pandera contracts, SQL model data tests | Implemented and tested |
-| Lineage | Pipeline-recorded table lineage + OpenLineage events | Partially implemented |
+| Lineage | Pipeline-recorded table lineage + OpenLineage events; column lineage through SQL models (ADR-0095) | Partially implemented |
 | SQL editor | SQL editor: history, saved queries, export, cancel, autocomplete | Implemented and tested (API); UI covered by browser test |
 | SQL warehouses (serverless/distributed) | DuckDB (single node, both profiles); Trino on the same Polaris tables in the full profile, with the same SQL guard (ADR-0018) | Implemented and tested (single-node Trino; no autoscaling) |
 | Spark clusters | Spark 4.1 Connect and `./olh spark-submit` on Polaris tables, read-only and writer catalogs (full profile, ADR-0018) | Implemented and tested (single node; no cluster manager) |

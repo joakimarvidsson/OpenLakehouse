@@ -142,6 +142,10 @@ Step 51 (ADR-0089): DuckDB 2.0.1 with the SQL meaning of 1.5 (`connect`, `AS_BEF
 Step 52 (ADR-0090): connected coding agents read a project as files (`get_project_files`) and request changes to several of them
 (`request_project_changes`): `project_changes.py`, `ProjectChange.tsx`, the number of waiting requests in the menu. `Shell.test.tsx`, `test_project_changes.py`, `AppRequests.test.tsx`, e2e `test_13`.
 Step 53 (ADR-0091): the assistant drafts notebooks (`notebook_draft.py`, `propose_notebook`, eval case `draft_notebook`). `test_agent_notebooks.py`.
+Step 54 (ADR-0092): Build now after a model change (`BuildNow.tsx`), several names in `select`, `next` in `get_request`.
+Step 55 (ADR-0093): full acceptance run and report in `release.yml` (`scripts/acceptance_report.py`). First used by release 1.9.0. Step 56: version 1.9.0.
+Step 57 (ADR-0094): change columns and go back (`table_columns.py`, `ColumnChanges.tsx`, `request_column_changes`). `test_table_columns.py`, e2e `test_28`.
+Step 58 (ADR-0095): column lineage (`column_lineage.py`, `ColumnLineageCard.tsx`, MCP tool `column_lineage`). `test_column_lineage.py`, e2e `test_14`.
 Next (ROADMAP M9): see the list there.
 
 Release 1.8.0 published 2026-12-26 (tag `v1.8.0`, release run 51869150403).

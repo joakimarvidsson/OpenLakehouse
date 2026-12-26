@@ -121,7 +121,12 @@ def test_release_workflow_gates_and_permissions():
     verify = " ".join(s.get("run", "") for s in jobs["verify"]["steps"])
     for gate in ("release_check.py --tag", "ruff check", "pytest", "supply-chain.sh"):
         assert gate in verify
-    assert jobs["images"]["needs"] == "verify"
+    # Nothing is published that did not pass the full acceptance run on this commit (ADR-0093).
+    assert jobs["acceptance"]["needs"] == "verify" and "continue-on-error" not in jobs["acceptance"]
+    accept = " ".join(s.get("run", "") for s in jobs["acceptance"]["steps"])
+    assert "scripts/acceptance.sh" in accept and "scripts/acceptance_report.py" in accept
+    assert any(s.get("env", {}).get("OLH_ACC_PROFILE") == "full" for s in jobs["acceptance"]["steps"])
+    assert set(jobs["images"]["needs"]) == {"verify", "acceptance"}
     assert jobs["images"]["permissions"] == {"contents": "read", "packages": "write"}
     build = " ".join(s.get("run", "") for s in jobs["images"]["steps"])
     assert "release_check.py --images" in build
@@ -131,7 +136,9 @@ def test_release_workflow_gates_and_permissions():
     assert "--platform linux/amd64,linux/arm64" in build and "for platform in linux/amd64 linux/arm64" in build
     qemu = [st for st in jobs["images"]["steps"] if st.get("uses", "").startswith("docker/setup-qemu-action@")]
     assert qemu and qemu[0]["with"]["platforms"] == "arm64" and ":latest" not in qemu[0]["with"]["image"]
-    assert set(jobs["release"]["needs"]) == {"verify", "images"}
+    assert set(jobs["release"]["needs"]) == {"verify", "acceptance", "images"}
+    publish = " ".join(s.get("run", "") for s in jobs["release"]["steps"])
+    assert publish.count("acceptance/acceptance-report.md") == 3  # each way to publish attaches it
     assert jobs["release"]["permissions"] == {"contents": "write"}
 
 

@@ -451,7 +451,7 @@ def memories_of(user_id: str) -> list[str]:
 
 
 # For coding agents that work on files (ADR-0090). The assistant has list_models, get_dashboard and its proposals.
-NOT_OFFERED = {"get_project_files"}
+NOT_OFFERED = {"get_project_files", "column_lineage"}
 
 
 def tool_specs(p: Principal) -> list[dict[str, Any]]:

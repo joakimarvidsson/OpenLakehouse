@@ -9,11 +9,19 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-26
+
 ### Added
 - Coding agents that you connected can work on a whole project (ADR-0090): they read its SQL models, dashboards and notebooks as files with
   `get_project_files` and request changes to several at once with `request_project_changes`. You approve the diffs.
 - The assistant drafts notebooks (ADR-0091): text, a query and a chart per step, which you create with one click and continue in the editor.
+- **Build now** after you accept a change to SQL models builds those models and what depends on them (ADR-0092). A build can name several models.
+- Add, rename, widen and drop columns of a table on its Schema tab (ADR-0094). You see first which models, dashboards, queries and pipelines
+  use them, and can go back, also to get a dropped column with its values. Connected apps can ask for it with `request_column_changes`.
+- **Follow a column** on the Lineage tab shows where its values come from and what is computed from them, through all SQL models, with the
+  expression of each step (ADR-0095). Connected apps have it as `column_lineage`.
 - The menu shows how many requests from connected apps wait for you.
+- Each release now passes the full acceptance run before it is published, and has the report attached (ADR-0093).
 
 ### Changed
 - DuckDB, the default SQL engine, is version 2.0.1 (was 1.5.6). Saved SQL keeps its results: settings keep what 2.0 changed for division by

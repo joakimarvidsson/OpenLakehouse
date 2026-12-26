@@ -25,7 +25,14 @@ CAPABILITIES: list[dict[str, Any]] = [
         "One Polaris catalog per environment with the same grants; runs, schedules, SQL (DuckDB) and the Data "
         "Explorer per environment; snapshot promotion, admin-only into prod (ADR-0034)",
     ),
-    _c("lakehouse", "Schema evolution (additive)", "partial", "M1", "Additive columns via pipelines"),
+    _c(
+        "lakehouse",
+        "Schema evolution",
+        "implemented",
+        "M1",
+        "Pipelines and models add columns; engineers add, rename, widen and drop them on the Schema tab, see what that "
+        "breaks and can go back (ADR-0094). Not for nested columns",
+    ),
     _c(
         "lakehouse",
         "Table maintenance (compaction, snapshot expiry, orphan files)",
@@ -59,7 +66,8 @@ CAPABILITIES: list[dict[str, Any]] = [
         "Table lineage (pipeline-recorded) and OpenLineage events",
         "partial",
         "M2",
-        "Recorded by built-in pipelines (table level); exported to Marquez in the full profile",
+        "Recorded by built-in pipelines (table level); exported to Marquez in the full profile. Column lineage through "
+        "SQL models (ADR-0095)",
     ),
     _c(
         "explorer",
@@ -347,6 +355,8 @@ CAPABILITIES: list[dict[str, Any]] = [
         "approved on the Assistant page and run as you; ADR-0054 adds request_schedule and request_model_tests; "
         "ADR-0060 adds request_sql_model and request_dashboard; ADR-0074 adds request_model_edit; "
         "ADR-0090 adds request_project_changes for several files of a project; "
+        "ADR-0094 adds request_column_changes; "
+        "ADR-0092 offers to build what an accepted change to SQL models touched; "
         "ADR-0056 always-allow rules for exact pipeline runs",
     ),
     _c(

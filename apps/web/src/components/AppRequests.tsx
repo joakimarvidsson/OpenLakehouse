@@ -3,9 +3,11 @@ import { useState, type ComponentProps } from "react";
 import { Link } from "react-router";
 import { errorMessage } from "../api/client";
 import { api } from "../api/endpoints";
-import type { ActionRequest } from "../api/types";
+import type { ActionRequest, ColumnChange, ColumnEffect } from "../api/types";
 import { hasRole, useUser } from "../lib/auth";
 import { fmtRelative } from "../lib/format";
+import { BuildNow } from "./BuildNow";
+import { ColumnEffectList } from "./ColumnChanges";
 import { ProjectChange, type ProjectChangePayload } from "./ProjectChange";
 import { ModelChange } from "./ModelChange";
 import { Card } from "./ui";
@@ -30,6 +32,7 @@ export function describeRequest(r: ActionRequest): string {
     const n = (r.payload as unknown as ProjectChangePayload).changes.length;
     return `Make ${n} change${n === 1 ? "" : "s"} to project ${String(r.payload.project)}`;
   }
+  if (r.kind === "table_columns") return `Change the columns of ${String(r.payload.namespace)}.${String(r.payload.table)}`;
   if (r.kind === "dashboard") {
     const n = ((r.payload.widgets as unknown[] | undefined) ?? []).length;
     return `Create dashboard “${String(r.payload.name)}” with ${n} widget${n === 1 ? "" : "s"}`;
@@ -80,6 +83,8 @@ function Details({ r }: { r: ActionRequest }) {
   }
   if (r.kind === "model_edit") return <ModelChange p={r.payload as unknown as ComponentProps<typeof ModelChange>["p"]} />;
   if (r.kind === "project_files") return <ProjectChange p={r.payload as unknown as ProjectChangePayload} />;
+  if (r.kind === "table_columns")
+    return <ColumnEffectList changes={r.payload.changes as ColumnChange[]} effect={r.payload as unknown as ColumnEffect} />;
   if (r.kind === "dashboard") {
     const widgets = (r.payload.widgets as { title: string; sql: string; chart: { type: string } }[] | undefined) ?? [];
     return (
@@ -142,11 +147,18 @@ export function AppRequests() {
               </>
             ) : last.status === "approved" && (last.kind === "sql_model" || last.kind === "model_edit") ? (
               <>
-                {last.kind === "sql_model" ? "Created." : "Changed. The next build uses it."} <Link to="/transforms">Open Transforms</Link>
+                {last.kind === "sql_model" ? "Created." : "Changed."} <Link to="/transforms">Open Transforms</Link>{" "}
+                <BuildNow key={last.id} project={String(last.payload.project)} models={[String(last.payload.name)]} />
               </>
             ) : last.status === "approved" && last.kind === "project_files" ? (
               <>
-                Saved. What was replaced is in the history of each model, dashboard and notebook. <Link to="/transforms">Open Transforms</Link>
+                Saved. What was replaced is in the history of each model, dashboard and notebook. <Link to="/transforms">Open Transforms</Link>{" "}
+                <BuildNow key={last.id} project={String(last.payload.project)} models={(last.result?.models as string[] | undefined) ?? []} />
+              </>
+            ) : last.status === "approved" && last.kind === "table_columns" ? (
+              <>
+                Changed. <Link to={`/data/${String(last.payload.namespace)}/${String(last.payload.table)}?tab=schema`}>Open the table</Link>, where you
+                can also go back.
               </>
             ) : last.status === "approved" ? (
               "Done."

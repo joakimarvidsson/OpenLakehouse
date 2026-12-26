@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api } from "../api/endpoints";
 import type { AgentMessage, AgentProposal, AgentStep, AgentTurn, ChartSpec, Conversation } from "../api/types";
+import { BuildNow } from "../components/BuildNow";
 import { AppRequests, describeTest } from "../components/AppRequests";
 import { ModelChange, SqlDiff } from "../components/ModelChange";
 import { browserTimezone, ScheduledQuestions, when } from "../components/ScheduledQuestions";
@@ -54,7 +55,7 @@ function ModelProposal({ p, canCreate }: { p: Extract<AgentProposal, { kind: "mo
       <pre className="code small">{p.sql}</pre>
       {create.isSuccess ? (
         <span className="small" data-testid="agent-model-created">
-          Created. It is built by the project's next build: <Link to="/transforms">open Transforms</Link>.
+          Created: <Link to="/transforms">open Transforms</Link>. <BuildNow project={p.project} models={[p.name]} />
         </span>
       ) : (
         <button
@@ -90,7 +91,7 @@ function ModelEditProposal({ p, canEdit }: { p: Extract<AgentProposal, { kind: "
       <ModelChange p={p} />
       {apply.isSuccess ? (
         <span className="small" data-testid="agent-model-applied">
-          Applied. The project's next build uses it: <Link to="/transforms">open Transforms</Link>.
+          Applied: <Link to="/transforms">open Transforms</Link>. <BuildNow project={p.project} models={[p.name]} />
         </span>
       ) : (
         <button

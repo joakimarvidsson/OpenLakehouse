@@ -6,12 +6,18 @@ import os
 import re
 import uuid
 
+import httpx
 import pytest
 from playwright.sync_api import Page, expect
 
 from .conftest import UI, login
 
 ADMIN = os.environ.get("OLH_ADMIN_USER", "admin")
+
+
+def _api(password: str) -> httpx.Client:
+    tok = httpx.post(f"{UI}/api/auth/login", json={"username": ADMIN, "password": password}).json()["access_token"]
+    return httpx.Client(base_url=f"{UI}/api", headers={"Authorization": f"Bearer {tok}"}, timeout=60)
 
 
 def test_login_rejects_bad_password(page: Page):
@@ -69,6 +75,33 @@ def test_explore_gold_table(page: Page, admin_password):
     expect(page.get_by_test_id("preview-table")).to_contain_text("SYN")
     page.get_by_test_id("table-tab-lineage").click()
     expect(page.locator(".react-flow__node").first).to_be_visible()
+    follow = page.get_by_test_id("column-lineage")  # ADR-0095
+    follow.get_by_label("Column").select_option("ret_1d")
+    expect(follow.get_by_test_id("column-step").first).to_contain_text("slv_markets.ohlcv_daily")
+
+
+def test_change_columns_and_go_back(page: Page, admin_password):  # ADR-0094
+    login(page, ADMIN, admin_password)
+    with _api(admin_password) as api:
+        assert api.post("/catalog/namespaces", json={"name": "sbx_ui_columns"}).status_code in (201, 409)
+        for sql in ("DROP TABLE IF EXISTS {t}", "CREATE TABLE {t} AS SELECT 1 AS id, 'kept' AS note"):
+            r = api.post("/sql/execute", json={"sql": sql.format(t="lakehouse.sbx_ui_columns.t")})
+            assert r.status_code == 200, r.text
+    page.goto(f"{UI}/data/sbx_ui_columns/t?tab=schema")
+    page.get_by_test_id("columns-edit").click()
+    page.get_by_label("Name of id").fill("key")
+    page.get_by_label("Drop note").check()
+    page.get_by_test_id("columns-review").click()
+    expect(page.get_by_test_id("columns-effect")).to_contain_text("Rename id to key")
+    page.get_by_test_id("columns-apply").click()
+    schema = page.get_by_test_id("schema-table")
+    expect(schema).to_contain_text("key")
+    expect(schema).not_to_contain_text("note")
+    page.get_by_test_id("columns-earlier").locator("summary").click()
+    page.get_by_role("button", name="Go back").first.click()
+    expect(schema).to_contain_text("note")
+    page.get_by_test_id("table-tab-preview").click()
+    expect(page.get_by_test_id("preview-table")).to_contain_text("kept")
 
 
 def test_sql_editor(page: Page, admin_password):

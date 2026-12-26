@@ -92,6 +92,10 @@ import type {
   SemanticHit,
   ModelTestSuggestions,
   TableDocsIn,
+  ColumnChange,
+  ColumnEffect,
+  ColumnHistory,
+  ColumnLineage,
   TableProfile,
   TableRef,
   TrainingSet,
@@ -179,6 +183,20 @@ export const api = {
     request<TableDocsDraft>("/assistant/describe", { method: "POST", body: { table, environment: environment || "prod" } }),
   suggestModelTests: (body: { sql: string; description: string; tests: SqlModelTest[] }) =>
     request<ModelTestSuggestions>("/assistant/model-tests", { method: "POST", body }),
+  columnLineage: (ns: string, table: string, column: string) =>
+    request<ColumnLineage>(`${tablePath(ns, table)}/column-lineage`, { query: { column } }),
+  columnHistory: (ns: string, table: string, env?: string) =>
+    request<ColumnHistory>(`${tablePath(ns, table)}/columns`, { query: { environment: envQuery(env) } }),
+  checkColumns: (ns: string, table: string, body: { changes: ColumnChange[]; schema_id: number }, env?: string) =>
+    request<ColumnEffect>(`${tablePath(ns, table)}/columns/check`, { method: "POST", body, query: { environment: envQuery(env) } }),
+  changeColumns: (
+    ns: string,
+    table: string,
+    body: { changes: ColumnChange[]; schema_id: number; accept_uses: boolean },
+    env?: string,
+  ) => request<TableDetail>(`${tablePath(ns, table)}/columns`, { method: "POST", body, query: { environment: envQuery(env) } }),
+  restoreColumns: (ns: string, table: string, body: { schema_id: number; to_schema_id: number }, env?: string) =>
+    request<TableDetail>(`${tablePath(ns, table)}/columns/restore`, { method: "POST", body, query: { environment: envQuery(env) } }),
   setTableDocs: (ns: string, table: string, body: TableDocsIn, env?: string) =>
     request<TableDetail>(`${tablePath(ns, table)}/docs`, { method: "PUT", body, query: { environment: envQuery(env) } }),
   agentTurn: (messages: AgentMessage[], signal?: AbortSignal) =>

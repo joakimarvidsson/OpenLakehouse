@@ -68,6 +68,19 @@ const MODEL: ActionRequest = {
   kind: "sql_model",
   payload: { project: "sales", name: "customer_revenue", sql: "SELECT customer FROM t", description: "Per customer" },
 };
+const COLUMNS: ActionRequest = {
+  ...RUN,
+  id: "r9",
+  kind: "table_columns",
+  payload: {
+    namespace: "gld_markets",
+    table: "daily_close",
+    schema_id: 0,
+    changes: [{ op: "rename", name: "close_usd", to: "close" }],
+    used_by: [{ kind: "saved_query", name: "Closes", id: "q1", columns: ["close_usd"] }],
+    written_by: ["loader"],
+  },
+};
 const BOARD: ActionRequest = {
   ...RUN,
   id: "r6",
@@ -125,7 +138,7 @@ describe("Requests from connected apps", () => {
       vi.fn(async (_url: string, init?: RequestInit) => {
         if (init?.method !== "POST") return json(pending);
         pending = [];
-        return json({ ...PROJECT, status: "approved", result: { project: "geo", changed: 2 } });
+        return json({ ...PROJECT, status: "approved", result: { project: "geo", changed: 2, models: ["by_nation"] } });
       }),
     );
     renderIt();
@@ -139,6 +152,7 @@ describe("Requests from connected apps", () => {
     expect(screen.getByText("import marimo")).toBeInTheDocument();
     await userEvent.click(screen.getByTestId("app-request-approve-r8"));
     expect(await screen.findByTestId("app-request-result")).toHaveTextContent("Saved. What was replaced is in the history");
+    expect(screen.getByTestId("build-now")).toHaveAttribute("title", "Builds by_nation and the models that depend on it");
   });
 
   it("shows a change to a SQL model as a diff with what it breaks", async () => {
@@ -220,6 +234,20 @@ describe("Requests from connected apps", () => {
     expect(screen.queryByTestId("app-request-always-r2")).not.toBeInTheDocument(); // table docs: no rule
     await userEvent.click(screen.getByTestId("app-request-approve-r1"));
     await waitFor(() => expect(bodies).toEqual([{ always_allow: true }]));
+  });
+
+  it("shows what a change of columns breaks, and links to the table", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_: unknown, init?: RequestInit) => json(init?.method === "POST" ? { ...COLUMNS, status: "approved", result: {} } : [COLUMNS])),
+    );
+    renderIt();
+    expect(await screen.findByText("Change the columns of gld_markets.daily_close")).toBeInTheDocument();
+    expect(screen.getByText("Rename close_usd to close")).toBeInTheDocument();
+    expect(screen.getByText("Closes")).toBeInTheDocument();
+    expect(screen.getByText(/Written by loader/)).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByTestId("app-request-approve-r9"));
+    expect(await screen.findByRole("link", { name: "Open the table" })).toHaveAttribute("href", "/data/gld_markets/daily_close?tab=schema");
   });
 
   it("only engineers can approve", async () => {

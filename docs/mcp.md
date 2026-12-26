@@ -86,6 +86,7 @@ async with httpx.AsyncClient(headers={"Authorization": "Bearer olh_…"}, verify
 | `table_quality` | viewer | Latest data-quality results |
 | `list_quality_issues` | viewer | Checks whose latest result did not pass, across all tables (ADR-0066) |
 | `table_lineage` | viewer | Upstream and downstream lineage |
+| `column_lineage` | viewer | The columns a column is computed from and those computed from it, through all SQL models (ADR-0095) |
 | `table_usage` | viewer | SQL models, dashboards, saved queries (analysts) and pipelines that read a table or column |
 | `list_pipelines` | viewer | Pipelines, steps, parameters, last run |
 | `list_runs` | viewer | Recent pipeline runs |
@@ -130,6 +131,7 @@ changes (scope `mcp:write`, shown on the consent page):
 |---|---|---|
 | `request_pipeline_run` | engineer | Files a request to start a pipeline with parameters, with a reason |
 | `request_table_docs` | engineer | Files a request to set a table description and/or column descriptions |
+| `request_column_changes` | engineer | Files a request to add, rename, widen or drop columns of a table; you see what uses them (ADR-0094) |
 | `request_schedule` | engineer | Files a request to schedule a pipeline on a cron expression (ADR-0054) |
 | `request_model_tests` | engineer | Files a request to add data tests to a SQL model (ADR-0054) |
 | `request_sql_model` | engineer | Files a request to create a SQL model in a project (ADR-0060) |
@@ -147,7 +149,8 @@ Requests expire after 24 hours (`OLH_MCP_REQUEST_TTL_HOURS`). API tokens never g
 A coding agent connected this way can work on a whole project, for example: "Add a weekly average to the daily prices model and show it on
 the Prices dashboard." It reads the files with `get_project_files`, tries its SQL with `run_sql`, and sends the files it changed with
 `request_project_changes`. On the Assistant page you see what is new or changed, what a removed column would break, and each
-file as a diff. The number beside **Assistant** in the menu says how many requests wait for you. **Approve** saves all of it or nothing. Nothing is deleted, no table is built and no notebook runs. To go back, use the
+file as a diff. The number beside **Assistant** in the menu says how many requests wait for you. **Approve** saves all of it or nothing. Nothing is deleted, no table is built and no notebook runs. **Build now** then builds the changed models and what depends on them;
+the agent can also request that run. To go back, use the
 history of each model, dashboard and notebook. Read the code of a notebook before you run it.
 
 When you approve a pipeline run, you can tick **Always allow** (ADR-0056). The same app connection may then start

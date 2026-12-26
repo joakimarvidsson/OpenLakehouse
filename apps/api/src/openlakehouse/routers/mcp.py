@@ -181,6 +181,11 @@ def _table_usage(p: Principal, a: dict[str, Any]) -> Any:
         return catalog_routes.table_usage(a["namespace"], a["table"], reader(p), db, a.get("column"))
 
 
+def _column_lineage(p: Principal, a: dict[str, Any]) -> Any:
+    with session_scope() as db:
+        return catalog_routes.column_lineage(a["namespace"], a["table"], reader(p), db, a["column"])
+
+
 def _list_pipelines(p: Principal, a: dict[str, Any]) -> Any:
     with session_scope() as db:
         out = pipeline_routes.list_pipelines(reader(p), db)
@@ -267,6 +272,20 @@ def _get_run(p: Principal, a: dict[str, Any]) -> Any:
     return {"run": run, "logs": logs}
 
 
+def _models_to_build(row: Any) -> dict[str, Any] | None:
+    """The run that builds the models an approved request changed, and what depends on them (ADR-0092)."""
+    if row.status != "approved":
+        return None
+    if row.kind == "project_files":
+        project, models = row.result["project"], row.result.get("models") or []
+    elif row.kind in ("sql_model", "model_edit"):
+        project, models = row.payload["project"], [row.payload["name"]]
+    else:
+        return None
+    select = " ".join(f"+{m}" for m in models)
+    return {"pipeline": "sql_models", "params": {"project": project, "select": select}} if models else None
+
+
 def _request_view(row: Any) -> dict[str, Any]:
     from .. import actions
 
@@ -275,6 +294,12 @@ def _request_view(row: Any) -> dict[str, Any]:
         out["payload"] = {
             **{k: v for k, v in out["payload"].items() if k != "base"},
             "files": sorted(row.payload["files"]),
+        }
+    built = _models_to_build(row)
+    if built:
+        out["next"] = {
+            "note": "The tables are not built yet, unless the user did it: see list_runs, or request this run",
+            **built,
         }
     out["approve_in"] = "the OpenLakehouse workspace, Assistant page (Requests from connected apps)"
     return out
@@ -303,6 +328,15 @@ def _request_table_docs(p: Principal, a: dict[str, Any]) -> Any:
     payload = actions.check_table_docs(p, a["namespace"], a["table"], a.get("comment"), dict(a.get("columns") or {}))
     with session_scope() as db:
         row = actions.create(p, "table_docs", payload, str(a["reason"]), db)
+        return _request_view(row)
+
+
+def _request_column_changes(p: Principal, a: dict[str, Any]) -> Any:
+    from .. import actions
+
+    with session_scope() as db:
+        payload = actions.check_table_columns(p, a["namespace"], a["table"], a["changes"], db)
+        row = actions.create(p, "table_columns", payload, str(a["reason"]), db)
         return _request_view(row)
 
 
@@ -491,6 +525,27 @@ WRITE_TOOLS: tuple[Tool, ...] = (
             ["namespace", "table", "reason"],
         ),
         _request_table_docs,
+        write=True,
+    ),
+    Tool(
+        "request_column_changes",
+        "Request changes to the columns of a table",
+        "Ask the user to add, rename, widen or drop columns of a table that no SQL model builds (for those, change the "
+        "model). Each change is an object: {op: add, name, type, doc?} | {op: rename, name, to} | {op: widen, name, "
+        "type} (int to long, float to double, decimal with more digits) | {op: drop, name}. One change per column. No "
+        "data is rewritten. The answer lists what reads and writes these columns; nothing changes until the user "
+        "approves.",
+        "engineer",
+        _obj(
+            {
+                "namespace": _IDENT,
+                "table": _IDENT,
+                "changes": {"type": "array", "minItems": 1, "maxItems": 100, "items": {"type": "object"}},
+                "reason": _REASON,
+            },
+            ["namespace", "table", "changes", "reason"],
+        ),
+        _request_column_changes,
         write=True,
     ),
     Tool(
@@ -716,6 +771,18 @@ TOOLS: dict[str, Tool] = {
                 ["namespace", "table"],
             ),
             _table_usage,
+        ),
+        Tool(
+            "column_lineage",
+            "Where a column comes from and goes",
+            "The columns that a column's value is computed from (upstream) and the columns computed from it "
+            "(downstream), through all SQL models, with the SQL expression of each step.",
+            "viewer",
+            _obj(
+                {"namespace": _IDENT, "table": _IDENT, "column": {"type": "string", "minLength": 1, "maxLength": 255}},
+                ["namespace", "table", "column"],
+            ),
+            _column_lineage,
         ),
         Tool(
             "list_pipelines",

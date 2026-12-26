@@ -95,15 +95,15 @@ Done: MCP resources (`olh://` catalog metadata) and prompts (`explore_table`, `a
 `apps/api/tests/test_mcp.py` and `tests/e2e/test_13_mcp.py`.
 Remaining: GPU scheduling for the model server (multi-turn chat, retrieval and OAuth for MCP clients are done in M9).
 
-## M8 — Open-source release 🟡
+## M8 — Open-source release ✅
 Done (ADR-0029): contributor guide, code of conduct, security policy, changelog, issue and PR templates, tag-driven
 release workflow publishing versioned images to GHCR with SBOM and provenance, `OLH_IMAGE_PREFIX` to deploy them
 (docs/releasing.md). Tests: `apps/api/tests/test_release.py`.
 Done (ADR-0041): multi-platform images (linux/amd64 + linux/arm64), each platform scanned; CI builds every image
 for arm64 and smoke-tests the api image (`arm64-images` job).
 1.0.0 prepared and verified on both profiles (2026-12-15), never tagged; 1.1.0 is published by the release
-workflow's manual dispatch (it creates the tag). The repository is public (ADR-0043). Remaining: an acceptance-test
-report attached to each release.
+workflow's manual dispatch (it creates the tag). The repository is public (ADR-0043). Each release passes the full
+acceptance run first and carries its report (ADR-0093).
 
 ## M9 — Agentic and AI-native, on current open models (top priority) 🟡
 Standing rule: always the latest state-of-the-art open-source tools and open-weight models, free first, local and
@@ -158,6 +158,7 @@ Done (ADR-0070): scheduled answers on the home page, and schedules the assistant
 Done (ADR-0071): failed runs explained without asking. Tests: `test_failures.py`, `RunDetail.test.tsx`, e2e `test_04`.
 Done (ADR-0072): failing pipelines in one list. Tests: `test_failing_pipelines.py`, `FailingPipelines.test.tsx`.
 Done (ADR-0073): fixes for failed SQL models. Tests: `test_agent_models.py`, `RunDetail.test.tsx`.
+Done (ADR-0092): build what a change touched. Tests: `test_transform.py`, `test_project_changes.py`, `Agent.test.tsx`, e2e `test_13`.
 Done (ADR-0091): the assistant drafts notebooks. Tests: `test_agent_notebooks.py`, `test_evals.py`, `Agent.test.tsx`.
 Done (ADR-0090): connected coding agents work on a project as files. Tests: `test_project_changes.py`, `AppRequests.test.tsx`, e2e `test_13`.
 Done (ADR-0089): DuckDB 2.0. Tests: `test_sql_guard.py`, the whole suite.

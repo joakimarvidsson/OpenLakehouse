@@ -91,6 +91,17 @@ def test_build_matches_direct_sql_with_lineage_and_time_travel(users, project):
     assert prev["row_count"] == 5 and "{{" not in prev["compiled_sql"]
 
 
+def test_a_column_is_followed_through_the_models(users, project):  # ADR-0095
+    _, ns = project
+    ana = users["analyst"]
+    url = "/catalog/tables/gld_markets/fct_daily_features/column-lineage"
+    down = ana.ok("GET", url, params={"column": "ret_1d"})["downstream"]
+    ends = {(e["to_table"], e["model"]) for e in down}
+    assert {(f"{ns}.daily_returns", "daily_returns"), (f"{ns}.symbol_summary", "symbol_summary")} <= ends
+    up = ana.ok("GET", f"/catalog/tables/{ns}/symbol_summary/column-lineage", params={"column": "mean_ret"})["upstream"]
+    assert ("gld_markets.fct_daily_features", "ret_1d") in {(e["from_table"], e["from_column"]) for e in up}
+
+
 def test_failing_test_leaves_the_table_untouched(users, project):
     name, ns = project
     eng, ana = users["engineer"], users["analyst"]

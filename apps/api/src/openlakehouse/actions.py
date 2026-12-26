@@ -30,6 +30,7 @@ KINDS = (
     "model_edit",
     "dashboard",
     "project_files",
+    "table_columns",
 )
 WRITE_SCOPE = "mcp:write"
 MAX_PENDING = 20  # per person, so a runaway agent cannot flood the approval list
@@ -185,6 +186,29 @@ def check_table_docs(
     return out
 
 
+def check_table_columns(
+    p: Principal, namespace: str, table: str, changes: list[dict[str, Any]], db: Session
+) -> dict[str, Any]:
+    """A change of columns (ADR-0094), with what reads and writes them now, for the person who decides."""
+    from pydantic import ValidationError
+
+    from .routers import catalog as catalog_routes
+    from .routers.mcp import reader
+
+    seen = reader(p)
+    try:
+        now = catalog_routes.column_history(namespace, table, seen, PROD, db)["schema_id"]
+        body = catalog_routes.ColumnsIn.model_validate({"changes": changes, "schema_id": now})
+        effect = catalog_routes.columns_effect(namespace, table, body, seen, PROD, db)
+    except ValidationError as e:
+        first = e.errors()[0]
+        raise ValueError(f"invalid change: {'.'.join(str(x) for x in first['loc'])}: {first['msg']}") from None
+    except HTTPException as e:
+        raise _http_to_value(e) from None
+    asked = [c.model_dump(exclude_none=True) for c in body.changes]
+    return {"namespace": namespace, "table": table, "changes": asked, "schema_id": now, **effect}
+
+
 def _http_to_value(e: HTTPException) -> ValueError:
     return ValueError(str(e.detail))
 
@@ -329,6 +353,17 @@ def approve(row: ActionRequest, p: Principal, db: Session) -> dict[str, Any]:
             from . import project_changes
 
             result = project_changes.apply(row.payload, p, db)
+        elif row.kind == "table_columns":
+            from .routers import catalog as catalog_routes
+
+            pl = row.payload
+            columns = catalog_routes.ColumnsIn(changes=pl["changes"], schema_id=pl["schema_id"], accept_uses=True)
+            uses = catalog_routes.check_columns(pl["namespace"], pl["table"], columns, p, PROD, db)["used_by"]
+            new = [str(u["name"]) for u in uses if u not in pl["used_by"]]
+            if new:  # the person decided without knowing these
+                raise HTTPException(409, f"Since the request, {', '.join(new[:5])} started to use these columns")
+            catalog_routes.change_columns(pl["namespace"], pl["table"], columns, p, PROD, db)
+            result = {"table": f"{pl['namespace']}.{pl['table']}"}
         elif row.kind == "dashboard":
             from .routers import dashboards as dashboard_routes
 

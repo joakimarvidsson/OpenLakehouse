@@ -62,10 +62,17 @@ Tokens authenticate like a bearer session: `Authorization: Bearer olh_<id>_<secr
   Names must use a layer prefix: `brz_`, `slv_`, `gld_`, `plt_` (or `sbx_` sandbox).
 - `GET /catalog/namespaces/{ns}/tables` → `[{namespace, name, layer}]`
 - `GET /catalog/tables/{ns}/{table}` → `TableDetail = {namespace, name, layer, location, format_version, table_uuid, schema:[{id, name, type, required, doc}], partition_spec:[{source, transform, name}], sort_order:[...], properties:{}, current_snapshot_id, snapshots:[{snapshot_id, parent_id, timestamp, operation, summary:{}}], total_records, total_files, total_size_bytes, last_updated}`
+- `GET /catalog/tables/{ns}/{table}/columns` → `{schema_id, types, built_by_model, earlier:[{schema_id, going_back:[text], blocked}]}` (ADR-0094)
+- `POST /catalog/tables/{ns}/{table}/columns` (engineer+) `{schema_id, changes:[{op:"add",name,type,doc?}|{op:"rename",name,to}|
+  {op:"widen",name,type}|{op:"drop",name}], accept_uses?}` → `TableDetail`; 409 when the columns changed since `schema_id`, a SQL model builds
+  the table, or something uses a renamed or dropped column. `POST .../columns/check` → `{used_by, written_by}`, changes nothing;
+  `POST .../columns/restore` `{schema_id, to_schema_id}` → `TableDetail`
 - `GET /catalog/tables/{ns}/{table}/preview?limit=100&snapshot_id=` → `ResultSet`
 - `GET /catalog/tables/{ns}/{table}/profile` → `{row_count, columns:[{name, type, null_count, distinct_approx, min, max, mean}]}`
 - `GET /catalog/tables/{ns}/{table}/quality` → `[{check, status:"passed"|"failed"|"warning", observed, expected, run_id, at}]`
 - `GET /catalog/tables/{ns}/{table}/lineage` → `LineageGraph`
+- `GET /catalog/tables/{ns}/{table}/column-lineage?column=` → `{table, column, upstream:[ColumnEdge], downstream:[ColumnEdge], unread_models:[]}`,
+  `ColumnEdge = {from_table, from_column|null, to_table, to_column, model, project, expression}` or, for a pipeline, `{..., pipeline}` (ADR-0095)
 - `GET /catalog/tables/{ns}/{table}/maintenance?limit=20` (viewer+) → `{table, snapshot_count, oldest_snapshot_ms, data_files,
   delete_files, total_size_bytes, avg_file_size_bytes, records, refs:[{name, snapshot_id, type:"branch"|"tag"}],
   metadata_log_entries, last_maintenance:History|null, history:[History], orphan_min_age_s, pipeline:"table_maintenance",

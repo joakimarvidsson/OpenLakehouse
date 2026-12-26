@@ -5,6 +5,8 @@ import { errorMessage } from "../api/client";
 import { api } from "../api/endpoints";
 import type { Namespace, TableDetail } from "../api/types";
 import { CapabilityGate } from "../components/Capability";
+import { ColumnChanges } from "../components/ColumnChanges";
+import { ColumnLineageCard } from "../components/ColumnLineageCard";
 import { FlowGraph } from "../components/FlowGraph";
 import { Icon } from "../components/Icon";
 import { ResultTable } from "../components/ResultTable";
@@ -937,7 +939,12 @@ function TableView({ ns, table }: { ns: string; table: string }) {
       <Tabs tabs={TABS} active={tab} onChange={setTab} testIdPrefix="table-tab" />
       <div role="tabpanel" aria-labelledby={`table-tab-${tab}`} className="tabpanel">
         {tab === "overview" && <OverviewTab t={t} />}
-        {tab === "schema" && <SchemaTab t={t} />}
+        {tab === "schema" && (
+          <div className="stack">
+            <SchemaTab t={t} />
+            <ColumnChanges key={`${env}.${t.namespace}.${t.name}`} t={t} />
+          </div>
+        )}
         {tab === "preview" && <PreviewTab t={t} snapshot={snapshot} setSnapshot={setSnapshot} />}
         {tab === "snapshots" && <SnapshotsTab t={t} onPreview={setSnapshot} />}
         {tab === "profile" && (
@@ -954,6 +961,7 @@ function TableView({ ns, table }: { ns: string; table: string }) {
           <CapabilityGate keys={["explorer:lineage", "lineage"]} title="Lineage" fallback="available">
             <div className="stack">
               <LineageTab t={t} />
+              {env === PROD && <ColumnLineageCard key={`${t.namespace}.${t.name}`} t={t} />}
               {env === PROD && <TableUses ns={t.namespace} table={t.name} />}
             </div>
           </CapabilityGate>
