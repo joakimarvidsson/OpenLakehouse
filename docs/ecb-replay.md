@@ -1,11 +1,21 @@
 # Can a second delivery change historical exchange-rate features?
 
-Run the [replay](../scripts/ecb_replay.py) from the repository root with the workspace dependencies installed.
+From the repository root, run the [replay](../scripts/ecb_replay.py) with Python 3.12+
+and uv. The first invocation can download locked packages. It uses an isolated environment
+for the markets plugin and leaves the workspace environment unchanged.
 
 ```sh
-uv run --locked --offline python scripts/ecb_replay.py
-uv run --locked --offline pytest domains/markets/tests -q
+uv run --isolated --locked --no-dev --package openlakehouse-markets python scripts/ecb_replay.py
 ```
+
+With those packages cached, repeat offline. The JSON results should match.
+
+```sh
+uv run --isolated --offline --locked --no-dev --package openlakehouse-markets python scripts/ecb_replay.py
+```
+
+The full market tests also need the workspace development dependencies.
+After `uv sync --locked`, run `uv run --locked --offline pytest domains/markets/tests -q`.
 
 The source is the European Central Bank's [recorded euro reference rates](../infra/compose/fixtures/ecb_rates.csv).
 Rates are unchanged. Arrival times and batch identifiers simulate two deliveries.
