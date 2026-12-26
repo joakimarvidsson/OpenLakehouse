@@ -416,4 +416,20 @@ def test_people_and_the_assistant_search_once_a_table_is_searchable(lake, monkey
     assert ai.searchable() == ["gld_sales.notes"] and "search_rows" in names()
     system = assistant._system(p, assistant.tool_specs(p))
     assert "with search_rows: gld_sales.notes." in system and "hr.files" not in system
+    loaded = {"target_namespace": "brz_docs", "target_table": "passages"}  # documents (ADR-0100)
+    assert ai._made_searchable("ingest_file", {**loaded, "searchable": True}) == "brz_docs.passages"
+    assert ai._made_searchable("ingest_file", loaded) is None
     assert "search_rows" in assistant.ROW_TOOLS  # what it returns stays with the local model
+
+
+def test_the_assistant_is_reminded_to_name_the_document(monkeypatch):
+    from openlakehouse.routers import catalog, mcp
+    from openlakehouse.security import Principal
+
+    found = {"table": "brz_docs.passages", "key": "passage_id", "columns": ["passage_id", "text", "file", "score"]}
+    monkeypatch.setattr(catalog, "search_rows", lambda *a, **k: {**found, "rows": [["a", "45 days", "terms.pdf", 0.6]]})
+    a = {"namespace": "brz_docs", "table": "passages", "query": "returns"}
+    out = mcp.TOOLS["search_rows"].fn(Principal("1", "u", "analyst"), a)
+    assert "Name the file" in out["note"] and out["rows"][0][2] == "terms.pdf"
+    found["columns"] = ["passage_id", "text", "title", "score"]  # rows of an ordinary table have no file to name
+    assert "note" not in mcp.TOOLS["search_rows"].fn(Principal("1", "u", "analyst"), a)

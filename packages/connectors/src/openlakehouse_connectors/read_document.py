@@ -2,11 +2,15 @@
 
 A document comes from outside, and a crafted one can keep a parser busy or make it use all memory. So this process has
 limits on time and memory, cannot write a file, and is started without the platform's environment: there is no
-password in it. It prints ``{"title": ..., "pages": [[number or null, text], ...]}``, or ``{"error": ...}``.
+password in it. It prints ``{"title": ..., "pages": [[number or null, text], ...], "scans": {...}}``, or
+``{"error": ...}``. A scan is a page without text. Its picture goes by its place in ``pages``, as a base64 JPEG for the
+text recognition of ADR-0101.
 """
 
 from __future__ import annotations
 
+import base64
+import io
 import json
 import re
 import resource
@@ -20,7 +24,10 @@ from xml.etree import ElementTree
 CPU_S = 300
 MEMORY = 2 * 1024**3
 MAX_CHARS = 20_000_000
+MAX_SCANS = 200
+SIDE = 1800  # pixels: about 150 per inch on a page, enough to read small print
 Pages = list[tuple[int | None, str]]
+Found = tuple[str | None, Pages, dict[int, str]]
 
 
 class Unreadable(ValueError):
@@ -39,14 +46,67 @@ def limit() -> None:
         resource.setrlimit(what, (most, most))
 
 
-def pdf(path: Path) -> tuple[str | None, Pages]:
+def _picture(image: Any, turn: int = 0) -> str:
+    from PIL import ImageOps
+
+    image = ImageOps.exif_transpose(image)
+    if image.mode in ("RGBA", "LA", "P"):  # on white, not on black
+        from PIL import Image
+
+        image = image.convert("RGBA")
+        image = Image.alpha_composite(Image.new("RGBA", image.size, "white"), image)
+    image = image.convert("RGB").rotate(-turn, expand=True)
+    image.thumbnail((SIDE, SIDE))
+    out = io.BytesIO()
+    image.save(out, "JPEG", quality=85)
+    return base64.b64encode(out.getvalue()).decode()
+
+
+def _scan(page: Any) -> str | None:
+    """The picture of a page without text: its largest one, or all if a scanner cut the page into strips."""
+    from PIL import Image
+
+    pictures = [i.image.convert("RGB") for i in page.images if i.image is not None]
+    if not pictures:
+        return None
+    if len(pictures) > 1 and len({p.width for p in pictures}) == 1:
+        whole, top = Image.new("RGB", (pictures[0].width, sum(p.height for p in pictures))), 0
+        for p in pictures:
+            whole.paste(p, (0, top))
+            top += p.height
+    else:
+        whole = max(pictures, key=lambda p: p.width * p.height)
+    return _picture(whole, page.rotation) if min(whole.size) >= 50 else None
+
+
+def image(path: Path) -> Found:
+    from PIL import Image, ImageSequence
+
+    with Image.open(path, formats=("JPEG", "PNG", "TIFF", "WEBP")) as found:
+        many = found.format == "TIFF" and getattr(found, "n_frames", 1) > 1
+        scans = {}
+        for i, frame in enumerate(ImageSequence.Iterator(found) if many else [found]):
+            if i >= MAX_SCANS:
+                raise Unreadable(f"it has more than {MAX_SCANS} scanned pages")
+            scans[i] = _picture(frame)
+    return None, [(i + 1 if many else None, "") for i in scans], scans
+
+
+def pdf(path: Path) -> Found:
     from pypdf import PdfReader
 
     reader = PdfReader(path)
     if reader.is_encrypted and not reader.decrypt(""):
         raise Unreadable("it is protected with a password")
     title = reader.metadata.title if reader.metadata else None
-    return title, [(i, page.extract_text()) for i, page in enumerate(reader.pages, 1)]
+    pages: Pages = [(i, page.extract_text()) for i, page in enumerate(reader.pages, 1)]
+    scans = {}
+    for i, page in enumerate(reader.pages):
+        if len(pages[i][1].strip()) < 20 and (picture := _scan(page)):  # a scan can carry a stamp or a page number
+            if len(scans) >= MAX_SCANS:
+                raise Unreadable(f"it has more than {MAX_SCANS} scanned pages")
+            scans[i] = picture
+    return title, pages, scans
 
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
@@ -144,12 +204,12 @@ def text(path: Path) -> tuple[str | None, Pages]:
     return heading[1] if heading else None, [(None, body)]
 
 
-KINDS = {"pdf": pdf, "docx": docx, "pptx": pptx, "html": html, "text": text}
+KINDS: dict[str, Any] = {"pdf": pdf, "image": image, "docx": docx, "pptx": pptx, "html": html, "text": text}
 
 
 def read(kind: str, path: Path) -> dict[str, Any]:
     try:
-        title, pages = KINDS[kind](path)
+        title, pages, *more = KINDS[kind](path)
     except Unreadable as e:
         return {"error": str(e)}
     except (MemoryError, RecursionError):
@@ -158,7 +218,7 @@ def read(kind: str, path: Path) -> dict[str, Any]:
         return {"error": f"it is not a valid file of its kind ({type(e).__name__})"}
     if sum(len(t) for _, t in pages) > MAX_CHARS:
         return {"error": f"it has more than {MAX_CHARS:,} characters"}
-    return {"title": " ".join((title or "").split())[:300] or None, "pages": pages}
+    return {"title": " ".join((title or "").split())[:300] or None, "pages": pages, "scans": more[0] if more else {}}
 
 
 if __name__ == "__main__":

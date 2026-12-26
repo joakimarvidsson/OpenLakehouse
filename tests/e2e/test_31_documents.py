@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+import struct
+import zlib
 
 import pytest
 
@@ -33,6 +35,36 @@ startxref
 """
 
 
+def picture(side: int = 80) -> bytes:
+    """A white PNG."""
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    head = struct.pack(">IIBBBBB", side, side, 8, 0, 0, 0, 0)
+    data = zlib.compress((b"\0" + b"\xff" * side) * side)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", head) + chunk(b"IDAT", data) + chunk(b"IEND", b"")
+
+
+def test_a_picture_is_read_by_the_model(users, suffix):  # ADR-0101
+    if not os.environ.get("OLH_ASSISTANT_OCR_MODEL"):
+        pytest.skip("no text recognition for this stack")
+    eng, ns = users["engineer"], f"brz_e2e_scans_{suffix}"
+    files = {"file": ("invoice.png", picture())}
+    path = eng.c.post("/files/landing", files=files, data={"folder": f"e2e_scans_{suffix}"}).json()["path"]
+    params = {"source": path, "target_namespace": ns, "target_table": "scans", "searchable": True}
+    try:
+        eng.assert_succeeded(eng.ok("POST", "/pipelines/ingest_file/runs", json={"params": params})["id"])
+        sql = f"SELECT file, text FROM lakehouse.{ns}.scans"
+        rows = users["analyst"].ok("POST", "/sql/execute", json={"sql": sql})["rows"]
+        assert rows == [[path, "Invoice 4711 was paid in May."]]
+        found = users["analyst"].ok("GET", f"/catalog/tables/{ns}/scans/search", params={"q": "which invoice was paid"})
+        assert found["rows"][0][1] == "Invoice 4711 was paid in May."
+    finally:
+        for t in ("scans", "scans_search"):
+            eng.post("/sql/execute", json={"sql": f"DROP TABLE IF EXISTS lakehouse.{ns}.{t}"})
+
+
 def test_documents_are_loaded_and_found(users, suffix):
     eng, ana, ns = users["engineer"], users["analyst"], f"brz_e2e_docs_{suffix}"
 
@@ -52,7 +84,7 @@ def test_documents_are_loaded_and_found(users, suffix):
     try:
         run = load(f"landing/e2e_docs_{suffix}/*")
         assert run["steps"][0]["rows_out"] == 2 and "1 document(s) skipped" in run["steps"][0]["message"]
-        load(pdf)  # again: its passages are replaced, not added
+        assert load(pdf)["steps"][0]["message"] == "1 document(s) unchanged"
         sql = f"SELECT file, page, title, text FROM lakehouse.{ns}.passages ORDER BY file DESC"
         assert ana.ok("POST", "/sql/execute", json={"sql": sql})["rows"] == [
             [pdf, 1, None, "Goods can be returned within 45 days."],

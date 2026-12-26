@@ -12,6 +12,7 @@ would: the question and table schemas, never rows. The presets below use open-we
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import threading
@@ -280,3 +281,49 @@ def embed(texts: list[str]) -> list[list[float]]:
     if len(vectors) != len(texts):
         raise ModelUnavailable("local: embeddings response has the wrong length")
     return vectors
+
+
+OCR_TIMEOUT_S = 900.0  # a page takes one to two minutes on a CPU
+
+
+def ocr_configured() -> bool:
+    s = get_settings()
+    return bool(s.assistant_url and s.assistant_ocr_model)
+
+
+def read_picture(jpeg: bytes) -> str:
+    """The text in the picture of a page (ADR-0101). Local only: a document is data, like table rows."""
+    s = get_settings()
+    if not s.assistant_url or not s.assistant_ocr_model:
+        raise ModelUnavailable("Text recognition needs a local model (OLH_ASSISTANT_URL, OLH_ASSISTANT_OCR_MODEL)")
+    key = s.assistant_api_key.get_secret_value() if s.assistant_api_key else None
+    url = "data:image/jpeg;base64," + base64.b64encode(jpeg).decode()
+    content = [{"type": "image_url", "image_url": {"url": url}}, {"type": "text", "text": "Text Recognition:"}]
+    body = {"model": s.assistant_ocr_model, "messages": [{"role": "user", "content": content}]}
+    body |= {"temperature": 0, "stream": False, "max_tokens": 8192}
+    try:
+        r = httpx.post(
+            s.assistant_url.rstrip("/") + "/chat/completions",
+            json=body,
+            headers={"Authorization": f"Bearer {key}"} if key else {},
+            timeout=max(s.assistant_timeout_s, OCR_TIMEOUT_S),
+        )
+    except httpx.HTTPError as e:
+        raise ModelUnavailable(f"local: text recognition unreachable ({type(e).__name__})") from None
+    if r.status_code != 200:
+        raise ModelUnavailable(f"local: text recognition HTTP {r.status_code}: {r.text[:200]}")
+    try:
+        text = str(r.json()["choices"][0]["message"].get("content") or "")
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+        raise ModelUnavailable("local: unexpected text recognition response") from None
+    return without_loops(text)
+
+
+def without_loops(text: str) -> str:
+    """A model that reads a picture can get stuck and write one line again and again. Three in a row are enough."""
+    out: list[str] = []
+    for line in text.splitlines():
+        if line.strip() and len(out) >= 3 and all(x == line for x in out[-3:]):
+            continue
+        out.append(line)
+    return "\n".join(out)

@@ -137,3 +137,16 @@ def test_ollama_service_is_opt_in_unprivileged_and_not_published(tmp_path):
     assert not svc.get("ports")
     assert int(svc["environment"]["OLLAMA_CONTEXT_LENGTH"]) >= 16384  # room for the agent's tools and results
     assert svc["networks"] == {"lakehouse": None} or list(svc["networks"]) == ["lakehouse"]
+
+
+def test_scans_pulls_the_reader_and_can_be_turned_off(olh):  # ADR-0101
+    r = olh("assistant", "scans", "on")
+    assert r.returncode == 2 and "assistant enable first" in r.stderr
+    assert olh("assistant", "enable", "small").returncode == 0
+    assert olh("assistant", "scans", "on").returncode == 0
+    assert _env(olh.env_file)["OLH_ASSISTANT_OCR_MODEL"] == "glm-ocr:q8_0"
+    assert any("ollama pull glm-ocr:q8_0" in c for c in olh.calls())
+    assert olh("assistant", "pull").returncode == 0 and any("pull glm-ocr:q8_0" in c for c in olh.calls())
+    assert olh("assistant", "scans", "off").returncode == 0
+    assert _env(olh.env_file)["OLH_ASSISTANT_OCR_MODEL"] == ""
+    assert olh("assistant", "scans", "on", "bad;name").returncode == 2

@@ -2424,7 +2424,7 @@ wheels = [
 
 [[package]]
 name = "openlakehouse-api"
-version = "1.11.0"
+version = "1.12.0"
 source = { editable = "apps/api" }
 dependencies = [
     { name = "alembic" },
@@ -2489,11 +2489,12 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-connectors"
-version = "1.11.0"
+version = "1.12.0"
 source = { editable = "packages/connectors" }
 dependencies = [
     { name = "dlt", extra = ["sql-database"] },
     { name = "openlakehouse-api" },
+    { name = "pillow" },
     { name = "pymysql" },
     { name = "pypdf" },
 ]
@@ -2502,13 +2503,14 @@ dependencies = [
 requires-dist = [
     { name = "dlt", extras = ["sql-database"], specifier = "==1.31.0" },
     { name = "openlakehouse-api", editable = "apps/api" },
+    { name = "pillow", specifier = "==13.0.0" },
     { name = "pymysql", specifier = "==1.2.3" },
     { name = "pypdf", specifier = "==7.4.2" },
 ]
 
 [[package]]
 name = "openlakehouse-markets"
-version = "1.11.0"
+version = "1.12.0"
 source = { editable = "domains/markets" }
 dependencies = [
     { name = "numpy" },
@@ -2523,7 +2525,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-ml"
-version = "1.11.0"
+version = "1.12.0"
 source = { editable = "packages/ml" }
 dependencies = [
     { name = "catboost" },
@@ -2560,7 +2562,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-notebooks"
-version = "1.11.0"
+version = "1.12.0"
 source = { editable = "packages/notebooks" }
 dependencies = [
     { name = "altair" },
@@ -2591,7 +2593,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-numerai"
-version = "1.11.0"
+version = "1.12.0"
 source = { editable = "domains/numerai" }
 dependencies = [
     { name = "numpy" },
@@ -2606,7 +2608,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-orchestration-dagster"
-version = "1.11.0"
+version = "1.12.0"
 source = { editable = "packages/orchestration-dagster" }
 dependencies = [
     { name = "dagster" },
@@ -2627,7 +2629,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-sdk"
-version = "1.11.0"
+version = "1.12.0"
 source = { editable = "packages/sdk-python" }
 dependencies = [
     { name = "httpx" },
@@ -2647,7 +2649,7 @@ provides-extras = ["arrow"]
 
 [[package]]
 name = "openlakehouse-workspace"
-version = "1.11.0"
+version = "1.12.0"
 source = { virtual = "." }
 
 [package.dev-dependencies]

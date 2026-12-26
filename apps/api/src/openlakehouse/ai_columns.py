@@ -395,6 +395,12 @@ SHOWN_CHARS = 1500  # as long as a passage of a document (ADR-0100)
 SHOWN_COLUMNS = 8
 
 
+def _made_searchable(pipeline: str, params: dict[str, Any]) -> str | None:
+    if pipeline == "ingest_file":  # documents (ADR-0100)
+        return f"{params.get('target_namespace')}.{params.get('target_table')}" if params.get("searchable") else None
+    return str(params.get("source")) if params.get("task") == "embed" else None
+
+
 def searchable(limit: int = 20) -> list[str]:
     """Tables that a run made searchable, newest first, for the assistant's instructions. Restricted ones are not
     named, because everyone with a role shares the instructions."""
@@ -404,9 +410,11 @@ def searchable(limit: int = 20) -> list[str]:
     from .lakehouse import restricted
 
     with session_scope() as db:
-        q = select(PipelineRun.params).where(PipelineRun.pipeline == "ai_columns", PipelineRun.status == "succeeded")
+        q = select(PipelineRun.pipeline, PipelineRun.params).where(
+            PipelineRun.pipeline.in_(("ai_columns", "ingest_file")), PipelineRun.status == "succeeded"
+        )
         q = q.where(PipelineRun.environment == "prod").order_by(PipelineRun.created_at.desc()).limit(200)
-        found = [str(x.get("source")) for x in db.scalars(q) if x.get("task") == "embed"]
+        found = [t for t in (_made_searchable(*r) for r in db.execute(q)) if t]
     hidden = restricted.names() if found else set()
     return [t for t in dict.fromkeys(found) if t.split(".")[0] not in hidden][:limit]
 
@@ -463,6 +471,15 @@ def search(
         values,
     )
     return {"table": source, "key": key, "columns": [key, *columns, "score"], "rows": res.rows}
+
+
+CITE = "Name the file of each row you use in your answer, and its page if it has one."
+
+
+def for_model(found: dict[str, Any]) -> dict[str, Any]:
+    """What ``search`` found, with a reminder to name the source when the rows come from documents. Small models follow
+    it next to the rows, where they forget it from the start of the conversation."""
+    return {**found, "note": CITE} if "file" in found["columns"] else found
 
 
 def _validate(params: dict[str, Any]) -> None:

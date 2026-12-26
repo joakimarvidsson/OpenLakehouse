@@ -323,7 +323,31 @@ cmd_assistant() {
       embed="${embed:-qwen3-embedding:0.6b}"
       echo "Downloading the embedding model $embed for semantic search (about 0.6 GB)..."
       compose exec -T ollama ollama pull "$embed"
+      local ocr; ocr="$(env_get OLH_ASSISTANT_OCR_MODEL)"
+      if [[ -n "$ocr" ]]; then
+        echo "Downloading $ocr, which reads scanned pages..."
+        compose exec -T ollama ollama pull "$ocr"
+      fi
       echo "Assistant ready: open the SQL editor and use Ask."
+      ;;
+    scans)  # text recognition for scanned documents (ADR-0101)
+      case "${2:-}" in
+        on)
+          local ocr="${3:-glm-ocr:q8_0}"
+          [[ "$ocr" =~ ^[A-Za-z0-9._/:-]+$ ]] || { echo "invalid model name: $ocr" >&2; exit 2; }
+          [[ "$(env_get OLH_ASSISTANT_URL)" == http://ollama:11434* ]] || {
+            echo "The bundled model server is off. Run ./olh assistant enable first, or set OLH_ASSISTANT_OCR_MODEL for your own." >&2
+            exit 2
+          }
+          echo "Downloading $ocr (1.8 GB)..."
+          compose exec -T ollama ollama pull "$ocr"
+          env_set OLH_ASSISTANT_OCR_MODEL "$ocr"
+          cmd_up
+          echo "Scanned pages and pictures are now read when you load documents: one to two minutes a page without a GPU."
+          ;;
+        off) env_set OLH_ASSISTANT_OCR_MODEL ""; cmd_up ;;
+        *) echo "usage: ./olh assistant scans on [MODEL] | off" >&2; exit 2 ;;
+      esac
       ;;
     disable)
       env_set OLH_ASSISTANT_ENABLED 0
@@ -342,7 +366,7 @@ cmd_assistant() {
       echo "This host: $(host_ram_gb) GB RAM -> $(assistant_auto_tier) (enable sets the model server's memory limit)"
       echo "Free cloud fallbacks (opt-in, need a key): openrouter, cerebras, groq, huggingface. See docs/ai-models.md."
       ;;
-    *) echo "usage: ./olh assistant enable [small|medium|large|MODEL] | models | pull | eval | disable" >&2; exit 2 ;;
+    *) echo "usage: ./olh assistant enable [small|medium|large|MODEL] | scans on|off | models | pull | eval | disable" >&2; exit 2 ;;
   esac
 }
 

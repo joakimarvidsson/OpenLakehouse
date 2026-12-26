@@ -9,6 +9,18 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-26
+
+### Added
+- **Read scans** (ADR-0101): scanned PDFs and pictures (PNG, JPEG, TIFF, WebP) can be loaded as documents. A small open model on your own machine
+  reads them. Turn it on with `./olh assistant scans on` (1.8 GB).
+- Documents that have not changed since the last load are not read again.
+- One checkbox makes documents searchable by meaning as they are loaded, also when a file trigger loads them.
+
+### Changed
+- When the assistant asks a metric without a time column for days or months, the error says how to ask instead.
+- When the assistant answers from documents, it is reminded to name the file and page next to the passages it found.
+
 ## [1.11.0] - 2026-12-26
 
 ### Added

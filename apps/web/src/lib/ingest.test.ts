@@ -22,6 +22,13 @@ it("knows a document by its format or its name", () => {
 });
 
 describe("buildIngestParams", () => {
+  it("makes documents searchable unless told not to, and other files never", () => {
+    const build = (over: Partial<IngestForm>) => buildIngestParams(form({ source: "file", ...over })).params.searchable;
+    expect(build({ fileSource: "landing/a/terms.pdf" })).toBe(true);
+    expect(build({ fileSource: "landing/a/terms.pdf", searchable: false })).toBeUndefined();
+    expect(build({ fileSource: "landing/a/x.csv" })).toBeUndefined();
+  });
+
   it("builds ingest_file params for a landing file without a connection", () => {
     const b = buildIngestParams(form({ source: "file", namespace: "ui_test", fileSource: "landing/a/x.csv", fileConnection: "s3conn" }));
     expect(b).toEqual({

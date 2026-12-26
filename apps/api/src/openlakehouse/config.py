@@ -178,6 +178,8 @@ class Settings(BaseSettings):
     assistant_model: str = "inkling-2-mini:26b-a5b"
     # Embedding model on the same local endpoint, for semantic catalog search (ADR-0049). Empty turns it off.
     assistant_embedding_model: str = "qwen3-embedding:0.6b"
+    # Vision model that reads scanned pages of documents (ADR-0101), on the same local endpoint. Empty: off.
+    assistant_ocr_model: str = ""
     assistant_api_key: SecretStr | None = None
     assistant_timeout_s: float = 120.0
     assistant_max_tables: int = Field(8, ge=1, le=40)

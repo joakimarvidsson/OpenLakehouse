@@ -48,6 +48,7 @@ def settings(monkeypatch):
         "MODEL",
         "API_KEY",
         "FALLBACKS",
+        "OCR_MODEL",
         "REASONING_EFFORT",
         "OPENROUTER_API_KEY",
         "GROQ_API_KEY",
@@ -138,3 +139,19 @@ def test_presets_are_open_models_on_https():
         assert p.url.startswith("https://") and p.model and p.licence
     assert set(llm.LOCAL_TIERS) == {"small", "medium", "large"}
     assert get_settings().assistant_model == llm.LOCAL_TIERS["medium"][0]
+
+
+def test_a_picture_is_only_read_by_the_local_model(settings):  # ADR-0101
+    ep = Endpoint(content="Total 5\n" * 40 + "End")
+    settings(url=ep.url, fallbacks="groq", groq_api_key="k")
+    assert not llm.ocr_configured()  # off until a model is chosen
+    with pytest.raises(llm.ModelUnavailable, match="OLH_ASSISTANT_OCR_MODEL"):
+        llm.read_picture(b"jpeg")
+    settings(ocr_model="glm-ocr:q8_0")
+    assert llm.ocr_configured() and llm.read_picture(b"jpeg") == "Total 5\nTotal 5\nTotal 5\nEnd"
+    body = ep.requests[0]["body"]
+    assert body["model"] == "glm-ocr:q8_0"
+    assert body["messages"][0]["content"][0]["image_url"]["url"] == "data:image/jpeg;base64,anBlZw=="
+    settings(url="http://127.0.0.1:9/v1")
+    with pytest.raises(llm.ModelUnavailable, match="unreachable"):
+        llm.read_picture(b"jpeg")

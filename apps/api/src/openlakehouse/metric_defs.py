@@ -203,7 +203,7 @@ def compile_query(m: MetricIn, q: MetricQuery, params: Collection[str] = ()) -> 
         return dims[name.lower()]
 
     if not m.time_column and (q.grain or q.since or q.until):
-        raise MetricError(f"{m.name} has no time column")
+        raise MetricError(f"{m.name} has no time column; ask for it without grain, since and until")
     groups: list[tuple[str, exp.Expr]] = []
     if q.grain:
         step = exp.Anonymous(this="date_trunc", expressions=[exp.Literal.string(q.grain), _column(m.time_column or "")])

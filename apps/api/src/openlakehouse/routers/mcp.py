@@ -33,7 +33,7 @@ from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import ValidationError
 from sqlalchemy import select
 
-from .. import __version__, metric_defs, oauth
+from .. import __version__, ai_columns, metric_defs, oauth
 from ..config import PROD, get_settings
 from ..db import MetricDef, QueryHistory, RunLog, session_scope
 from ..drafts import WIDGETS_SCHEMA
@@ -278,7 +278,7 @@ def _search_rows(p: Principal, a: dict[str, Any]) -> Any:
     ns, table = a["namespace"], a["table"]
     catalog_routes._ident(ns, table)
     out = catalog_routes.search_rows(ns, table, reader(p), PROD, str(a["query"]), int(a.get("limit", 5)))
-    return json.loads(json.dumps(out, default=str))
+    return json.loads(json.dumps(ai_columns.for_model(out), default=str))
 
 
 def _find_tables(p: Principal, a: dict[str, Any]) -> Any:
