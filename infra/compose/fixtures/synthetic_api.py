@@ -30,6 +30,7 @@ Serves the same 250 generated records through several pagination styles plus two
   /usda/psd_alldata_csv.zip             real balances of 5 farm goods in 8 countries, from the USDA (ADR-0122)
   /cfpb?date_received_min=&product=     complaints about US banks and lenders in 2024 and 2025, from the CFPB (ADR-0156)
   /ofr/v1/series/dataset?dataset=repo   hedge funds, repo and money market funds, from the US OFR (ADR-0158)
+  /oecd/data/<table>/<key>   large economies and their forecasts, from the OECD (ADR-0159)
   POST /usaspending/search/...          contracts of the US government in 2024 and 2025, from USAspending.gov (ADR-0153)
   POST /hyperliquid                     coins, open interest, candles and funding, a few written by hand (ADR-0118)
   POST /numerai, /numerai-files/v6.0/   Numerai's API and files, a few rows written by hand (ADR-0119)
@@ -65,6 +66,7 @@ FHFA = Path(__file__).with_name("fhfa_house_prices.zip")
 CONTRACTS = Path(__file__).with_name("us_contracts.zip")
 CFPB = Path(__file__).with_name("cfpb_complaints.zip")
 OFR = Path(__file__).with_name("ofr_funding.zip")
+OECD = Path(__file__).with_name("oecd_economies.zip")
 TIC = Path(__file__).with_name("treasury_holdings.zip")
 USDA = Path(__file__).with_name("usda_psd.zip")
 NUMERAI = Path(__file__).with_name("numerai_example.json")
@@ -260,6 +262,20 @@ class Handler(BaseHTTPRequestHandler):
         if u.path in ("/ofr/v1/series/dataset", "/ofr/hf/v1/series/dataset"):
             with zipfile.ZipFile(OFR) as z:
                 return self._send(200, z.read(f"{q['dataset']}.json"), "application/json")
+        if u.path.startswith("/oecd/data/"):
+            name = next(
+                n
+                for part, n in (
+                    ("C2018", "prices"),
+                    ("DF_PRICES_ALL", "prices_before"),
+                    ("DF_EO", "outlook"),
+                    ("/.M.", "month"),
+                    ("/.Q.", "quarter"),
+                )
+                if part in u.path
+            )
+            with zipfile.ZipFile(OECD) as z:
+                return self._send(200, z.read(f"{name}.csv"), "text/csv")
         if u.path == "/cfpb":
             with zipfile.ZipFile(CFPB) as z:
                 answers = json.loads(z.read("answers.json"))

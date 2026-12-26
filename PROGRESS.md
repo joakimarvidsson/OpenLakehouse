@@ -222,6 +222,7 @@ Step 98 (ADR-0134): pipelines and metrics name their joins. `test_joins.py`, `Ta
 Step 102 (ADR-0138): a table search of the assistant brings columns and joins. `test_evals.py`.
 Step 103 (ADR-0139): a query that mixes the rows of every year is noticed. `test_joins.py`, `test_evals.py`.
 Step 104 (ADR-0140): `us_banks_medallion` loads 27,845 banks, 241,765 bank quarters and 4,120 failures from the FDIC (2026-12-26). `domains/banks/tests` (14), e2e `test_45`, weekly `live-data.yml`.
+Step 121 (ADR-0159): `economies_medallion`, 51 large economies by month and quarter, and the forecasts of the OECD up to 2028 (336,161 numbers since 2000, loaded in 15 seconds on 2026-12-26). `domains/economies/tests` (9), e2e `test_53`, weekly `live-data.yml`.
 Step 120 (ADR-0158): `funding_medallion`, US hedge funds, the repo market and money market funds from the Office of Financial Research (535 series with 175,691 numbers, loaded in 12 seconds on 2026-12-26). `domains/funding/tests` (8), e2e `test_52`, weekly `live-data.yml`.
 Step 119 (ADR-0157): the assistant notices figures of a whole year that are added up over months. `apps/api/tests/test_asked.py` (24).
 Step 118 (ADR-0156): `complaints_medallion`, complaints about banks, credit bureaus and lenders from the CFPB (15,872,801 complaints about 6,234 companies in five years, loaded in 3.5 minutes on 2026-12-26). `domains/complaints/tests` (8), e2e `test_51`, weekly `live-data.yml`.

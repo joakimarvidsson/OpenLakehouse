@@ -30,6 +30,7 @@ COPY domains/holdings/pyproject.toml domains/holdings/pyproject.toml
 COPY domains/contracts/pyproject.toml domains/contracts/pyproject.toml
 COPY domains/complaints/pyproject.toml domains/complaints/pyproject.toml
 COPY domains/funding/pyproject.toml domains/funding/pyproject.toml
+COPY domains/economies/pyproject.toml domains/economies/pyproject.toml
 COPY domains/countries/pyproject.toml domains/countries/pyproject.toml
 COPY packages/sdk-python/pyproject.toml packages/sdk-python/pyproject.toml
 COPY packages/connectors/pyproject.toml packages/connectors/pyproject.toml
@@ -56,6 +57,7 @@ COPY domains/holdings/src domains/holdings/src
 COPY domains/contracts/src domains/contracts/src
 COPY domains/complaints/src domains/complaints/src
 COPY domains/funding/src domains/funding/src
+COPY domains/economies/src domains/economies/src
 COPY domains/countries/src domains/countries/src
 COPY packages/sdk-python/src packages/sdk-python/src
 COPY packages/connectors/src packages/connectors/src
@@ -80,6 +82,7 @@ RUN uv sync --frozen --no-dev --no-editable --package openlakehouse-api --packag
       --package openlakehouse-contracts \
       --package openlakehouse-complaints \
       --package openlakehouse-funding \
+      --package openlakehouse-economies \
       --package openlakehouse-countries \
       --package openlakehouse-sdk --package openlakehouse-connectors --package openlakehouse-orchestration-dagster \
       --package openlakehouse-ml \

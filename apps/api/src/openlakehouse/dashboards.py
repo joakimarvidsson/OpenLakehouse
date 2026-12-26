@@ -524,6 +524,15 @@ _FUNDS_NOW = "(SELECT max(quarter_end) FROM lakehouse.gld_funding.fct_strategy_q
 _ALL_FUNDS = (
     f"FROM lakehouse.gld_funding.fct_strategy_quarter WHERE strategy_key = 'all' AND quarter_end = {_FUNDS_NOW}"
 )
+_ECONOMY_NOW = (
+    "FROM lakehouse.gld_economies.fct_newest n JOIN lakehouse.gld_economies.dim_economy e USING (economy_code) "
+    "WHERE n.indicator ="
+)
+_WORLD = (
+    "FROM lakehouse.gld_economies.fct_outlook_year WHERE economy_code = 'W' AND year >= year(current_date) "
+    "AND gdp_growth_pct IS NOT NULL"
+)
+_NEXT_YEAR = "least(year(current_date) + 1, (SELECT max(year) FROM lakehouse.gld_economies.fct_outlook_year))"
 _CRYPTO_NOW = (
     "FROM lakehouse.gld_crypto.fct_coin_snapshot WHERE snapshot_date = (SELECT max(snapshot_date) "
     "FROM lakehouse.gld_crypto.fct_coin_snapshot) AND ($coin = '' OR coin = $coin)"
@@ -1925,6 +1934,97 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 f"WHERE f.quarter_end = {_FUNDS_NOW} ORDER BY 2 DESC",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 20, "w": 12, "h": 5},
+            },
+        ],
+    },
+    "economic-outlook": {
+        "title": "Large economies and their forecasts",
+        "pipeline": "economies_medallion",
+        "description": "Inflation, unemployment, interest rates and growth of 51 countries now, and what the OECD "
+        "expects for them (needs the economies_medallion pipeline).",
+        "parameters": [],
+        "widgets": [
+            {
+                "title": "Inflation, USA (%)",
+                "sql": f"SELECT round(n.value, 1) AS percent {_ECONOMY_NOW} 'Inflation' AND n.economy_code = 'USA'",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Inflation, euro area (%)",
+                "sql": f"SELECT round(n.value, 1) AS percent {_ECONOMY_NOW} 'Inflation' AND n.economy_code = 'EURO'",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "World growth, this year (%)",
+                "sql": f"SELECT round(gdp_growth_pct, 1) AS percent {_WORLD} ORDER BY year LIMIT 1",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "World growth, next year (%)",
+                "sql": f"SELECT round(gdp_growth_pct, 1) AS percent {_WORLD} ORDER BY year LIMIT 1 OFFSET 1",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Inflation now (% in a year)",
+                "sql": "SELECT n.economy_code, e.economy, round(n.value, 1) AS percent, n.period_end "
+                f"{_ECONOMY_NOW} 'Inflation' AND e.kind = 'country' ORDER BY 3 DESC",
+                "chart": {"type": "map", "x": "economy_code", "y": ["percent"]},
+                "position": {"x": 0, "y": 2, "w": 12, "h": 7},
+            },
+            {
+                "title": "Unemployment since 2000 (%)",
+                "sql": "SELECT m.month_end, e.economy, m.unemployment_pct AS percent "
+                "FROM lakehouse.gld_economies.fct_economy_month m "
+                "JOIN lakehouse.gld_economies.dim_economy e USING (economy_code) "
+                "WHERE m.economy_code IN ('USA', 'EURO', 'JPN', 'GBR', 'CAN') AND m.unemployment_pct IS NOT NULL "
+                "ORDER BY 1, 2",
+                "chart": {"type": "line", "x": "month_end", "y": ["percent"], "series": "economy"},
+                "position": {"x": 0, "y": 9, "w": 6, "h": 6},
+            },
+            {
+                "title": "Interest rate for ten years (%)",
+                "sql": "SELECT m.month_end, e.economy, round(m.long_rate_pct, 2) AS percent "
+                "FROM lakehouse.gld_economies.fct_economy_month m "
+                "JOIN lakehouse.gld_economies.dim_economy e USING (economy_code) "
+                "WHERE m.economy_code IN ('USA', 'DEU', 'JPN', 'GBR', 'ITA') AND m.long_rate_pct IS NOT NULL "
+                "ORDER BY 1, 2",
+                "chart": {"type": "line", "x": "month_end", "y": ["percent"], "series": "economy"},
+                "position": {"x": 6, "y": 9, "w": 6, "h": 6},
+            },
+            {
+                "title": "Growth that the OECD expects next year (%)",
+                "sql": "SELECT e.economy, round(o.gdp_growth_pct, 1) AS percent "
+                "FROM lakehouse.gld_economies.fct_outlook_year o "
+                "JOIN lakehouse.gld_economies.dim_economy e USING (economy_code) "
+                f"WHERE e.kind = 'country' AND o.year = {_NEXT_YEAR} AND o.gdp_growth_pct IS NOT NULL "
+                "ORDER BY 2 DESC, 1 LIMIT 20",
+                "chart": {"type": "bar", "x": "economy", "y": ["percent"]},
+                "position": {"x": 0, "y": 15, "w": 6, "h": 6},
+            },
+            {
+                "title": "Public debt, with forecasts (% of GDP)",
+                "sql": "SELECT make_date(o.year, 12, 31) AS year_end, e.economy, "
+                "round(o.public_debt_pct_gdp) AS percent FROM lakehouse.gld_economies.fct_outlook_year o "
+                "JOIN lakehouse.gld_economies.dim_economy e USING (economy_code) "
+                "WHERE o.economy_code IN ('USA', 'EURO', 'JPN', 'GBR', 'ITA') AND o.public_debt_pct_gdp IS NOT NULL "
+                "ORDER BY 1, 2",
+                "chart": {"type": "line", "x": "year_end", "y": ["percent"], "series": "economy"},
+                "position": {"x": 6, "y": 15, "w": 6, "h": 6},
+            },
+            {
+                "title": "What the OECD expects next year (%, budget and debt in % of GDP)",
+                "sql": "SELECT round(o.gdp_growth_pct, 1) AS growth, round(o.inflation_pct, 1) AS inflation, "
+                "round(o.unemployment_pct, 1) AS unemployment, round(o.budget_balance_pct_gdp, 1) AS budget, "
+                "round(o.public_debt_pct_gdp) AS debt, round(o.long_rate_pct, 1) AS ten_year_rate, e.economy "
+                "FROM lakehouse.gld_economies.fct_outlook_year o "
+                "JOIN lakehouse.gld_economies.dim_economy e USING (economy_code) "
+                f"WHERE o.year = {_NEXT_YEAR} AND o.gdp_growth_pct IS NOT NULL ORDER BY e.kind DESC, e.economy",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 21, "w": 12, "h": 7},
             },
         ],
     },
