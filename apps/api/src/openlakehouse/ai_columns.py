@@ -473,13 +473,23 @@ def search(
     return {"table": source, "key": key, "columns": [key, *columns, "score"], "rows": res.rows}
 
 
-CITE = "Name the file of each row you use in your answer, and its page if it has one."
+CITE = "Name the source of each row you use in your answer. The sources, in the order of the rows: {sources}"
+
+
+def sources(found: dict[str, Any]) -> list[str]:
+    """Where each row was found, such as "terms.pdf, page 3", when the rows come from documents."""
+    if "file" not in found["columns"]:
+        return []
+    rows = [dict(zip(found["columns"], r, strict=False)) for r in found["rows"]]
+    return [f"{r['file']}, page {r['page']}" if r.get("page") else str(r["file"]) for r in rows]
 
 
 def for_model(found: dict[str, Any]) -> dict[str, Any]:
     """What ``search`` found, with a reminder to name the source when the rows come from documents. Small models follow
-    it next to the rows, where they forget it from the start of the conversation."""
-    return {**found, "note": CITE} if "file" in found["columns"] else found
+    it next to the rows, where they forget it from the start of the conversation. The sources are written out, because
+    those models mistake one value of a row for another."""
+    named = sources(found)
+    return {**found, "note": CITE.format(sources="; ".join(named))} if named else found
 
 
 def _validate(params: dict[str, Any]) -> None:

@@ -430,6 +430,31 @@ def test_the_assistant_is_reminded_to_name_the_document(monkeypatch):
     monkeypatch.setattr(catalog, "search_rows", lambda *a, **k: {**found, "rows": [["a", "45 days", "terms.pdf", 0.6]]})
     a = {"namespace": "brz_docs", "table": "passages", "query": "returns"}
     out = mcp.TOOLS["search_rows"].fn(Principal("1", "u", "analyst"), a)
-    assert "Name the file" in out["note"] and out["rows"][0][2] == "terms.pdf"
+    assert out["note"].endswith("in the order of the rows: terms.pdf") and out["rows"][0][2] == "terms.pdf"
     found["columns"] = ["passage_id", "text", "title", "score"]  # rows of an ordinary table have no file to name
     assert "note" not in mcp.TOOLS["search_rows"].fn(Principal("1", "u", "analyst"), a)
+
+
+@pytest.mark.parametrize(
+    ("answer", "added"),
+    [
+        ("Within 45 days (terms.pdf, page 3).", ""),
+        ('Yes: "Goods can be returned within 45 days".', "\n\nSource: terms.pdf, page 3."),
+        ("Yes, that is allowed.", "\n\nPassages read: terms.pdf, page 3; prices.pdf."),
+    ],
+)
+def test_an_answer_from_documents_always_has_a_source(answer, added):
+    from openlakehouse import agent as assistant
+
+    found = {
+        "columns": ["id", "text", "file", "page"],
+        "rows": [["a", "x", "terms.pdf", 3], ["b", "y", "prices.pdf", None]],
+    }
+    assert ai.sources(found) == ["terms.pdf, page 3", "prices.pdf"]
+    turn = assistant.Turn()
+    assert assistant._sources(answer, turn) == ""  # no document was read
+    turn.passages = [
+        ("Goods can be returned within 45 days. You pay the postage.", "terms.pdf, page 3"),
+        ("Pens", "prices.pdf"),
+    ]
+    assert assistant._sources(answer, turn) == added

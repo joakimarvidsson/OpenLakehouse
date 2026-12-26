@@ -31,6 +31,17 @@ export function describeResult(a: MetricAlert): string {
   return `Now ${value}${change}`;
 }
 
+const signed = (v: number) => (v > 0 ? `+${num(v)}` : num(v));
+
+/** "Since the month before: SE -60 (-60%), NO +5", by the dimension that tells the most. */
+export function describeWhy(a: MetricAlert): string {
+  if (a.state !== "alert" || !a.why) return "";
+  const groups = a.why.rows.map(
+    (g) => `${g.value === null ? "none" : String(g.value)} ${signed(g.change ?? 0)}${g.change_pct === null ? "" : ` (${signed(g.change_pct)}%)`}`,
+  );
+  return `Since the ${a.period} before, by ${a.why.by}: ${groups.join(", ")}`;
+}
+
 const why = (a: MetricAlert) =>
   `The metric ${a.metric} reached a limit I set: ${describeAlert(a)}. ${describeResult(a)}. Which dimensions explain it?`;
 
@@ -46,6 +57,7 @@ export function HomeAlerts() {
           <li key={a.id} data-testid="home-alert">
             <Link to={`/metrics?metric=${encodeURIComponent(a.metric)}`}>{describeAlert(a)}</Link>
             <p className="small">{describeResult(a)}</p>
+            {a.why && <p className="muted small">{describeWhy(a)}</p>}
             <span className="query-meta">
               <span className="muted">since {fmtRelative(a.state_since)}</span>
               {a.state === "alert" && <Link to={`/assistant?q=${encodeURIComponent(why(a))}`}>Ask the assistant why</Link>}
@@ -105,6 +117,7 @@ export function MetricAlerts({ metric }: { metric: Metric }) {
                 <span>
                   {a.enabled && a.state === "alert" && <strong>Alert: </strong>}
                   {describeAlert(a)}
+                  {a.state === "alert" && a.why && <span className="muted small"> {describeWhy(a)}</span>}
                 </span>
                 <span className="query-meta">
                   <span className="muted">

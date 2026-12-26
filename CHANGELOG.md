@@ -16,12 +16,16 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   is lost or counted twice. It works on the Metrics page, on dashboards, with the assistant and in connected apps.
 - **Find out why a metric changed** (ADR-0104). Ask the assistant "why did revenue drop last month?", or open **What changed** on the Metrics page. The
   platform compares two periods in every dimension and shows the groups that made the difference. Connected apps have the tool `explain_metric_change`.
+- **An alert says which groups made the difference** (ADR-0105), such as "by country: SE -60 (-60%)", on the home page and on the Metrics page. It is
+  calculated when the alert reaches its limit, without a model.
 
 ### Changed
 - Numbers in tables are aligned to the right.
 
 ### Fixed
 - When the assistant offers to load a file instead of proposing it, or only notes what you want, it is told to propose it.
+- An answer that comes from documents always names one: when the assistant forgets, the platform adds the file and page it read. The page is written
+  out next to each passage, so that small models no longer mix it up.
 
 ## [1.13.0] - 2026-12-26
 

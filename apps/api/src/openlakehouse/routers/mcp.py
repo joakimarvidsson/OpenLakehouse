@@ -23,7 +23,7 @@ import logging
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 import duckdb
@@ -284,11 +284,11 @@ def _query_metric(p: Principal, a: dict[str, Any]) -> Any:
     return query_metric(p, a["metric"], metric_question(a))
 
 
-def explain_metric(p: Principal, name: str, q: metric_changes.ChangeQuery) -> dict[str, Any]:
+def explain_metric(p: Principal, name: str, q: metric_changes.ChangeQuery, today: date | None = None) -> dict[str, Any]:
     with session_scope() as db:
         m = metric_defs.definition(metric_defs.by_name(db, name))
-    today = datetime.now(UTC).date()
-    return metric_changes.explain(m, q, today, lambda sql: _run_sql(p, {"sql": sql})["rows"])
+    day = today or datetime.now(UTC).date()
+    return metric_changes.explain(m, q, day, lambda sql: _run_sql(p, {"sql": sql})["rows"])
 
 
 def change_question(a: dict[str, Any]) -> metric_changes.ChangeQuery:

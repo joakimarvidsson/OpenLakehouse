@@ -60,6 +60,26 @@ def test_values_and_changes_are_compared_with_the_limit(alerts):
     assert [a["state"] for a in alerts().json()] == ["alert"] * 4 + ["ok", "no_data", "no_data"]
 
 
+def test_an_alert_says_which_groups_made_the_difference(alerts, lake, monkeypatch):  # noqa: F811, ADR-0105
+    from openlakehouse import metric_changes
+
+    month = _new(alerts, period="month", threshold=20)
+    assert month["state"] == "alert"
+    assert (month["why"]["by"], month["why"]["change"], month["why"]["change_pct"]) == ("country", 15, 150)
+    assert [(r["value"], r["change"]) for r in month["why"]["rows"]] == [("SE", 10), ("NO", 5)]
+    assert _new(alerts, period="month", threshold=30)["why"] is None  # no alert, nothing to explain
+    assert _new(alerts, threshold=20)["why"] is None  # of all data, so there is no period before
+    only = [{"column": "country", "value": "SE"}]
+    assert _new(alerts, period="month", threshold=5, filters=only)["why"] is None  # one group already
+
+    def broken(*a):
+        raise ValueError("no")
+
+    monkeypatch.setattr(metric_changes, "explain", broken)
+    again = alerts("POST", f"/{month['id']}/check").json()
+    assert again["state"] == "alert" and again["why"] is None  # it is an alert all the same
+
+
 @pytest.mark.parametrize(
     ("body", "status", "why"),
     [

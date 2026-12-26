@@ -554,6 +554,7 @@ class Turn:
     model: str | None = None
     provider: str | None = None
     rows_seen: bool = False
+    passages: list[tuple[str, str]] = field(default_factory=list)  # text and source of the passages that were read
     unverified: list[str] = field(default_factory=list)  # numbers in the answer that were not looked up (ADR-0067)
 
     def out(self) -> dict[str, Any]:
@@ -947,6 +948,10 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn, question: s
             text += f"\nThese rows do not say which {', '.join(lost)} they are for: add it to the SELECT list."
         if other := _asked_group(p, question, sql):
             text += f"\nNote: {other}."
+    if not res["isError"] and name == "search_rows":
+        found = res["structuredContent"]
+        for row, source in zip(found["rows"], ai_columns.sources(found), strict=False):
+            turn.passages.append(("\n".join(v for v in row if isinstance(v, str)), source))
     if not res["isError"] and name in ("find_tables", "search_catalog"):
         text += _pipeline_note(p, str(args.get("query") or ""))
     if not res["isError"] and name == "table_usage":
@@ -954,6 +959,19 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn, question: s
     if len(text) > RESULT_CHARS:
         text = text[:RESULT_CHARS] + f"... [truncated {len(text) - RESULT_CHARS} characters]"
     return text, not res["isError"]
+
+
+def _sources(text: str, turn: Turn) -> str:
+    """The documents that an answer comes from, when it read some and names none: a reader must be able to check it."""
+    if not turn.passages or any(source.split(",")[0] in text for _, source in turn.passages):
+        return ""
+
+    def quoted(passage: str) -> bool:
+        return any(len(s) > 15 and s in text for s in re.split(r"[.!?]?\s*\n|[.!?]\s+", passage))
+
+    used = [source for passage, source in turn.passages if quoted(passage)]
+    names = list(dict.fromkeys(used or [source for _, source in turn.passages]))[:3]
+    return f"\n\n{'Source' if used else 'Passages read'}: {'; '.join(names)}."
 
 
 def _today() -> date:
@@ -1051,7 +1069,7 @@ def run(
                 continue
             if CLAIM.search(text) and not turn.proposals:
                 text += f"\n\n{NOT_CHANGED}"
-            turn.answer = text or "I could not find an answer with the tools I have."
+            turn.answer = text + _sources(text, turn) if text else "I could not find an answer with the tools I have."
             if not unattended:
                 _queries_in_answer(p, text, turn, [m["content"] for m in history])
             return turn
