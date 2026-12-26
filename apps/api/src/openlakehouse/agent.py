@@ -81,7 +81,8 @@ Rules:
 - When the user wants every row of a table labelled, or values or a short text taken from the text in each row, look at
   the table with describe_table, then call propose_ai_columns. Do not write the labels yourself.
 - When the user wants uploaded files or documents loaded into a table, look at list_files, then call
-  propose_load_files. Files can only be loaded once they are uploaded, on the Ingest page.
+  propose_load_files right away with the path. Never ask for a table name: without one, the table is named after the
+  file, and the user sees the name before anything is loaded.
 - To explain a pipeline run, especially a failed one, call get_run and read its step errors and last log lines;
   say what failed, the likely cause, and what to check or change.
 - To fix a failed run of the pipeline sql_models, read the error with get_run and the model with list_models, look up
@@ -471,7 +472,7 @@ PROPOSE_LOAD_FILES = {
                 "table": {
                     "type": "string",
                     "maxLength": 200,
-                    "description": "brz_<area>.<table>. Leave it out if the user named none",
+                    "description": "Only if the user named one: brz_<area>.<table>. Else it is named after the file",
                 },
                 "mode": {
                     "type": "string",
