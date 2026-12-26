@@ -96,13 +96,26 @@ REJECTS_SCHEMA = _schema(
     ]
 )
 _HOLDINGS: list[Column] = [
-    ("treasuries_usd", DoubleType(), "US government debt that it holds, US dollars"),
+    (
+        "treasuries_usd",
+        DoubleType(),
+        "US government debt that it holds at the end of the month, US dollars. Never add months",
+    ),
     ("treasuries_long_usd", DoubleType(), "Of it, bonds and notes: longer than a year"),
     ("treasuries_short_usd", DoubleType(), "Of it, bills: up to a year"),
-    ("treasuries_bought_usd", DoubleType(), "US government debt bought minus sold in the month. Empty before 2023"),
+    (
+        "treasuries_bought_usd",
+        DoubleType(),
+        "US government debt bought minus sold in the month, below zero when it sold more. Months "
+        "can be added. Empty before 2023",
+    ),
     ("treasuries_share_pct", DoubleType(), "Its part of all US government debt that is held abroad, %"),
-    ("stocks_usd", DoubleType(), "American stocks and fund shares that it holds, US dollars"),
-    ("stocks_bought_usd", DoubleType(), "American stocks bought minus sold in the month"),
+    (
+        "stocks_usd",
+        DoubleType(),
+        "American stocks and fund shares that it holds at the end of the month. Never add months",
+    ),
+    ("stocks_bought_usd", DoubleType(), "American stocks bought minus sold in the month, below zero when it sold more"),
     ("corporate_bonds_usd", DoubleType(), "Bonds of American companies that it holds, longer than a year"),
     ("agency_bonds_usd", DoubleType(), "Bonds of American agencies such as Fannie Mae that it holds"),
 ]
