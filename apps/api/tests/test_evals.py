@@ -1250,6 +1250,17 @@ def test_a_value_that_the_table_writes_otherwise_is_named():  # ADR-0136
         assert not ok and "product_name has 'Wheat', and not 'wheat'" in text
 
 
+def test_a_value_of_another_column_of_the_table_is_named():  # ADR-0151
+    from openlakehouse import agent, evals
+    from openlakehouse.security import Principal
+
+    with evals.fake_tools(evals.Lake(world=True)):
+        p = Principal(id="u", username="u", role="analyst")
+        sql = "SELECT 1 FROM lakehouse.gld_agriculture.dim_product WHERE product_code = 'Wheat'"
+        text = agent._call(p, "run_sql", {"sql": sql}, agent.Turn())[0]
+        assert "product_code has no 'Wheat', but the same table has \"product_name\" = 'Wheat'" in text
+
+
 def test_a_query_with_a_column_of_another_of_its_tables_comes_back_corrected():  # ADR-0141
     """What bonsai-2:9b wrote five times in a row on the full tables, until it gave up."""
     from openlakehouse import agent, evals

@@ -1,0 +1,88 @@
+"""Whether a query answers what was asked (ADR-0151): the last year and not all of them, and those who sold the most and
+not those who bought the most. Small models get both wrong, and the result looks right. Only what the question says in
+so many words is checked, and the answer is a note for the model: the query may be right after all."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable
+from typing import Any
+
+import sqlglot
+from sqlglot import exp
+
+Column = dict[str, Any]  # name, type and doc
+Describe = Callable[[str, str], list[Column]]
+
+_NUMBERS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"]
+PERIOD = re.compile(
+    rf"\b(?:last|past)\s+(?:(\d{{1,3}}|{'|'.join(_NUMBERS)})\s+)?(year|quarter|month|week|day)s?\b", re.I
+)
+# These names say that a period is in the figure itself, such as change_1y_pct.
+_WITH_PERIOD = re.compile(r"(^|_)(\d+[dwmy]|ytd|to_date|year|month|week|day|date|quarter)(_|$)", re.I)
+LESS = re.compile(
+    r"\b(sold|sells?|selling|sellers?|lost|loses?|losing|fell|falls?|fallen|dropped|shrank|declined)\b", re.I
+)
+MOST = re.compile(r"\b(most|biggest|largest|strongest|top)\b", re.I)
+BELOW_ZERO = re.compile(r"\b(below zero|negative)\b", re.I)
+
+
+def _is_date(c: Column) -> bool:
+    return str(c.get("type", "")).lower().startswith(("date", "timestamp"))
+
+
+def _period(question: str, tree: exp.Expression, tables: dict[str, list[Column]]) -> str:
+    m = PERIOD.search(question)
+    if not m:
+        return ""
+    if any(_WITH_PERIOD.search(c.name) for c in tree.find_all(exp.Column)):
+        return ""
+    n = (m[1] or "1").lower()
+    count = int(n) if n.isdigit() else _NUMBERS.index(n) + 1
+    for name, columns in sorted(tables.items(), key=lambda t: ".fct_" not in t[0]):  # a dimension has other dates
+        if dates := [c["name"] for c in columns if _is_date(c)]:
+            unit = m[2].upper()
+            return (
+                f"the user asked about the last {f'{count} ' if m[1] else ''}{m[2].lower()}{'s' if count > 1 else ''}, "
+                f"and this query counts all the time that {name} has. Add: {dates[0]} > (SELECT max({dates[0]}) "
+                f"FROM {name}) - INTERVAL {count} {unit}"
+            )
+    return ""
+
+
+def _direction(question: str, tree: exp.Expression, tables: dict[str, list[Column]]) -> str:
+    less = LESS.search(question)
+    order = tree.args.get("order")
+    if not (less and MOST.search(question) and order and isinstance(tree, exp.Select)):
+        return ""
+    first = order.expressions[0]
+    if not first.args.get("desc"):
+        return ""
+    by = first.this
+    if isinstance(by, exp.Literal) and by.is_int and int(by.this) <= len(tree.expressions):
+        by = tree.expressions[int(by.this) - 1]
+    elif isinstance(by, exp.Column) and not by.table:
+        by = next((e for e in tree.expressions if e.alias_or_name.lower() == by.name.lower()), by)
+    if by.find(exp.Abs, exp.Neg):
+        return ""
+    signed = {c["name"].lower() for cs in tables.values() for c in cs if BELOW_ZERO.search(str(c.get("doc") or ""))}
+    for c in by.find_all(exp.Column):
+        if c.name.lower() in signed:
+            return (
+                f"{c.name} is below zero where something was sold or fell, and this query puts the highest first. "
+                f"For who {less[0].lower()} the most, put the lowest first: ORDER BY ... ASC"
+            )
+    return ""
+
+
+def missed(question: str, sql: str, describe: Describe) -> str:
+    """What the query does otherwise than the question says. Empty: nothing that we can tell."""
+    if not PERIOD.search(question) and not (LESS.search(question) and MOST.search(question)):
+        return ""
+    try:
+        tree = sqlglot.parse_one(sql, read="duckdb")
+    except sqlglot.errors.SqlglotError:
+        return ""
+    used = {f"lakehouse.{t.db}.{t.name}": (t.db, t.name) for t in tree.find_all(exp.Table) if t.db}
+    tables = {name: describe(*t) for name, t in list(used.items())[:4]}
+    return "; ".join(x for x in (_period(question, tree, tables), _direction(question, tree, tables)) if x)
