@@ -257,7 +257,7 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - No new dependency: `openlakehouse-agriculture` uses `openlakehouse-api` and `httpx`, already in use.
 
 ### Commodity prices (2026-12-26, ADR-0121)
-- Commodity Price Data (The Pink Sheet), World Bank. The pipeline downloads it; the prices of five commodities since 2008 are in the repository for tests
+- Commodity Price Data (The Pink Sheet), World Bank. The pipeline downloads it; the prices of eight commodities since 2008 are in the repository for tests
   (`infra/compose/fixtures/world_bank_prices.xlsx`, a part of the edition of December 2, 2026, values unchanged).
 - The [page of the data](https://www.worldbank.org/en/research/commodity-markets) links to the World Bank's terms for datasets and to
   [CC BY 4.0](https://datacatalog.worldbank.org/public-licenses#cc-by) as its licence. It allows any use when the source is named, which the tables do. We could not open the

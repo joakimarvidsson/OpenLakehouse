@@ -1,4 +1,4 @@
-"""The commodities pipeline on real prices of five commodities, taken from the World Bank's workbook of December 2026
+"""The commodities pipeline on real prices of eight commodities, taken from the World Bank's workbook of December 2026
 (CC BY 4.0). ``live.py`` asks the World Bank itself."""
 
 from __future__ import annotations
@@ -88,7 +88,7 @@ def edited(change):
 
 
 def cell(sheet, name, month):
-    column = next(c for c in range(2, 7) if sheet.cell(5, c).value.strip() == name)
+    column = next(c for c in range(2, 10) if sheet.cell(5, c).value.strip() == name)
     row = next(r for r in range(7, sheet.max_row + 1) if sheet.cell(r, 1).value == month)
     return sheet.cell(row, column)
 
@@ -100,18 +100,41 @@ def test_prices_become_facts_with_their_commodity(run):
         "SELECT commodity, commodity_name, commodity_group, unit, left(description, 24), futures_market_code, "
         "first_month, last_month, months FROM lakehouse.gld_commodities.dim_commodity"
     ) == [
+        (
+            "coffee_arabica",
+            "Coffee, Arabica",
+            "Beverages",
+            "$/kg",
+            "Coffee, Arabica (ICO), I",
+            "083731",
+            first,
+            last,
+            227,
+        ),
         ("copper", "Copper", "Metals and minerals", "$/mt", "Copper (LME), grade A, m", "085692", first, last, 227),
+        (
+            "crude_oil_brent",
+            "Crude oil, Brent",
+            "Energy",
+            "$/bbl",
+            "Crude oil, UK Brent 38` ",
+            "06765T",
+            first,
+            last,
+            227,
+        ),
         ("crude_oil_wti", "Crude oil, WTI", "Energy", "$/bbl", "Crude oil, US, West Texa", "067651", first, last, 227),
         ("gold", "Gold", "Precious metals", "$/troy oz", "Gold, spot average of da", "088691", first, last, 227),
         ("maize", "Maize", "Grains", "$/mt", "Maize (U.S.), no. 2, yel", "002602", first, last, 227),
         ("rice_thai_25", "Rice, Thai 25%", "Grains", "$/mt", "Rice (Thailand), 25% bro", None, first, last, 222),
+        ("wheat_us_hrw", "Wheat, US HRW", "Grains", "$/mt", "Wheat (U.S.), no. 2 hard", "001612", first, last, 227),
     ]
     assert ctx.rows(
         "SELECT price, round(change_1m, 4), round(change_12m, 4) FROM lakehouse.gld_commodities.fct_commodity_month "
         f"WHERE commodity = 'gold' AND month = DATE '{last}'"
     ) == [(3821.0, round(3821 / 4105 - 1, 4), -0.0651)]
     joined = "lakehouse.gld_commodities.fct_commodity_month JOIN lakehouse.gld_commodities.dim_commodity"
-    assert ctx.rows(f"SELECT count(*) FROM {joined} USING (commodity)") == [(4 * 227 + 222,)]
+    assert ctx.rows(f"SELECT count(*) FROM {joined} USING (commodity)") == [(7 * 227 + 222,)]
     assert (
         ctx.rows(
             "SELECT commodity, round(avg(index_2010), 6) FROM lakehouse.gld_commodities.fct_commodity_month "
@@ -160,7 +183,13 @@ def test_a_month_without_a_price_is_no_mistake(run):
 
     ctx = run(edited(empty))
     months = "SELECT commodity FROM lakehouse.gld_commodities.fct_commodity_month WHERE month = DATE '2026-11-01'"
-    assert ctx.rows(months + " ORDER BY 1") == [("crude_oil_wti",), ("rice_thai_25",)]
+    assert ctx.rows(months + " ORDER BY 1") == [
+        ("coffee_arabica",),
+        ("crude_oil_brent",),
+        ("crude_oil_wti",),
+        ("rice_thai_25",),
+        ("wheat_us_hrw",),
+    ]
     assert ctx.rows("SELECT count(*) FROM lakehouse.slv_commodities.rejects") == [(5,)]
 
 
@@ -197,7 +226,7 @@ def test_the_page_leads_to_the_workbook():
     asked = []
     found = source.fetch("https://x.org/en/research", served(BOOK, asked), 0)
     assert asked == ["https://x.org/en/research", f"https://x.org/en/doc/1&2/related/{source.FILE}"]
-    assert found.updated == "December 02, 2026" and len(found.prices) == 5 * 227
+    assert found.updated == "December 02, 2026" and len(found.prices) == 8 * 227
     asked.clear()
     source.fetch("https://mirror/prices.xlsx", served(BOOK, asked), 0)
     assert asked == ["https://mirror/prices.xlsx"]
