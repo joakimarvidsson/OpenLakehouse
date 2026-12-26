@@ -319,11 +319,11 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
-        "Numerai Classic (synthetic tournament data): medallion, training, batch scoring",
+        "Numerai Classic: medallion on the tournament data, training, batch scoring",
         "implemented",
         "M5",
-        "numerai_medallion (synthetic Numerai-shaped rows, quarantine, de-duplication, per-era rank features, Pandera "
-        "contracts) feeds the M4 train_tabular and batch_inference pipelines. No real Numerai data (ADR-0023)",
+        "numerai_medallion downloads the newest dates into this installation, validates them and builds per-era rank "
+        "features for train_tabular and batch_inference; no Numerai data is in the repository (ADR-0119)",
     ),
     _c(
         "domains",
@@ -333,21 +333,7 @@ CAPABILITIES: list[dict[str, Any]] = [
         "numerai_submit is refused on every path: disabled unless OLH_NUMERAI_SUBMISSIONS_ENABLED is set, and this "
         "release has no upload client. Attempts are audited as pipeline runs (ADR-0023)",
     ),
-    _c(
-        "domains",
-        "Numerai live ingestion with user-supplied credentials",
-        "planned",
-        "M5",
-        "Via the connector credential store",
-    ),
     _c("domains", "Signals research", "planned", "M5", "Follow-up (ADR-0023): not started"),
-    _c(
-        "domains",
-        "Crypto research (analytics only)",
-        "planned",
-        "M5",
-        "Follow-up (ADR-0023); no order placement or wallet access",
-    ),
     _c("domains", "Markets research beyond the reference pipeline", "planned", "M5", "Follow-up (ADR-0023)"),
     _c("compute", "Host CPU/memory/disk/GPU reporting, run queue", "implemented", "M1"),
     _c("compute", "Additional worker nodes", "planned", "M6"),

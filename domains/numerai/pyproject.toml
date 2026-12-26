@@ -1,12 +1,12 @@
 [project]
 name = "openlakehouse-numerai"
-version = "1.18.0"
-description = "OpenLakehouse domain plugin: Numerai Classic medallion pipeline on synthetic tournament data; submissions disabled by default (ADR-0023)"
+version = "1.19.0"
+description = "OpenLakehouse domain plugin: Numerai Classic medallion pipeline on the tournament data that an installation downloads; submissions disabled by default (ADR-0023)"
 license = "Apache-2.0"
 requires-python = ">=3.12"
 dependencies = [
   "openlakehouse-api",
-  "numpy==2.5.5",
+  "httpx==0.29.0",
 ]
 
 [project.entry-points."openlakehouse.pipelines"]

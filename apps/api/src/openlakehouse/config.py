@@ -112,6 +112,8 @@ class Settings(BaseSettings):
     # Numerai (ADR-0023): tournament submissions are refused unless this is on. Even when on, this release has no
     # upload client, so the flag only changes the refusal reason. Off by default; never enable it in tests.
     numerai_submissions_enabled: bool = Field(False, description="Allow Numerai submission attempts (default off)")
+    # Where numerai_medallion asks for the tournament data (ADR-0119). It sends the names of files and nothing else.
+    numerai_url: str = "https://api-tournament.numer.ai"
 
     # Weather (ADR-0115): where the daily measurements come from. Another address serves the same format, for example a
     # mirror inside a closed network.

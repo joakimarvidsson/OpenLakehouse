@@ -317,8 +317,11 @@ Values that are set aside are in `slv_weather.daily_rejects`, with the reason. T
 `gld_weather`.
 
 ## Domain applications (ADR-0023)
-- Numerai Classic runs on synthetic Numerai-shaped data only (`numerai_medallion`). No Numerai data or credentials are
-  used by any path in this release.
+- **Pipelines, Numerai Classic: raw → clean → features** downloads the newest 52 dates of the tournament from Numerai into your installation (ADR-0119). No key is
+  needed. [Numerai's terms](https://numer.ai/terms) apply to you: do not pass the data on, so restrict the schemas `brz_numerai`, `slv_numerai` and `gld_numerai` when
+  people outside can sign in. For a weekly schedule use Saturdays: only the live date and dates without a target are loaded again. A larger
+  `feature_set` needs more memory; choose fewer `dates` with it. When you upgrade from a version before 1.19, the first run removes the rows that those versions made
+  up. Train models with `train_tabular` on `gld_numerai.fct_tournament_features` with `embargo` = 13, because the target looks 60 working days ahead.
 - Submissions to Numerai are **disabled by default**. `OLH_NUMERAI_SUBMISSIONS_ENABLED` (default `false`) only changes
   the refusal message of `numerai_submit`: this release contains no upload client, so every attempt fails and is
   audited as a pipeline run. Do not set the flag in a deployment that has no reviewed upload path.
