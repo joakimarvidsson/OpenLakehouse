@@ -23,7 +23,7 @@ domains/positions   Futures positions plugin (real weekly reports of the CFTC, m
 domains/commodities Commodity prices plugin (real monthly prices of the World Bank, commodity dimension)
 domains/agriculture Farm goods plugin (real harvests, trade and stocks of the USDA, country and product dimensions)
 domains/yields      Interest rates plugin (real daily rates of US and euro area government bonds, maturity dimension)
-domains/debt        Debt plugin (the US national debt by day and by kind of security, security dimension)
+domains/debt        Debt plugin (the US national debt by day and by kind of security, and the US budget by month, both with a dimension)
 domains/europe      Europe plugin (monthly prices, jobs, interest and industry from Eurostat, location dimension)
 domains/electricity Electricity plugin (what every country makes its electricity from, from Ember, location dimension)
 domains/centralbanks Central banks plugin (policy rates and inflation of the Bank for International Settlements, location dimension)

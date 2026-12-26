@@ -57,6 +57,12 @@ TEMPLATES = [
         "description": "What the US government owes by day and by kind of security, and its interest (debt_medallion).",
     },
     {
+        "name": "government-budget",
+        "title": "US government budget",
+        "description": "Taxes, customs duties, spending and the deficit of the US government by month "
+        "(budget_medallion).",
+    },
+    {
         "name": "european-economies",
         "title": "European economies",
         "description": "Inflation, unemployment, bond yields and industry of European countries by month "

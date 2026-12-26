@@ -17,6 +17,8 @@ Serves the same 250 generated records through several pagination styles plus two
   /wdi/country, /wdi/indicator/<code>   real figures of 12 countries since 2015, from the World Bank (ADR-0125)
   /treasury/<year>/all                  the US Treasury's own tables of daily rates, 2024 to 2026 (ADR-0123)
   /debt/v2/accounting/od/debt_to_penny?filter=record_date:gte:   what the US owes, 2024 to 2026 (ADR-0127)
+  /debt/v1/accounting/mts/mts_table_9   the budget of the US government, July 2024 to November 2026 (ADR-0150)
+  /debt/v1/accounting/dts/operating_cash_balance   its cash since October 2025 (ADR-0150)
   /treasurydirect/securities/auctioned   its auctions of the last 90 days (ADR-0147)
   /eurostat/prc_hicp_minr   monthly figures of European economies since 2023 (ADR-0132)
   /ember/release_generation_yearly_global.csv   electricity of 10 countries and groups, from Ember (ADR-0135)

@@ -288,6 +288,7 @@ def test_template_is_created_on_demand(client):
         "countries",
         "interest-rates",
         "national-debt",
+        "government-budget",
         "european-economies",
         "electricity",
         "central-banks",

@@ -262,7 +262,7 @@ def test_a_table_without_rows_stops_the_run(run):
 
 def test_an_unknown_format_is_an_error():
     for text in ("<html>maintenance</html>", '{"error": "no"}', "[]"):
-        with pytest.raises(source.SourceError, match="is not its table of debt"):
+        with pytest.raises(source.SourceError, match="is not its table"):
             source.parse(text, "day")
     with pytest.raises(source.SourceError, match="without the columns debt_held_public_amt"):
         source.parse('{"data": [{"record_date": "2026-12-23"}], "meta": {"total-pages": 1}}', "day")

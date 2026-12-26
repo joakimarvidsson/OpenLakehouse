@@ -366,6 +366,15 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: the budget of the US government",
+        "implemented",
+        "M9",
+        "budget_medallion: taxes, customs duties and spending by month since 2015, checked against the Treasury's "
+        "totals, and the cash by day since 2005, gld_budget.dim_budget_line, fct_budget_month, fct_budget_total_month "
+        "and fct_cash_day, dashboard template (ADR-0150)",
+    ),
+    _c(
+        "domains",
         "Real data: European economies by month",
         "implemented",
         "M9",

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import datetime as dt
 
+from openlakehouse_debt import budget
 from openlakehouse_debt import pipeline as mod
 from pyiceberg.catalog.sql import SqlCatalog
 from test_debt import Ctx
@@ -34,3 +35,20 @@ def test_all_of_the_debt_from_the_treasury(tmp_path):
     )
     assert auctions > 9000 and first.year == 1993
     assert dt.datetime.now(dt.UTC).date() - last < dt.timedelta(days=14)
+
+
+def test_the_whole_budget_from_the_treasury(tmp_path):  # ADR-0150
+    cat = SqlCatalog("t", uri=f"sqlite:///{tmp_path}/c.db", warehouse=f"file://{tmp_path}/wh")
+    ctx = Ctx(cat, budget.pipeline.resolve_params({}))
+    for step in budget.pipeline.steps:
+        step.fn(ctx)
+    assert all(ctx.checks.values()), ctx.checks
+    total = "lakehouse.gld_budget.fct_budget_total_month"
+    assert ctx.rows(f"SELECT round(balance_12m_usd / 1e9) FROM {total} WHERE month_end = '2020-09-30'") == [(-3132.0,)]
+    ((months, newest),) = ctx.rows(f"SELECT count(*), max(month_end) FROM {total}")
+    today = dt.datetime.now(dt.UTC).date()
+    assert months > 140 and today - newest < dt.timedelta(days=80)  # a month comes out in the middle of the next one
+    ((days, last),) = ctx.rows("SELECT count(*), max(record_date) FROM lakehouse.gld_budget.fct_cash_day")
+    assert days > 5300 and today - last < dt.timedelta(days=10)
+    unnamed = ctx.rows("SELECT line FROM lakehouse.gld_budget.dim_budget_line WHERE meaning IS NULL")
+    assert unnamed == [], "new lines of the budget: add them to LINES"

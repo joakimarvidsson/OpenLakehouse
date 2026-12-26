@@ -46,3 +46,30 @@ INTEREST_CONTRACT = pa.DataFrameSchema(
         "interest_12m_usd": pa.Column(float, pa.Check.gt(0), nullable=True),
     }
 )
+
+BUDGET_MONTH_CONTRACT = pa.DataFrameSchema(
+    {
+        "line_key": pa.Column(str, pa.Check.str_matches(r"^[a-z0-9_]+$"), nullable=False),
+        "month_end": pa.Column(nullable=False),
+        "amount_usd": pa.Column(float, pa.Check.in_range(-2e12, 2e12), nullable=False),
+        "share_12m_pct": pa.Column(float, pa.Check.in_range(-100, 100), nullable=True),
+    },
+    unique=["line_key", "month_end"],
+)
+
+BUDGET_TOTAL_CONTRACT = pa.DataFrameSchema(
+    {
+        "month_end": pa.Column(nullable=False, unique=True),
+        "receipts_usd": pa.Column(float, pa.Check.gt(0), nullable=False),
+        "spending_usd": pa.Column(float, pa.Check.gt(0), nullable=False),
+        "receipts_12m_usd": pa.Column(float, pa.Check.gt(0), nullable=True),
+        "spending_12m_usd": pa.Column(float, pa.Check.gt(0), nullable=True),
+    }
+)
+
+CASH_CONTRACT = pa.DataFrameSchema(
+    {
+        "record_date": pa.Column(nullable=False, unique=True),
+        "cash_usd": pa.Column(float, pa.Check.ge(0), nullable=False),
+    }
+)
