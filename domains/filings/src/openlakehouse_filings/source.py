@@ -28,12 +28,32 @@ YEARLY = {
     "NetCashProvidedByUsedInOperatingActivities": "USD",
     "ResearchAndDevelopmentExpense": "USD",
     "EarningsPerShareDiluted": "USD-per-shares",
+    "PaymentsToAcquirePropertyPlantAndEquipment": "USD",
+    "PaymentsToAcquireProductiveAssets": "USD",
+    "PaymentsForRepurchaseOfCommonStock": "USD",
+    "PaymentsOfDividendsCommonStock": "USD",
+    "PaymentsOfOrdinaryDividends": "USD",
+    "PaymentsOfDividends": "USD",
+    "ShareBasedCompensation": "USD",
 }
 # Figures of three months. Cash flows are left out: companies report them for the year up to the quarter.
-QUARTERLY = {c: u for c, u in YEARLY.items() if c != "NetCashProvidedByUsedInOperatingActivities"}
+QUARTERLY = {
+    c: u
+    for c, u in YEARLY.items()
+    if not c.startswith("Payments")
+    and c not in ("NetCashProvidedByUsedInOperatingActivities", "ShareBasedCompensation")
+}
 # Figures of a day. A company's year can end in any quarter, so each quarter is asked for.
 # The year 2025 of a company can end as late as June 2026, so two quarters of the year after are asked for, too.
-AT_YEAR_END = {"Assets": "USD", "StockholdersEquity": "USD"}
+AT_YEAR_END = {
+    "Assets": "USD",
+    "StockholdersEquity": "USD",
+    "CashAndCashEquivalentsAtCarryingValue": "USD",
+    "LongTermDebt": "USD",
+    "LongTermDebtNoncurrent": "USD",
+    "LongTermDebtCurrent": "USD",
+    "LongTermDebtAndCapitalLeaseObligations": "USD",
+}
 _CONTACT = re.compile(r"\S.*\s\S+@\S+\.\S+")
 
 
