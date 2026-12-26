@@ -347,6 +347,30 @@ export interface MetricLookup {
   columns: string[];
 }
 
+/** What a metric should reach in each period (ADR-0111). */
+export interface MetricGoal {
+  period: "week" | "month" | "quarter" | "year";
+  direction: "at_least" | "at_most";
+  value: number;
+}
+
+/** Whether the current period will reach it. */
+export interface MetricGoalProgress {
+  metric: string;
+  unit: string;
+  period: MetricGoal["period"];
+  direction: MetricGoal["direction"];
+  goal: number;
+  since: string;
+  until: string;
+  data_until: string | null;
+  so_far: number | null;
+  expected: number | null;
+  low: number | null;
+  high: number | null;
+  status: "reached" | "on_track" | "close" | "behind" | "missed" | "unknown";
+}
+
 /** An aggregate over one table that people and assistants ask for by name (ADR-0096). */
 export interface MetricIn {
   name: string;
@@ -358,6 +382,7 @@ export interface MetricIn {
   dimensions: string[];
   lookups?: MetricLookup[];
   unit: string;
+  goal?: MetricGoal | null;
 }
 
 export interface Metric extends MetricIn {
@@ -459,6 +484,7 @@ export interface MetricReviewResult {
     usual?: MetricUsual | null;
     unusual?: boolean;
   }[];
+  goals?: MetricGoalProgress[];
   without_time: string[];
   left_out: number;
 }

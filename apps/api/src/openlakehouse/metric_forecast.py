@@ -110,6 +110,21 @@ def _methods(n: int, period: str) -> dict[str, tuple[int, Method]]:
     return out
 
 
+def predict_sum(values: Sequence[float], h: int) -> tuple[float, float]:
+    """The sum of the next ``h`` days, and how far off it may be: the errors of such sums on the recent past. When
+    ``h`` is long for the history, shorter sums are tested, and the room grows with the length."""
+    n = len(values)
+    name = predict(values, min(h, n // 2), "day")["method"]
+    method = _methods(n, "day")[name][1]
+    size = min(h, max(n // 3, 1))
+    last = n - size
+    cuts = range(max(last - 20, _methods(n, "day")[name][0], n // 3), last + 1)
+    off = sorted(abs(math.fsum(method(values[:c], size)) - math.fsum(values[c : c + size])) for c in cuts)
+    room = off[min(math.ceil(HELD * (len(off) + 1)), len(off)) - 1] * h / size
+    rest = math.fsum(method(values, h))
+    return max(rest, 0.0) if min(values) >= 0 else rest, room
+
+
 def predict(values: Sequence[float], h: int, period: str) -> dict[str, Any]:
     """The next ``h`` values with a range for each, the method, and how far off it was on the recent past."""
     n = len(values)

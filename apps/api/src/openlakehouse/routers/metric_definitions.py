@@ -154,6 +154,8 @@ def update_metric(name: str, body: md.MetricIn, p: Engineer, db: DB) -> dict[str
     row = _get(db, name)
     if body.name != row.name:
         raise HTTPException(422, "A metric keeps its name. Create a new one instead")
+    if "goal" not in body.model_fields_set and body.time_column:  # a client that does not know goals keeps it
+        body = body.model_copy(update={"goal": md.definition(row).goal})
     m = checked(body, p)
     if m.model_dump() == md.content(row):
         return _out(db, row)
@@ -227,6 +229,19 @@ def forecast_metric(name: str, body: ForecastQuery, p: Analyst) -> dict[str, Any
     """What a metric will probably be next, from its own past (ADR-0109). Runs with the caller's own access."""
     try:
         return mcp.forecast_metric(p, name, body)
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from None
+    except TimeoutError as e:
+        raise HTTPException(408, str(e)) from None
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+
+
+@router.get("/{name}/goal")
+def metric_goal(name: str, p: Analyst) -> dict[str, Any]:
+    """Whether the metric will reach its goal for the current period (ADR-0111). Runs with the caller's own access."""
+    try:
+        return mcp.metric_goal(p, name)
     except LookupError as e:
         raise HTTPException(404, str(e)) from None
     except TimeoutError as e:

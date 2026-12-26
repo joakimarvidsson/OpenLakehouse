@@ -1,4 +1,5 @@
 import type { MetricIn, MetricLookup } from "../api/types";
+import { describeGoal } from "./MetricGoal";
 
 const LABELS: [keyof MetricIn, string][] = [
   ["description", "Meaning"],
@@ -9,11 +10,12 @@ const LABELS: [keyof MetricIn, string][] = [
   ["dimensions", "Split by"],
   ["lookups", "Split by, from other tables"],
   ["unit", "Unit"],
+  ["goal", "Goal"],
 ];
 
 const lookup = (x: MetricLookup) => `${x.columns.join(", ")} from ${x.table} (${x.on} = ${x.key || x.on})`;
 const text = (v: MetricIn[keyof MetricIn]) =>
-  (Array.isArray(v) ? v.map((x) => (typeof x === "string" ? x : lookup(x))).join(", ") : (v ?? "")) || "nothing";
+  (Array.isArray(v) ? v.map((x) => (typeof x === "string" ? x : lookup(x))).join(", ") : v && typeof v === "object" ? describeGoal(v, "") : (v ?? "")) || "nothing";
 
 /** A new metric, or what a change does to one and where it shows (ADR-0096). */
 export function MetricChange({ p }: { p: { metric: MetricIn; before: MetricIn | null; dashboards: string[] } }) {

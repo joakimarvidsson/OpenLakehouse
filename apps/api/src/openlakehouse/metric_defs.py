@@ -25,7 +25,18 @@ from .lakehouse.query import CATALOG_ALIAS
 
 NAME = re.compile(r"[a-z][a-z0-9_]{0,62}")
 GRAINS = ("day", "week", "month", "quarter", "year")
-FIELDS = ("name", "description", "table", "expression", "filter", "time_column", "dimensions", "lookups", "unit")
+FIELDS = (
+    "name",
+    "description",
+    "table",
+    "expression",
+    "filter",
+    "time_column",
+    "dimensions",
+    "lookups",
+    "unit",
+    "goal",
+)
 FACTS, KEY = "facts", "key__"  # names in a query with lookups
 SPAN, ROWS = "span__", "rows__"  # columns of a query that compares periods
 COMPARE: dict[str, type[exp.Expr]] = {
@@ -52,6 +63,14 @@ class Lookup(BaseModel):
     columns: list[str] = Field(min_length=1, max_length=20, description="Its columns to split and filter by")
 
 
+class Goal(BaseModel):
+    """What the metric should reach in each period (ADR-0111)."""
+
+    period: Literal["week", "month", "quarter", "year"]
+    direction: Literal["at_least", "at_most"] = "at_least"
+    value: float = Field(allow_inf_nan=False)
+
+
 class MetricIn(BaseModel):
     name: str = Field(min_length=1, max_length=63, description="Lowercase letters, digits and underscores")
     description: str = Field("", max_length=1000, description="What it means, in the words people use")
@@ -64,6 +83,7 @@ class MetricIn(BaseModel):
         default_factory=list, max_length=5, description="Only to split by columns of other tables"
     )
     unit: str = Field("", max_length=32)
+    goal: Goal | None = Field(None, description="What it should reach in each period; needs a time column")
 
     def splits(self) -> list[str]:
         """Everything the metric can be split and filtered by."""
@@ -228,6 +248,8 @@ def check(m: MetricIn, columns: Columns, others: Mapping[str, Columns] | None = 
         time = columns.real(m.time_column, "The time column")
         if not columns.types[time.lower()][1].startswith(("date", "timestamp")):
             raise MetricError(f"{time} is not a date or timestamp")
+    if m.goal and not time:
+        raise MetricError("A goal for a period needs a time column")
     out = m.model_copy(
         update={
             "description": m.description.strip(),

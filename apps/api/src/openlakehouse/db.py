@@ -669,6 +669,8 @@ class MetricDef(Base):
     # Tables with one row per key, whose columns the metric may also be split by (ADR-0103): [{table, on, key, columns}]
     lookups: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, server_default="[]")
     unit: Mapped[str] = mapped_column(String(32), default="")
+    # What it should reach in each period (ADR-0111): {period, direction, value}
+    goal: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     created_by: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_by: Mapped[str | None] = mapped_column(String(64), nullable=True)

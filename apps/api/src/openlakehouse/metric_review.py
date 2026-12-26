@@ -6,16 +6,19 @@ assistant reads the few that matter.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
 from datetime import date, timedelta
 from typing import Any, Literal
 
 import duckdb
 
-from . import metric_alerts
+from . import metric_alerts, metric_goals
 from .metric_changes import last_periods, number, signed
 from .metric_defs import MetricIn
 from .security import Principal
+
+log = logging.getLogger(__name__)
 
 Period = Literal["day", "week", "month", "quarter"]
 MAX_METRICS = 30  # each one is a query
@@ -52,6 +55,12 @@ def review(
                 "distance": now.compared,
             }
         )
+    goals = []
+    for m in [m for m in timed if m.goal][:MAX_METRICS]:
+        try:
+            goals.append(metric_goals.progress(p, m, today, query))
+        except (LookupError, ValueError, TimeoutError, duckdb.Error) as e:
+            log.info("no goal of %s: %s", m.name, e)  # its row in the review says why it cannot be read
     rows.sort(key=lambda r: (not r.get("unusual"), "error" in r, -(r.get("distance") or 0), r["metric"]))
     for r in rows:
         r.pop("distance", None)
@@ -61,6 +70,7 @@ def review(
         "until": end.isoformat(),
         "before": before.isoformat(),
         "metrics": rows,
+        "goals": goals,
         "without_time": [m.name for m in metrics if not m.time_column],
         "left_out": max(len(timed) - MAX_METRICS, 0),
     }
@@ -85,6 +95,7 @@ def summary(out: dict[str, Any]) -> str:
             line += ". Too little history to say what is usual"
         lines.append(line + ".")
     lines += [f"{r['metric']} could not be read: {r['error']}" for r in out["metrics"] if "error" in r]
+    lines += [g["summary"] for g in out["goals"]]
     return "\n".join(lines)
 
 
