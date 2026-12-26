@@ -9,6 +9,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.24.0] - 2026-12-26
+
 ### Added
 - **The assistant finds values that are written differently** (ADR-0136). When a query finds nothing because it asks for `wheat` and the table has `Wheat`, the assistant is told
   which values the table has, and asks again. A cast that is too small for a number is corrected, and a question may take 16 steps instead of 12.
