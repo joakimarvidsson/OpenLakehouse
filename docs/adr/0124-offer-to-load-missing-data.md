@@ -17,6 +17,8 @@ useless answer that there is no such data, although the pipeline that loads it i
   proposes nothing. It then gets the hint, or the request to propose the run, one time.
 - **The platform proposes the run when the model only talks about it** (1.22.0). If the model did no more than search, and still only names the pipeline, the proposal is added for it.
   The user approves it or not, as with any other proposal. A question that names the pipeline itself is left alone.
+- **It also proposes the run when the model does not even name the pipeline** (1.25.0), to those who can start it. The answer of the model stays, with one sentence about the
+  pipeline after it, because the question may be about something else. Before, that sentence sent people to the page Pipelines.
 - **Plain words are compared, no model is asked.** It costs nothing, works without an embedding model, and a test shows which question finds which pipeline.
 - **Two evaluation cases** with three wordings each check it on a real model: one that has to propose the run without stating a number, and one for an analyst.
 
