@@ -14,6 +14,14 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 ### Added
 - **Split a metric by columns of another table** (ADR-0103), such as revenue by the country of the customer. The platform writes the join, and no row
   is lost or counted twice. It works on the Metrics page, on dashboards, with the assistant and in connected apps.
+- **Find out why a metric changed** (ADR-0104). Ask the assistant "why did revenue drop last month?", or open **What changed** on the Metrics page. The
+  platform compares two periods in every dimension and shows the groups that made the difference. Connected apps have the tool `explain_metric_change`.
+
+### Changed
+- Numbers in tables are aligned to the right.
+
+### Fixed
+- When the assistant offers to load a file instead of proposing it, or only notes what you want, it is told to propose it.
 
 ## [1.13.0] - 2026-12-26
 

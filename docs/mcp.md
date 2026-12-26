@@ -89,6 +89,7 @@ async with httpx.AsyncClient(headers={"Authorization": "Bearer olh_…"}, verify
 | `search_rows` | analyst | Rows of a table whose text is closest to a question in meaning, for tables made searchable (ADR-0099) |
 | `list_metrics` | viewer | The defined metrics: calculation, table, time column and dimensions (ADR-0096) |
 | `query_metric` | analyst | The values of a metric by dimension, time step, period and filter, with the SQL that gave them |
+| `explain_metric_change` | analyst | Which groups made a metric change from one period to another, with a summary in words (ADR-0104) |
 | `column_lineage` | viewer | The columns a column is computed from and those computed from it, through all SQL models (ADR-0095) |
 | `table_usage` | viewer | SQL models, dashboards, saved queries (analysts) and pipelines that read a table or column |
 | `list_files` | engineer | Uploaded files that can be loaded: path, size, time and format, never the contents (ADR-0102) |

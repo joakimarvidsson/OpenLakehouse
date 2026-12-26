@@ -10,7 +10,7 @@ import logging
 import math
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
@@ -20,12 +20,12 @@ from sqlalchemy import select
 
 from . import metric_defs
 from .db import MetricAlert, User, session_scope, utcnow
+from .metric_changes import Period, last_periods
 from .security import Principal
 
 log = logging.getLogger(__name__)
 
 MAX_ALERTS = 50  # per person
-Period = Literal["day", "week", "month", "quarter", "year"]
 
 _pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="olh-alert")
 _inflight: set[str] = set()
@@ -49,23 +49,6 @@ class AlertIn(BaseModel):
         if self.measure == "change_pct" and not self.period:
             raise ValueError("a change needs a period to compare with the one before")
         return self
-
-
-def start_of(day: date, period: str) -> date:
-    """The first day of the period that ``day`` is in. Weeks start on Monday, as in ``date_trunc``."""
-    if period == "day":
-        return day
-    if period == "week":
-        return day - timedelta(days=day.weekday())
-    month = {"month": day.month, "quarter": (day.month - 1) // 3 * 3 + 1, "year": 1}[period]
-    return day.replace(month=month, day=1)
-
-
-def last_periods(today: date, period: str) -> tuple[date, date, date]:
-    """Where the period before the last complete one starts, where the last complete one starts, and where it ends."""
-    end = start_of(today, period)
-    start = start_of(end - timedelta(days=1), period)
-    return start_of(start - timedelta(days=1), period), start, end
 
 
 def _number(out: dict[str, Any]) -> float | None:

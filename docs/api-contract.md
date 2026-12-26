@@ -77,6 +77,8 @@ Tokens authenticate like a bearer session: `Authorization: Bearer olh_<id>_<secr
   dimensions:[], lookups?:[{table, on, key, columns:[]}] (ADR-0103), unit, dashboards:[{id, name}], created_by, created_at, updated_by, updated_at}`. Engineers define, everyone reads. 422 says why a definition does not work (ADR-0096)
 - `POST /metric-definitions/{name}/query` (analyst) `{by?:[], grain?:day|week|month|quarter|year, since?, until?, filters?:[{column, op, value}], limit?}` →
   `{metric, unit, description, sql, columns, rows, ...}`; 400 when the question does not fit the definition
+- `POST /metric-definitions/{name}/explain` (analyst) `{period?, since?, until?, compare?:before|year_before, by?:[], filters?:[]}` → `{metric, unit, before:{since, until,
+  value}, after:{...}, change, change_pct, adds_up, dimensions:[{by, groups, rows:[{value, before, after, change, change_pct}], others?}], summary}` (ADR-0104)
 - `GET /metric-definitions/{name}/versions`, `POST .../versions/{id}/restore`, `GET /metric-definitions/deleted` (engineer)
 - `GET /catalog/tables/{ns}/{table}/search?q=&limit=` (analyst) → `{table, key, columns, rows}`, best match first; 409 when the table was not made searchable (ADR-0099)
 - `POST /assistant/ai-columns/preview` (engineer) `{params, environment}` → `{fields, rows:[{key, input, output}], writes:false}`: three rows, as pipeline `ai_columns` would (ADR-0098)

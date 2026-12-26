@@ -428,6 +428,34 @@ export interface WidgetMetric extends MetricQuery {
   name: string;
 }
 
+export interface MetricChangeQuery {
+  period?: MetricGrain;
+  since?: string;
+  until?: string;
+  compare?: "before" | "year_before";
+}
+
+export interface MetricGroupChange {
+  value: unknown;
+  before: number | null;
+  after: number | null;
+  change: number | null;
+  change_pct: number | null;
+}
+
+/** Which groups made a metric change from one period to another (ADR-0104). `until` is the day after the last. */
+export interface MetricChangeResult {
+  metric: string;
+  unit: string;
+  before: { since: string; until: string; value: number | null };
+  after: { since: string; until: string; value: number | null };
+  change: number | null;
+  change_pct: number | null;
+  adds_up: boolean;
+  dimensions: { by: string; groups: number; rows: MetricGroupChange[]; others?: number }[];
+  summary: string;
+}
+
 export interface MetricResult extends ResultSet {
   metric: string;
   unit: string;

@@ -161,6 +161,8 @@ Step 66 (ADR-0102): files loaded by asking the assistant (`load_files.py`, tools
 `test_load_files.py`, `test_evals.py` (two new cases), `Agent.test.tsx`, e2e `test_31`.
 Step 67 (ADR-0103): metrics split by columns of other tables (`metric_defs.Lookup`, migration `f2a4c6e8b0d3`). `test_metric_defs.py`,
 `Metrics.test.tsx`, `test_evals.py` (two new cases), e2e `test_29`.
+Step 68 (ADR-0104): why a metric changed (`metric_changes.py`, tool `explain_metric_change`, card **What changed**).
+`test_metric_changes.py`, `MetricWhy.test.tsx`, `test_evals.py` (one new case), e2e `test_29`.
 
 Release 1.8.0 published 2026-12-26 (tag `v1.8.0`, release run 51869150403).
 Release 1.7.0 published 2026-12-25 (tag `v1.7.0`, release run 51852646896).
