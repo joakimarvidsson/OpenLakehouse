@@ -148,6 +148,8 @@ class Settings(BaseSettings):
     fhfa_url: str = "https://www.fhfa.gov/hpi/download/monthly"
     # Foreign holders of American securities (ADR-0146): three files of the Treasury International Capital system.
     tic_url: str = "https://ticdata.treasury.gov/resource-center/data-chart-center/tic/Documents"
+    # Contracts of the US government (ADR-0153): the public API of USAspending.gov.
+    usaspending_url: str = "https://api.usaspending.gov/api/v2"
     # Yield curves of the euro area from the ECB (ADR-0126). The pipeline adds the series and the days.
     euro_yields_url: str = "https://data-api.ecb.europa.eu/service/data/YC"
     # Daily interest rates of the US Treasury (ADR-0123). The pipeline adds the year and the kind of rate.

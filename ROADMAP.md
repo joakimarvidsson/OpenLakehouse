@@ -161,6 +161,7 @@ Done (ADR-0073): fixes for failed SQL models. Tests: `test_agent_models.py`, `Ru
 Done (ADR-0096): the assistant suggests metrics for a table. Tests: `test_metric_defs.py`, `Metrics.test.tsx`, e2e `test_17`.
 Done (ADR-0137): policy rates and inflation from the Bank for International Settlements. Tests: `domains/centralbanks/tests`, e2e `test_44`, weekly `live-data.yml`.
 Done (ADR-0151): the assistant notices queries that leave out the period or sort the wrong way. Tests: `apps/api/tests/test_asked.py`, `test_evals.py`, `test_agent.py`.
+Done (ADR-0153): contracts of the US government by agency, industry, company, state and country. Tests: `domains/contracts/tests`, e2e `test_49`, weekly `live-data.yml`.
 Done (ADR-0152): open interest of every coin on Hyperliquid by day, and its funding rate at Binance and Bybit. Tests: `domains/crypto/tests/test_crypto.py`, `tests/e2e/test_34_crypto.py`.
 Done (ADR-0150): the budget and the cash of the US government. Tests: `domains/debt/tests/test_budget.py`, e2e `test_48`, weekly `live-data.yml`.
 Done (ADR-0149): investments, dividends, buybacks, cash and debt of US companies. Tests: `domains/filings/tests`, e2e `test_33`.

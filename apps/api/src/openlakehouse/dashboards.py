@@ -512,6 +512,12 @@ _CRYPTO = (
     "AND ($coin = '' OR coin = $coin)"
 )
 
+_CONTRACT_YEAR = "(SELECT max(fiscal_year) FROM lakehouse.gld_contracts.fct_agency_year WHERE is_complete)"
+
+_CONTRACT_PLACES = (
+    "FROM lakehouse.gld_contracts.fct_place_year f JOIN lakehouse.gld_contracts.dim_place d USING (place_code) "
+    f"WHERE f.fiscal_year = {_CONTRACT_YEAR}"
+)
 _CRYPTO_NOW = (
     "FROM lakehouse.gld_crypto.fct_coin_snapshot WHERE snapshot_date = (SELECT max(snapshot_date) "
     "FROM lakehouse.gld_crypto.fct_coin_snapshot) AND ($coin = '' OR coin = $coin)"
@@ -1637,6 +1643,100 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 f"{_HOLDERS} WHERE NOT d.is_group AND {_LAST_HOLDINGS} ORDER BY 3 DESC NULLS LAST, 1",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 20, "w": 12, "h": 6},
+            },
+        ],
+    },
+    "government-contracts": {
+        "title": "US government contracts",
+        "pipeline": "contracts_medallion",
+        "description": "What the US government buys, from which companies and where, in the newest fiscal year that is "
+        "published in whole, from USAspending.gov (needs the contracts_medallion pipeline).",
+        "parameters": [],
+        "widgets": [
+            {
+                "title": "Fiscal year",
+                "sql": f"SELECT {_CONTRACT_YEAR} AS fiscal_year",
+                "chart": {"type": "kpi", "y": ["fiscal_year"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Contracts (bn $)",
+                "sql": "SELECT round(sum(amount_usd) / 1e9) AS billions FROM lakehouse.gld_contracts.fct_agency_year "
+                f"WHERE fiscal_year = {_CONTRACT_YEAR}",
+                "chart": {"type": "kpi", "y": ["billions"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Change in a year (%)",
+                "sql": "SELECT round(100 * (sum(amount_usd) FILTER (fiscal_year = y) "
+                "/ sum(amount_usd) FILTER (fiscal_year = y - 1) - 1), 1) AS percent "
+                f"FROM lakehouse.gld_contracts.fct_agency_year, (SELECT {_CONTRACT_YEAR} AS y)",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Armed forces (% of all)",
+                "sql": "SELECT round(share_pct, 1) AS percent FROM lakehouse.gld_contracts.fct_agency_year "
+                f"WHERE agency_code = 'DOD' AND fiscal_year = {_CONTRACT_YEAR}",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Contracts by state (bn $)",
+                "sql": f"SELECT d.state_code, round(f.amount_usd / 1e9, 1) AS billions {_CONTRACT_PLACES} "
+                "AND d.kind = 'state' ORDER BY 2 DESC",
+                "chart": {"type": "map", "places": "us_states", "x": "state_code", "y": ["billions"]},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "Work done abroad (million $)",
+                "sql": f"SELECT d.country_code, round(f.amount_usd / 1e6) AS millions {_CONTRACT_PLACES} "
+                "AND d.kind = 'country' AND f.amount_usd > 0 ORDER BY 2 DESC",
+                "chart": {"type": "map", "places": "countries", "x": "country_code", "y": ["millions"]},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "Companies with the most contracts (bn $)",
+                "sql": "SELECT d.company, round(sum(f.amount_usd) / 1e9, 1) AS billions "
+                "FROM lakehouse.gld_contracts.fct_company_year f "
+                "JOIN lakehouse.gld_contracts.dim_company d USING (uei) "
+                f"WHERE f.fiscal_year = {_CONTRACT_YEAR} GROUP BY 1 ORDER BY 2 DESC LIMIT 12",
+                "chart": {"type": "bar", "x": "company", "y": ["billions"]},
+                "position": {"x": 0, "y": 8, "w": 6, "h": 6},
+            },
+            {
+                "title": "All contracts by fiscal year (bn $)",
+                "sql": "SELECT CAST(fiscal_year AS VARCHAR) AS fiscal_year, round(sum(amount_usd) / 1e9) AS billions "
+                "FROM lakehouse.gld_contracts.fct_agency_year WHERE is_complete GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "bar", "x": "fiscal_year", "y": ["billions"]},
+                "position": {"x": 6, "y": 8, "w": 6, "h": 6},
+            },
+            {
+                "title": "What it buys: the largest industries",
+                "sql": "SELECT d.sector, d.industry_name, round(f.amount_usd / 1e9, 1) AS billions, "
+                "round(f.share_pct, 1) AS share_pct, round(f.change_1y_pct, 1) AS change_1y_pct "
+                "FROM lakehouse.gld_contracts.fct_industry_year f "
+                "JOIN lakehouse.gld_contracts.dim_industry d USING (industry_code) "
+                f"WHERE f.fiscal_year = {_CONTRACT_YEAR} ORDER BY 3 DESC LIMIT 30",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 14, "w": 12, "h": 6},
+            },
+            {
+                "title": "Who buys: the agencies",
+                "sql": "SELECT d.agency_name, round(f.amount_usd / 1e9, 2) AS billions, "
+                "round(f.share_pct, 1) AS share_pct, round(f.change_1y_pct, 1) AS change_1y_pct "
+                "FROM lakehouse.gld_contracts.fct_agency_year f "
+                "JOIN lakehouse.gld_contracts.dim_agency d USING (agency_code) "
+                f"WHERE f.fiscal_year = {_CONTRACT_YEAR} ORDER BY 2 DESC LIMIT 30",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 20, "w": 6, "h": 6},
+            },
+            {
+                "title": "For each person who lives there ($)",
+                "sql": f"SELECT d.place_name, round(f.usd_per_person) AS usd_per_person {_CONTRACT_PLACES} "
+                "AND d.kind = 'state' ORDER BY 2 DESC LIMIT 15",
+                "chart": {"type": "bar", "x": "place_name", "y": ["usd_per_person"]},
+                "position": {"x": 6, "y": 20, "w": 6, "h": 6},
             },
         ],
     },

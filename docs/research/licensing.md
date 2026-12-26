@@ -170,6 +170,14 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - Banks, their quarters and failures of the Federal Deposit Insurance Corporation: a work of the United States government, listed as
   [public domain](https://catalog.data.gov/dataset/fdic-bankfind-suite-api) in the catalogue of its data. No key. Rows of 82 banks and 599 failures are in the repository for tests.
 
+### US government contracts (2026-12-26, ADR-0153)
+- Sums of contracts from [USAspending.gov](https://www.usaspending.gov), the site of the US Department of the Treasury that the DATA Act requires: works of the US government. No key.
+- Dun & Bradstreet's numbers of companies (DUNS), and what is tied to them, are its property, with a [limited licence](https://www.fpds.gov/help/DnB.htm). The site still
+  delivers them. The pipeline never stores them, and asks for companies only since fiscal year 2023, when names and numbers (UEI) come from the
+  [government's own register](https://www.hud.gov/sites/dfiles/Housing/documents/TRACS_UEI_Notification.pdf).
+- The sums of the fiscal years 2024 and 2025 are in the repository for tests (`infra/compose/fixtures/us_contracts.zip`, figures unchanged, without DUNS numbers).
+- No new dependency: `openlakehouse-contracts` uses `openlakehouse-api` and `httpx`, already in use.
+
 ### Foreign holders of US securities (2026-12-26, ADR-0146)
 - The Treasury International Capital data of the US Department of the Treasury, a work of the US government,
   [listed under CC0](https://catalog.data.gov/dataset/treasury-international-capital-tic-u-s-transactions-with-foreign-residents-in-longterm-sec/resource/e89c7fd9-139a-4c41-a503-2a712d1b6d98)

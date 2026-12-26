@@ -28,6 +28,7 @@ Serves the same 250 generated records through several pagination styles plus two
   /tic/slt_table1.txt    who abroad holds American securities, from the US Treasury (ADR-0146)
   /ecb-yields/B.U2.EUR.4F.G_N_A.SV_C_YM.PY_10Y  the ECB's euro area yield curves, 2024 to 2026 (ADR-0126)
   /usda/psd_alldata_csv.zip             real balances of 5 farm goods in 8 countries, from the USDA (ADR-0122)
+  POST /usaspending/search/...          contracts of the US government in 2024 and 2025, from USAspending.gov (ADR-0153)
   POST /hyperliquid                     coins, open interest, candles and funding, a few written by hand (ADR-0118)
   POST /numerai, /numerai-files/v6.0/   Numerai's API and files, a few rows written by hand (ADR-0119)
   /files/items.csv, /files/items.jsonl  the first 120 records as files
@@ -59,6 +60,7 @@ EMBER = Path(__file__).with_name("ember_electricity.zip")
 BIS = Path(__file__).with_name("bis_statistics.zip")
 FDIC = Path(__file__).with_name("fdic_banks.zip")
 FHFA = Path(__file__).with_name("fhfa_house_prices.zip")
+CONTRACTS = Path(__file__).with_name("us_contracts.zip")
 TIC = Path(__file__).with_name("treasury_holdings.zip")
 USDA = Path(__file__).with_name("usda_psd.zip")
 NUMERAI = Path(__file__).with_name("numerai_example.json")
@@ -112,6 +114,12 @@ class Handler(BaseHTTPRequestHandler):
         if urlparse(self.path).path == "/numerai":
             name = ask["variables"]["filename"]
             return self._json({"data": {"dataset": f"http://{self.headers['Host']}/numerai-files/{name}"}})
+        if (path := urlparse(self.path).path).startswith("/usaspending/search/"):
+            with zipfile.ZipFile(CONTRACTS) as z:
+                answers = json.loads(z.read("answers.json"))
+            year = ask["filters"]["time_period"][0]["end_date"][:4]
+            key = f"{path.removeprefix('/usaspending/search/').strip('/')} {year} {ask.get('page', 1)}"
+            return self._json(answers.get(key, {"page_metadata": {"hasNext": False}, "results": []}))
         if urlparse(self.path).path != "/hyperliquid":
             return self._send(404, b"not found", "text/plain")
         known, req = json.loads(HYPERLIQUID.read_text()), ask.get("req", ask)

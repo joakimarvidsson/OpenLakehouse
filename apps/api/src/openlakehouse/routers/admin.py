@@ -94,6 +94,11 @@ TEMPLATES = [
         "description": "Who abroad holds American debt, stocks and bonds, by month (foreign_holdings_medallion).",
     },
     {
+        "name": "government-contracts",
+        "title": "US government contracts",
+        "description": "What the US government buys, from which companies, in which states (contracts_medallion).",
+    },
+    {
         "name": "farm-goods",
         "title": "Farm goods",
         "description": "Harvests, trade and stocks by country from the US Department of Agriculture "
