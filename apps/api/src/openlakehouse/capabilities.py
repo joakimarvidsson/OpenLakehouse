@@ -342,6 +342,13 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data kept up to date with one click",
+        "implemented",
+        "M9",
+        "Keep up to date on the card Real data and propose_schedule of the assistant, from Pipeline.refresh (ADR-0129)",
+    ),
+    _c(
+        "domains",
         "Real data: the US national debt",
         "implemented",
         "M9",

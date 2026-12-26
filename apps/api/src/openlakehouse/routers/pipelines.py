@@ -48,6 +48,21 @@ def list_pipelines(p: Viewer, db: Annotated[Session, Depends(get_db)]) -> list[d
     return out
 
 
+class RefreshPlan(BaseModel):
+    """What ``POST /schedules`` takes, next to the name of the pipeline."""
+
+    name: str
+    cron: str
+    timezone: str
+    params: dict[str, Any]
+
+
+class RefreshSchedule(BaseModel):
+    id: str
+    enabled: bool
+    next_run_at: datetime | None
+
+
 class DataSource(BaseModel):
     pipeline: str
     title: str
@@ -58,6 +73,8 @@ class DataSource(BaseModel):
     run_id: str | None = Field(description="The latest run")
     loaded_at: datetime | None
     dashboard_template: str | None
+    refresh: RefreshPlan | None = Field(description="The schedule that would keep the data up to date (ADR-0129)")
+    schedule: RefreshSchedule | None = Field(description="The schedule that the pipeline has")
 
 
 @router.get("/sources", response_model=list[DataSource])

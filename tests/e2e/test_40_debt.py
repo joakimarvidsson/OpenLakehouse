@@ -48,3 +48,18 @@ def test_the_list_of_real_data_knows_that_it_is_loaded(users, debt):  # ADR-0128
     got = sources["debt_medallion"]
     assert (got["state"], got["dashboard_template"], got["blocked"]) == ("loaded", "national-debt", None)
     assert got["loaded_at"] and sources["numerai_medallion"]["terms"] == "https://numer.ai/terms"
+
+
+def test_a_schedule_keeps_the_source_up_to_date(users, debt):  # ADR-0129
+    def source() -> dict:
+        return {s["pipeline"]: s for s in users["viewer"].ok("GET", "/pipelines/sources")}["debt_medallion"]
+
+    plan = source()["refresh"]
+    assert plan["cron"] == "0 22 * * 1-5"
+    made = users["engineer"].ok("POST", "/schedules", json={"pipeline": "debt_medallion", **plan})
+    try:
+        got = source()["schedule"]
+        assert got["id"] == made["id"] and got["enabled"] and got["next_run_at"]
+    finally:
+        assert users["engineer"].delete(f"/schedules/{made['id']}").status_code == 204
+    assert source()["schedule"] is None

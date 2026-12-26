@@ -10,6 +10,8 @@ vi.mock("../lib/auth", async (load) => ({ ...(await load<object>()), useUser: ()
 
 afterEach(() => vi.unstubAllGlobals());
 
+let bodies: unknown[] = [];
+
 const source = (name: string, state: string, more: object = {}) => ({
   pipeline: `${name}_medallion`,
   title: name,
@@ -20,16 +22,22 @@ const source = (name: string, state: string, more: object = {}) => ({
   run_id: state === "not_loaded" ? null : "r1",
   loaded_at: state === "loaded" ? "2026-12-26T05:00:00Z" : null,
   dashboard_template: `${name}-board`,
+  refresh: { name: `Keep ${name} up to date`, cron: "0 6 * * *", timezone: "UTC", params: { days: 30 } },
+  schedule: null,
   ...more,
 });
 
 function show(sources: object[], boards: object[] = [], untilLoaded = false) {
   const posts: string[] = [];
+  bodies = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       const path = url.replace(/^.*\/api/, "");
-      if (init?.method === "POST") posts.push(path);
+      if (init?.method === "POST") {
+        posts.push(path);
+        bodies.push(JSON.parse(String(init.body ?? "null")));
+      }
       const body =
         path === "/pipelines/sources" ? sources
         : path === "/dashboards" ? boards
@@ -102,6 +110,28 @@ describe("RealData", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Open the dashboard of weather" }));
     await vi.waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("/dashboards/new"));
     expect(posts).toEqual(["/dashboard-templates/weather-board"]);
+  });
+
+  it("keeps loaded data up to date with the schedule of the source", async () => {
+    role = "engineer";
+    const next = new Date(Date.now() + 5 * 3600_000).toISOString();
+    const posts = show([
+      ...LIST,
+      source("crypto", "loaded"),
+      source("markets", "loaded", { schedule: { id: "s1", enabled: true, next_run_at: next } }),
+      source("positions", "loaded", { schedule: { id: "s2", enabled: false, next_run_at: null } }),
+    ]);
+    await userEvent.click(await screen.findByRole("button", { name: "Keep weather up to date" }));
+    await vi.waitFor(() => expect(posts).toEqual(["/schedules"]));
+    expect(bodies[0]).toEqual({ pipeline: "weather_medallion", name: "Keep weather up to date", cron: "0 6 * * *", timezone: "UTC", params: { days: 30 } });
+    const all = screen.getByTestId("keep-all");
+    expect(all).toHaveTextContent("Keep all 2 up to date"); // not those that have a schedule, nor what is not loaded
+    await vi.waitFor(() => expect(all).toBeEnabled());
+    await userEvent.click(all);
+    await vi.waitFor(() => expect(posts).toHaveLength(3));
+    expect(screen.getByTestId("source-markets_medallion")).toHaveTextContent("next update 5 h from now");
+    expect(screen.getByTestId("source-positions_medallion")).toHaveTextContent("schedule is off");
+    expect(screen.queryByRole("button", { name: "Keep positions up to date" })).toBeNull();
   });
 
   it("goes away on the home page once everything is loaded", async () => {

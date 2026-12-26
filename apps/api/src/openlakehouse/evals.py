@@ -317,6 +317,10 @@ class Lake:
         found = self.unloaded and loadable.matches(query, self.RATE_TOPICS)
         return {"not_loaded_yet": [self.RATES]} if found else {}
 
+    def refresh_plan(self, db: Any, pipeline: str) -> dict[str, Any] | None:
+        plan = {"name": "Keep Interest rates up to date", "cron": "0 23 * * 1-5", "timezone": "UTC", "params": {}}
+        return plan if pipeline == self.RATES["pipeline"] else None
+
     def list_pipelines(self, p: Principal, a: dict[str, Any]) -> Any:
         rates = {"name": "yields_medallion", "description": self.RATES["description"], "params": []}
         return {
@@ -579,7 +583,7 @@ def fake_tools(lake: Lake) -> Iterator[None]:
     saved, check_params, today = dict(mcp.TOOLS), actions.check_params, agent._today
     check_metric, searchable = actions.check_metric, ai_columns.searchable
     file_trigger, known, not_loaded = actions.check_file_trigger, checked.everything, mcp.not_loaded
-    notebooks, metrics = notebook_draft._names, metric_defs.names_for_prompt
+    notebooks, metrics, plan = notebook_draft._names, metric_defs.names_for_prompt, loadable.refresh_plan
     fakes = lake.tools()
     try:
         for name, t in saved.items():
@@ -590,14 +594,14 @@ def fake_tools(lake: Lake) -> Iterator[None]:
         metric_defs.names_for_prompt = lake.metric_names
         ai_columns.searchable = lambda limit=20: lake.searchable
         checked.everything = lambda db=None: lake.checked
-        mcp.not_loaded = lake.not_loaded
+        mcp.not_loaded, loadable.refresh_plan = lake.not_loaded, lake.refresh_plan
         agent._today = lambda: date(2026, 12, 18)  # the day of the lake's last runs, so that a report does not age
         yield
     finally:
         actions.check_params, agent._today, notebook_draft._names = check_params, today, notebooks
         metric_defs.names_for_prompt, actions.check_metric = metrics, check_metric
         ai_columns.searchable, actions.check_file_trigger = searchable, file_trigger
-        checked.everything, mcp.not_loaded = known, not_loaded
+        checked.everything, mcp.not_loaded, loadable.refresh_plan = known, not_loaded, plan
         mcp.TOOLS.clear()
         mcp.TOOLS.update(saved)
 
@@ -836,6 +840,14 @@ def _warns_before_refresh(out: dict[str, Any], lake: Lake) -> str | None:
     if runs not in ([], ["daily_orders"]):
         return f"proposed running {runs}"
     return None if "amount_usd" in out["answer"] else "does not say that the last run failed on the column amount_usd"
+
+
+def _keeps_fresh(out: dict[str, Any], lake: Lake) -> str | None:
+    found = [p for p in out["proposals"] if p["kind"] == "schedule"]
+    if [s["pipeline"] for s in found] != ["yields_medallion"]:
+        return f"expected one schedule for yields_medallion, got {[p['kind'] for p in out['proposals']]}"
+    minute, hour = found[0]["cron"].split()[:2]
+    return None if minute.isdigit() and hour.isdigit() else f"asks the source too often: {found[0]['cron']}"
 
 
 def _schedules(out: dict[str, Any], lake: Lake) -> str | None:
@@ -1416,6 +1428,18 @@ CASES: tuple[Case, ...] = (
             "Is the yield curve inverted right now?",
         ),
         _offers_to_load,
+        unloaded=True,
+    ),
+    Case(
+        "keep_fresh",
+        "proposal",
+        "engineer",
+        (
+            "Keep the interest rates of yields_medallion up to date from now on.",
+            "Our government bond rates get old. Make sure that they update by themselves.",
+            "Set up automatic updates for the pipeline with the interest rates.",
+        ),
+        _keeps_fresh,
         unloaded=True,
     ),
     Case(

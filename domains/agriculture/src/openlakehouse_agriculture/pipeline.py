@@ -22,7 +22,7 @@ import duckdb
 import pyarrow as pa
 from openlakehouse.config import get_settings
 from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_table
-from openlakehouse.pipelines.base import DataQualityError, Param, Pipeline, Step, StepContext, StepOutcome
+from openlakehouse.pipelines.base import DataQualityError, Param, Pipeline, Refresh, Step, StepContext, StepOutcome
 from openlakehouse.quality import validate
 from pyiceberg.expressions import GreaterThanOrEqual
 from pyiceberg.schema import Schema
@@ -326,6 +326,7 @@ pipeline = Pipeline(
     description="Loads harvests, trade and stocks of about 60 farm goods in over 200 countries from the US Department "
     "of Agriculture, and builds a country dimension, a product dimension and a yearly fact table in Gold.",
     domain="agriculture",
+    refresh=Refresh("0 7 * * 1"),
     topics=(
         "harvest",
         "crop",

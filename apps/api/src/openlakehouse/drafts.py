@@ -354,7 +354,7 @@ def free_schedule_name(name: str) -> str:
 
 def check_schedule(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
     """A new cron schedule (ADR-0065), checked the way ``POST /schedules`` will."""
-    from . import actions
+    from . import actions, loadable
     from .db import session_scope
 
     pipeline = str(args.get("pipeline") or "")
@@ -363,8 +363,12 @@ def check_schedule(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
     params = args.get("params") if isinstance(args.get("params"), dict) else {}
     name, cron = _line(args.get("name"), 128), _line(args.get("cron"), 128)
     name = name or free_schedule_name(pipeline)  # models often leave it out, and people rarely say one
+    timezone = str(args.get("timezone") or "UTC")
     with session_scope() as db:
-        return actions.check_schedule(name, pipeline, cron, str(args.get("timezone") or "UTC"), params, db)
+        own = None if cron else loadable.refresh_plan(db, pipeline)
+        if own:  # nobody named a time, and the source knows when new data comes (ADR-0129)
+            cron, timezone, params = own["cron"], own["timezone"], {**own["params"], **params}
+        return actions.check_schedule(name, pipeline, cron, timezone, params, db)
 
 
 def check_question(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
