@@ -76,6 +76,8 @@ class Pipeline:
     # What people call the data it brings, such as "interest rate". When somebody asks for it before the first run, the
     # assistant says that this pipeline can load it (ADR-0124). Leave out words that many questions have, as "price".
     topics: tuple[str, ...] = ()
+    # Address of the terms that whoever loads the data agrees to. Such a source is never loaded along with others.
+    terms: str | None = None
 
     def resolve_params(self, given: dict[str, Any] | None) -> dict[str, Any]:
         given = {k: v for k, v in (given or {}).items() if k not in self.retired_params}

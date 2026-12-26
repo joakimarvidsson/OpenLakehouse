@@ -1,4 +1,4 @@
-"""Data that nobody has loaded yet, but a pipeline could (ADR-0124).
+"""Data that nobody has loaded yet, but a pipeline could (ADR-0124), and the list of all such data (ADR-0128).
 
 Somebody asks for the price of copper, and no table has it. "There is no such data" is true and of little use: the
 pipeline that loads it is installed and has never run. A pipeline names the topics it brings data on. When a question
@@ -10,7 +10,12 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from sqlalchemy import desc, select
+from sqlalchemy.orm import Session
+
+from . import dashboards
 from .config import PROD
+from .db import PipelineRun
 from .lakehouse.catalog import get_catalog
 from .pipelines.base import Pipeline
 from .pipelines.runner import runner
@@ -53,4 +58,42 @@ def fitting(question: str, limit: int = 2) -> list[dict[str, Any]]:
         tables = gold_tables(p)
         if tables and not any(_exists(t) for t in tables):
             out.append({"pipeline": p.name, "description": p.description, "would_build": tables})
+    return out
+
+
+def sources(db: Session) -> list[dict[str, Any]]:
+    """Every pipeline that brings real data, with what became of it: ``loaded``, ``loading``, ``failed`` or
+    ``not_loaded``. ``blocked`` says why a run with the defaults would be refused, such as a setting that is missing."""
+    boards = {t["pipeline"]: name for name, t in dashboards.TEMPLATES.items() if t.get("pipeline")}
+    out = []
+    for p in sorted((p for p in runner().pipelines.values() if p.topics), key=lambda p: p.title.lower()):
+        runs = select(PipelineRun).where(PipelineRun.pipeline == p.name, PipelineRun.environment == PROD)
+        last = db.scalar(runs.order_by(desc(PipelineRun.created_at)).limit(1))
+        good = runs.where(PipelineRun.status == "succeeded").order_by(desc(PipelineRun.finished_at)).limit(1)
+        loaded = db.scalar(good)
+        there = any(_exists(t) for t in gold_tables(p))
+        if last and last.status in ("queued", "running"):
+            state = "loading"
+        elif there:
+            state = "loaded"
+        else:
+            state = "failed" if last and last.status == "failed" else "not_loaded"
+        blocked = None
+        try:
+            p.resolve_params({})
+        except ValueError as e:
+            blocked = str(e)
+        out.append(
+            {
+                "pipeline": p.name,
+                "title": p.title.split(":")[0],
+                "description": p.description,
+                "state": state,
+                "blocked": blocked,
+                "terms": p.terms,
+                "run_id": last.id if last else None,
+                "loaded_at": loaded.finished_at if loaded and there else None,
+                "dashboard_template": boards.get(p.name),
+            }
+        )
     return out

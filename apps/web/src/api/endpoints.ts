@@ -29,6 +29,7 @@ import type {
   DashboardParam,
   DashboardResults,
   DashboardSummary,
+  DataSource,
   DashboardTemplate,
   DeletedAsset,
   WidgetIn,
@@ -352,6 +353,7 @@ export const api = {
   pipelines: () => request<Pipeline[]>("/pipelines"),
   startRun: (name: string, params: Record<string, unknown>, opts: StartRunOptions = {}) =>
     request<Run>(`/pipelines/${enc(name)}/runs`, { method: "POST", body: { params, ...opts } }),
+  dataSources: () => request<DataSource[]>("/pipelines/sources"),
   failingPipelines: () => request<FailingPipeline[]>("/pipelines/failing"),
   runs: (pipeline?: string, limit = 50) => request<Run[]>("/pipelines/runs", { query: { pipeline, limit } }),
   run: (id: string) => request<Run>(`/pipelines/runs/${enc(id)}`),

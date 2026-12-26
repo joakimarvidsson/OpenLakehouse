@@ -1,13 +1,14 @@
 from __future__ import annotations
 
-from datetime import timedelta
-from typing import Annotated, Any
+from datetime import datetime, timedelta
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session, selectinload
 
+from .. import loadable
 from ..db import PipelineRun, RunExplanation, RunLog, get_db, utcnow
 from ..pipelines.runner import runner
 from ..schemas import ExplanationOut, FailingPipeline, RunOut, run_out
@@ -45,6 +46,24 @@ def list_pipelines(p: Viewer, db: Annotated[Session, Depends(get_db)]) -> list[d
             }
         )
     return out
+
+
+class DataSource(BaseModel):
+    pipeline: str
+    title: str
+    description: str
+    state: Literal["loaded", "loading", "failed", "not_loaded"]
+    blocked: str | None = Field(description="Why a run with the defaults would be refused, such as a missing setting")
+    terms: str | None = Field(description="Address of the terms that whoever loads the data agrees to")
+    run_id: str | None = Field(description="The latest run")
+    loaded_at: datetime | None
+    dashboard_template: str | None
+
+
+@router.get("/sources", response_model=list[DataSource])
+def data_sources(p: Viewer, db: Annotated[Session, Depends(get_db)]) -> list[dict[str, Any]]:
+    """The real data that this installation can load, and what is loaded already (ADR-0128)."""
+    return loadable.sources(db)
 
 
 class RunIn(BaseModel):

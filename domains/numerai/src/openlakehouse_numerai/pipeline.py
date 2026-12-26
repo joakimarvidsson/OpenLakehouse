@@ -307,6 +307,7 @@ medallion = Pipeline(
     "batch_inference on gld_numerai.fct_tournament_features. Nothing is submitted.",
     domain="numerai",
     topics=("numerai", "tournament data"),
+    terms="https://numer.ai/terms",
     params=[
         Param("dates", "integer", 52, "How many of the newest dates to load, next to the live one"),
         Param("feature_set", "string", "small", "Which of Numerai's feature sets: small, medium or all"),

@@ -111,3 +111,55 @@ def test_both_searches_of_connected_apps_name_the_pipeline(control_db, installed
     monkeypatch.setattr(loadable, "_exists", down)  # a search still answers
     out = mcp.call_tool(viewer, {"name": "search_catalog", "arguments": {"query": "yield curve"}})
     assert out["structuredContent"] == {"hits": []}
+
+
+def test_the_list_of_real_data_says_what_became_of_each(control_db, installed, monkeypatch):  # ADR-0128
+    from datetime import UTC, datetime
+
+    from openlakehouse.config import get_settings
+    from openlakehouse.db import PipelineRun, session_scope
+
+    def ran(pipeline: str, status: str, environment: str = "prod") -> None:
+        at = datetime.now(UTC) if status in ("succeeded", "failed") else None
+        with session_scope() as db:
+            db.add(PipelineRun(pipeline=pipeline, status=status, environment=environment, triggered_by="t", params={}))
+            db.flush()
+            db.query(PipelineRun).filter_by(pipeline=pipeline, status=status).update({"finished_at": at})
+            db.commit()
+
+    def listed() -> dict[str, dict]:
+        with session_scope() as db:
+            return {x["pipeline"]: x for x in loadable.sources(db)}
+
+    monkeypatch.delenv("OLH_SEC_CONTACT", raising=False)
+    get_settings.cache_clear()
+    installed.add("gld_weather.dim_location")
+    ran("weather_medallion", "succeeded")
+    ran("yields_medallion", "failed")
+    ran("debt_medallion", "running")
+    ran("countries_medallion", "succeeded", "dev")  # not where people look
+    got = listed()
+    assert {n: x["state"] for n, x in got.items() if x["state"] != "not_loaded"} == {
+        "weather_medallion": "loaded",
+        "yields_medallion": "failed",
+        "debt_medallion": "loading",
+    }
+    assert got["weather_medallion"]["loaded_at"] and not got["yields_medallion"]["loaded_at"]
+    assert got["debt_medallion"]["title"] == "US national debt"
+    assert "OLH_SEC_CONTACT" in got["filings_medallion"]["blocked"]
+    assert [n for n, x in got.items() if x["blocked"]] == ["filings_medallion"]
+    assert [n for n, x in got.items() if x["terms"]] == ["numerai_medallion"]
+    monkeypatch.setenv("OLH_SEC_CONTACT", "Example Ltd data@example.com")
+    get_settings.cache_clear()
+    assert not listed()["filings_medallion"]["blocked"]
+    get_settings.cache_clear()
+
+
+def test_every_ready_made_dashboard_names_the_pipeline_that_fills_it(installed):
+    from openlakehouse import dashboards
+
+    known = loadable.runner().pipelines
+    assert {t["pipeline"] for t in dashboards.TEMPLATES.values()} == {
+        n for n, p in known.items() if p.topics and n != "numerai_medallion"
+    }
+    assert all(t["pipeline"] in t["description"] for t in dashboards.TEMPLATES.values())

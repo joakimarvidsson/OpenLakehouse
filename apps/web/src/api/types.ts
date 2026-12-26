@@ -49,6 +49,18 @@ export interface RunStep {
 }
 
 /** A pipeline whose latest finished run failed (ADR-0072). */
+export interface DataSource {
+  pipeline: string;
+  title: string;
+  description: string;
+  state: "loaded" | "loading" | "failed" | "not_loaded";
+  blocked: string | null;
+  terms: string | null;
+  run_id: string | null;
+  loaded_at: string | null;
+  dashboard_template: string | null;
+}
+
 export interface FailingPipeline {
   pipeline: string;
   environment: string;

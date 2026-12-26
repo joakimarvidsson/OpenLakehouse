@@ -41,3 +41,10 @@ def test_the_ready_made_dashboard_shows_it(users, debt, suffix):
 def test_wrong_parameters_are_refused_before_a_run(users):
     wrong = {"params": {"from_year": 1900}}
     assert users["engineer"].post("/pipelines/debt_medallion/runs", json=wrong).status_code == 422
+
+
+def test_the_list_of_real_data_knows_that_it_is_loaded(users, debt):  # ADR-0128
+    sources = {s["pipeline"]: s for s in users["viewer"].ok("GET", "/pipelines/sources")}
+    got = sources["debt_medallion"]
+    assert (got["state"], got["dashboard_template"], got["blocked"]) == ("loaded", "national-debt", None)
+    assert got["loaded_at"] and sources["numerai_medallion"]["terms"] == "https://numer.ai/terms"
