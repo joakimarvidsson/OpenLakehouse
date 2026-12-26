@@ -370,6 +370,16 @@ SAYS_ALERT = re.compile(
     r"(tell|inform|ping|let) (me|us)( know)? (when|whenever|if|once|as soon))\b",
     re.I,
 )
+# "Tell me when visits fall" can be read as a question about the past. A small model that takes it so shows the numbers
+# and forgets the alert, so it is asked once which of the two it was.
+TELL_ME = re.compile(
+    r"\b(tell|inform|ping|let|notify|alert|warn) (me|us)( know)? (when|whenever|if|once|as soon)\b", re.I
+)
+ALERT_NOW = (
+    "If I asked to be told when this happens from now on, call propose_metric_alert now, with what I said about the "
+    "limit. If I asked about the past, repeat your answer."
+)
+ALERT_ARGS = {"op", "threshold", "measure", "cron"}
 PROPOSE_ALERT = {
     "type": "function",
     "function": {
@@ -1017,7 +1027,10 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn, question: s
     try:
         res = mcp.call_tool(p, {"name": name, "arguments": args})
     except LookupError as e:
-        return f"Error: {e}", False
+        limit = name == "query_metric" and ALERT_ARGS & set(args) and SAYS_ALERT.search(question)
+        return f"Error: {e}" + (
+            "\nA limit belongs to an alert: call propose_metric_alert with it." if limit else ""
+        ), False
     if not res["isError"] and name in ROW_TOOLS:
         turn.rows_seen = True
     text = res["content"][0]["text"]
@@ -1114,6 +1127,8 @@ def run(
     turn = Turn()
     question = next((m["content"] for m in reversed(history) if m["role"] == "user"), "")
     challenged = offered = claimed = False
+    # Asked once at most, and not when an alert was tried: then the model knows what it was about.
+    alert = "propose_metric_alert" in offered_tools and bool(TELL_ME.search(question))
     empty = 0  # replies without text or a tool call
     sources = [_today().isoformat(), *(m["content"] for m in history)]
     for step in range(s.assistant_agent_max_steps + 1):
@@ -1145,6 +1160,12 @@ def run(
                 messages.append(
                     {"role": "user", "content": NOTHING_DONE if unattended else _insist(p, question, NOTHING_DONE)}
                 )
+                continue
+            tried = any(x["tool"] == "propose_metric_alert" for x in turn.steps)
+            if alert and not (tried or turn.proposals or last or empty > 1):
+                alert = False
+                messages.append({"role": "assistant", "content": text})
+                messages.append({"role": "user", "content": ALERT_NOW})
                 continue
             may_propose = any(t["function"]["name"].startswith("propose_") for t in tools)
             # A note about what the user wants is not what they asked for, unless they asked to have it noted.
