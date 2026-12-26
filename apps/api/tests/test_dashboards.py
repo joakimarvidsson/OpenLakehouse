@@ -302,6 +302,7 @@ def test_template_is_created_on_demand(client):
         "storms-and-earthquakes",
         "us-counties",
         "emissions",
+        "currencies",
         "farm-goods",
         "food-and-prices",
         "commodities-overview",

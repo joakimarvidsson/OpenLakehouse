@@ -179,6 +179,8 @@ Domain plugins (`domains/*`) register pipelines via the `openlakehouse.pipelines
   `fct_storm_month`, `fct_severe_storm`, `fct_earthquake`, `fct_twelve_months`). `dim_place` joins `gld_countries.dim_country` and `gld_us_banks.dim_state`.
 - `domains/counties` (ADR-0162): people, income, output and house prices of every US county and state by year (`brz_us_counties` → `slv_us_counties` → `gld_us_counties.dim_county`,
   `fct_county_year`, `fct_state_year`). `gld_hazards.dim_place` joins `dim_county`.
+- `domains/centralbanks` also has `currencies_medallion` (ADR-0164): what every currency is worth in dollars and against all trading partners (`brz_currencies` → `slv_currencies` →
+  `gld_currencies.dim_currency`, `dim_country`, `fct_currency_month`, `fct_country_month`).
 - `domains/emissions` (ADR-0163): CO2 and greenhouse gases of every country since 1750 (`brz_emissions` → `slv_emissions` → `gld_emissions.dim_area`, `fct_area_year`). `dim_area` joins
   `gld_countries.dim_country`.
 - `domains/yields` (ADR-0123, ADR-0126): daily interest rates of government bonds from the US Treasury and the ECB (`brz_yields` → `slv_yields` → `gld_yields.dim_maturity`,

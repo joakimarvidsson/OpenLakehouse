@@ -495,6 +495,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: what the currencies of the world are worth",
+        "implemented",
+        "M9",
+        "currencies_medallion: 147 currencies in dollars by month, effective exchange rates of 63 countries also after "
+        "inflation, gld_currencies.dim_currency and dim_country, dashboard template (ADR-0164)",
+    ),
+    _c(
+        "domains",
         "Real data: farm goods by country from the USDA",
         "implemented",
         "M9",

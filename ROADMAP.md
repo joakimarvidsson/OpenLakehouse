@@ -169,6 +169,7 @@ Done (ADR-0160): what is new in the data, the most unusual first. Tests: `apps/a
 Done (ADR-0161): storms and their damage in the USA by county, and earthquakes worldwide. Tests: `domains/hazards/tests`, e2e `test_54`, weekly `live-data.yml`.
 Done (ADR-0162): people, income, output and house prices of US counties. Tests: `domains/counties/tests`, e2e `test_55`, weekly `live-data.yml`.
 Done (ADR-0163): CO2 and greenhouse gases of every country since 1750. Tests: `domains/emissions/tests`, e2e `test_56`, weekly `live-data.yml`.
+Done (ADR-0164): what the currencies of the world are worth. Tests: `domains/centralbanks/tests/test_currencies.py`, e2e `test_57`, weekly `live-data.yml`.
 Done (ADR-0157): the assistant notices figures of a whole year that are added up over months. Tests: `apps/api/tests/test_asked.py`.
 Done (ADR-0152): open interest of every coin on Hyperliquid by day, and its funding rate at Binance and Bybit. Tests: `domains/crypto/tests/test_crypto.py`, `tests/e2e/test_34_crypto.py`.
 Done (ADR-0150): the budget and the cash of the US government. Tests: `domains/debt/tests/test_budget.py`, e2e `test_48`, weekly `live-data.yml`.

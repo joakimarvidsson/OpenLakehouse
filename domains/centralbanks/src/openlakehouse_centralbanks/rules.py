@@ -53,3 +53,35 @@ QUARTER_CONTRACT = pa.DataFrameSchema(
     },
     unique=["country_code", "quarter_end"],
 )
+MONEY_CONTRACT = pa.DataFrameSchema(
+    {
+        "item": pa.Column(
+            str,
+            pa.Check.isin(
+                ["per_usd", "per_usd_end", "per_usd_year", "per_usd_year_end", "effective_index", "real_index"]
+            ),
+            nullable=False,
+        ),
+        "country_code": _COUNTRY,
+        "value": pa.Column(float, pa.Check.gt(0), nullable=False),
+    },
+    unique=["item", "country_code", "period_start"],
+)
+CURRENCY_CONTRACT = pa.DataFrameSchema(
+    {
+        "currency_code": pa.Column(str, pa.Check.str_matches(r"^[A-Z]{3}$"), nullable=False, unique=True),
+        "country_code": _COUNTRY,
+    }
+)
+CURRENCY_MONTH_CONTRACT = pa.DataFrameSchema(
+    {
+        "currency_code": pa.Column(str, nullable=False),
+        "per_usd": pa.Column(float, pa.Check.gt(0), nullable=True),
+        "change_1y_pct": pa.Column(float, pa.Check.ge(-100), nullable=True),
+    },
+    unique=["currency_code", "month"],
+)
+COUNTRY_MONEY_CONTRACT = pa.DataFrameSchema(
+    {"country_code": _COUNTRY, "real_index": pa.Column(float, pa.Check.gt(0), nullable=True)},
+    unique=["country_code", "month"],
+)

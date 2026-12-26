@@ -533,6 +533,17 @@ _COUNTIES_PEOPLE = (
     "JOIN lakehouse.gld_us_counties.dim_county d USING (county_code) "
     f"WHERE y.year = {_YEAR_OF_PEOPLE} AND y.moved_within_usa IS NOT NULL"
 )
+_MONEY_USA = (
+    "FROM lakehouse.gld_currencies.fct_country_month WHERE country_code = 'USA' "
+    "AND effective_index IS NOT NULL ORDER BY month DESC LIMIT 1"
+)
+# Some countries report late. The month before the newest one has nearly all currencies.
+_MONEY_NOW = (
+    "FROM lakehouse.gld_currencies.fct_currency_month r JOIN lakehouse.gld_currencies.dim_currency d "
+    "USING (currency_code) JOIN lakehouse.gld_currencies.dim_country c USING (currency_code) "
+    "WHERE NOT c.is_group AND r.month = (SELECT max(month) - INTERVAL 1 MONTH "
+    "FROM lakehouse.gld_currencies.fct_currency_month)"
+)
 _EMISSIONS_YEAR = (
     "(SELECT max(year) FROM lakehouse.gld_emissions.fct_area_year WHERE area_code = 'WORLD' AND co2_tonnes IS NOT NULL)"
 )
@@ -2299,6 +2310,79 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 f"{_EMISSIONS_COUNTRIES} AND y.year = {_EMISSIONS_YEAR_OF_GASES} "
                 "AND y.consumption_tonnes IS NOT NULL ORDER BY 2 DESC LIMIT 10",
                 "chart": {"type": "bar", "x": "area_name", "y": ["million_tonnes"]},
+                "position": {"x": 6, "y": 16, "w": 6, "h": 6},
+            },
+        ],
+    },
+    "currencies": {
+        "title": "Currencies of the world",
+        "pipeline": "currencies_medallion",
+        "description": "Which currencies gained and lost, and which are cheap or expensive. Source: Bank for "
+        "International Settlements (needs the currencies_medallion pipeline).",
+        "parameters": [],
+        "widgets": [
+            {
+                "title": "US dollar, 2020 = 100",
+                "sql": f"SELECT round(effective_index, 1) AS index_2020 {_MONEY_USA}",
+                "chart": {"type": "kpi", "y": ["index_2020"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "US dollar in a year (%)",
+                "sql": f"SELECT round(effective_change_1y_pct, 1) AS percent {_MONEY_USA}",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Currencies that lost",
+                "sql": f"SELECT count(*) FILTER (r.change_1y_pct < 0) AS in_a_year {_MONEY_NOW}",
+                "chart": {"type": "kpi", "y": ["in_a_year"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Newest month",
+                "sql": f"SELECT strftime(month_end, '%b %Y') AS until {_MONEY_USA}",
+                "chart": {"type": "kpi", "y": ["month"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Gained or lost against the US dollar in a year (%)",
+                "sql": "SELECT c.country_code, r.change_1y_pct AS percent "
+                f"{_MONEY_NOW} AND r.change_1y_pct IS NOT NULL ORDER BY 2",
+                "chart": {"type": "map", "x": "country_code", "y": ["percent"]},
+                "position": {"x": 0, "y": 2, "w": 12, "h": 8},
+            },
+            {
+                "title": "Lost the most in a year (%)",
+                "sql": "SELECT DISTINCT d.currency_name AS currency, r.change_1y_pct AS percent "
+                f"{_MONEY_NOW} AND r.change_1y_pct IS NOT NULL ORDER BY 2 LIMIT 12",
+                "chart": {"type": "bar", "x": "currency", "y": ["percent"]},
+                "position": {"x": 0, "y": 10, "w": 6, "h": 6},
+            },
+            {
+                "title": "Gained the most in a year (%)",
+                "sql": "SELECT DISTINCT d.currency_name AS currency, r.change_1y_pct AS percent "
+                f"{_MONEY_NOW} AND r.change_1y_pct IS NOT NULL ORDER BY 2 DESC LIMIT 12",
+                "chart": {"type": "bar", "x": "currency", "y": ["percent"]},
+                "position": {"x": 6, "y": 10, "w": 6, "h": 6},
+            },
+            {
+                "title": "Expensive or cheap after inflation (2020 = 100)",
+                "sql": "SELECT m.month, d.country_name, m.real_index "
+                "FROM lakehouse.gld_currencies.fct_country_month m "
+                "JOIN lakehouse.gld_currencies.dim_country d USING (country_code) "
+                "WHERE m.country_code IN ('USA', 'EMU', 'JPN', 'CHN', 'GBR') ORDER BY 1, 2",
+                "chart": {"type": "line", "x": "month", "y": ["real_index"], "series": "country_name"},
+                "position": {"x": 0, "y": 16, "w": 6, "h": 6},
+            },
+            {
+                "title": "Compared with their own ten years, after inflation (%)",
+                "sql": "SELECT d.country_name, m.real_vs_10y_pct AS percent "
+                "FROM lakehouse.gld_currencies.fct_country_month m "
+                "JOIN lakehouse.gld_currencies.dim_country d USING (country_code) "
+                "WHERE m.month = (SELECT max(month) FROM lakehouse.gld_currencies.fct_country_month "
+                "WHERE real_vs_10y_pct IS NOT NULL) AND m.real_vs_10y_pct IS NOT NULL ORDER BY 2 DESC",
+                "chart": {"type": "table"},
                 "position": {"x": 6, "y": 16, "w": 6, "h": 6},
             },
         ],

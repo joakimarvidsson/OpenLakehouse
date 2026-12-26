@@ -11,6 +11,7 @@ import hashlib
 import io
 import zipfile
 import zlib
+from collections.abc import Iterator, Mapping
 from typing import NamedTuple
 
 import httpx
@@ -50,12 +51,9 @@ class Edition(NamedTuple):
     notes: pa.Table  # one row for each country, only of the policy rates
 
 
-def read(body: bytes, name: str) -> tuple[pa.Table, pa.Table]:
-    """The rows as delivered, as text. Read in parts, because the file unpacks to a hundred times its size."""
-    what = f"the file {name} of the BIS"
-    own = PRICE_KIND if name == "house_prices" else {}
-    wanted = COLUMNS | own | (NOTES if name == "policy_rates" else {})
-    parts, notes = [], {}
+def batches(body: bytes, what: str, wanted: Mapping[str, str]) -> Iterator[pa.Table]:
+    """The rows of a file of the BIS as text, in parts, because it unpacks to a hundred times its size. ``wanted`` has
+    our name of each column and that of the BIS."""
     try:
         with zipfile.ZipFile(io.BytesIO(body)) as z:
             (member,) = [i for i in z.infolist() if i.filename.endswith(".csv")]
@@ -74,15 +72,23 @@ def read(body: bytes, name: str) -> tuple[pa.Table, pa.Table]:
                     ),
                 )
                 for batch in reader:
-                    rows = pa.Table.from_batches([batch]).rename_columns(list(wanted))
-                    for area in pc.unique(rows["area"]).to_pylist() if name == "policy_rates" else []:
-                        first = rows.slice(pc.index(rows["area"], area).as_py(), 1).to_pylist()[0]
-                        notes[area] = {"area": area} | {k: first[k] for k in NOTES}
-                    parts.append(rows.select([*COLUMNS, *own]))
+                    yield pa.Table.from_batches([batch]).rename_columns(list(wanted))
     except (zipfile.BadZipFile, zlib.error, ValueError) as e:  # Arrow's errors are ValueErrors, and so is no CSV inside
         raise SourceError(f"{what} cannot be read: {str(e)[:300]}") from e
     except pa.ArrowKeyError as e:
         raise SourceError(f"{what} has another format: {str(e)[:300]}") from e
+
+
+def read(body: bytes, name: str) -> tuple[pa.Table, pa.Table]:
+    """The rows as delivered, as text, and the notes on each country."""
+    own = PRICE_KIND if name == "house_prices" else {}
+    wanted = COLUMNS | own | (NOTES if name == "policy_rates" else {})
+    parts, notes = [], {}
+    for rows in batches(body, f"the file {name} of the BIS", wanted):
+        for area in pc.unique(rows["area"]).to_pylist() if name == "policy_rates" else []:
+            first = rows.slice(pc.index(rows["area"], area).as_py(), 1).to_pylist()[0]
+            notes[area] = {"area": area} | {k: first[k] for k in NOTES}
+        parts.append(rows.select([*COLUMNS, *own]))
     schema = pa.schema([(c, pa.string()) for c in ("area", *NOTES)])
     empty = pa.schema([(c, pa.string()) for c in (*COLUMNS, *own)]).empty_table()
     return pa.concat_tables([empty, *parts]), pa.Table.from_pylist(list(notes.values()), schema)
@@ -93,4 +99,4 @@ def fetch(http: httpx.Client, url: str, name: str, wait_s: float = 1.0) -> Editi
     return Edition(hashlib.sha256(body).hexdigest(), *read(body, name))
 
 
-__all__ = ["COLUMNS", "FILES", "NOTES", "PRICE_KIND", "SourceError", "client", "fetch", "read"]
+__all__ = ["COLUMNS", "FILES", "NOTES", "PRICE_KIND", "SourceError", "batches", "client", "fetch", "read"]
