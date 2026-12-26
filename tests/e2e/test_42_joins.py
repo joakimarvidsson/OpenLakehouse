@@ -63,6 +63,7 @@ def test_every_join_finds_its_rows(users, loaded):
         ("gld_europe.dim_country", "gld_countries.dim_country"),
         ("gld_electricity.dim_country", "gld_countries.dim_country"),
         ("gld_central_banks.dim_country", "gld_countries.dim_country"),
+        ("gld_central_banks.fct_country_quarter", "gld_central_banks.dim_country"),
         ("gld_us_banks.fct_bank_quarter", "gld_us_banks.dim_bank"),
         ("gld_us_banks.dim_bank", "gld_us_banks.dim_state"),
         ("gld_house_prices.fct_place_quarter", "gld_house_prices.dim_place"),

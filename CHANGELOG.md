@@ -9,6 +9,11 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Added
+- **House prices of 57 countries** (ADR-0144). The pipeline **Central banks** also loads house prices by quarter, as they are and after inflation, from the Bank for International
+  Settlements. Gold has them in `gld_central_banks.fct_country_quarter`, next to policy rates and inflation, and the dashboard **Central banks** shows them on a map. An
+  installation with this pipeline gets them with its next run.
+
 ## [1.26.0] - 2026-12-26
 
 ### Added

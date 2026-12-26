@@ -388,7 +388,7 @@ CAPABILITIES: list[dict[str, Any]] = [
         "M9",
         "central_banks_medallion: rates of 49 central banks by day and inflation of 63 countries by month from the "
         "Bank for International Settlements, gld_central_banks.dim_country, fct_rate_change and fct_country_month, "
-        "dashboard template (ADR-0137)",
+        "house prices of 57 countries in fct_country_quarter (ADR-0144), dashboard template (ADR-0137)",
     ),
     _c(
         "domains",

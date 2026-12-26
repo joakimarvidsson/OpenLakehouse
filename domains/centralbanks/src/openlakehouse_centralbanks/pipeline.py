@@ -1,9 +1,9 @@
-"""Central banks medallion pipeline: policy rates and inflation of the Bank for International Settlements (BIS) → Bronze
-→ Silver → Gold (ADR-0137).
+"""Central banks medallion pipeline: policy rates, inflation and house prices of the Bank for International Settlements
+(BIS) → Bronze → Silver → Gold (ADR-0137, ADR-0144).
 
 Tables (all Iceberg, catalog-managed by Polaris):
 
-* ``brz_central_banks.statistics_raw``  both files as delivered, as text, one set for each edition of a file
+* ``brz_central_banks.statistics_raw``  the files as delivered, as text, one set for each edition of a file
 * ``brz_central_banks.notes_raw``       what the BIS writes about the rate of each country
 * ``slv_central_banks.observations``    one checked value for each figure, country and day or month
 * ``slv_central_banks.areas``           countries, as the newest editions describe them
@@ -11,6 +11,7 @@ Tables (all Iceberg, catalog-managed by Polaris):
 * ``gld_central_banks.dim_country``     location dimension: name, central bank, euro since, what its rate is
 * ``gld_central_banks.fct_rate_change`` one row for each time that a rate changed: raise or cut, and by how much
 * ``gld_central_banks.fct_country_month`` policy rate, inflation and the difference, for each country and month
+* ``gld_central_banks.fct_country_quarter`` house prices of each country and quarter, also after inflation
 """
 
 from __future__ import annotations
@@ -37,8 +38,8 @@ from pyiceberg.types import (
 
 from . import source
 from .countries import EURO_AREA, EURO_SINCE, ISO3
-from .rules import CHANGE_CONTRACT, MONTH_CONTRACT, SILVER_CONTRACT
-from .transforms import AREAS_SQL, CHANGE_SQL, CHECKS_SQL, DIM_COUNTRY_SQL, MONTH_SQL, SILVER_SQL
+from .rules import CHANGE_CONTRACT, MONTH_CONTRACT, QUARTER_CONTRACT, SILVER_CONTRACT
+from .transforms import AREAS_SQL, CHANGE_SQL, CHECKS_SQL, DIM_COUNTRY_SQL, MONTH_SQL, QUARTER_SQL, SILVER_SQL
 
 BRONZE = "brz_central_banks.statistics_raw"
 NOTES = "brz_central_banks.notes_raw"
@@ -48,6 +49,7 @@ REJECTS = "slv_central_banks.rejects"
 DIM_COUNTRY = "gld_central_banks.dim_country"
 CHANGE = "gld_central_banks.fct_rate_change"
 MONTH = "gld_central_banks.fct_country_month"
+QUARTER = "gld_central_banks.fct_country_quarter"
 SOURCE = "https://data.bis.org/topics/CBPOL"
 CREDIT = "Source: Bank for International Settlements, data.bis.org"
 
@@ -73,8 +75,8 @@ def _schema(columns: list[Column], key: int = 0) -> Schema:
 
 BRONZE_SCHEMA = _schema(
     [
-        ("dataset", StringType(), "policy_rates or consumer_prices"),
-        *((c, StringType(), "As delivered") for c in source.COLUMNS),
+        ("dataset", StringType(), "policy_rates, consumer_prices or house_prices"),
+        *((c, StringType(), "As delivered") for c in (*source.COLUMNS, *source.PRICE_KIND)),
         ("edition", StringType(), "Digest of the file"),
         *_META,
     ]
@@ -88,10 +90,10 @@ NOTES_SCHEMA = _schema(
 )
 SILVER_SCHEMA = _schema(
     [
-        ("item", StringType(), "policy_rate_day, policy_rate_month, price_index or inflation: never mix them"),
+        ("item", StringType(), "What the value is, such as policy_rate_day, inflation or house_index: never mix them"),
         _CODE,
-        ("period_start", DateType(), "The day, or the first day of the month"),
-        ("value", DoubleType(), "Percent per year, or an index with 2010 = 100 for price_index"),
+        ("period_start", DateType(), "The day, or the first day of the month or quarter"),
+        ("value", DoubleType(), "Percent per year, or an index with 2010 = 100 for price_index and house_index"),
         *_META,
     ],
     key=3,
@@ -100,7 +102,7 @@ _ABOUT: list[Column] = [
     _CODE,
     ("country_name", StringType(), "Name in English"),
     ("iso2", StringType(), "Code of two letters, as the BIS writes it. XM is the euro area"),
-    ("is_group", BooleanType(), "The euro area, not a country"),
+    ("is_group", BooleanType(), "The euro area or the world, not a country"),
 ]
 _BANK: list[Column] = [
     ("central_bank", StringType(), "Who publishes the rate"),
@@ -109,7 +111,7 @@ _BANK: list[Column] = [
 AREAS_SCHEMA = _schema([*_ABOUT, *_BANK, *_META], key=1)
 REJECTS_SCHEMA = _schema(
     [
-        ("dataset", StringType(), "policy_rates or consumer_prices"),
+        ("dataset", StringType(), "policy_rates, consumer_prices or house_prices"),
         ("area", StringType(), "Country as delivered"),
         ("period", StringType(), "Period as delivered"),
         ("value", StringType(), "Value as delivered"),
@@ -135,6 +137,8 @@ GOLD: dict[str, tuple[Schema, str]] = {
                 ("last_rate_day", DateType(), "Last day with a rate of its own"),
                 ("first_inflation_month", DateType(), "First month with inflation"),
                 ("last_inflation_month", DateType(), "Last month with inflation"),
+                ("first_house_quarter", DateType(), "Last day of the first quarter with house prices"),
+                ("last_house_quarter", DateType(), "Last day of the newest quarter with house prices"),
             ],
             key=1,
         ),
@@ -172,6 +176,22 @@ GOLD: dict[str, tuple[Schema, str]] = {
         ),
         f"Policy rate and inflation of each country and month. Inflation comes later than the rate. {_JOIN}. {CREDIT}; "
         "real rates and changes are calculated here",
+    ),
+    QUARTER: (
+        _schema(
+            [
+                _CODE,
+                ("quarter_end", DateType(), "Last day of the quarter"),
+                ("price_index_2010", DoubleType(), "House prices, 2010 = 100. No money, so do not compare levels"),
+                ("change_1y_pct", DoubleType(), "House prices compared with a year before, %"),
+                ("real_price_index_2010", DoubleType(), "House prices after inflation, 2010 = 100"),
+                ("real_change_1y_pct", DoubleType(), "House prices after inflation compared with a year before, %"),
+                ("real_below_peak_pct", DoubleType(), "After inflation, compared with the highest quarter so far, %"),
+            ],
+            key=2,
+        ),
+        f"House prices of 57 countries, the euro area and the world by quarter, some since 1970. {_JOIN}. {CREDIT}; "
+        "the distance to the highest quarter is calculated here",
     ),
 }
 
@@ -215,7 +235,7 @@ def ingest(ctx: StepContext, transport: Any = None, wait_s: float = 1.0) -> Step
 
     if notes is not None:  # before the rows, so that a run that stops in between is done again
         about.overwrite(conform(stamped(notes), about), snapshot_properties={"olh.run_id": ctx.run_id})
-    data = pa.concat_tables(new.values())
+    data = pa.concat_tables(new.values(), promote_options="default")  # only house prices have price_kind
     tbl.append(conform(stamped(data), tbl), snapshot_properties={"olh.run_id": ctx.run_id})
     ctx.lineage([SOURCE], [BRONZE, NOTES])
     return StepOutcome(rows_in=data.num_rows, rows_out=data.num_rows, message=f"{data.num_rows} rows: {', '.join(new)}")
@@ -238,13 +258,13 @@ def refine(ctx: StepContext) -> StepOutcome:
     )
     con = _connect()
     con.register("notes", ctx.sql(f"SELECT * FROM {_t(NOTES)}"))
-    # Prices of each year follow from those of the months.
+    # Prices of each year follow from those of the months. 4T and 5R are groups of countries without a code.
     newest = f"SELECT dataset, max(_ingested_at) FROM {_t(BRONZE)} GROUP BY 1"  # noqa: S608
     con.register(
         "batch",
         ctx.sql(
             f"SELECT * FROM {_t(BRONZE)} WHERE (dataset, _ingested_at) IN ({newest}) "  # noqa: S608
-            "AND frequency NOT LIKE 'A:%'"
+            "AND frequency NOT LIKE 'A:%' AND left(area, 2) NOT IN ('4T', '5R')"
         ),
     )
     con.execute(f"CREATE TABLE sorted AS {SILVER_SQL}")
@@ -286,9 +306,10 @@ def build_gold(ctx: StepContext) -> StepOutcome:
         DIM_COUNTRY: con.sql(f"{DIM_COUNTRY_SQL} ORDER BY country_code").to_arrow_table(),
         CHANGE: con.sql(f"{CHANGE_SQL} ORDER BY 1, 2").to_arrow_table(),
         MONTH: con.sql(f"{MONTH_SQL} ORDER BY 1, 2").to_arrow_table(),
+        QUARTER: con.sql(f"{QUARTER_SQL} ORDER BY 1, 2").to_arrow_table(),
     }
     values, countries = con.execute("SELECT count(*), count(DISTINCT country_code) FROM observations").fetchall()[0]
-    months, rates_off, prices, prices_off = con.execute(CHECKS_SQL).fetchall()[0]
+    ((months, rates_off, prices, prices_off, houses, houses_off),) = con.execute(CHECKS_SQL).fetchall()
     checks = [
         ctx.quality(
             DIM_COUNTRY, "every country is there", built[DIM_COUNTRY].num_rows == countries, built[DIM_COUNTRY].num_rows
@@ -307,11 +328,19 @@ def build_gold(ctx: StepContext) -> StepOutcome:
             f"{prices_off} of {prices} differ",
             "at most 1%",
         ),
+        ctx.quality(
+            QUARTER,
+            "the change of house prices is that of their index",
+            houses > 0 and houses_off <= 0.01 * houses,
+            f"{houses_off} of {houses} differ",
+            "at most 1%",
+        ),
     ]
     if not all(checks):
         raise DataQualityError("the rates, the prices and the BIS's own figures do not fit together")
     validate(ctx, CHANGE, CHANGE_CONTRACT, built[CHANGE])
     validate(ctx, MONTH, MONTH_CONTRACT, built[MONTH])
+    validate(ctx, QUARTER, QUARTER_CONTRACT, built[QUARTER])
     # Only after every check: a run that fails leaves Gold as it was. The dimension goes first, so that no fact is
     # without its country in between.
     for ident, data in built.items():
@@ -321,24 +350,26 @@ def build_gold(ctx: StepContext) -> StepOutcome:
     ctx.lineage([SILVER, AREAS], list(built))
     return StepOutcome(
         rows_in=values,
-        rows_out=built[CHANGE].num_rows + built[MONTH].num_rows,
+        rows_out=sum(built[t].num_rows for t in (CHANGE, MONTH, QUARTER)),
         snapshot_id=ctx.catalog.load_table(MONTH).current_snapshot().snapshot_id,
-        message=f"{countries} countries, {built[CHANGE].num_rows} changes of a rate, {built[MONTH].num_rows} months",
+        message=f"{countries} countries, {built[CHANGE].num_rows} changes of a rate, {built[MONTH].num_rows} months, "
+        f"{built[QUARTER].num_rows} quarters of house prices",
     )
 
 
 pipeline = Pipeline(
     name="central_banks_medallion",
     title="Central banks: Bronze → Silver → Gold",
-    description="Loads the policy rates of 49 central banks, by day, and the inflation of 63 countries, by month, from "
-    "the Bank for International Settlements, and builds a location dimension of countries, every raise and cut of a "
-    "rate, and rate, inflation and real rate by month in Gold.",
+    description="Loads the policy rates of 49 central banks, by day, the inflation of 63 countries, by month, and "
+    "the house prices of 57, by quarter, from the Bank for International Settlements, and builds a location dimension "
+    "of countries, every raise and cut of a rate, rate and inflation by month, and house prices in Gold.",
     domain="centralbanks",
     example="Which central banks raised their interest rate this year?",
     refresh=Refresh("20 8 * * 3"),
     joins=(
         Join(CHANGE, DIM_COUNTRY, "country_code"),
         Join(MONTH, DIM_COUNTRY, "country_code"),
+        Join(QUARTER, DIM_COUNTRY, "country_code"),
         Join(DIM_COUNTRY, "gld_countries.dim_country", "country_code"),
     ),
     topics=(
@@ -354,16 +385,20 @@ pipeline = Pipeline(
         "bank of england",
         "bank of japan",
         "riksbank",
+        "house prices by country",
+        "house prices of countries",
+        "house prices in europe",
+        "house prices in the world",
     ),
     steps=[
-        Step("ingest", "Download both files and append new editions", ingest, [SOURCE], [BRONZE, NOTES]),
+        Step("ingest", "Download the files and append new editions", ingest, [SOURCE], [BRONZE, NOTES]),
         Step("refine", "Check each value, set bad ones aside", refine, [BRONZE, NOTES], [SILVER, AREAS, REJECTS]),
         Step(
             "build_gold",
-            "Build the countries, the changes and the months",
+            "Build the countries, the changes, the months and the quarters",
             build_gold,
             [SILVER, AREAS],
-            [DIM_COUNTRY, CHANGE, MONTH],
+            [DIM_COUNTRY, CHANGE, MONTH, QUARTER],
         ),
     ],
 )

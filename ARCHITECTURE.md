@@ -158,7 +158,7 @@ Domain plugins (`domains/*`) register pipelines via the `openlakehouse.pipelines
 - `domains/electricity` (ADR-0135): electricity of every country by source from Ember (`brz_electricity` → `slv_electricity` → `gld_electricity.dim_country`,
   `gld_electricity.dim_source`, `gld_electricity.fct_source_year`, `fct_source_month`, `fct_country_year` and `fct_country_month`).
 - `domains/centralbanks` (ADR-0137): policy rates and inflation from the Bank for International Settlements (`brz_central_banks` → `slv_central_banks` →
-  `gld_central_banks.dim_country`, `gld_central_banks.fct_rate_change` and `fct_country_month`).
+  `gld_central_banks.dim_country`, `gld_central_banks.fct_rate_change`, `fct_country_month` and, with house prices (ADR-0144), `fct_country_quarter`).
 - `domains/banks` (ADR-0140): banks of the United States and their failures from the FDIC (`brz_us_banks` → `slv_us_banks` → `gld_us_banks.dim_bank`, `dim_state`,
   `gld_us_banks.fct_bank_quarter` and `fct_bank_failure`).
 - `domains/housing` (ADR-0143): house prices of US states and cities from the FHFA (`brz_house_prices` → `slv_house_prices` → `gld_house_prices.dim_place`,

@@ -24,4 +24,8 @@ def test_every_central_bank_from_the_bis(tmp_path):
     today = dt.date.today()
     assert countries > 60 and with_rate > 50
     assert today - day < dt.timedelta(days=30) and today - month < dt.timedelta(days=100)
+    ((houses, quarter),) = ctx.rows(
+        f"SELECT count(DISTINCT country_code), max(quarter_end) FROM {GOLD}.fct_country_quarter"
+    )
+    assert houses > 55 and today - quarter < dt.timedelta(days=200)
     assert ctx.rows("SELECT count(*) FROM lakehouse.slv_central_banks.rejects") == [(0,)]

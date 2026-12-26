@@ -6,6 +6,7 @@ from __future__ import annotations
 import datetime as dt
 
 EURO_AREA = "EMU"  # the code of the World Bank
+WORLD = "WLD"  # the same
 # fmt: off
 ISO3 = {
     "AE": "ARE", "AR": "ARG", "AT": "AUT", "AU": "AUS", "BE": "BEL", "BG": "BGR", "BR": "BRA", "CA": "CAN", "CH": "CHE",
@@ -15,7 +16,7 @@ ISO3 = {
     "LU": "LUX", "LV": "LVA", "MA": "MAR", "MK": "MKD", "MT": "MLT", "MX": "MEX", "MY": "MYS", "NL": "NLD", "NO": "NOR",
     "NZ": "NZL", "PE": "PER", "PH": "PHL", "PL": "POL", "PT": "PRT", "RO": "ROU", "RS": "SRB", "RU": "RUS", "SA": "SAU",
     "SE": "SWE", "SG": "SGP", "SI": "SVN", "SK": "SVK", "TH": "THA", "TR": "TUR", "US": "USA", "XM": EURO_AREA,
-    "ZA": "ZAF",
+    "XW": WORLD, "ZA": "ZAF",
 }
 _JOINED = {
     1999: ("AUT", "BEL", "DEU", "ESP", "FIN", "FRA", "IRL", "ITA", "LUX", "NLD", "PRT"),
