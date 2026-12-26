@@ -23,7 +23,16 @@ import pyarrow as pa
 import pyarrow.compute as pc
 from openlakehouse.config import get_settings
 from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_table, set_properties
-from openlakehouse.pipelines.base import DataQualityError, Param, Pipeline, Refresh, Step, StepContext, StepOutcome
+from openlakehouse.pipelines.base import (
+    DataQualityError,
+    Join,
+    Param,
+    Pipeline,
+    Refresh,
+    Step,
+    StepContext,
+    StepOutcome,
+)
 from openlakehouse.pipelines.us_states import STATES
 from openlakehouse.quality import validate
 from pyiceberg.expressions import And, GreaterThanOrEqual, LessThanOrEqual
@@ -332,6 +341,7 @@ pipeline = Pipeline(
     domain="weather",
     example="Which five cities had the most rain in the last 30 days of our weather data?",
     refresh=Refresh("0 6 * * *", params={"days": 30}),
+    joins=(Join(WEATHER, DIM_LOCATION, "location_id"),),
     topics=("weather", "temperature", "rainfall", "rain", "snow", "precipitation", "noaa", "climate"),
     params=[
         Param("days", "integer", 365, "How many days to load, up to the end date"),

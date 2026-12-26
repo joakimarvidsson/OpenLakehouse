@@ -22,7 +22,16 @@ import pyarrow as pa
 import pyarrow.compute as pc
 from openlakehouse.config import get_settings
 from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_table, set_properties
-from openlakehouse.pipelines.base import DataQualityError, Param, Pipeline, Refresh, Step, StepContext, StepOutcome
+from openlakehouse.pipelines.base import (
+    DataQualityError,
+    Join,
+    Param,
+    Pipeline,
+    Refresh,
+    Step,
+    StepContext,
+    StepOutcome,
+)
 from openlakehouse.quality import validate
 from pyiceberg.expressions import And, GreaterThanOrEqual, LessThanOrEqual
 from pyiceberg.schema import Schema
@@ -265,6 +274,7 @@ pipeline = Pipeline(
     domain="positions",
     example="In which commodity futures do hedge funds hold the largest net long positions?",
     refresh=Refresh("0 6 * * 6", params={"weeks": 8}),
+    joins=(Join(FACT, DIM_MARKET, "market_code"),),
     topics=(
         "futures position",
         "cot report",

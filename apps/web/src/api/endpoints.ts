@@ -105,6 +105,7 @@ import type {
   StartRunOptions,
   TableAccess,
   TableDetail,
+  TableJoin,
   TableDocsDraft,
   SemanticHit,
   ModelTestSuggestions,
@@ -174,6 +175,8 @@ export const api = {
   qualityIssues: () => request<QualityIssue[]>("/catalog/quality-issues"),
   quality: (ns: string, table: string, env?: string) =>
     request<QualityCheck[]>(`${tablePath(ns, table)}/quality`, { query: { environment: envQuery(env) } }),
+  tableJoins: (ns: string, table: string, env?: string) =>
+    request<TableJoin[]>(`${tablePath(ns, table)}/joins`, { query: { environment: envQuery(env) } }),
   tableUsage: (ns: string, table: string) => request<TableUsage>(`${tablePath(ns, table)}/usage`),
   tableLineage: (ns: string, table: string, env?: string) =>
     request<LineageGraph>(`${tablePath(ns, table)}/lineage`, { query: { environment: envQuery(env) } }),

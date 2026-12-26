@@ -29,7 +29,16 @@ import pyarrow as pa
 import pyarrow.compute as pc
 from openlakehouse.config import get_settings
 from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_table, set_properties
-from openlakehouse.pipelines.base import DataQualityError, Param, Pipeline, Refresh, Step, StepContext, StepOutcome
+from openlakehouse.pipelines.base import (
+    DataQualityError,
+    Join,
+    Param,
+    Pipeline,
+    Refresh,
+    Step,
+    StepContext,
+    StepOutcome,
+)
 from openlakehouse.pipelines.us_states import STATES
 from openlakehouse.quality import validate
 from pyiceberg.expressions import In
@@ -445,6 +454,10 @@ pipeline = Pipeline(
     domain="filings",
     example="Which ten listed companies have the highest net income?",
     refresh=Refresh("0 5 * * 0", params={"end_year": None}),
+    joins=(
+        Join(FACT, DIM_COMPANY, "company_id"),
+        Join(FACT_QUARTER, DIM_COMPANY, "company_id"),
+    ),
     topics=(
         "the sec",
         "sec filing",

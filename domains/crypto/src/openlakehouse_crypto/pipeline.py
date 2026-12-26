@@ -22,7 +22,16 @@ import pyarrow as pa
 import pyarrow.compute as pc
 from openlakehouse.config import get_settings
 from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_table, set_properties
-from openlakehouse.pipelines.base import DataQualityError, Param, Pipeline, Refresh, Step, StepContext, StepOutcome
+from openlakehouse.pipelines.base import (
+    DataQualityError,
+    Join,
+    Param,
+    Pipeline,
+    Refresh,
+    Step,
+    StepContext,
+    StepOutcome,
+)
 from openlakehouse.quality import validate
 from pyiceberg.expressions import And, GreaterThanOrEqual, LessThanOrEqual
 from pyiceberg.schema import Schema
@@ -349,6 +358,7 @@ pipeline = Pipeline(
     domain="crypto",
     example="Which coins had the highest funding rate in the last week?",
     refresh=Refresh("20 0 * * *", params={"days": 90}),
+    joins=(Join(FACT, DIM_COIN, "coin"),),
     topics=(
         "crypto",
         "cryptocurrency",

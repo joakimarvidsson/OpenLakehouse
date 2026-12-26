@@ -70,6 +70,20 @@ class Refresh:
 
 
 @dataclass(frozen=True)
+class Join:
+    """``table.column`` names a row of ``to``, where ``to_column`` is there once (ADR-0134). Without ``to_column``, it
+    has the same name."""
+
+    table: str
+    to: str
+    column: str
+    to_column: str = ""
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "to_column", self.to_column or self.column)
+
+
+@dataclass(frozen=True)
 class Pipeline:
     name: str
     title: str
@@ -91,6 +105,8 @@ class Pipeline:
     example: str | None = None
     # The schedule that keeps loaded data up to date, offered with one click (ADR-0129).
     refresh: Refresh | None = None
+    # How its tables fit together, and to the tables of other pipelines (ADR-0134).
+    joins: tuple[Join, ...] = ()
 
     def refresh_params(self, last: dict[str, Any] | None) -> dict[str, Any]:
         """What a scheduled run gets: the choices of the last run, such as which stations, but not its dates."""

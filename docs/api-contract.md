@@ -67,6 +67,7 @@ Tokens authenticate like a bearer session: `Authorization: Bearer olh_<id>_<secr
   Names must use a layer prefix: `brz_`, `slv_`, `gld_`, `plt_` (or `sbx_` sandbox).
 - `GET /catalog/namespaces/{ns}/tables` → `[{namespace, name, layer}]`
 - `GET /catalog/tables/{ns}/{table}` → `TableDetail = {namespace, name, layer, location, format_version, table_uuid, schema:[{id, name, type, required, doc}], partition_spec:[{source, transform, name}], sort_order:[...], properties:{}, current_snapshot_id, snapshots:[{snapshot_id, parent_id, timestamp, operation, summary:{}}], total_records, total_files, total_size_bytes, last_updated}`
+- `GET /catalog/tables/{ns}/{table}/joins` → `[{column, table, table_column, matches:"one"|"many"}]`, only tables that exist and that the caller may see (ADR-0134)
 - `GET /catalog/tables/{ns}/{table}/columns` → `{schema_id, types, built_by_model, earlier:[{schema_id, going_back:[text], blocked}]}` (ADR-0094)
 - `POST /catalog/tables/{ns}/{table}/columns` (engineer+) `{schema_id, changes:[{op:"add",name,type,doc?}|{op:"rename",name,to}|
   {op:"widen",name,type}|{op:"drop",name}], accept_uses?}` → `TableDetail`; 409 when the columns changed since `schema_id`, a SQL model builds

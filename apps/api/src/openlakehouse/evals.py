@@ -31,6 +31,7 @@ from . import (
     ai_columns,
     checked,
     failures,
+    joins,
     load_files,
     loadable,
     metric_changes,
@@ -39,6 +40,7 @@ from . import (
     metric_review,
 )
 from .lakehouse.query import connect
+from .pipelines.base import Join
 from .security import Principal
 
 EVAL_USER = "agent-eval"
@@ -58,6 +60,8 @@ class Lake:
         "dim_customers": "One row per customer.",
         "dim_products": "One row per product, with its list price.",
     }
+
+    JOINS = (Join("gld_sales.fct_orders", "gld_sales.dim_customers", "customer"),)
 
     METRIC = metric_defs.MetricIn(
         name="net_revenue",
@@ -185,7 +189,9 @@ class Lake:
             {"id": i, "name": n, "type": t, "required": False, "doc": docs.get(n)} for i, (n, t) in enumerate(cols)
         ]
         comment = self.COMMENTS[a["table"]]
-        return {"namespace": a["namespace"], "name": a["table"], "schema": fields, "properties": {"comment": comment}}
+        fit = joins.of(f"{a['namespace']}.{a['table']}", self.JOINS)
+        table = {"namespace": a["namespace"], "name": a["table"], "schema": fields, "properties": {"comment": comment}}
+        return ({"joins": fit} if fit else {}) | table
 
     def search(self, p: Principal, a: dict[str, Any]) -> Any:
         q = str(a.get("q") or a.get("query") or "").lower()

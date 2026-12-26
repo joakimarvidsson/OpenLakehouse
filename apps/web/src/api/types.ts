@@ -284,6 +284,14 @@ export interface TableDetail {
   last_updated: string | null;
 }
 
+/** How a table joins to another one (ADR-0134). `column` is its own; `matches` says how many rows one row finds. */
+export interface TableJoin {
+  column: string;
+  table: string;
+  table_column: string;
+  matches: "one" | "many";
+}
+
 export type Cell = string | number | boolean | null | Record<string, unknown> | unknown[];
 
 export interface ResultSet {

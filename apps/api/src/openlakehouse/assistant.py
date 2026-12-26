@@ -22,7 +22,7 @@ from typing import Any, Literal
 import sqlglot
 from sqlglot import exp
 
-from . import llm
+from . import joins, llm
 from .config import get_settings
 from .lakehouse.query import CATALOG_ALIAS, SqlRejected, check_allowed
 
@@ -143,7 +143,21 @@ def gather_context(question: str, pinned: list[str], k: int) -> list[TableContex
     tables = list_all_tables()
     columns = _columns_of(tables) if len(tables) > k else {}  # else every table goes in, and there is nothing to rank
     picked = rank_tables(question, tables, pinned, k, columns)
+    if columns:
+        picked += _joined(picked, set(tables))
     return [TableContext(ns, name, columns.get((ns, name)) or load_columns(ns, name)) for ns, name in picked]
+
+
+def _joined(picked: list[tuple[str, str]], there: set[tuple[str, str]], limit: int = 3) -> list[tuple[str, str]]:
+    """The dimensions of the picked tables that are not picked themselves, those of the best table first (ADR-0134)."""
+    known = joins.known()
+    out: list[tuple[str, str]] = []
+    for ns, name in picked:
+        for j in joins.of(f"{ns}.{name}", known):
+            other = tuple(j["table"].split(".", 1))
+            if j["matches"] == "one" and other in there and other not in picked and other not in out:
+                out.append(other)  # type: ignore[arg-type]
+    return out[:limit]
 
 
 def _columns_of(tables: list[tuple[str, str]]) -> dict[tuple[str, str], list[tuple[str, str]]]:
@@ -166,6 +180,11 @@ def _schema_block(tables: list[TableContext]) -> str:
         cols = ", ".join(f"{c} {ty}" for c, ty in t.columns[:MAX_COLUMNS])
         more = f", ... ({len(t.columns) - MAX_COLUMNS} more columns)" if len(t.columns) > MAX_COLUMNS else ""
         lines.append(f"- {t.fqn}({cols}{more})")
+    fit = joins.between({f"{t.namespace}.{t.name}" for t in tables})
+    if fit:
+        lines.append("\nHow they join:")
+        a = CATALOG_ALIAS
+        lines += [f"- {a}.{j.table}.{j.column} = {a}.{j.to}.{j.to_column}" for j in fit]
     return "\n".join(lines) or "(no tables are visible)"
 
 

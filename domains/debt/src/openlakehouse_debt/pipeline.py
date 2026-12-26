@@ -25,7 +25,16 @@ import pyarrow as pa
 import pyarrow.compute as pc
 from openlakehouse.config import get_settings
 from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_table, set_properties
-from openlakehouse.pipelines.base import DataQualityError, Param, Pipeline, Refresh, Step, StepContext, StepOutcome
+from openlakehouse.pipelines.base import (
+    DataQualityError,
+    Join,
+    Param,
+    Pipeline,
+    Refresh,
+    Step,
+    StepContext,
+    StepOutcome,
+)
 from openlakehouse.quality import validate
 from pyiceberg.expressions import AlwaysTrue
 from pyiceberg.schema import Schema
@@ -382,6 +391,7 @@ pipeline = Pipeline(
     domain="debt",
     example="How much did the US national debt grow in the last year?",
     refresh=Refresh("0 22 * * 1-5", params={"from_year": None}),
+    joins=(Join(FACT_MONTH, DIM_SECURITY, "security_key"),),
     topics=(
         "national debt",
         "government debt",

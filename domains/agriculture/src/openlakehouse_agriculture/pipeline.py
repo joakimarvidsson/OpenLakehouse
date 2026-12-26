@@ -22,7 +22,16 @@ import duckdb
 import pyarrow as pa
 from openlakehouse.config import get_settings
 from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_table
-from openlakehouse.pipelines.base import DataQualityError, Param, Pipeline, Refresh, Step, StepContext, StepOutcome
+from openlakehouse.pipelines.base import (
+    DataQualityError,
+    Join,
+    Param,
+    Pipeline,
+    Refresh,
+    Step,
+    StepContext,
+    StepOutcome,
+)
 from openlakehouse.quality import validate
 from pyiceberg.expressions import GreaterThanOrEqual
 from pyiceberg.schema import Schema
@@ -328,6 +337,12 @@ pipeline = Pipeline(
     domain="agriculture",
     example="Which countries have the largest coffee harvest?",
     refresh=Refresh("0 7 * * 1"),
+    joins=(
+        Join(FACT, DIM_PRODUCT, "product_code"),
+        Join(FACT, DIM_COUNTRY, "country_code"),
+        Join(DIM_COUNTRY, "gld_countries.dim_country", "iso3", "country_code"),
+        Join(DIM_PRODUCT, "gld_commodities.dim_commodity", "price_commodity", "commodity"),
+    ),
     topics=(
         "harvest",
         "crop",
