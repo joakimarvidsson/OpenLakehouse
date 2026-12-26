@@ -156,6 +156,7 @@ def test_the_assistant_and_apps_can_ask_why(lake, monkeypatch):  # noqa: F811
         return "explain_metric_change" in {t["function"]["name"] for t in assistant.tool_specs(analyst, text)}
 
     assert offered("Why did revenue drop in February?") and offered("What drove the increase in sales?")
+    assert offered("Traffic went down last month. Where?") and offered("Were there fewer orders than in May?")
     assert not offered("What is the revenue per country?")
     system = assistant._system(analyst, assistant.tool_specs(analyst, "Why did revenue drop?"))
     assert "do not make up a cause" in system

@@ -505,7 +505,7 @@ ORIGIN_TOOLS = {"column_lineage"}
 SAYS_WHY = re.compile(
     r"\b(why|explain\w*|reasons?|caus(e|es|ed|ing)|driv(e|es|er|ers|ing|en)|drove|behind|due to|account(s|ed)? for|"
     r"contribut\w*|what (changed|happened|moved|made)|dropp?(ed|ing)?|fell|declin\w*|decreas\w*|increas\w*|grew|"
-    r"r[io]se|jump\w*|chang(e|ed|es))\b",
+    r"r[io]se|jump\w*|chang(e|ed|es)|(go|goes|went|gone|going) (up|down)|(lower|higher|fewer|more|less)( \w+)? than)\b",
     re.I,
 )
 CHANGE_TOOLS = {"explain_metric_change"}
