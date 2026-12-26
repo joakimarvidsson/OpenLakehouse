@@ -159,6 +159,7 @@ Done (ADR-0071): failed runs explained without asking. Tests: `test_failures.py`
 Done (ADR-0072): failing pipelines in one list. Tests: `test_failing_pipelines.py`, `FailingPipelines.test.tsx`.
 Done (ADR-0073): fixes for failed SQL models. Tests: `test_agent_models.py`, `RunDetail.test.tsx`.
 Done (ADR-0096): the assistant suggests metrics for a table. Tests: `test_metric_defs.py`, `Metrics.test.tsx`, e2e `test_17`.
+Done (ADR-0135): electricity of every country from Ember. Tests: `domains/electricity/tests`, e2e `test_43`, weekly `live-data.yml`.
 Done (ADR-0134): tables say how they join. Tests: `test_joins.py`, `TableJoins.test.tsx`, e2e `test_42_joins.py`.
 Done (ADR-0133): maps of countries on dashboards. Tests: `worldMap.test.ts`, `Dashboards.test.tsx`, browser `test_real_data.py`.
 Done (ADR-0132): European economies by month from Eurostat. Tests: `domains/europe/tests`, e2e `test_41`, weekly `live-data.yml`.

@@ -533,6 +533,10 @@ _FOOD = (
     "FROM lakehouse.gld_countries.fct_country_year WHERE population > 0 GROUP BY 1) w ON w.iso3 = c.iso3 "
     "WHERE p.product_name = $product AND f.market_year = $year"
 )
+_POWER = (
+    "FROM lakehouse.gld_electricity.fct_country_year f "
+    "JOIN lakehouse.gld_electricity.dim_country c USING (country_code) WHERE c.country_name = $country"
+)
 _CURVE = (
     "FROM lakehouse.gld_yields.fct_curve_day WHERE rate_date > "
     "(SELECT max(rate_date) FROM lakehouse.gld_yields.fct_curve_day) - $days"
@@ -972,6 +976,87 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "AND year(f.month) >= $from_year ORDER BY 1, 2",
                 "chart": {"type": "line", "x": "month", "y": ["bond_yield_pct"], "series": "country_name"},
                 "position": {"x": 0, "y": 18, "w": 12, "h": 5},
+            },
+        ],
+    },
+    "electricity": {
+        "title": "Electricity of the world",
+        "pipeline": "electricity_medallion",
+        "description": "What countries make their electricity from, how clean it is and how that changes, from Ember "
+        "under CC BY 4.0 (needs the electricity_medallion pipeline).",
+        "parameters": [
+            {"name": "country", "type": "string", "label": "Country, such as World, EU or India", "default": "World"},
+            {"name": "year", "type": "integer", "label": "Year", "default": 2025},
+        ],
+        "widgets": [
+            {
+                "title": "Clean electricity (% renewable or nuclear)",
+                "sql": f"SELECT f.clean_pct AS percent {_POWER} AND f.year = $year",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 0, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "From sun and wind (%)",
+                "sql": f"SELECT f.solar_wind_pct AS percent {_POWER} AND f.year = $year",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 4, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Greenhouse gases (grams for each kWh)",
+                "sql": f"SELECT f.co2_g_per_kwh AS grams {_POWER} AND f.year = $year",
+                "chart": {"type": "kpi", "y": ["grams"]},
+                "position": {"x": 8, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Electricity by source (TWh)",
+                "sql": "SELECT f.year, CASE WHEN s.source_key = 'bioenergy' THEN 'Other renewables' "
+                "ELSE s.source_name END AS source, round(sum(f.generation_twh), 2) AS twh "
+                "FROM lakehouse.gld_electricity.fct_source_year f "
+                "JOIN lakehouse.gld_electricity.dim_source s USING (source_key) "
+                "JOIN lakehouse.gld_electricity.dim_country c USING (country_code) "
+                "WHERE c.country_name = $country AND f.year >= 2000 GROUP BY 1, 2 ORDER BY 1, min(s.sort_order)",
+                "chart": {"type": "area", "x": "year", "y": ["twh"], "series": "source", "stacked": True},
+                "position": {"x": 0, "y": 2, "w": 12, "h": 6},
+            },
+            {
+                "title": "Clean electricity by country (%, the newest of three years)",
+                "sql": "SELECT f.country_code, c.country_name, arg_max(f.clean_pct, f.year) AS clean_pct, "
+                "max(f.year) AS year "
+                "FROM lakehouse.gld_electricity.fct_country_year f "
+                "JOIN lakehouse.gld_electricity.dim_country c USING (country_code) "
+                "WHERE NOT c.is_group AND f.year BETWEEN $year - 2 AND $year AND f.clean_pct IS NOT NULL "
+                "GROUP BY 1, 2 ORDER BY 3 DESC",
+                "chart": {"type": "map", "x": "country_code", "y": ["clean_pct"]},
+                "position": {"x": 0, "y": 8, "w": 12, "h": 7},
+            },
+            {
+                "title": "Largest growth of solar (TWh more than the year before)",
+                "sql": "SELECT c.country_name, f.change_1y_twh AS more_twh "
+                "FROM lakehouse.gld_electricity.fct_source_year f "
+                "JOIN lakehouse.gld_electricity.dim_country c USING (country_code) "
+                "WHERE NOT c.is_group AND f.year = $year AND f.source_key = 'solar' AND f.change_1y_twh > 0 "
+                "ORDER BY 2 DESC LIMIT 12",
+                "chart": {"type": "bar", "x": "country_name", "y": ["more_twh"]},
+                "position": {"x": 0, "y": 15, "w": 6, "h": 5},
+            },
+            {
+                "title": "Sun and wind by month (% of the electricity)",
+                "sql": "SELECT f.month, f.solar_wind_pct AS percent FROM lakehouse.gld_electricity.fct_country_month f "
+                "JOIN lakehouse.gld_electricity.dim_country c USING (country_code) "
+                "WHERE c.country_name = $country ORDER BY f.month",
+                "chart": {"type": "line", "x": "month", "y": ["percent"]},
+                "position": {"x": 6, "y": 15, "w": 6, "h": 5},
+            },
+            {
+                "title": "Countries",
+                "sql": "SELECT c.country_name, round(f.generation_twh, 1) AS made_twh, "
+                "round(f.demand_twh, 1) AS used_twh, round(f.net_imports_twh, 1) AS net_imports_twh, f.clean_pct, "
+                "f.solar_wind_pct, f.co2_g_per_kwh, f.demand_change_1y_pct "
+                "FROM lakehouse.gld_electricity.fct_country_year f "
+                "JOIN lakehouse.gld_electricity.dim_country c USING (country_code) "
+                "WHERE NOT c.is_group AND f.year = $year ORDER BY f.demand_twh DESC NULLS LAST",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 20, "w": 12, "h": 6},
             },
         ],
     },

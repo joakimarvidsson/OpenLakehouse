@@ -166,6 +166,12 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - The World Bank's metadata names the licence of each figure. Military spending has the terms of SIPRI, so we left it out.
 - No new dependency: `openlakehouse-countries` uses `openlakehouse-api` and `httpx`, already in use.
 
+### Electricity of the world (2026-12-26, ADR-0135)
+- Ember's yearly and monthly electricity data under [CC BY 4.0](https://ember-energy.org/creative-commons/): free for any use when Ember is named and changes are said. The
+  table comments and the dashboard do both. The rows of ten countries and groups, years since 2015 and months since 2023, are in the repository for tests
+  (`infra/compose/fixtures/ember_electricity.zip`, editions of December 1 and December 21, 2026, values unchanged).
+- No new dependency: `openlakehouse-electricity` uses `openlakehouse-api` and `httpx`, already in use.
+
 ### Maps (2026-12-26, ADR-0133)
 - `world-atlas` 2.0.2 (ISC): shapes of [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/), in the public domain. `i18n-iso-countries` 7.14.0 (MIT) with
   `diacritics` 1.3.0 (MIT): only its table of ISO codes is used.

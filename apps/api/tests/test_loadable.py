@@ -38,6 +38,8 @@ def installed(monkeypatch):
         ("What is the unemployment in Europe this month?", "europe_medallion"),
         ("Compare youth unemployment in Spain and Greece", "europe_medallion"),
         ("What do bond yields say about the economy?", "yields_medallion"),
+        ("Which countries make the most electricity from coal?", "electricity_medallion"),
+        ("How fast does wind power grow in India?", "electricity_medallion"),
     ],
 )
 def test_a_question_finds_the_pipeline_that_has_the_data(installed, question, pipeline):
