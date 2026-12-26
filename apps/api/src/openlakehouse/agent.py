@@ -75,7 +75,8 @@ Rules:
   propose_dashboard_widget. Give widget_id and only what changes, or no widget_id to add a widget.
 - When the user wants to be told something regularly ("every morning, tell me which checks fail"), call
   propose_question_schedule with the question to ask each time.
-- When the user asks to schedule a pipeline, call propose_schedule with a 5-field cron expression; the user decides.
+- When the user asks to schedule a pipeline, or to keep data up to date from now on, call propose_schedule with the
+  pipeline that loads it and a 5-field cron expression; the user decides.
 - When the user asks to add data tests to a SQL model, read it with list_models, then call propose_model_tests.
 - When the user asks to describe or document a table or its columns, read it with describe_table, then
   call propose_table_docs.
@@ -1005,6 +1006,7 @@ def _missing_now(p: Principal, question: str, text: str, turn: Turn, can_propose
     if not turn.steps:
         found = mcp.not_loaded(question).get("not_loaded_yet")
         if found:
+            turn.missing = [x["pipeline"] for x in found]
             return json.dumps({"not_loaded_yet": found}) + _not_loaded_note(p, found) + " " + OR_REPEAT
     elif can_propose and p.has_role("engineer"):
         named = [name for name in turn.missing if name in text]
@@ -1013,6 +1015,14 @@ def _missing_now(p: Principal, question: str, text: str, turn: Turn, can_propose
                 f"Call propose_pipeline_run with {named[0]} now, without parameters: I approve it or not. {OR_REPEAT}"
             )
     return ""
+
+
+def _not_loaded_yet(p: Principal, text: str, turn: Turn) -> str:
+    """Told once, some models still give up without a word about the pipeline that has the data. Then we say it."""
+    if not turn.missing or turn.rows_seen or turn.proposals or any(name in text for name in turn.missing):
+        return ""
+    who = "You can start it" if p.has_role("engineer") else "An engineer can start it"
+    return f"\n\nThe pipeline {turn.missing[0]} loads data on this, and nobody has run it yet. {who} under Pipelines."
 
 
 def _query_hint(p: Principal, error: str, sql: str) -> str:
@@ -1242,6 +1252,8 @@ def run(
                 continue
             if CLAIM.search(text) and not turn.proposals:
                 text += f"\n\n{NOT_CHANGED}"
+            if text and not unattended:
+                text += _not_loaded_yet(p, text, turn)
             turn.answer = text + _sources(text, turn) if text else "I could not find an answer with the tools I have."
             turn.checked = checked.used(turn.steps, known)
             if not unattended:
