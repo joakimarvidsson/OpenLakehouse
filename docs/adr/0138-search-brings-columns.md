@@ -12,6 +12,8 @@ because the search did not say what it joins to.
 ## Decision
 - `find_tables` gives the assistant the columns of the three best tables, with the tables they join to, six in all, and the conditions to join them on.
 - Only names and types, 40 columns for each table at most. Descriptions stay in `describe_table`, which is still there for what a column means.
+- **Per person means divided by the population.** When the question asks for a value per person, inhabitant or head, the table with a column `population` is among them, and the
+  answer to the search says so. Without it the model answered that harvests are not known for single people.
 - It is read as the user, so nothing is named that the user cannot see.
 - Connected apps get the same result as before. Their models are large, and they read what they need.
 - A query that fails is also told when its join compares different codes. Before, only a query that ran was.

@@ -1260,6 +1260,12 @@ def test_a_search_brings_columns_and_joins():  # ADR-0138
         assert "- lakehouse.gld_countries.dim_country(" in text  # two joins away
         assert "- gld_agriculture.dim_country.iso3 = gld_countries.dim_country.country_code" in text
         assert evals.INJECTION not in text  # names and types, no descriptions
+        assert "For a value per person" not in text
+        for asked in ("Wheat per inhabitant?", "wheat harvest for each person", "wheat per capita"):
+            text, _ = agent._call(p, "find_tables", {"query": "wheat harvest"}, agent.Turn(), asked)
+            assert "divide it by the column population of lakehouse.gld_countries.fct_country_year" in text
+            assert "- lakehouse.gld_countries.fct_country_year(country_code string, year long, population" in text
+            assert "- gld_countries.fct_country_year.country_code = gld_countries.dim_country.country_code" in text
         assert len(text) < agent.RESULT_CHARS
 
 
