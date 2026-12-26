@@ -27,7 +27,10 @@ from ..db import (
     PipelineRun,
     QualityResult,
     RestrictedSchema,
+    SchemaGroupShare,
     SchemaShare,
+    ScimGroup,
+    ScimGroupMember,
     SqlModel,
     User,
     get_db,
@@ -139,6 +142,12 @@ class RestrictIn(BaseModel):
     reason: str = Field("", max_length=300)
 
 
+class GroupOut(BaseModel):
+    id: str
+    name: str
+    members: int
+
+
 class RestrictedOut(BaseModel):
     name: str
     reason: str
@@ -146,6 +155,13 @@ class RestrictedOut(BaseModel):
     created_at: datetime
     enforced: bool = Field(description="The catalog hides the tables from viewers and analysts now")
     people: list[str] = Field(default_factory=list, description="Users it is shared with (ADR-0110)")
+    groups: list[GroupOut] = Field(default_factory=list, description="Groups it is shared with (ADR-0114)")
+
+
+def _groups(db: Session) -> dict[str, GroupOut]:
+    size = select(func.count()).where(ScimGroupMember.group_id == ScimGroup.id).scalar_subquery()
+    rows = db.execute(select(ScimGroup.id, ScimGroup.display_name, size).order_by(ScimGroup.display_name))
+    return {gid: GroupOut(id=gid, name=name, members=n) for gid, name, n in rows}
 
 
 def _restricted(db: Session) -> list[RestrictedOut]:
@@ -159,6 +175,8 @@ def _restricted(db: Session) -> list[RestrictedOut]:
     shares = select(SchemaShare.schema, User.username).join(User, User.id == SchemaShare.user_id)
     for ns, username in db.execute(shares.order_by(User.username)):
         people.setdefault(ns, []).append(username)
+    with_groups = set(db.execute(select(SchemaGroupShare.schema, SchemaGroupShare.group_id)).tuples())
+    every = _groups(db) if with_groups else {}
     return [
         RestrictedOut(
             name=r.name,
@@ -167,6 +185,7 @@ def _restricted(db: Session) -> list[RestrictedOut]:
             created_at=r.created_at,
             enforced=r.name in done,
             people=people.get(r.name, []),
+            groups=[g for g in every.values() if (r.name, g.id) in with_groups],
         )
         for r in rows
     ]
@@ -214,12 +233,18 @@ def unrestrict_schema(ns: str, p: Admin, db: Annotated[Session, Depends(get_db)]
     row = db.get(RestrictedSchema, ns)
     if row is None:
         raise HTTPException(404, f"{ns} is not restricted")
-    db.execute(delete(SchemaShare).where(SchemaShare.schema == ns))  # restricting it again starts with nobody
+    for shares in (SchemaShare, SchemaGroupShare):
+        db.execute(delete(shares).where(shares.schema == ns))  # restricting it again starts with nobody
     db.delete(row)
     db.commit()
     audit("catalog.schema.unrestrict", "allowed", p.username, ns)
     _apply_restrictions("The change")
     return _restricted(db)
+
+
+def _can_share() -> None:
+    if not user_principals_enabled():
+        raise HTTPException(409, "Sharing needs a catalog principal per user: set OLH_CATALOG_USER_PRINCIPALS=true")
 
 
 def _share_with(ns: str, username: str, db: Session) -> tuple[User, SchemaShare | None]:
@@ -234,8 +259,7 @@ def _share_with(ns: str, username: str, db: Session) -> tuple[User, SchemaShare 
 @router.put("/restricted-schemas/{ns}/people/{username}", response_model=list[RestrictedOut])
 def share_schema(ns: str, username: str, p: Admin, db: Annotated[Session, Depends(get_db)]) -> list[RestrictedOut]:
     """Let a viewer or analyst read the tables of a restricted schema, in every environment (ADR-0110)."""
-    if not user_principals_enabled():
-        raise HTTPException(409, "Sharing needs a catalog principal per user: set OLH_CATALOG_USER_PRINCIPALS=true")
+    _can_share()
     user, share = _share_with(ns, username, db)
     if user.disabled:
         raise HTTPException(409, f"{username} is disabled")
@@ -260,6 +284,54 @@ def unshare_schema(ns: str, username: str, p: Admin, db: Annotated[Session, Depe
     audit("catalog.schema.unshare", "allowed", p.username, ns, username)
     # Their next session does not ask for the role any more, so a failure here does not keep the access.
     principals.access_changed(user.id, user.username, None if user.disabled else user.role)
+    _apply_restrictions("The change")
+    return _restricted(db)
+
+
+@router.get("/groups", response_model=list[GroupOut])
+def groups(p: Admin, db: Annotated[Session, Depends(get_db)]) -> list[GroupOut]:
+    """The groups that the identity provider pushes over SCIM (ADR-0039)."""
+    return list(_groups(db).values())
+
+
+def _share_with_group(ns: str, group_id: str, db: Session) -> tuple[ScimGroup, SchemaGroupShare | None]:
+    if db.get(RestrictedSchema, ns) is None:
+        raise HTTPException(404, f"{ns} is not restricted")
+    group = db.get(ScimGroup, group_id)
+    if group is None:
+        raise HTTPException(404, "There is no such group")
+    return group, db.get(SchemaGroupShare, (ns, group_id))
+
+
+@router.put("/restricted-schemas/{ns}/groups/{group_id}", response_model=list[RestrictedOut])
+def share_schema_with_group(
+    ns: str, group_id: str, p: Admin, db: Annotated[Session, Depends(get_db)]
+) -> list[RestrictedOut]:
+    """Let everyone who is in a group, now or later, read the tables of a restricted schema (ADR-0114)."""
+    _can_share()
+    group, share = _share_with_group(ns, group_id, db)
+    if share is None:
+        db.add(SchemaGroupShare(schema=ns, group_id=group_id, created_by=p.username))
+        db.commit()
+        audit("catalog.schema.share", "allowed", p.username, ns, f"group {group.display_name}")
+    _apply_restrictions("The change")
+    return _restricted(db)
+
+
+@router.delete("/restricted-schemas/{ns}/groups/{group_id}", response_model=list[RestrictedOut])
+def unshare_schema_with_group(
+    ns: str, group_id: str, p: Admin, db: Annotated[Session, Depends(get_db)]
+) -> list[RestrictedOut]:
+    """Take the access of a group away again. Members with a share of their own keep it."""
+    group, share = _share_with_group(ns, group_id, db)
+    if share is None:
+        raise HTTPException(404, f"{ns} is not shared with {group.display_name}")
+    db.delete(share)
+    db.commit()
+    audit("catalog.schema.unshare", "allowed", p.username, ns, f"group {group.display_name}")
+    members = select(User).join(ScimGroupMember, ScimGroupMember.user_id == User.id)
+    for user in db.scalars(members.where(ScimGroupMember.group_id == group_id)).all():
+        principals.access_changed(user.id, user.username, None if user.disabled else user.role)
     _apply_restrictions("The change")
     return _restricted(db)
 

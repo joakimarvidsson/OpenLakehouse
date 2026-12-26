@@ -6,7 +6,8 @@ import { RestrictedSchemas } from "./RestrictedSchemas";
 
 afterEach(() => vi.unstubAllGlobals());
 
-const row = (name: string, enforced = true, people: string[] = []) => ({ people, name, reason: "Salaries", created_by: "root", created_at: "2026-12-25T10:00:00Z", enforced });
+const HR = { id: "g1", name: "HR team", members: 2 };
+const row = (name: string, enforced = true, people: string[] = [], groups: (typeof HR)[] = []) => ({ groups, people, name, reason: "Salaries", created_by: "root", created_at: "2026-12-25T10:00:00Z", enforced });
 
 function show(canEdit: boolean, start: ReturnType<typeof row>[]) {
   let rows = start;
@@ -18,8 +19,10 @@ function show(canEdit: boolean, start: ReturnType<typeof row>[]) {
       if (method !== "GET") calls.push([method, url, init?.body ? JSON.parse(String(init.body)) : null]);
       const who = url.match(/people\/(\w+)/)?.[1];
       if (who) rows = [row("gld_hr", true, method === "PUT" ? [who] : [])];
+      else if (url.includes("/groups/")) rows = [row("gld_hr", true, [], method === "PUT" ? [HR] : [])];
       else if (method === "PUT") rows = [...rows, row("gld_hr", false)];
       else if (method === "DELETE") rows = [];
+      if (url.endsWith("/catalog/groups")) return new Response(JSON.stringify([HR]));
       if (url.includes("/users")) {
         const people = ["ann analyst", "vic viewer", "eve engineer"].map((x) => x.split(" "));
         return new Response(JSON.stringify(people.map(([username, role]) => ({ id: username, username, role, disabled: false }))));
@@ -63,7 +66,7 @@ describe("Restricted schemas", () => {
     const calls = show(true, [row("gld_hr")]);
     const box = await screen.findByTestId("shared-gld_hr");
     expect(box).toHaveTextContent("Shared with nobody.");
-    await waitFor(() => expect([...box.querySelectorAll("option")].map((o) => o.value)).toEqual(["ann", "vic"]));
+    await waitFor(() => expect([...box.querySelectorAll<HTMLOptionElement>("datalist option")].map((o) => o.value)).toEqual(["ann", "vic"]));
     await userEvent.type(screen.getByTestId("share-name-gld_hr"), "ann");
     await userEvent.click(screen.getByTestId("share-gld_hr"));
     await userEvent.click(await screen.findByRole("button", { name: "Stop sharing gld_hr with ann" }));
@@ -71,6 +74,19 @@ describe("Restricted schemas", () => {
     expect(calls.map(([method, url]) => [method, url.split("/catalog")[1]])).toEqual([
       ["PUT", "/restricted-schemas/gld_hr/people/ann"],
       ["DELETE", "/restricted-schemas/gld_hr/people/ann"],
+    ]);
+  });
+
+  it("lets an admin share a schema with a group and stop it again", async () => {
+    const calls = show(true, [row("gld_hr")]);
+    await userEvent.selectOptions(await screen.findByTestId("share-group-gld_hr"), "HR team (2 members)");
+    await waitFor(() => expect(screen.getByTestId("shared-gld_hr")).toHaveTextContent("Shared withgroup HR team (2 members)"));
+    expect(screen.queryByTestId("share-group-gld_hr")).toBeNull(); // no other group is left
+    await userEvent.click(screen.getByRole("button", { name: "Stop sharing gld_hr with the group HR team" }));
+    await waitFor(() => expect(screen.getByTestId("shared-gld_hr")).toHaveTextContent("Shared with nobody."));
+    expect(calls.map(([method, url]) => [method, url.split("/catalog")[1]])).toEqual([
+      ["PUT", "/restricted-schemas/gld_hr/groups/g1"],
+      ["DELETE", "/restricted-schemas/gld_hr/groups/g1"],
     ]);
   });
 

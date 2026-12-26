@@ -21,7 +21,7 @@ who may change every table, or to open the schema for everybody.
 
 ## Alternatives
 - Checks in our SQL service: rejected for the same reason as in ADR-0086, other engines go around them.
-- Shares with groups: groups come from the identity provider and only some installations have one. It can be added on the same roles.
+- Shares with groups: groups come from the identity provider and only some installations have one. Added in ADR-0114 on the same roles.
 
 ## Consequences
 - Dashboards, Trino and Spark use shared service principals, so they show the data only to engineers. Dashboards say that the schema is restricted.

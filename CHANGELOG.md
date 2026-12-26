@@ -16,9 +16,12 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   in the SQL editor and writes the question it answers. The assistant then uses that query for everybody who asks the same, and the answer says who
   checked it. Good for what the tables do not say, such as which customers count as active. The Saved panel shows checked
   queries that stopped working, for example since a column was renamed. Connected apps have the tool `find_checked_queries`.
+- **Share a restricted schema with a group** (ADR-0114). With SCIM provisioning, an admin picks a group of your identity provider under **Settings, Catalogs**.
+  Its members can read the schema, and whoever leaves the group loses the access at once.
 
 ### Fixed
 - A goal for "website visits" goes on the metric `visits` that exists. The assistant sometimes proposed a second metric for the same number.
+- When an identity provider changes a group in several steps and one is refused, the steps before it change roles and access at once.
 
 ## [1.17.0] - 2026-12-26
 

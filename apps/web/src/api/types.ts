@@ -216,6 +216,14 @@ export interface RestrictedSchema {
   created_at: string;
   enforced: boolean;
   people?: string[]; // users it is shared with (ADR-0110)
+  groups?: Group[]; // groups it is shared with (ADR-0114)
+}
+
+/** A group that the identity provider keeps up to date. */
+export interface Group {
+  id: string;
+  name: string;
+  members: number;
 }
 
 export interface TableRef {

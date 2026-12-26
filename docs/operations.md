@@ -273,6 +273,9 @@ To let one viewer or analyst read it, type the username next to the schema and c
 Explorer, the SQL editor and metrics, but not in dashboards, notebooks, Trino, Spark or the assistant. The cross next to a name takes
 it away again at once. Removing the restriction also ends its shares.
 
+With SCIM provisioning, you can also pick a group under **Share with a group** (ADR-0114). Its members can read the schema as long as they are in the
+group: when your identity provider removes somebody, the access ends at once.
+
 To undo it, choose **Remove restriction**. Before downgrading to 1.6.0 or older, move restricted data elsewhere: those versions let
 everyone read it again.
 
