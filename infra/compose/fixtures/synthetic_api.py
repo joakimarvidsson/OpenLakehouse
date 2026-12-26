@@ -17,6 +17,7 @@ Serves the same 250 generated records through several pagination styles plus two
   /wdi/country, /wdi/indicator/<code>   real figures of 12 countries since 2015, from the World Bank (ADR-0125)
   /treasury/<year>/all                  the US Treasury's own tables of daily rates, 2024 to 2026 (ADR-0123)
   /debt/v2/accounting/od/debt_to_penny?filter=record_date:gte:   what the US owes, 2024 to 2026 (ADR-0127)
+  /eurostat/prc_hicp_minr   monthly figures of European economies since 2023 (ADR-0132)
   /ecb-yields/B.U2.EUR.4F.G_N_A.SV_C_YM.PY_10Y  the ECB's euro area yield curves, 2024 to 2026 (ADR-0126)
   /usda/psd_alldata_csv.zip             real balances of 5 farm goods in 8 countries, from the USDA (ADR-0122)
   POST /hyperliquid                     coins, candles and funding rates, a few written by hand (ADR-0118)
@@ -45,6 +46,7 @@ WDI = Path(__file__).with_name("world_bank_wdi.zip")
 TREASURY = Path(__file__).with_name("treasury_rates.zip")
 ECB_YIELDS = Path(__file__).with_name("ecb_yields.zip")
 DEBT = Path(__file__).with_name("us_debt.zip")
+EUROSTAT = Path(__file__).with_name("eurostat_europe.zip")
 USDA = Path(__file__).with_name("usda_psd.zip")
 NUMERAI = Path(__file__).with_name("numerai_example.json")
 HYPERLIQUID = Path(__file__).with_name("hyperliquid_example.json")
@@ -169,6 +171,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(
                 {"data": hit[(page - 1) * size : page * size], "meta": {"total-pages": -(-len(hit) // size)}}
             )
+        if u.path.startswith("/eurostat/"):
+            with zipfile.ZipFile(EUROSTAT) as z:
+                return self._send(200, z.read(f"{u.path.rsplit('/', 1)[1]}.json"), "application/json")
         if u.path.startswith("/ecb-yields/"):
             *_, bonds, _, wanted = u.path.split(".")
             with zipfile.ZipFile(ECB_YIELDS) as z:

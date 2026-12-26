@@ -19,6 +19,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - **What the interest on the US national debt costs** (ADR-0131). The pipeline **US national debt: Bronze → Silver → Gold** also loads the interest of each month since May
   2010, in `gld_debt.fct_interest_month`, with the sum of twelve months, and the dashboard **US national debt** has a chart of it. An installation that already has the debt
   gets all of it on the next run.
+- **European economies by month** (ADR-0132). The new pipeline **European economies: Bronze → Silver → Gold** loads inflation, unemployment, government bond yields and
+  industrial production of 38 European countries, the EU and the euro area from Eurostat. Gold has the location dimension `gld_europe.dim_country`, `gld_europe.dim_indicator`,
+  `gld_europe.fct_indicator_month` and `gld_europe.fct_country_month`. A dashboard **European economies** shows them. It needs access to `ec.europa.eu`.
 
 ## [1.21.0] - 2026-12-26
 

@@ -35,6 +35,8 @@ def installed(monkeypatch):
         ("How high is the US national debt?", "debt_medallion"),
         ("Which country has the highest GDP per person?", "countries_medallion"),
         ("Compare the life expectancy in Japan and Sweden", "countries_medallion"),
+        ("What is the unemployment in Europe this month?", "europe_medallion"),
+        ("Compare youth unemployment in Spain and Greece", "europe_medallion"),
         ("What do bond yields say about the economy?", "yields_medallion"),
     ],
 )

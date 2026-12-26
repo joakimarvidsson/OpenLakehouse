@@ -299,6 +299,12 @@ edition comes out every few weeks, so a weekly schedule is enough: an edition th
 `OLH_WORLD_BANK_URL` to a mirror of the interface. Impossible values that were set aside are in `slv_countries.rejects`. To join other data, use the ISO code
 `country_code`, or `iso2` for codes of two letters, and leave out rows with `is_group` in sums.
 
+## European economies (ADR-0132)
+**Pipelines, European economies: Bronze → Silver → Gold** loads monthly inflation, unemployment, bond yields and industrial production of European countries from
+`ec.europa.eu`, without a key, in a few seconds. Every run asks for all months, because Eurostat corrects old ones, and stores a table only when Eurostat updated it. A daily
+schedule on working days fits. In a closed network, set `OLH_EUROSTAT_URL` to a mirror of the interface. Values that were set aside are in `slv_europe.rejects`. Leave out rows
+with `is_group` in sums. `country_code` is the same as in `gld_countries.dim_country`, which has capitals and coordinates.
+
 ## US national debt (ADR-0127)
 **Pipelines, US national debt: Bronze → Silver → Gold** loads what the US government owes from `api.fiscaldata.treasury.gov`, without a key, in a few seconds. The first run
 loads everything since 1993, later runs the last two years. The debt of a day comes on the next working day, and the kinds of securities in the first days of a month, so a

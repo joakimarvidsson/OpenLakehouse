@@ -24,6 +24,7 @@ domains/commodities Commodity prices plugin (real monthly prices of the World Ba
 domains/agriculture Farm goods plugin (real harvests, trade and stocks of the USDA, country and product dimensions)
 domains/yields      Interest rates plugin (real daily rates of US and euro area government bonds, maturity dimension)
 domains/debt        Debt plugin (the US national debt by day and by kind of security, security dimension)
+domains/europe      Europe plugin (monthly prices, jobs, interest and industry from Eurostat, location dimension)
 domains/countries   Countries plugin (real yearly figures of the World Bank, location dimension)
 domains/filings     Company filings plugin (real yearly and quarterly figures from the SEC, company dimension)
 domains/weather     Weather plugin (real daily measurements from NOAA, location dimension)

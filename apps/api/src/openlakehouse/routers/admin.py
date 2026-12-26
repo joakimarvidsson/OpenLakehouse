@@ -57,6 +57,12 @@ TEMPLATES = [
         "description": "What the US government owes by day and by kind of security, and its interest (debt_medallion).",
     },
     {
+        "name": "european-economies",
+        "title": "European economies",
+        "description": "Inflation, unemployment, bond yields and industry of European countries by month "
+        "(europe_medallion).",
+    },
+    {
         "name": "farm-goods",
         "title": "Farm goods",
         "description": "Harvests, trade and stocks by country from the US Department of Agriculture "

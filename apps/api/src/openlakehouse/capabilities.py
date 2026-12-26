@@ -358,6 +358,15 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: European economies by month",
+        "implemented",
+        "M9",
+        "europe_medallion: inflation, unemployment, bond yields and industrial production from Eurostat, "
+        "gld_europe.dim_country, dim_indicator, fct_indicator_month and fct_country_month, dashboard template "
+        "(ADR-0132)",
+    ),
+    _c(
+        "domains",
         "Real data: farm goods by country from the USDA",
         "implemented",
         "M9",
