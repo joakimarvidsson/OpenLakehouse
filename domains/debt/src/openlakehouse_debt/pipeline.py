@@ -233,6 +233,7 @@ FACT_AUCTION_SCHEMA = _schema(
     [
         *_AUCTION_KEY,
         *_AUCTION,
+        ("is_test", BooleanType(), "A test of the emergency system with 25 million dollars. Leave it out"),
         ("bid_to_cover", DoubleType(), "Bids for each dollar that was sold: higher is more demand. Since 1994"),
         ("bid_to_cover_before", DoubleType(), "Average bid_to_cover of the six auctions before of this kind and term"),
         ("yield_pct", DoubleType(), "Highest accepted yield, % a year. Bonds against inflation: above inflation"),

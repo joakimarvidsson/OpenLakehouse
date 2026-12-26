@@ -110,15 +110,17 @@ SELECT *, CASE WHEN coalesce(cusip, 'null') = 'null' THEN 'no number'
 FROM read WHERE raw_sold <> 'null'
 """
 
-# Next to the auction before of the same kind and length, and to the average of the six before it.
+# Next to the auction before of the same kind and length, and to the average of the six before it. About once a year the
+# Treasury tests its emergency system with a real sale of 25 million dollars to its dealers, a thousandth of the usual.
 AUCTION_FACT_SQL = """
-SELECT cusip, auction_date, security_key, term, is_reopening, issue_date, maturity_date, offered_usd, bids_usd,
-       sold_usd, bid_to_cover, round(avg(bid_to_cover) OVER (w ROWS BETWEEN 6 PRECEDING AND 1 PRECEDING), 2)
-       AS bid_to_cover_before, yield_pct, round(yield_pct - lag(yield_pct) OVER w, 3) AS yield_change_pct, margin_pct,
+SELECT cusip, auction_date, security_key, term, is_reopening, offered_usd < 1e8 AS is_test, issue_date, maturity_date,
+       offered_usd, bids_usd, sold_usd, bid_to_cover,
+       round(avg(bid_to_cover) OVER (w ROWS BETWEEN 6 PRECEDING AND 1 PRECEDING), 2) AS bid_to_cover_before,
+       yield_pct, round(yield_pct - lag(yield_pct) OVER w, 3) AS yield_change_pct, margin_pct,
        round(100 * indirect_usd / nullif(competitive_usd, 0), 2) AS indirect_share_pct,
        round(100 * direct_usd / nullif(competitive_usd, 0), 2) AS direct_share_pct,
        round(100 * dealers_usd / nullif(competitive_usd, 0), 2) AS dealers_share_pct, federal_reserve_usd
-FROM auctions WINDOW w AS (PARTITION BY security_key, term ORDER BY auction_date, cusip)
+FROM auctions WINDOW w AS (PARTITION BY security_key, term, offered_usd < 1e8 ORDER BY auction_date, cusip)
 """
 
 # The Treasury sells debt every week. A longer time without an auction means that some are not loaded.

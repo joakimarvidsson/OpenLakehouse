@@ -17,6 +17,8 @@ or stay away. The Treasury publishes every result.
 - **A gap is noticed.** The Treasury never went more than eight days without an auction since 1993. Three weeks without one give a warning in the data checks. It does not stop the
   run, because the debt and its interest are still right.
 - **An auction without a result is no mistake**: it is still to come, or was called off, as the one of September 11, 2001.
+- **Tests are marked.** Now and then the Treasury sells 25 million dollars, a thousandth of the usual, only to its dealers. They have `is_test`, and no other auction is compared with
+  them. In the first version of the dashboard, one looked as if nobody but dealers had wanted American debt in June 2019.
 - An installation that has the debt already gets all auctions with its next run.
 
 ## Alternatives
