@@ -347,6 +347,7 @@ CAPABILITIES: list[dict[str, Any]] = [
         "approved on the Assistant page and run as you; ADR-0054 adds request_schedule and request_model_tests; "
         "ADR-0060 adds request_sql_model and request_dashboard; ADR-0074 adds request_model_edit; "
         "ADR-0090 adds request_project_changes for several files of a project; "
+        "ADR-0092 offers to build what an accepted change to SQL models touched; "
         "ADR-0056 always-allow rules for exact pipeline runs",
     ),
     _c(

@@ -4,9 +4,9 @@ Releases are tag-driven (ADR-0029). A maintainer cuts one; everything else is au
 `.github/workflows/release.yml`.
 
 ## Cut a release
-1. Make sure `main` is green in CI (lint, unit, web and lite acceptance). For a release that changes the full
-   profile, also run the full profile: Actions → ci → Run workflow with `acceptance_profile: full` on the release
-   branch (or `OLH_ACC_PROFILE=full scripts/acceptance.sh` locally) and record the result in `PROGRESS.md`.
+1. Make sure `main` is green in CI (lint, unit, web and lite acceptance). The release workflow
+   runs the full profile itself (ADR-0093). To find problems with it earlier, run it on the release branch: Actions → ci →
+   Run workflow with `acceptance_profile: full` (or `OLH_ACC_PROFILE=full scripts/acceptance.sh` locally).
 2. Pick the version with [Semantic Versioning](https://semver.org/). From 1.0, breaking changes bump the major
    version and need upgrade notes in the changelog.
 3. In one pull request:
@@ -34,12 +34,14 @@ A tag with a suffix such as `v0.3.0-rc.1` is published as a pre-release.
 1. **verify:** `release_check.py --tag` (tag, version strings and changelog agree), ruff, unit tests and
    `scripts/supply-chain.sh` (Python SBOM, licence policy, secret scan). Any failure stops the release before
    anything is published.
-2. **images:** builds every image listed by `release_check.py --images` for `linux/amd64` and `linux/arm64`
+2. **acceptance:** the full acceptance run on this commit: fresh deployment with every engine, security, browser, restart, backup
+   and restore. Nothing is published when it fails.
+3. **images:** builds every image listed by `release_check.py --images` for `linux/amd64` and `linux/arm64`
    (ADR-0041; arm64 under QEMU), scans each platform (ADR-0037) and pushes one multi-platform image
    `ghcr.io/<owner>/openlakehouse/<name>:X.Y.Z`, each with a BuildKit SBOM and a provenance attestation and OCI
    labels for source, version, revision and licence. Tags are never moved: there is no `latest`.
-3. **release:** creates the GitHub release with the changelog section, the list of images and the Python SBOM
-   (`sbom-python.cdx.json`) attached.
+4. **release:** creates the GitHub release with the changelog section, the list of images, the Python SBOM
+   (`sbom-python.cdx.json`) and the acceptance report (`acceptance-report.md`) attached.
 
 New GHCR packages start private. Make each one public once (package settings → Change visibility → Public) so
 anyone can pull it without logging in (ADR-0043).

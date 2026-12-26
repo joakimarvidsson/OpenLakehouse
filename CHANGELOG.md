@@ -15,6 +15,7 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - The assistant drafts notebooks (ADR-0091): text, a query and a chart per step, which you create with one click and continue in the editor.
 - **Build now** after you accept a change to SQL models builds those models and what depends on them (ADR-0092). A build can name several models.
 - The menu shows how many requests from connected apps wait for you.
+- Each release now passes the full acceptance run before it is published, and has the report attached (ADR-0093).
 
 ### Changed
 - DuckDB, the default SQL engine, is version 2.0.1 (was 1.5.6). Saved SQL keeps its results: settings keep what 2.0 changed for division by

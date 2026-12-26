@@ -95,15 +95,15 @@ Done: MCP resources (`olh://` catalog metadata) and prompts (`explore_table`, `a
 `apps/api/tests/test_mcp.py` and `tests/e2e/test_13_mcp.py`.
 Remaining: GPU scheduling for the model server (multi-turn chat, retrieval and OAuth for MCP clients are done in M9).
 
-## M8 — Open-source release 🟡
+## M8 — Open-source release ✅
 Done (ADR-0029): contributor guide, code of conduct, security policy, changelog, issue and PR templates, tag-driven
 release workflow publishing versioned images to GHCR with SBOM and provenance, `OLH_IMAGE_PREFIX` to deploy them
 (docs/releasing.md). Tests: `apps/api/tests/test_release.py`.
 Done (ADR-0041): multi-platform images (linux/amd64 + linux/arm64), each platform scanned; CI builds every image
 for arm64 and smoke-tests the api image (`arm64-images` job).
 1.0.0 prepared and verified on both profiles (2026-12-15), never tagged; 1.1.0 is published by the release
-workflow's manual dispatch (it creates the tag). The repository is public (ADR-0043). Remaining: an acceptance-test
-report attached to each release.
+workflow's manual dispatch (it creates the tag). The repository is public (ADR-0043). Each release passes the full
+acceptance run first and carries its report (ADR-0093).
 
 ## M9 — Agentic and AI-native, on current open models (top priority) 🟡
 Standing rule: always the latest state-of-the-art open-source tools and open-weight models, free first, local and
