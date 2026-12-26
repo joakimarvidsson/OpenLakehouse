@@ -69,6 +69,8 @@ def installed(monkeypatch):
         ("What is the income per person in Harris county?", "us_counties_medallion"),
         ("Which countries emit the most CO2 per person?", "emissions_medallion"),
         ("How much warming did the greenhouse gases of China cause?", "emissions_medallion"),
+        ("Which currencies lost the most against the dollar this year?", "currencies_medallion"),
+        ("Is the Swedish krona undervalued?", "currencies_medallion"),
         ("How far did home prices fall after 2007?", "house_prices_medallion"),
     ],
 )

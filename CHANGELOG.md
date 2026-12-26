@@ -10,6 +10,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 ## [Unreleased]
 
 ### Added
+- **What the currencies of the world are worth** (ADR-0164). The new pipeline loads what a US dollar costs in 147 currencies, by month, and how the money of 63 countries does against that of all their
+  trading partners, also after inflation, so that you see which are cheap or expensive for their own history. From the Bank for International Settlements, without a key and without a new address: it
+  uses `data.bis.org`, like the central banks. With a dashboard and a project template.
 - **CO2 and greenhouse gases of every country since 1750** (ADR-0163). The new pipeline loads the Global Carbon Budget: emissions by fuel, per person and as a share of the world, what people consume
   with imports, methane, land use and the warming that each country caused. With a location dimension of countries, the EU, the world, ships and planes that joins the countries. Without a key. With a
   dashboard and a project template. It needs access to `owid-public.owid.io`.

@@ -72,6 +72,11 @@ TEMPLATES = [
         "description": "Who emits how much CO2, from what and for whom, since 1750 (emissions_medallion).",
     },
     {
+        "name": "currencies",
+        "title": "Currencies of the world",
+        "description": "Which currencies gained and lost, and which are cheap or expensive (currencies_medallion).",
+    },
+    {
         "name": "countries",
         "title": "Countries of the world",
         "description": "Population, economy, health and energy of every country since 1960 (countries_medallion).",

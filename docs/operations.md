@@ -645,3 +645,9 @@ operator action; clients must then trust the new `ca.crt`.
 
 Keep Polaris, RustFS and the API on the private network unless engines outside the host need them. Put a reverse
 proxy in front only when you need one in addition to the built-in TLS front door.
+
+## Currencies of the world (ADR-0164)
+**Pipelines, Currencies of the world: Bronze → Silver → Gold** loads two files, 17 MB, from `data.bis.org`, without a key. They unpack to 750 MB, which is read in parts, so it needs little memory. The
+BIS updates them every week or two, and a file that is loaded already is not stored again. In a closed network, `OLH_BIS_URL` is the folder with these files and those of the central banks. "The exchange
+rates of the months and the years do not fit together" says that a file is not complete: Gold keeps the last good load. The dashboard template is **Currencies of the world**. To start again, delete the
+tables of `brz_currencies`, `slv_currencies` and `gld_currencies`.

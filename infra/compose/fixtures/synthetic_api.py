@@ -23,6 +23,7 @@ Serves the same 250 generated records through several pagination styles plus two
   /eurostat/prc_hicp_minr   monthly figures of European economies since 2023 (ADR-0132)
   /ember/release_generation_yearly_global.csv   electricity of 10 countries and groups, from Ember (ADR-0135)
   /bis/WS_CBPOL_csv_flat.zip   policy rates, consumer and house prices of 12 countries, from the BIS (ADR-0137)
+  /bis/WS_XRU_csv_flat.zip, WS_EER_csv_flat.zip  exchange rates of all countries, from the BIS (ADR-0164)
   /fdic/institutions, /fdic/financials, /fdic/failures   some 60 US banks since 2015, from the FDIC (ADR-0140)
   /fhfa/hpi_master.csv   house prices of some US states and cities, from the FHFA (ADR-0143)
   /tic/slt_table1.txt    who abroad holds American securities, from the US Treasury (ADR-0146)

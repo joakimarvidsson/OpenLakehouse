@@ -25,6 +25,7 @@ LOADED = {
     "hazards_medallion": "gld_hazards",
     "us_counties_medallion": "gld_us_counties",
     "emissions_medallion": "gld_emissions",
+    "currencies_medallion": "gld_currencies",
 }
 PARAMS = dict.fromkeys(("contracts_medallion", "complaints_medallion"), {"years": 2, "end_year": 2025})  # as recorded
 
@@ -108,6 +109,9 @@ def test_every_join_finds_its_rows(users, loaded):
         ("gld_us_counties.dim_county", "gld_us_banks.dim_state"),
         ("gld_emissions.fct_area_year", "gld_emissions.dim_area"),
         ("gld_emissions.dim_area", "gld_countries.dim_country"),
+        ("gld_currencies.fct_currency_month", "gld_currencies.dim_currency"),
+        ("gld_currencies.fct_country_month", "gld_currencies.dim_country"),
+        ("gld_currencies.dim_country", "gld_countries.dim_country"),
         ("gld_complaints.fct_state_quarter", "gld_complaints.dim_state"),
         ("gld_complaints.dim_state", "gld_us_banks.dim_state"),
     } <= checked

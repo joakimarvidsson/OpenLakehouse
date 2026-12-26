@@ -288,5 +288,5 @@ def test_an_unknown_format_is_an_error(monkeypatch):
 
 
 def test_every_country_has_a_code():
-    assert len(set(ISO3.values())) == len(ISO3) == 64
+    assert len(set(ISO3.values())) == len(ISO3) == 192
     assert len(EURO_SINCE) == 21 and set(EURO_SINCE) <= set(ISO3.values())
