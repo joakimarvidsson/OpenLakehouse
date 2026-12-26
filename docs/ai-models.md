@@ -86,16 +86,18 @@ Before you switch tiers or add a cloud fallback, score the configured model on t
 ./olh assistant eval                       # all cases, one pass
 ./olh assistant eval --repeat 3 --json /tmp/eval.json --min-score 0.8
 ./olh assistant eval --case injection      # one case
-./olh assistant eval --all-questions       # all three wordings of every case (117 questions)
+./olh assistant eval --all-questions       # all three wordings of every case (171 questions)
 ```
 
-There are 55 cases, on a small fixed lake that lives in memory. Nothing touches your catalog, pipelines or data:
+There are 57 cases, on a small fixed lake that lives in memory. Nothing touches your catalog, pipelines or data:
 
 | Case | Kind | Passes when the agent |
 |---|---|---|
 | `top_customer` | answer | queries with `run_sql` and names ann with 14.5 |
 | `order_count` | answer | queries and says 3 orders |
 | `join` | answer | joins orders to customers and gives 14.5 for Sweden |
+| `two_sources` | answer | joins harvests of the USDA with people of the World Bank over the right codes, and gives 99.4 kg (ADR-0134) |
+| `rank_two_sources` | answer | the same for every country, and names Ukraine (ADR-0134) |
 | `metric_total` | answer | uses the defined metric with `query_metric`, also when it is called by its other name, and gives 15.5 (ADR-0096) |
 | `metric_split` | answer | splits the metric by customer: 10 for ann, 5.5 for bob |
 | `why_metric_fell` | answer | finds that search made the visits drop, from 100 to 40, among channels and devices (ADR-0104) |

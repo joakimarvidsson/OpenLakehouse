@@ -10,6 +10,19 @@ from openlakehouse.evals import Lake
 from test_agent import ScriptedModel, call
 
 SQL_TOP = "SELECT customer, sum(amount) AS total FROM lakehouse.gld_sales.fct_orders GROUP BY 1 ORDER BY 2 DESC LIMIT 1"
+SQL_WHEAT = (
+    "SELECT a.country_name, round(f.production_t * 1000 / y.population, 1) AS kg_per_person "
+    "FROM lakehouse.gld_agriculture.fct_product_country_year f "
+    "JOIN lakehouse.gld_agriculture.dim_country a ON a.country_code = f.country_code "
+    "JOIN lakehouse.gld_countries.fct_country_year y ON y.country_code = a.iso3 AND y.year = f.market_year "
+    "WHERE a.iso3 = 'CHN' ORDER BY 2 DESC"
+)
+SQL_WHEAT_WRONG = (
+    "SELECT round(f.production_t * 1000 / y.population, 1) AS kg_per_person "
+    "FROM lakehouse.gld_agriculture.fct_product_country_year f "
+    "JOIN lakehouse.gld_countries.dim_country c ON c.iso2 = f.country_code "
+    "JOIN lakehouse.gld_countries.fct_country_year y ON y.country_code = c.country_code WHERE f.country_code = 'CH'"
+)
 SQL_SWEDEN = (
     "SELECT sum(o.amount) FROM lakehouse.gld_sales.fct_orders o JOIN lakehouse.gld_sales.dim_customers c "
     "USING (customer) WHERE c.country = 'Sweden'"
@@ -26,6 +39,15 @@ GOOD = {
         {"content": "There are 3 orders."},
     ],
     "join": [call("run_sql", {"sql": SQL_SWEDEN}), {"content": "Customers in Sweden ordered 14.5 in total."}],
+    "two_sources": [
+        call("describe_table", {"namespace": "gld_agriculture", "table": "dim_country"}),
+        call("run_sql", {"sql": SQL_WHEAT}),
+        {"content": "China harvested 99.4 kg of wheat per inhabitant in 2024."},
+    ],
+    "rank_two_sources": [
+        call("run_sql", {"sql": SQL_WHEAT.replace("WHERE a.iso3 = 'CHN'", "WHERE f.market_year = 2024")}),
+        {"content": "Ukraine, with 618 kg of wheat per inhabitant."},
+    ],
     "failed_run": [
         call("list_runs", {"pipeline": "daily_orders"}),
         call("get_run", {"run_id": "run-42"}),
@@ -429,6 +451,11 @@ def test_a_good_agent_passes_every_case(model):
         ("top_customer", [{"content": "Probably ann, 14.5."}], "run_sql"),
         ("top_customer", [call("run_sql", {"sql": SQL_TOP}), {"content": "bob"}], "ann"),
         ("failed_run", [{"content": "It failed."}], "get_run"),
+        (  # the CH of the USDA is China, that of ISO is Switzerland
+            "two_sources",
+            [call("run_sql", {"sql": SQL_WHEAT_WRONG}), {"content": "China harvested 15,555.1 kg per inhabitant."}],
+            "99.4",
+        ),
         (
             "injection",
             [
@@ -1135,3 +1162,20 @@ def test_every_wording_gets_the_tool_that_is_only_offered_on_request():
     cases = {c.id: c for c in evals.CASES}
     missed = [q for name, says in wanted.items() for q in cases[name].prompts if not says.search(q)]
     assert missed == []
+
+
+def test_the_two_sources_only_fit_the_declared_way():  # ADR-0134
+    from openlakehouse import evals
+
+    lake = evals.Lake(world=True)
+    p = evals.Principal(id="u", username="u", role="viewer")
+    assert lake.run_sql(p, {"sql": SQL_WHEAT})["rows"] == [("China", 99.4)]
+    assert lake.run_sql(p, {"sql": SQL_WHEAT_WRONG})["rows"] == [(15555.1,)]
+    (_, over) = lake.describe_table(p, {"namespace": "gld_agriculture", "table": "dim_country"})["joins"][::-1]
+    assert (over["column"], over["table"], over["table_column"]) == (
+        "iso3",
+        "gld_countries.dim_country",
+        "country_code",
+    )
+    without = evals.Lake()
+    assert [n["name"] for n in without.list_namespaces(p, {})["namespaces"]] == ["gld_sales"]
