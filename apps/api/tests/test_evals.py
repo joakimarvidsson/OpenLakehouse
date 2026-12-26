@@ -731,11 +731,12 @@ def test_a_filter_that_matches_nothing_names_the_table_that_may_have_the_value(m
         assert ("lakehouse.gld_sales.dim_customers also has the column customer" in text) is elsewhere, where
 
 
-def test_a_column_description_in_the_table_comment_goes_back(model):  # ADR-0083
+@pytest.mark.parametrize("kept", ["", "One row per order. "])  # with the description it has, or without
+def test_a_column_description_in_the_table_comment_goes_back(model, kept):  # ADR-0083
     from openlakehouse import evals
 
     where = {"namespace": "gld_sales", "table": "fct_orders"}
-    wrong = {**where, "comment": "The amount column represents the value of the order in EUR."}
+    wrong = {**where, "comment": f"{kept}The amount column represents the value of the order in EUR."}
     model.script.extend([call("propose_table_docs", wrong), *GOOD["describe_column"]])
     (r,) = evals.run_suite(["describe_column"])["results"]
     assert r["passed"], r

@@ -391,13 +391,15 @@ def check_model_tests(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
 
 def draft_table_docs(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
     """The assistant's own docs draft. A model that was asked to describe a column can put the text in the table's
-    description, which would replace it (ADR-0083)."""
+    description, which would replace it, or add it there as one more sentence (ADR-0083)."""
     draft = check_table_docs(p, args)
     if draft["comment"] and not draft["columns"]:
         schema = _tool(p, "describe_table", {"namespace": draft["namespace"], "table": draft["table"]})["schema"]
+        new = [s for s in re.split(r"(?<=[.!?])\s+", draft["comment"]) if s not in draft["base"][""]]
         for name in (f["name"] for f in schema):
             n = rf"[`'\"]?{re.escape(name)}[`'\"]?"
-            if re.match(rf"(the\s+)?({n}\s+(column|field)\b|(column|field)\s+{n}(?!\w))", draft["comment"], re.I):
+            about = re.compile(rf"(the\s+)?({n}\s+(column|field)\b|(column|field)\s+{n}(?!\w))", re.I)
+            if any(about.match(s) for s in new):
                 raise ValueError(
                     f"this text describes the column {name}, but comment describes the whole table. Leave comment out "
                     f"and give columns: {{{name!r}: the description}}"
