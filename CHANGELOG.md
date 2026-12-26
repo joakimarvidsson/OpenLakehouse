@@ -9,6 +9,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.26.0] - 2026-12-26
+
 ### Added
 - **US house prices** (ADR-0143). The new pipeline **US house prices: Bronze → Silver → Gold** loads the price indexes of the Federal Housing Finance Agency for the country, every
   state and 410 cities by quarter since 1975. Gold has the location dimension `gld_house_prices.dim_place`, the changes in one and five years and the distance to the highest
