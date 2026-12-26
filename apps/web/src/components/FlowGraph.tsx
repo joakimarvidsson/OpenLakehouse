@@ -1,7 +1,6 @@
 import { Background, Controls, MarkerType, Position, ReactFlow, type Edge, type Node } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useMemo } from "react";
-import { useTheme } from "../lib/theme";
 
 export interface GraphNode {
   id: string;
@@ -57,7 +56,6 @@ export function FlowGraph({
   height?: number;
   testId?: string;
 }) {
-  const { theme } = useTheme();
   const { rfNodes, rfEdges } = useMemo(() => {
     const ranks = layoutRanks(nodes, edges);
     const perRank = new Map<number, number>();
@@ -115,7 +113,6 @@ export function FlowGraph({
         fitViewOptions={{ padding: 0.2, maxZoom: 1.2 }}
         minZoom={0.2}
         nodesConnectable={false}
-        colorMode={theme}
         proOptions={{ hideAttribution: false }}
         onNodeClick={(_, n) => {
           const g = nodes.find((x) => x.id === n.id);

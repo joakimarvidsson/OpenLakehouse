@@ -52,7 +52,7 @@ Superset 6.1 integration.
 MLflow 3.x tracking/registry (Postgres + RustFS artefacts); training adapters (sklearn, LightGBM,
 XGBoost, CatBoost, PyTorch); GPU detection + CUDA images; feature pipeline framework with
 point-in-time retrieval; batch inference; deterministic reproducibility test.
-Done (ADR-0022): MLflow 3.18.1 in both profiles (Postgres backend, artefacts proxied to the RustFS `mlflow/` prefix
+Done (ADR-0022): MLflow 3.19.0 in both profiles (Postgres backend, artefacts proxied to the RustFS `mlflow/` prefix
 with a prefix-scoped identity, UI on a separate ML origin behind platform auth: viewer reads, engineer writes);
 `packages/ml` with `train_tabular` (sklearn linear, random forest, LightGBM, XGBoost, CatBoost; embargoed time split;
 IC/RMSE/hit rate; Iceberg snapshot lineage; deterministic) and `batch_inference` (`@champion` →

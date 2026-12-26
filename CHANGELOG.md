@@ -9,6 +9,17 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.17.0] - 2026-12-26
+
+### Changed
+- Newer engines: Polaris 1.10.0, Trino 484 and Ollama 0.40.26. The catalog's database keeps its layout, so going back to an earlier OpenLakehouse
+  version works. Trino now returns the times in `$snapshots` and `$history` in UTC.
+- About 40 Python and web packages are at their newest versions, among them pandas 3.1, scikit-learn 1.10, MLflow 3.19, dlt 1.34, FastAPI 0.168.5,
+  XGBoost 3.5 and React Flow 13. marimo and Spark stay where they are, because their server and client versions must match.
+
+### Fixed
+- "Tell me when visits fall by more than 20%" leads to an alert. The small local model sometimes showed the numbers of the last months and stopped there.
+
 ## [1.16.0] - 2026-12-26
 
 ### Added

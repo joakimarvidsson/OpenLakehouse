@@ -112,7 +112,7 @@ services:
 
   # One-shot: initialise Polaris' JDBC schema and root principal (idempotent).
   polaris-bootstrap:
-    image: apache/polaris-admin-tool:1.9.1
+    image: apache/polaris-admin-tool:1.10.0
     depends_on:
       postgres: { condition: service_healthy }
     environment:
@@ -134,7 +134,7 @@ services:
 
   polaris:
     <<: *restart
-    image: apache/polaris:1.9.1
+    image: apache/polaris:1.10.0
     depends_on:
       postgres: { condition: service_healthy }
       rustfs: { condition: service_healthy }
@@ -498,7 +498,7 @@ services:
   # Ollama (MIT) serves an OpenAI-compatible API to the api service only: no published port, no platform
   # credentials, no data. It needs internet access only to download models (`./olh assistant pull`).
   ollama-init:  # gives the model volume to the unprivileged ollama user, then exits
-    image: ollama/ollama:0.40.24
+    image: ollama/ollama:0.40.26
     profiles: [assistant]
     entrypoint: ["chown", "65534:65534", "/models"]
     volumes:
@@ -506,7 +506,7 @@ services:
     network_mode: none
   ollama:
     <<: *restart
-    image: ollama/ollama:0.40.24
+    image: ollama/ollama:0.40.26
     profiles: [assistant]
     depends_on:
       ollama-init: { condition: service_completed_successfully }
@@ -548,11 +548,11 @@ services:
 
   # ------------------------------------------------------------------ engines (full profile, ADR-0018)
 
-  # Trino 483, single node. Catalogs `lakehouse` (Polaris reader principal) and `lakehouse_rw` (writer
+  # Trino 484, single node. Catalogs `lakehouse` (Polaris reader principal) and `lakehouse_rw` (writer
   # principal); password-file users olh_ro/olh_rw for the API over HTTPS; file-based access control.
   trino:
     <<: *restart
-    image: trinodb/trino:483
+    image: trinodb/trino:484
     profiles: [full]
     depends_on:
       api: { condition: service_healthy }

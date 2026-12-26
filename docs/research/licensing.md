@@ -184,6 +184,10 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - **New transitive dependency.** `python-multipart` 0.0.34 (Apache-2.0) in the MLflow server image, required by
   MLflow 3.18.1.
 
+### Package round (2026-12-26, 1.17.0)
+- **New transitive dependency.** `meteorjson` 3.13.0 (MPL-2.0 AND (Apache-2.0 OR MIT), Trail of Bits), required by dlt 1.34 in place of `orjson`.
+- React Flow 13 adds `react-compiler-runtime` 1.0.0 (MIT) to the web app. The other new npm packages are for tests only (all MIT).
+
 ### Tracing (2026-12-14, ADR-0038)
 - OpenTelemetry Python SDK, OTLP/HTTP exporter and the FastAPI/httpx/requests instrumentations (Apache-2.0), with
   `wrapt` (BSD-2-Clause). Jaeger 2.23.0 (`jaegertracing/jaeger`, Apache-2.0) as an opt-in image. Grafana Tempo was
