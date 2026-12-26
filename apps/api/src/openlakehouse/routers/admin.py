@@ -31,6 +31,11 @@ TEMPLATES = [
         "title": "Markets research",
         "description": "Synthetic OHLCV medallion pipeline with Gold features (markets_medallion).",
     },
+    {
+        "name": "weather",
+        "title": "Weather",
+        "description": "Real daily weather of 52 US cities from NOAA, with a location dimension (weather_medallion).",
+    },
 ]
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.-]{0,127}$")
 

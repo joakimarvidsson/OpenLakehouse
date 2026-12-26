@@ -12,6 +12,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 ## [1.18.0] - 2026-12-26
 
 ### Added
+- **Real data from Bronze to Gold** (ADR-0115). The new pipeline **Weather: Bronze → Silver → Gold** loads the real daily weather of 52 US cities from NOAA, which
+  is in the public domain. Gold has the location dimension `gld_weather.dim_location` (city, state, region, position, height) and the fact table
+  `gld_weather.fct_daily_weather` that joins to it. A dashboard **Weather overview** shows it. It needs access to `www.ncei.noaa.gov`.
 - **Checked answers** (ADR-0113). When the assistant got something right, an engineer clicks **This is right, use it from now on**, or picks a saved query
   in the SQL editor and writes the question it answers. The assistant then uses that query for everybody who asks the same, and the answer says who
   checked it. Good for what the tables do not say, such as which customers count as active. The Saved panel shows checked

@@ -31,14 +31,15 @@ git clone <this repo> openlakehouse && cd openlakehouse
 
 To run a published release instead of building from source, see [docs/releasing.md](docs/releasing.md).
 
-Then open **Pipelines → Markets: Bronze → Silver → Gold → Run**, and query the result in the
-**SQL editor**:
+Then open **Pipelines → Weather: Bronze → Silver → Gold → Run**. It loads the real daily weather of 52 US cities from NOAA, which is
+in the public domain. Query the result in the **SQL editor**, or open the **Weather overview** template under **Dashboards**:
 
 ```sql
-SELECT symbol, trade_date, close, ret_1d, vol_20d, ret_1d_xs_rank
-FROM lakehouse.gld_markets.fct_daily_features
-ORDER BY trade_date DESC, ret_1d_xs_rank DESC
-LIMIT 20;
+SELECT l.city, l.state, round(avg(w.tmean_c), 1) AS mean_c, round(sum(w.precipitation_mm)) AS precipitation_mm
+FROM lakehouse.gld_weather.fct_daily_weather w
+JOIN lakehouse.gld_weather.dim_location l USING (location_id)
+GROUP BY ALL
+ORDER BY mean_c DESC;
 ```
 
 Everything binds to `127.0.0.1` by default. Browser origins are HTTPS with a local CA; see `docs/operations.md`

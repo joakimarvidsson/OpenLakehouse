@@ -56,6 +56,8 @@ OLH_MAINTENANCE_ORPHAN_MIN_AGE_S=10
 OLH_ASSISTANT_URL=http://olh-fake-model:8000/v1
 OLH_ASSISTANT_MODEL=fake-model
 OLH_ASSISTANT_OCR_MODEL=fake-ocr
+# Weather (ADR-0115): real measurements that were recorded once, so that the suite does not depend on NOAA being up.
+OLH_WEATHER_URL=http://synthetic-api:8000/noaa
 # MCP write tools (ADR-0052): agents may request changes that the user approves; tested by tests/e2e/test_13_mcp.py.
 OLH_MCP_WRITE_TOOLS=true
 # Single sign-on (ADR-0032) against the Keycloak test realm that scripts/test-e2e.sh starts (fixture credentials).

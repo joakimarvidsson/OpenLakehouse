@@ -153,6 +153,15 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - Whether any Superset or JupyterHub extension we would add pulls in GPL code.
 - The exact ELv2 scope of the remaining dbt Fusion components after dbt Core v2 (Apache-2.0) shipped.
 
+### Weather data (2026-12-26, ADR-0115)
+- GHCN-Daily, NOAA National Centers for Environmental Information. The pipeline downloads it; 160 rows are in the repository for tests
+  (`infra/compose/fixtures/noaa_daily.csv`).
+- Only stations of the US government are accepted (`USW…`, `USC…`). Works of the US government are in the public domain. NOAA's entry in the
+  [Registry of Open Data](https://registry.opendata.aws/noaa-ghcn/) gives the data under CC0-1.0 and asks to be named as the source, which the tables do.
+- Not accepted: stations of other countries, for which [older notices](https://iridl.ldeo.columbia.edu/SOURCES/.NOAA/.NCDC/.GDCN/.agreement.html) limit
+  commercial use (WMO Resolution 40), and volunteers' stations (`US1…`).
+- `openlakehouse-weather` depends on `openlakehouse-api` and `httpx`, both already in use.
+
 ### Domain packages (2026-10-20, ADR-0023)
 - `openlakehouse-numerai` (`domains/numerai`, Apache-2.0 like the rest of the core) adds no third-party dependency.
   Its only dependencies are the workspace package `openlakehouse-api` and `numpy==2.5.4` (BSD-3-Clause, already pinned
