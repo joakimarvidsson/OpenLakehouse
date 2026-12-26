@@ -1112,12 +1112,24 @@ def _missing_now(p: Principal, question: str, text: str, turn: Turn, can_propose
     return ""
 
 
-def _not_loaded_yet(p: Principal, text: str, turn: Turn) -> str:
-    """Told once, some models still give up without a word about the pipeline that has the data. Then we say it."""
+def _not_loaded_yet(p: Principal, text: str, turn: Turn, can_propose: bool) -> str:
+    """Told once, some models still give up without a word about the pipeline that has the data. Then we say it, and
+    propose the run to those who can start it."""
     if not turn.missing or turn.rows_seen or turn.proposals or any(name in text for name in turn.missing):
         return ""
+    if can_propose:
+        _propose_run(p, turn.missing[0], turn)
+    if turn.proposals:
+        return (
+            f"\n\nThe pipeline {turn.missing[0]} loads data on this, and nobody has run it yet. I propose to run it. "
+            "It starts only if you approve it."
+        )
     who = "You can start it" if p.has_role("engineer") else "An engineer can start it"
     return f"\n\nThe pipeline {turn.missing[0]} loads data on this, and nobody has run it yet. {who} under Pipelines."
+
+
+def _propose_run(p: Principal, name: str, turn: Turn) -> None:
+    _propose(p, "propose_pipeline_run", {"pipeline": name, "reason": "It loads the data that you asked about."}, turn)
 
 
 def _propose_load(p: Principal, question: str, text: str, turn: Turn) -> str:
@@ -1128,7 +1140,7 @@ def _propose_load(p: Principal, question: str, text: str, turn: Turn) -> str:
     name = next((x for x in turn.missing if x in text and x not in question), "")
     if not name:
         return ""
-    _propose(p, "propose_pipeline_run", {"pipeline": name, "reason": "It loads the data that you asked about."}, turn)
+    _propose_run(p, name, turn)
     if not turn.proposals:  # refused, for example because the user is no engineer
         return ""
     return (
@@ -1379,7 +1391,7 @@ def run(
             if text and "propose_pipeline_run" in offered_tools:
                 text = _propose_load(p, question, text, turn) or text
             if text and not unattended:
-                text += _not_loaded_yet(p, text, turn)
+                text += _not_loaded_yet(p, text, turn, "propose_pipeline_run" in offered_tools)
             turn.answer = text + _sources(text, turn) if text else "I could not find an answer with the tools I have."
             turn.checked = checked.used(turn.steps, known)
             if not unattended:

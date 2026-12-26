@@ -614,7 +614,11 @@ def test_a_good_agent_passes_every_case(model):
         ),
         (
             "load_missing",
-            [call("find_tables", {"query": "bond"}), {"content": "There is no such data."}],
+            [
+                call("find_tables", {"query": "bond"}),
+                call("propose_pipeline_run", {"pipeline": "daily_orders", "reason": "It loads data."}),
+                {"content": "I proposed a pipeline."},
+            ],
             "expected one proposal",
         ),
         (
@@ -1007,7 +1011,12 @@ def test_a_run_that_the_model_only_talks_about_is_proposed(model):  # ADR-0124
     for role, asked, script, proposed in (
         ("engineer", question, [gave_up, talks], True),
         ("engineer", question, [search, talks, talks], True),
-        ("engineer", question, [gave_up, gave_up], False),  # it may well be about something else
+        (
+            "engineer",
+            question,
+            [gave_up, gave_up],
+            True,
+        ),  # its own answer stays, because it may be about something else
         (
             "engineer",
             "Which government bond is in yields_medallion?",
