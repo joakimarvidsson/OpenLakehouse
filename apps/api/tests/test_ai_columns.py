@@ -336,8 +336,8 @@ def test_rows_are_found_by_meaning_and_the_index_follows_the_table(shop, monkeyp
     out = ai.run(ctx)
     assert out.rows_out == 3 and seen == ["The pen leaks", "Love this ink", "It arrived"] and model.asked == []
     got = find(cat, "Which one leaks?")
-    assert got["columns"] == ["id", "review", "score"] and got["rows"][0][:2] == (1, "The pen leaks")
-    assert got["rows"][0][2] > got["rows"][1][2] and "Instruct:" in seen[-1]
+    assert got["columns"] == ["id", "review", "city", "score"] and got["rows"][0][:2] == (1, "The pen leaks")
+    assert got["rows"][0][3] > got["rows"][1][3] and "Instruct:" in seen[-1]
 
     seen.clear()
     changed = pa.table({"id": [1, 5], "review": ["All good", "Ink leaks"], "city": ["A", "B"]}, schema=REVIEWS.schema)
@@ -353,6 +353,15 @@ def test_rows_are_found_by_meaning_and_the_index_follows_the_table(shop, monkeyp
     ai.run(FakeCtx(cat, ai.pipeline.resolve_params(EMBED)))
     assert len(find(cat, "leak")["rows"]) == 2
     get_settings.cache_clear()
+
+
+def test_words_of_the_question_count_too(shop, monkeypatch):
+    cat, _ = shop
+    monkeypatch.setattr(llm, "embed", lambda texts: [[1.0, 0.0] for _ in texts])  # all rows mean the same
+    ai.run(FakeCtx(cat, ai.pipeline.resolve_params(EMBED)))
+    assert find(cat, "is there LOVE for inks?", 1)["rows"][0][1] == "Love this ink"
+    assert find(cat, "has it arrived", 1)["rows"][0][1] == "It arrived"
+    assert len(find(cat, "?!", 3)["rows"]) == 3
 
 
 def test_a_date_can_be_the_key_and_rows_without_text_get_no_vector(control_db, tmp_path, monkeypatch):

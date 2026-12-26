@@ -19,7 +19,7 @@ CHUNK = 1 << 20
 @router.post("/landing", status_code=201)
 def upload_landing(
     p: Engineer,
-    file: Annotated[UploadFile, File(description="CSV, JSON, JSONL/NDJSON or Parquet file")],
+    file: Annotated[UploadFile, File(description="CSV, JSON, JSONL/NDJSON or Parquet file, or a document")],
     folder: Annotated[str, Form(max_length=512)] = "",
 ) -> dict[str, Any]:
     """Store a file under ``landing/<folder>/<sanitised name>`` in the platform bucket (overwrites)."""

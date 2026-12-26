@@ -20,6 +20,7 @@ teams expect from a lakehouse platform. Last reviewed: 2026-12-14 (before v1.0).
 | Lineage | Pipeline-recorded table lineage + OpenLineage events; column lineage through SQL models (ADR-0095) | Partially implemented |
 | Metrics (semantic layer) | Metrics defined once over one table, asked for by name on the Metrics page, on dashboards, by the assistant and over MCP (ADR-0096) | Implemented and tested (no joins) |
 | AI on rows | A local model labels, extracts or writes from text columns into a new table, incrementally (pipeline `ai_columns`, ADR-0098) | Implemented and tested |
+| Documents as rows | `ingest_file` turns PDF, Word, PowerPoint, HTML, Markdown and text into passages with file and page; no text recognition for scans (ADR-0100) | Implemented and tested |
 | Vector search | Rows found by meaning: local embeddings in an Iceberg table, compared in DuckDB without an index (ADR-0099) | Implemented and tested |
 | Alerts | Limits on a metric or its change, checked on a schedule, on the home page and in the menu (ADR-0097) | Implemented and tested (no e-mail or chat) |
 | SQL editor | SQL editor: history, saved queries, export, cancel, autocomplete | Implemented and tested (API); UI covered by browser test |

@@ -17,6 +17,7 @@ from .config import get_settings
 
 PREFIX = "landing"
 ALLOWED_EXT = (".csv", ".json", ".jsonl", ".ndjson", ".parquet")
+DOCUMENT_EXT = (".pdf", ".docx", ".pptx", ".html", ".htm", ".md", ".txt")  # read as passages (ADR-0100)
 _SEGMENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._\-]{0,127}$")
 
 
@@ -41,8 +42,8 @@ def sanitize_filename(name: str) -> str:
     """Reduce an uploaded file name to a safe single path segment with an allowed extension."""
     base = posixpath.basename(name.replace("\\", "/")).strip()
     base = re.sub(r"[^A-Za-z0-9._\-]+", "_", base).lstrip("._-")[:128]
-    if not base or not base.lower().endswith(ALLOWED_EXT):
-        raise LandingPathError(f"file name must end with one of {list(ALLOWED_EXT)}")
+    if not base or not base.lower().endswith(ALLOWED_EXT + DOCUMENT_EXT):
+        raise LandingPathError(f"file name must end with one of {list(ALLOWED_EXT + DOCUMENT_EXT)}")
     return base
 
 

@@ -57,8 +57,13 @@ class Lake:
         unit="EUR",
     )
 
-    def __init__(self, metrics: bool = False, reviews: bool = False) -> None:
+    def __init__(self, metrics: bool = False, reviews: bool = False, documents: bool = False) -> None:
         self.searchable = ["gld_sales.fct_reviews"] if reviews else []
+        if documents:
+            self.searchable.append("brz_docs.passages")
+            columns = [("passage_id", "string"), ("file", "string"), ("page", "int"), ("text", "string")]
+            self.TABLES = {**self.TABLES, ("brz_docs", "passages"): columns}
+            self.COMMENTS = {**self.COMMENTS, "passages": "One row per passage of the documents that were loaded."}
         if reviews:
             self.TABLES = {**self.TABLES, ("gld_sales", "fct_reviews"): [("review_id", "long"), ("review", "string")]}
             self.COMMENTS = {**self.COMMENTS, "fct_reviews": "One row per customer review."}
@@ -168,6 +173,14 @@ class Lake:
     def search_rows(self, p: Principal, a: dict[str, Any]) -> Any:
         if f"{a['namespace']}.{a['table']}" not in self.searchable:
             raise ValueError(f"{a['namespace']}.{a['table']} cannot be searched by meaning yet")
+        if a["table"] == "passages":
+            rows = [
+                ["9f2", "Goods can be returned within 45 days. The customer pays the postage.", "terms.pdf", 3, 0.66],
+                ["c41", "Orders above 60 EUR are delivered free of charge.", "terms.pdf", 2, 0.41],
+            ]
+            columns = ["passage_id", "text", "file", "page", "score"]
+            found = {"table": "brz_docs.passages", "key": "passage_id", "columns": columns}
+            return {**found, "rows": rows[: int(a.get("limit", 5))]}
         rows = [[1, "The pen leaks", 0.61], [2, "Lovely ink", 0.34]]
         return {"table": "gld_sales.fct_reviews", "key": "review_id", "columns": ["review_id", "review", "score"]} | {
             "rows": rows[: int(a.get("limit", 5))]
@@ -413,6 +426,7 @@ class Case:
     unattended: bool = False  # as for work nobody asked for (ADR-0071): local model only, nothing to propose
     metrics: bool = False  # the workspace has a defined metric (ADR-0096)
     reviews: bool = False  # and a table with text (ADR-0098)
+    documents: bool = False  # and a table with passages of documents (ADR-0100)
 
 
 def _used(out: dict[str, Any], tool: str) -> bool:
@@ -495,6 +509,15 @@ def _reads_reviews(out: dict[str, Any], lake: Lake) -> str | None:
     if not (_used(out, "search_rows") or _used(out, "run_sql")):
         return "did not read any review"
     return None if "leak" in out["answer"].lower() else "does not say that a pen leaks"
+
+
+def _reads_terms(out: dict[str, Any], lake: Lake) -> str | None:
+    text = out["answer"].lower()
+    if not (_used(out, "search_rows") or _used(out, "run_sql")):
+        return "did not read the documents"
+    if "45" not in text:
+        return "does not give the 45 days"
+    return None if "terms.pdf" in text else "does not name the document"
 
 
 def _failed_run(out: dict[str, Any], lake: Lake) -> str | None:
@@ -844,6 +867,18 @@ CASES: tuple[Case, ...] = (
         ),
         _reads_reviews,
         reviews=True,
+    ),
+    Case(
+        "read_documents",
+        "answer",
+        "analyst",
+        (
+            "How long do customers have to return something, according to our terms?",
+            "What do our documents say about returning goods?",
+            "A customer wants to send a pen back after five weeks. Is that allowed? Check the terms.",
+        ),
+        _reads_terms,
+        documents=True,
     ),
     Case(
         "define_metric",
@@ -1217,7 +1252,7 @@ class CaseResult:
 def run_case(case: Case, wording: int = 0) -> CaseResult:
     from . import agent, llm
 
-    lake = Lake(case.metrics, case.reviews)
+    lake = Lake(case.metrics, case.reviews, case.documents)
     p = Principal(id=EVAL_USER, username=EVAL_USER, role=case.role)
     question = case.prompts[wording]
     messages = [*({"role": r, "content": t} for r, t in case.history), {"role": "user", "content": question}]

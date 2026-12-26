@@ -1,0 +1,76 @@
+"""Documents as rows, found by meaning (ADR-0100 and ADR-0099), on the running stack."""
+
+from __future__ import annotations
+
+import os
+
+import pytest
+
+PDF = b"""%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>
+endobj
+5 0 obj
+<< /Length 66 >>
+stream
+BT /F1 12 Tf 72 720 Td (Goods can be returned within 45 days.) Tj ET
+endstream
+endobj
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+0
+%%EOF
+"""
+
+
+def test_documents_are_loaded_and_found(users, suffix):
+    eng, ana, ns = users["engineer"], users["analyst"], f"brz_e2e_docs_{suffix}"
+
+    def upload(name: str, data: bytes) -> str:
+        r = eng.c.post("/files/landing", files={"file": (name, data)}, data={"folder": f"e2e_docs_{suffix}"})
+        assert r.status_code == 201, r.text
+        return r.json()["path"]
+
+    def load(source: str) -> dict:
+        params = {"source": source, "format": "document", "target_namespace": ns, "target_table": "passages"}
+        return eng.assert_succeeded(eng.ok("POST", "/pipelines/ingest_file/runs", json={"params": params})["id"])
+
+    pdf = upload("terms.pdf", PDF)
+    upload("hours.md", b"# Opening hours\n\nThe shop is open from nine to five.\n")
+    upload("broken.docx", b"not a document")
+    assert eng.c.post("/files/landing", files={"file": ("a.exe", b"x")}).status_code == 422
+    try:
+        run = load(f"landing/e2e_docs_{suffix}/*")
+        assert run["steps"][0]["rows_out"] == 2 and "1 document(s) skipped" in run["steps"][0]["message"]
+        load(pdf)  # again: its passages are replaced, not added
+        sql = f"SELECT file, page, title, text FROM lakehouse.{ns}.passages ORDER BY file DESC"
+        assert ana.ok("POST", "/sql/execute", json={"sql": sql})["rows"] == [
+            [pdf, 1, None, "Goods can be returned within 45 days."],
+            [
+                pdf.replace("terms.pdf", "hours.md"),
+                None,
+                "Opening hours",
+                "# Opening hours\nThe shop is open from nine to five.",
+            ],
+        ]
+        if not os.environ.get("OLH_ASSISTANT_URL"):
+            pytest.skip("no model for this stack: the search was not tried")
+        params = {"source": f"{ns}.passages", "key": "passage_id", "columns": "text", "task": "embed"}
+        eng.assert_succeeded(eng.ok("POST", "/pipelines/ai_columns/runs", json={"params": params})["id"])
+        question = {"q": "when can goods be returned", "limit": 1}
+        found = ana.ok("GET", f"/catalog/tables/{ns}/passages/search", params=question)
+        row = dict(zip(found["columns"], found["rows"][0], strict=True))
+        assert (row["file"], row["page"], row["text"]) == (pdf, 1, "Goods can be returned within 45 days.")
+    finally:
+        for t in ("passages", "passages_search"):
+            eng.post("/sql/execute", json={"sql": f"DROP TABLE IF EXISTS lakehouse.{ns}.{t}"})

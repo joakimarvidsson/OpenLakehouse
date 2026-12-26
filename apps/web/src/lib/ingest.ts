@@ -13,7 +13,10 @@ export const INGEST_PIPELINE: Record<IngestSource, string> = {
   file: "ingest_file",
 };
 export const INGEST_MODES: IngestMode[] = ["append", "replace", "merge"];
-export const FILE_FORMATS = ["auto", "csv", "json", "jsonl", "parquet"] as const;
+export const FILE_FORMATS = ["auto", "csv", "json", "jsonl", "parquet", "document"] as const;
+export const DATA_EXT = [".csv", ".json", ".jsonl", ".ndjson", ".parquet"];
+/** Files that become one row per passage (ADR-0100). */
+export const DOCUMENT_EXT = [".pdf", ".docx", ".pptx", ".html", ".htm", ".md", ".txt"];
 export const BRONZE_PREFIX = "brz_";
 const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
 
@@ -118,6 +121,13 @@ export class IngestFormError extends Error {
     super(message);
     this.name = "IngestFormError";
   }
+}
+
+export function isDocument(form: Pick<IngestForm, "source" | "fileSource" | "format">): boolean {
+  if (form.source !== "file") return false;
+  if (form.format !== "auto") return form.format === "document";
+  const path = form.fileSource.trim().toLowerCase().split(/[?#]/)[0]!;
+  return DOCUMENT_EXT.some((e) => path.endsWith(e));
 }
 
 /** Normalises a target namespace to Bronze: lower-cases and adds the `brz_` prefix when missing. */

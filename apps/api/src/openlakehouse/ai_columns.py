@@ -391,7 +391,8 @@ def preview(params: dict[str, Any], source: Any, query: Any) -> dict[str, Any]:
 # ------------------------------------------------------------------ search (ADR-0099)
 
 QUERY_PREFIX = "Instruct: Given a question, retrieve the records that answer it\nQuery: "
-SHOWN_CHARS = 1000
+SHOWN_CHARS = 1500  # as long as a passage of a document (ADR-0100)
+SHOWN_COLUMNS = 8
 
 
 def searchable(limit: int = 20) -> list[str]:
@@ -424,19 +425,42 @@ def search(
         raise AiColumnsError(
             f"{source} cannot be searched by meaning yet. An engineer can make it so with AI columns on its page."
         )
-    have = {f.name for f in load(source).schema().fields}  # type: ignore[union-attr] - it was loaded before
+    types = {f.name: f.field_type for f in load(source).schema().fields}  # type: ignore[union-attr] - it was loaded before
     key = next(f.name for f in index.schema().fields)
-    columns = [c for c in json.loads(index.properties[READ]) if c in have]
-    if key not in have or not columns:
+    columns = [c for c in json.loads(index.properties[READ]) if c in types]
+    if key not in types or not columns:
         raise AiColumnsError(f"{source} has changed since it was made searchable; run AI columns for it again")
-    vector = llm.embed([QUERY_PREFIX + question])[0]
-    shown = ", ".join(f"left(CAST(s.{_q(c)} AS VARCHAR), {SHOWN_CHARS}) AS {_q(c)}" for c in columns)
+    text = " || ' ' || ".join(f"coalesce(CAST(s.{_q(c)} AS VARCHAR), '')" for c in columns)
+    # What was searched comes first, then what tells the row apart, such as the file and page of a passage.
+    columns += [c for c in types if c not in (key, *columns, "score") and not c.startswith("_")]
+    columns = columns[:SHOWN_COLUMNS]
+    values: dict[str, Any] = {"model": get_settings().assistant_embedding_model}
+    values["vector"] = llm.embed([QUERY_PREFIX + question])[0]
+    words = [w[:-1] if len(w) > 4 and w.endswith("s") else w for w in re.findall(r"\w{3,}", question.lower())]
+    words = list(dict.fromkeys(words))[:12]
+    values |= {f"w{i}": f" {w}" for i, w in enumerate(words)}
+
+    def shown(c: str) -> str:
+        plain = types[c].is_primitive and str(types[c]) != "string"
+        return f"s.{_q(c)}" if plain else f"left(CAST(s.{_q(c)} AS VARCHAR), {SHOWN_CHARS}) AS {_q(c)}"
+
+    # Vectors miss names and rare words, so rows are ranked by their words too, where a rare word counts for more. The
+    # two ranks are added up as in reciprocal rank fusion.
+    hits = "".join(f", contains(t__, $w{i}) AS h{i}__" for i in range(len(words)))
+    one = "h{0}__::INT * ln(count(*) OVER () / greatest(sum(h{0}__::INT) OVER (), 1))"
+    weight = " + ".join(one.format(i) for i in range(len(words))) or "0"
+    names = ", ".join(_q(c) for c in (key, *columns))
     res = query(
-        f"SELECT s.{_q(key)}, {shown}, round(CAST(CASE WHEN v.ai_model = $model THEN "
-        f"list_cosine_similarity(v.embedding, CAST($vector AS FLOAT[])) END AS DOUBLE), 4) AS score "
+        f"WITH a AS (SELECT s.{_q(key)}, {', '.join(map(shown, columns))}, CASE WHEN v.ai_model = $model "
+        "THEN list_cosine_similarity(v.embedding, CAST($vector AS FLOAT[])) END AS sim__, "
+        f"' ' || regexp_replace(lower({text}), '[^\\p{{L}}\\p{{N}}_]+', ' ', 'g') AS t__ "
         f"FROM {_table(search_table(source))} v JOIN {_table(source)} s ON s.{_q(key)} = v.{_q(key)} "
-        f"WHERE v.ai_model = $model ORDER BY score DESC LIMIT {int(limit)}",
-        {"model": get_settings().assistant_embedding_model, "vector": vector},
+        f"WHERE v.ai_model = $model), b AS (SELECT *{hits} FROM a), c AS (SELECT *, {weight} AS words__ FROM b) "
+        f"SELECT {names}, round(CAST(sim__ AS DOUBLE), 4) AS score FROM c "
+        "ORDER BY 1 / (60 + rank() OVER (ORDER BY sim__ DESC)) "
+        "+ CASE WHEN words__ > 0 THEN 1 / (60 + rank() OVER (ORDER BY words__ DESC)) ELSE 0 END DESC, "
+        f"sim__ DESC LIMIT {int(limit)}",
+        values,
     )
     return {"table": source, "key": key, "columns": [key, *columns, "score"], "rows": res.rows}
 

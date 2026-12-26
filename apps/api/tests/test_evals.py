@@ -189,6 +189,10 @@ GOOD = {
         call("search_rows", {"namespace": "gld_sales", "table": "fct_reviews", "query": "complaints"}),
         {"content": "One customer (review 1) says that the pen leaks."},
     ],
+    "read_documents": [
+        call("search_rows", {"namespace": "brz_docs", "table": "passages", "query": "returning goods"}),
+        {"content": "Goods can be returned within 45 days (terms.pdf, page 3)."},
+    ],
     "define_metric": [
         call("describe_table", {"namespace": "gld_sales", "table": "fct_orders"}),
         call(

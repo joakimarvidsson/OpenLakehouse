@@ -526,7 +526,8 @@ with it instead of writing SQL, and name the metric in your answer. For anything
 
 SEARCH_HEADER = """
 The text in the rows of these tables can be searched by meaning with search_rows: {tables}. Use it when the user asks
-what the texts say. Answer from the rows it returns, quote them, and give their keys. Leave out rows that do not fit.
+what the texts say. Answer from the rows it returns, quote them, and give their keys, or the file and page if they have
+those. Leave out rows that do not fit.
 """
 
 

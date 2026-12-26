@@ -252,6 +252,8 @@ def validate_file(p: dict[str, Any]) -> None:
             landing_key(src, allow_glob=True)
         except LandingPathError as e:
             raise params.ParamError(str(e)) from None
+    if params.file_format(p.get("format"), src) == "document" and p.get("mode") == "merge":
+        raise params.ParamError("documents need no merge: with append, a document that is loaded again is replaced")
     delim = p.get("csv_delimiter") or ","
     if len(delim) != 1:
         raise params.ParamError("csv_delimiter must be a single character")
@@ -268,38 +270,58 @@ def run_file(ctx: StepContext, secrets: list[str | None]) -> StepOutcome:
     kind, src = params.file_source(p["source"])
     fmt = params.file_format(p.get("format"), src)
     delim = p.get("csv_delimiter") or ","
+    s, failed = get_settings(), []
     if kind == "landing":
         key = landing_key(src, allow_glob=True)
         uri = f"s3://{key}"
-        tables, paths = files.read_from_fs(platform_s3(), key, fmt, delim)
+        if fmt == "document":
+            tables, paths, failed = files.read_documents(platform_s3(), key, s.landing_max_bytes)
+        else:
+            tables, paths = files.read_from_fs(platform_s3(), key, fmt, delim)
     elif kind == "s3":
         conn = _connection(p.get("connection"), ("s3",))
         secrets.append(conn.secret)
         files.check_s3_bucket(conn, src)
         uri = conn.public_uri(files.s3_path(src).split("/", 1)[1])
-        tables, paths = files.read_from_fs(conn.s3_filesystem(), files.s3_path(src), fmt, delim)
+        if fmt == "document":
+            tables, paths, failed = files.read_documents(conn.s3_filesystem(), files.s3_path(src), s.landing_max_bytes)
+        else:
+            tables, paths = files.read_from_fs(conn.s3_filesystem(), files.s3_path(src), fmt, delim)
     else:
         conn = _connection(p["connection"], ("http",)) if p.get("connection") else None
         if conn is not None:
             secrets.append(conn.secret)
         uri = files.source_uri_http(src)
-        tables, paths = files.read_http(src, conn, fmt, delim, get_settings().connector_max_download_bytes), [uri]
+        if fmt == "document":
+            tables, paths, failed = files.read_http_document(src, conn, s.landing_max_bytes)
+        else:
+            tables, paths = files.read_http(src, conn, fmt, delim, s.connector_max_download_bytes), [uri]
+    for name, reason in failed:
+        ctx.log(f"Skipped {name}: {reason}", "WARN")
+    if failed and not tables:
+        raise params.ParamError(f"no document could be read. {failed[0][0]}: {failed[0][1]}")
     data = arrow.concat(tables)
     ctx.log(f"Read {data.num_rows} rows from {len(paths)} {fmt} file(s) at {uri}")
-    res = bronze.write(ctx, ident, data, mode=mode, merge_keys=keys, source_uri=uri)
-    return StepOutcome(rows_in=data.num_rows, rows_out=res.rows, snapshot_id=res.snapshot_id, message=res.message)
+    instead_of = None
+    if fmt == "document":
+        ctx.quality(ident, "documents that could be read", not failed, len(paths), len(paths) + len(failed), True)
+        instead_of = ("file", paths)
+    res = bronze.write(ctx, ident, data, mode=mode, merge_keys=keys, source_uri=uri, instead_of=instead_of)
+    message = f"{res.message}, {len(failed)} document(s) skipped, see the log" if failed else res.message
+    return StepOutcome(rows_in=data.num_rows, rows_out=res.rows, snapshot_id=res.snapshot_id, message=message)
 
 
 ingest_file = ConnectorPipeline(
     name="ingest_file",
     title="Ingest: files → Bronze",
     description="Loads CSV, JSON, JSONL or Parquet files from the landing zone (landing/...), an S3 "
-    "connection or an HTTP URL into a Bronze Iceberg table. File names may use * in the last segment.",
+    "connection or an HTTP URL into a Bronze Iceberg table. File names may use * in the last segment. Documents "
+    "(PDF, Word, PowerPoint, HTML, Markdown, text) become one row per passage, with the file and the page.",
     domain="connectors",
     params=[
         Param("source", "string", None, "landing/<path>, s3://<bucket>/<key> or http(s)://<url>"),
         Param("connection", "string", None, "s3 connection (s3:// sources) or http connection (optional)"),
-        Param("format", "string", "auto", "auto | csv | json | jsonl | parquet"),
+        Param("format", "string", "auto", "auto | csv | json | jsonl | parquet | document"),
         Param("csv_delimiter", "string", ",", "CSV field delimiter"),
         *_target_params(),
     ],
