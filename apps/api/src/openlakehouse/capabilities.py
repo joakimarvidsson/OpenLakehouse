@@ -331,8 +331,8 @@ CAPABILITIES: list[dict[str, Any]] = [
         "Restricted schemas",
         "implemented",
         "M9",
-        "Admins hide the tables of a schema from viewers and analysts; enforced by the catalog for every engine "
-        "(ADR-0086)",
+        "Admins hide the tables of a schema from viewers and analysts, and can share it with chosen people; enforced "
+        "by the catalog for every engine (ADR-0086, ADR-0110)",
     ),
     _c(
         "security",

@@ -215,6 +215,7 @@ export interface RestrictedSchema {
   created_by: string;
   created_at: string;
   enforced: boolean;
+  people?: string[]; // users it is shared with (ADR-0110)
 }
 
 export interface TableRef {

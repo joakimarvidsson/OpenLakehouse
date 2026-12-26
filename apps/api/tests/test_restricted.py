@@ -19,14 +19,37 @@ class FakePolaris:
         self.grants: dict[str, set[tuple[str | None, str]]] = {}
         self.log: list[tuple] = []
         self.down = False
+        self.roles: set[str] = set()  # of principals
+        self.of_role: dict[tuple[str, str], set[tuple[str, str]]] = {}  # catalog, role: schema, privilege
+        self.assigned: set[tuple[str, str]] = set()
 
     def _of(self, catalog):
         if self.down:
             raise RuntimeError("Polaris is down")
         return self.grants.setdefault(catalog, {(None, p) for p in ["NAMESPACE_LIST", *READER_DATA_PRIVILEGES]})
 
+    def list_principal_roles(self):
+        return ["olh_readers", *self.roles]
+
+    def ensure_principal_role(self, name):
+        self.roles.add(name)
+
+    def delete_principal_role(self, name):
+        self.roles.discard(name)
+
+    def ensure_catalog_role(self, catalog, name):
+        self.of_role.setdefault((catalog, name), set())
+
+    def delete_catalog_role(self, catalog, name):
+        self.of_role.pop((catalog, name), None)
+
+    def assign_catalog_role(self, role, catalog, catalog_role):
+        assert role == catalog_role and (catalog, role) in self.of_role and role in self.roles
+        self.assigned.add((catalog, role))
+
     def list_grants(self, catalog, role):
-        assert role == ROLE
+        if role != ROLE:
+            return [{"type": "namespace", "namespace": [ns], "privilege": p} for ns, p in self.of_role[catalog, role]]
         return [
             {"type": "catalog", "privilege": p}
             if ns is None
@@ -45,6 +68,10 @@ class FakePolaris:
         self._change("discard", catalog, None, priv)
 
     def grant_namespace_privilege(self, catalog, role, ns, priv):
+        if role != ROLE:
+            assert (catalog, role) in self.assigned
+            self.of_role[catalog, role].add((ns, priv))
+            return
         self._change("add", catalog, ns, priv)
 
     def revoke_namespace_privilege(self, catalog, role, ns, priv):
@@ -174,7 +201,7 @@ def test_dashboards_do_not_pass_on_what_an_engineer_may_read(client, polaris, co
     for name, role in (("view", "viewer"), ("ana", "analyst")):
         got = client.as_(name, role).get(f"/api/dashboards/{d['id']}/results").json()["results"][kpi]
         assert (got["status"], got["rows"]) == ("rejected", [])
-        assert got["error"] == "gld_markets is restricted to engineers and admins."
+        assert got["error"] == "gld_markets is restricted to engineers and admins. An admin can share it with you."
     ana = client.as_("ana", "analyst").post(f"/api/dashboards/{d['id']}/refresh", json={"force": True}).json()
     assert ana["results"][kpi]["rows"] == []
     eng = client.as_("eng", "engineer")  # and an analyst's refusal does not replace what engineers see
@@ -195,6 +222,7 @@ def test_lists_skip_what_the_caller_may_not_see(control_db):
     assert restricted.visible_tables(Cat(), "gld_hr") == tables_of(Cat()) == []
     _restrict(control_db, "gld_hr")
     assert (
-        restricted.why_denied("SELECT 1 FROM lakehouse.GLD_HR.pay") == "gld_hr is restricted to engineers and admins."
+        restricted.why_denied("SELECT 1 FROM lakehouse.GLD_HR.pay")
+        == "gld_hr is restricted to engineers and admins. An admin can share it with you."
     )
     assert restricted.why_denied("SELECT 1 FROM lakehouse.gld_hr2.pay") is None

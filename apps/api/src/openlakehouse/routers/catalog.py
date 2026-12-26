@@ -14,7 +14,7 @@ from pyiceberg.exceptions import (
     NoSuchNamespaceError,
     NoSuchTableError,
 )
-from sqlalchemy import desc, func, select
+from sqlalchemy import delete, desc, func, select
 from sqlalchemy.orm import Session
 
 from .. import table_columns
@@ -27,17 +27,26 @@ from ..db import (
     PipelineRun,
     QualityResult,
     RestrictedSchema,
+    SchemaShare,
     SqlModel,
+    User,
     get_db,
     utcnow,
 )
 from ..lakehouse import principals, restricted
-from ..lakehouse.catalog import access_for, layer_of, principal_catalog, scoped_ident, table_detail
+from ..lakehouse.catalog import (
+    access_for,
+    layer_of,
+    principal_catalog,
+    scoped_ident,
+    table_detail,
+    user_principals_enabled,
+)
 from ..lakehouse.polaris import PolarisAdmin
 from ..lakehouse.query import CATALOG_ALIAS, query_service
 from ..lakehouse.restricted import visible_tables
 from ..schemas import LineageGraph, ResultSet
-from ..security import Admin, Analyst, Engineer, Viewer, audit
+from ..security import ROLE_RANK, Admin, Analyst, Engineer, Viewer, audit
 from ..usage import BUILD_PIPELINE
 from ..usage import table_usage as usage_of
 from .lineage import build_graph
@@ -136,6 +145,7 @@ class RestrictedOut(BaseModel):
     created_by: str
     created_at: datetime
     enforced: bool = Field(description="The catalog hides the tables from viewers and analysts now")
+    people: list[str] = Field(default_factory=list, description="Users it is shared with (ADR-0110)")
 
 
 def _restricted(db: Session) -> list[RestrictedOut]:
@@ -145,6 +155,10 @@ def _restricted(db: Session) -> list[RestrictedOut]:
         log.exception("could not read the grants of readers")
         done = set()
     rows = db.scalars(select(RestrictedSchema).order_by(RestrictedSchema.name)).all()
+    people: dict[str, list[str]] = {}
+    shares = select(SchemaShare.schema, User.username).join(User, User.id == SchemaShare.user_id)
+    for ns, username in db.execute(shares.order_by(User.username)):
+        people.setdefault(ns, []).append(username)
     return [
         RestrictedOut(
             name=r.name,
@@ -152,6 +166,7 @@ def _restricted(db: Session) -> list[RestrictedOut]:
             created_by=r.created_by,
             created_at=r.created_at,
             enforced=r.name in done,
+            people=people.get(r.name, []),
         )
         for r in rows
     ]
@@ -199,9 +214,52 @@ def unrestrict_schema(ns: str, p: Admin, db: Annotated[Session, Depends(get_db)]
     row = db.get(RestrictedSchema, ns)
     if row is None:
         raise HTTPException(404, f"{ns} is not restricted")
+    db.execute(delete(SchemaShare).where(SchemaShare.schema == ns))  # restricting it again starts with nobody
     db.delete(row)
     db.commit()
     audit("catalog.schema.unrestrict", "allowed", p.username, ns)
+    _apply_restrictions("The change")
+    return _restricted(db)
+
+
+def _share_with(ns: str, username: str, db: Session) -> tuple[User, SchemaShare | None]:
+    if db.get(RestrictedSchema, ns) is None:
+        raise HTTPException(404, f"{ns} is not restricted")
+    user = db.scalar(select(User).where(User.username == username))
+    if user is None:
+        raise HTTPException(404, f"There is no user {username}")
+    return user, db.get(SchemaShare, (ns, user.id))
+
+
+@router.put("/restricted-schemas/{ns}/people/{username}", response_model=list[RestrictedOut])
+def share_schema(ns: str, username: str, p: Admin, db: Annotated[Session, Depends(get_db)]) -> list[RestrictedOut]:
+    """Let a viewer or analyst read the tables of a restricted schema, in every environment (ADR-0110)."""
+    if not user_principals_enabled():
+        raise HTTPException(409, "Sharing needs a catalog principal per user: set OLH_CATALOG_USER_PRINCIPALS=true")
+    user, share = _share_with(ns, username, db)
+    if user.disabled:
+        raise HTTPException(409, f"{username} is disabled")
+    if ROLE_RANK[user.role] >= ROLE_RANK["engineer"]:
+        raise HTTPException(409, f"{username} is an {user.role} and can read {ns} already")
+    if share is None:
+        db.add(SchemaShare(schema=ns, user_id=user.id, created_by=p.username))
+        db.commit()
+        audit("catalog.schema.share", "allowed", p.username, ns, username)
+    _apply_restrictions("The change")
+    return _restricted(db)
+
+
+@router.delete("/restricted-schemas/{ns}/people/{username}", response_model=list[RestrictedOut])
+def unshare_schema(ns: str, username: str, p: Admin, db: Annotated[Session, Depends(get_db)]) -> list[RestrictedOut]:
+    """Take the access to a restricted schema away again."""
+    user, share = _share_with(ns, username, db)
+    if share is None:
+        raise HTTPException(404, f"{ns} is not shared with {username}")
+    db.delete(share)
+    db.commit()
+    audit("catalog.schema.unshare", "allowed", p.username, ns, username)
+    # Their next session does not ask for the role any more, so a failure here does not keep the access.
+    principals.access_changed(user.id, user.username, None if user.disabled else user.role)
     _apply_restrictions("The change")
     return _restricted(db)
 

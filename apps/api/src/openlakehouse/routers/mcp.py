@@ -122,9 +122,7 @@ def _obj(props: dict[str, Any] | None = None, required: list[str] | None = None)
 
 def reader(p: Principal) -> Principal:
     """The principal the catalog sees for MCP calls: never above analyst, so it always gets the reader catalog."""
-    if p.has_role("engineer"):
-        return replace(p, role="analyst", scope="mcp")
-    return replace(p, scope="mcp")
+    return replace(p, role="analyst" if p.has_role("engineer") else p.role, scope="mcp", shares=False)
 
 
 def _dump(v: Any) -> Any:
@@ -1462,7 +1460,7 @@ def call_tool(p: Principal, params: dict[str, Any]) -> dict[str, Any]:
     except ValueError as e:
         raise LookupError(f"Invalid arguments for {name}: {e}") from None
     try:
-        out = tool.fn(p, args)
+        out = tool.fn(replace(p, shares=False), args)  # a model gets the result (ADR-0110)
     except HTTPException as e:
         audit("mcp.tool", "failed", p.username, name, str(e.detail)[:500])
         return _tool_error(str(e.detail))

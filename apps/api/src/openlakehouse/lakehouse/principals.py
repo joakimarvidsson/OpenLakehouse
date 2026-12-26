@@ -16,13 +16,16 @@ from __future__ import annotations
 
 import logging
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-from ..db import CatalogPrincipal, session_scope, utcnow
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..db import CatalogPrincipal, SchemaShare, session_scope, utcnow
 from ..security import ROLE_RANK, Principal, decrypt_secret, encrypt_secret
-from .polaris import READERS_ROLE, WRITERS_ROLE, ClientCredential, PolarisAdmin
+from .polaris import READERS_ROLE, WRITERS_ROLE, ClientCredential, PolarisAdmin, share_role
 
 log = logging.getLogger(__name__)
 
@@ -51,8 +54,15 @@ def wanted_roles(role: str) -> list[str]:
     return [READERS_ROLE, WRITERS_ROLE] if ROLE_RANK[role] >= ROLE_RANK["engineer"] else [READERS_ROLE]
 
 
-def scope_for(access: Access) -> str:
-    return f"PRINCIPAL_ROLE:{WRITERS_ROLE if access == 'write' else READERS_ROLE}"
+def shared_roles(db: Session, owner_id: str) -> list[str]:
+    """The Polaris roles of the restricted schemas that were shared with this person (ADR-0110)."""
+    rows = db.scalars(select(SchemaShare.schema).where(SchemaShare.user_id == owner_id).order_by(SchemaShare.schema))
+    return [share_role(ns) for ns in rows]
+
+
+def scope_for(access: Access, shared: Sequence[str] = ()) -> str:
+    roles = [WRITERS_ROLE] if access == "write" else [READERS_ROLE, *shared]
+    return " ".join(f"PRINCIPAL_ROLE:{r}" for r in roles)
 
 
 def on_forget(hook: Callable[[str], None]) -> None:
@@ -93,7 +103,8 @@ def credential_for(p: Principal, access: Access, admin: PolarisAdmin | None = No
             db.flush()
             log.info("created Polaris principal %s for %s", name, p.username)
         have = _roles(row)
-        missing = [r for r in wanted_roles(p.role) if r not in have]
+        shared = shared_roles(db, p.id) if p.shares and access == "read" else []
+        missing = [r for r in [*wanted_roles(p.role), *shared] if r not in have]
         if missing:
             admin = admin or PolarisAdmin()
             for r in missing:
@@ -102,17 +113,17 @@ def credential_for(p: Principal, access: Access, admin: PolarisAdmin | None = No
         row.last_used_at = utcnow()
         db.commit()
         cred = ClientCredential(row.client_id, decrypt_secret(row.secret_encrypted))
-    return OwnerCredential(owner_id=p.id, principal=name, credential=cred, scope=scope_for(access))
+    return OwnerCredential(owner_id=p.id, principal=name, credential=cred, scope=scope_for(access, shared))
 
 
 def sync_role(owner_id: str, role: str, admin: PolarisAdmin | None = None) -> None:
-    """After a role change: revoke principal roles the new platform role does not allow (grants are added lazily
-    on next use)."""
+    """After a role change, or when a schema is no longer shared: revoke principal roles that are not allowed any more
+    (grants are added lazily on next use)."""
     with _lock(owner_id), session_scope() as db:
         row = db.get(CatalogPrincipal, owner_id)
         if row is None:
             return
-        allowed = wanted_roles(role)
+        allowed = [*wanted_roles(role), *shared_roles(db, owner_id)]
         extra = [r for r in _roles(row) if r not in allowed]
         if not extra:
             return
@@ -123,6 +134,14 @@ def sync_role(owner_id: str, role: str, admin: PolarisAdmin | None = None) -> No
         db.commit()
         log.info("revoked %s from Polaris principal %s", ",".join(extra), row.principal)
     _forget(owner_id)
+
+
+def role_deleted(role: str) -> None:
+    """A role that is gone from Polaris is nobody's any more, so it is assigned again if it comes back."""
+    with session_scope() as db:
+        for row in db.scalars(select(CatalogPrincipal).where(CatalogPrincipal.roles.contains(role))):
+            row.roles = ",".join(r for r in _roles(row) if r != role)
+        db.commit()
 
 
 def drop(owner_id: str, admin: PolarisAdmin | None = None) -> bool:

@@ -56,8 +56,9 @@ Tokens authenticate like a bearer session: `Authorization: Bearer olh_<id>_<secr
 
 ## Catalog / Data Explorer
 - `GET /catalog/namespaces` → `[{name, layer, properties, restricted}]`
-- `GET /catalog/restricted-schemas` (engineer+) → `[{name, reason, created_by, created_at, enforced}]`; admins add one with
+- `GET /catalog/restricted-schemas` (engineer+) → `[{name, reason, created_by, created_at, enforced, people}]`; admins add one with
   `PUT /catalog/restricted-schemas/{ns}` `{reason?}` and remove it with `DELETE` (ADR-0086)
+- `PUT|DELETE /catalog/restricted-schemas/{ns}/people/{username}` (admin) → the same list: share it with a viewer or analyst, or stop (ADR-0110)
 - `POST /catalog/namespaces` `{name, properties?}` (engineer+) → `{name, layer, properties}`
   Names must use a layer prefix: `brz_`, `slv_`, `gld_`, `plt_` (or `sbx_` sandbox).
 - `GET /catalog/namespaces/{ns}/tables` → `[{namespace, name, layer}]`

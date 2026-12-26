@@ -208,7 +208,7 @@ def check(alert_id: str, now: datetime | None = None) -> None:
         if row is None:
             return
         a = definition(row)
-        p = Principal(id=user.id, username=user.username, role=user.role) if user and not user.disabled else None
+        p = Principal(user.id, user.username, user.role, shares=True) if user and not user.disabled else None
     found, error, why = Measured(None, None), None, None
     today = now.astimezone(ZoneInfo(a.timezone)).date()
     try:

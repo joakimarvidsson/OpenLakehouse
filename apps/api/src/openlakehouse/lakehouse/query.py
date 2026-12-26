@@ -271,7 +271,7 @@ class QueryService:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._engines: dict[tuple[Access, str], _Engine] = {}
-        self._user_engines: dict[tuple[str, Access, str], _Engine] = {}
+        self._user_engines: dict[tuple[str, Access, str, bool], _Engine] = {}
         self._running: dict[str, duckdb.DuckDBPyConnection] = {}
 
     def _engine(self, access: Access, environment: str = "prod") -> _Engine:
@@ -288,7 +288,7 @@ class QueryService:
         """An engine authenticated as the caller's own Polaris principal, scoped to ``access``."""
         from . import principals
 
-        key = (p.id, access, environment)
+        key = (p.id, access, environment, p.shares)
         with self._lock:
             eng = self._user_engines.pop(key, None)
             if eng is not None and time.time() - eng.created <= self.RECYCLE_S:

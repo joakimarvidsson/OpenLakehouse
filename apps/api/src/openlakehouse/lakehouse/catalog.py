@@ -31,8 +31,9 @@ def access_for(p: Principal) -> Access:
 
 
 _lock = threading.Lock()
-# Keyed by (owner, access, environment); owner is "svc" for the shared service principals, else a user id.
-_cache: dict[tuple[str, Access, str], tuple[float, Catalog]] = {}
+# Keyed by (owner, access, environment, whether with what was shared with them, ADR-0110).
+# The owner is "svc" for the shared service principals, else a user id.
+_cache: dict[tuple[str, Access, str, bool], tuple[float, Catalog]] = {}
 _TTL = 20 * 60
 
 
@@ -58,7 +59,7 @@ def catalog_properties(access: Access, environment: str = "prod") -> dict[str, s
 
 def get_catalog(access: Access, environment: str = "prod") -> Catalog:
     """The platform catalog client for an access level in an environment (ADR-0034; default prod)."""
-    key = ("svc", access, environment)
+    key = ("svc", access, environment, False)
     with _lock:
         hit = _cache.get(key)
         if hit and time.time() - hit[0] < _TTL:
@@ -79,7 +80,7 @@ def principal_catalog(p: Principal, environment: str = "prod", access: Access | 
     access = access or access_for(p)
     if not user_principals_enabled():
         return get_catalog(access, environment)
-    key = (p.id, access, environment)
+    key = (p.id, access, environment, p.shares)
     with _lock:
         hit = _cache.get(key)
         if hit and time.time() - hit[0] < _TTL:

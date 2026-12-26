@@ -5,6 +5,67 @@ import { api } from "../api/endpoints";
 import { fmtDate } from "../lib/format";
 import { Card, Dialog, EmptyState, QueryView } from "./ui";
 
+/** The people a restricted schema is shared with (ADR-0110). */
+function SharedWith({ schema, people, canEdit, onDone }: { schema: string; people: string[]; canEdit: boolean; onDone: () => void }) {
+  const [name, setName] = useState("");
+  const users = useQuery({ queryKey: ["users"], queryFn: api.users, enabled: canEdit });
+  const share = useMutation({
+    mutationFn: () => api.shareSchema(schema, name.trim()),
+    onSuccess: () => setName(""),
+    onSettled: onDone, // a share can be saved without being in force yet
+  });
+  const stop = useMutation({ mutationFn: (who: string) => api.unshareSchema(schema, who), onSettled: onDone });
+  const could = (users.data ?? []).filter((u) => !u.disabled && (u.role === "viewer" || u.role === "analyst") && !people.includes(u.username));
+  const error = share.error ?? stop.error;
+  if (!canEdit && people.length === 0) return null;
+  return (
+    <div className="row-wrap small" data-testid={`shared-${schema}`}>
+      <span className="muted">{people.length ? "Shared with" : "Shared with nobody."}</span>
+      {people.map((who) => (
+        <span key={who} className="badge badge-muted">
+          {who}
+          {canEdit && (
+            <button type="button" className="btn btn-ghost btn-xs btn-icon" aria-label={`Stop sharing ${schema} with ${who}`} disabled={stop.isPending} onClick={() => stop.mutate(who)}>
+              ×
+            </button>
+          )}
+        </span>
+      ))}
+      {canEdit && (
+        <form
+          className="row-wrap"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (name.trim()) share.mutate();
+          }}
+        >
+          <input
+            list={`people-${schema}`}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="username"
+            aria-label={`Share ${schema} with`}
+            data-testid={`share-name-${schema}`}
+          />
+          <datalist id={`people-${schema}`}>
+            {could.map((u) => (
+              <option key={u.id} value={u.username} />
+            ))}
+          </datalist>
+          <button type="submit" className="btn btn-sm" disabled={!name.trim() || share.isPending} data-testid={`share-${schema}`}>
+            Share
+          </button>
+        </form>
+      )}
+      {error && (
+        <span className="err" role="alert">
+          {errorMessage(error)}
+        </span>
+      )}
+    </div>
+  );
+}
+
 /** Schemas whose tables only engineers and admins can read (ADR-0086). Engineers see the list, admins change it. */
 export function RestrictedSchemas({ canEdit }: { canEdit: boolean }) {
   const qc = useQueryClient();
@@ -34,7 +95,9 @@ export function RestrictedSchemas({ canEdit }: { canEdit: boolean }) {
     <Card title="Restricted schemas">
       <p className="muted small">
         Only engineers and admins can read the tables of a restricted schema, in every environment and with every engine. Its name stays
-        visible. To share a part of it, build a table in another schema with a SQL model.
+        visible. You can share it with chosen viewers and analysts, who then read it in the Data Explorer, the SQL editor and metrics.
+        The assistant, connected apps, notebooks and dashboards never show it to them. To share a part of it, build a table in another
+        schema with a SQL model.
       </p>
       <QueryView q={list}>
         {(rows) =>
@@ -55,6 +118,7 @@ export function RestrictedSchemas({ canEdit }: { canEdit: boolean }) {
                       Remove restriction
                     </button>
                   )}
+                  <SharedWith schema={r.name} people={r.people ?? []} canEdit={canEdit} onDone={done} />
                 </li>
               ))}
             </ul>

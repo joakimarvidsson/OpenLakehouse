@@ -173,6 +173,8 @@ Step 72 (ADR-0108): review of all metrics (`metric_review.py`, tool `review_metr
 `MetricReview.test.tsx`, `test_evals.py` (one new case), e2e `test_29`.
 Step 73 (ADR-0109): forecasts of metrics (`metric_forecast.py`, tool `forecast_metric`). `test_metric_forecast.py`,
 `MetricForecast.test.tsx`, `test_evals.py` (one new case), e2e `test_29`.
+Step 74 (ADR-0110): share a restricted schema with people (`schema_shares`, `restricted._sync_shares`).
+`test_schema_shares.py`, `RestrictedSchemas.test.tsx`, e2e `test_26`.
 
 Release 1.8.0 published 2026-12-26 (tag `v1.8.0`, release run 51869150403).
 Release 1.7.0 published 2026-12-25 (tag `v1.7.0`, release run 51852646896).

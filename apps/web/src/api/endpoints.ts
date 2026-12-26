@@ -149,6 +149,10 @@ export const api = {
   restrictSchema: (ns: string, reason: string) =>
     request<RestrictedSchema[]>(`/catalog/restricted-schemas/${enc(ns)}`, { method: "PUT", body: { reason } }),
   unrestrictSchema: (ns: string) => request<RestrictedSchema[]>(`/catalog/restricted-schemas/${enc(ns)}`, { method: "DELETE" }),
+  shareSchema: (ns: string, username: string) =>
+    request<RestrictedSchema[]>(`/catalog/restricted-schemas/${enc(ns)}/people/${enc(username)}`, { method: "PUT" }),
+  unshareSchema: (ns: string, username: string) =>
+    request<RestrictedSchema[]>(`/catalog/restricted-schemas/${enc(ns)}/people/${enc(username)}`, { method: "DELETE" }),
   tables: (ns: string, env?: string) =>
     request<TableRef[]>(`/catalog/namespaces/${enc(ns)}/tables`, { query: { environment: envQuery(env) } }),
   table: (ns: string, table: string, env?: string) =>

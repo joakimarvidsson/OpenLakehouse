@@ -84,6 +84,9 @@ class Principal:
     client: str = ""
     # The OAuth grant behind an MCP access token, so "always allow" rules bind to that connection (ADR-0056).
     grant_id: str = ""
+    # Whether restricted schemas that were shared with this person can be read (ADR-0110). Only where the person reads
+    # for themselves: not in the assistant, connected apps, notebooks or API tokens.
+    shares: bool = False
 
     def has_role(self, minimum: str) -> bool:
         return ROLE_RANK[self.role] >= ROLE_RANK[minimum]
@@ -234,6 +237,7 @@ def current_principal(
             role=_effective_role(user.role, scope),
             scope=scope,
             epoch=int(user.session_epoch or 0),
+            shares=scope == "session",
         )
     )
 
