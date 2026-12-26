@@ -6,7 +6,7 @@ import math
 import duckdb
 import pyarrow as pa
 import pytest
-from openlakehouse_markets.pipeline import FEATURES_SQL, pipeline
+from openlakehouse_markets.pipeline import FEATURES_SQL
 
 
 @pytest.fixture
@@ -16,16 +16,7 @@ def con():
     for sym, base in (("AAA", 100.0), ("BBB", 50.0)):
         for i, d in enumerate(days):
             close = base * (1.01**i) if sym == "AAA" else base * (0.99**i)
-            rows.append(
-                {
-                    "symbol": sym,
-                    "trade_date": d,
-                    "close": close,
-                    "high": close * 1.02,
-                    "low": close * 0.98,
-                    "volume": 1000,
-                }
-            )
+            rows.append({"symbol": sym, "trade_date": d, "close": close})
     c = duckdb.connect()
     c.register("silver", pa.Table.from_pylist(rows))
     return c
@@ -44,11 +35,3 @@ def test_features(con):
     assert aaa[-1]["target_ret_fwd_5d"] is None
     # cross-sectional rank: AAA always rises, BBB always falls
     assert all(r["ret_1d_xs_rank"] == 1.0 for r in aaa[1:])
-    assert math.isclose(aaa[0]["range_pct"], 0.04, rel_tol=1e-9)
-
-
-def test_params_resolution():
-    p = pipeline.resolve_params({"symbols": "3", "inject_errors": "false"})
-    assert p["symbols"] == 3 and p["inject_errors"] is False and p["seed"] == 42
-    with pytest.raises(ValueError, match="Unknown"):
-        pipeline.resolve_params({"bogus": 1})

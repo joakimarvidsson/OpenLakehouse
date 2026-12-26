@@ -14,7 +14,7 @@ import pytest
 
 FEATURES = "gld_markets.fct_daily_features"
 PRICES = "slv_markets.ohlcv_daily"
-PARAMS = {"symbols": 12, "seed": 7, "start_date": "2024-01-01", "end_date": "2024-03-31"}
+PARAMS = {"symbols": 12, "start_date": "2024-01-01", "end_date": "2024-03-31"}
 
 
 def sql(api, q: str) -> list[list]:
@@ -45,9 +45,9 @@ def views(users, suffix):
             "source_table": PRICES,
             "entity_column": "symbol",
             "time_column": "trade_date",
-            "features": ["close", "volume"],
+            "features": ["close"],
             "availability_lag_s": 86400,
-            "description": "Silver close and volume, usable the next day",
+            "description": "Silver rate, usable the next day",
         },
     )
     eng.ok(

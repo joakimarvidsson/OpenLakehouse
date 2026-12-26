@@ -11,7 +11,7 @@ from pyiceberg.catalog import load_catalog
 
 from .conftest import POLARIS, S3
 
-PARAMS = {"start_date": "2024-01-01", "end_date": "2024-03-29", "symbols": 12, "seed": 7}
+PARAMS = {"start_date": "2024-01-01", "end_date": "2024-03-29", "symbols": 12}
 state: dict = {}
 
 
@@ -55,7 +55,8 @@ def test_run_medallion_pipeline(users):
     assert [s["name"] for s in run["steps"]] == ["ingest_bronze", "refine_silver", "build_gold"]
     assert all(s["status"] == "succeeded" for s in steps.values())
     assert steps["ingest_bronze"]["rows_out"] > 0
-    assert steps["refine_silver"]["rows_out"] < steps["refine_silver"]["rows_in"]  # rejects + dups removed
+    # Real rates of the European Central Bank (ADR-0116): each one is usable.
+    assert steps["refine_silver"]["rows_out"] == steps["refine_silver"]["rows_in"]
     logs = users["viewer"].ok("GET", f"/pipelines/runs/{run['id']}/logs")
     assert any("Run succeeded" in entry["message"] for entry in logs)
     state["run1"] = run
@@ -83,7 +84,7 @@ def test_silver_is_clean(users):
             "sql": """
         SELECT count(*) AS n,
                count(*) - count(DISTINCT (symbol, trade_date)) AS dup_keys,
-               sum(CASE WHEN high < low OR volume < 0 OR close IS NULL THEN 1 ELSE 0 END) AS invalid
+               sum(CASE WHEN close <= 0 OR close IS NULL THEN 1 ELSE 0 END) AS invalid
         FROM lakehouse.slv_markets.ohlcv_daily"""
         },
     )
@@ -92,10 +93,12 @@ def test_silver_is_clean(users):
     rej = a.ok(
         "POST",
         "/sql/execute",
-        json={"sql": "SELECT _reject_reason, count(*) FROM lakehouse.slv_markets.ohlcv_rejects GROUP BY 1"},
+        json={"sql": "SELECT count(*) FROM lakehouse.slv_markets.ohlcv_rejects"},
     )
-    reasons = {row[0] for row in rej["rows"]}
-    assert reasons & {"null price", "negative or null volume", "high below low"}
+    assert rej["rows"] == [[0]]
+    # A rate that anyone can look up: one euro was 1.0956 US dollars on 2 January 2024.
+    known = "SELECT close FROM lakehouse.slv_markets.ohlcv_daily WHERE symbol = 'EURUSD' AND trade_date = '2024-01-02'"
+    assert a.ok("POST", "/sql/execute", json={"sql": known})["rows"] == [[1.0956]]
 
 
 def test_sql_query_gold(users):
@@ -210,9 +213,9 @@ def test_lineage_and_quality(users):
     assert any(c["check"] == "unique (symbol, trade_date)" and c["status"] == "passed" for c in q)
     # Pandera data contracts (ADR-0011) are recorded rule by rule.
     pandera = {c["check"]: c["status"] for c in q if c["check"].startswith("pandera: ")}
-    assert pandera.get("pandera: high >= low") == "passed"
+    assert pandera.get("pandera: symbol is EUR and the currency") == "passed"
     assert pandera.get("pandera: unique (symbol, trade_date)") == "passed"
-    assert len(pandera) >= 20 and set(pandera.values()) == {"passed"}
+    assert len(pandera) >= 10 and set(pandera.values()) == {"passed"}
     gq = v.ok("GET", "/catalog/tables/gld_markets/fct_daily_features/quality", params={"limit": 500})
     assert any(c["check"].startswith("pandera: ret_1d_xs_rank: in_range(min_value=0, max_value=1") for c in gq)
     # Across all tables (ADR-0066), only checks whose latest result did not pass are listed.

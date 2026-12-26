@@ -2568,13 +2568,13 @@ name = "openlakehouse-markets"
 version = "1.18.0"
 source = { editable = "domains/markets" }
 dependencies = [
-    { name = "numpy" },
+    { name = "httpx" },
     { name = "openlakehouse-api" },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "numpy", specifier = "==2.5.5" },
+    { name = "httpx", specifier = "==0.29.0" },
     { name = "openlakehouse-api", editable = "apps/api" },
 ]
 

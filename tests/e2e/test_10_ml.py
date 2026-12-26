@@ -20,7 +20,7 @@ from .conftest import API, S3
 
 ML_ORIGIN = os.environ.get("OLH_E2E_ML_ORIGIN", "https://web:8083")
 FEATURES = "gld_markets.fct_daily_features"
-PARAMS = {"symbols": 12, "seed": 7, "start_date": "2024-01-01", "end_date": "2024-03-31"}
+PARAMS = {"symbols": 12, "start_date": "2024-01-01", "end_date": "2024-03-31"}
 DENIED = "ACCESS_DENIED|AccessDenied|403"
 
 

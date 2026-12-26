@@ -71,9 +71,11 @@ class Pipeline:
     # Optional check of the resolved parameters (raise ValueError); runs at submit time, so a schedule or
     # run with invalid values is refused before anything is queued.
     validate: Callable[[dict[str, Any]], None] | None = field(default=None, compare=False)
+    # Parameters of earlier versions that no longer do anything. A stored schedule may still send them: ignored.
+    retired_params: tuple[str, ...] = ()
 
     def resolve_params(self, given: dict[str, Any] | None) -> dict[str, Any]:
-        given = dict(given or {})
+        given = {k: v for k, v in (given or {}).items() if k not in self.retired_params}
         known = {p.name for p in self.params}
         unknown = set(given) - known
         if unknown:

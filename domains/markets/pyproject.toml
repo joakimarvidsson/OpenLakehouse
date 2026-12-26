@@ -1,12 +1,12 @@
 [project]
 name = "openlakehouse-markets"
 version = "1.18.0"
-description = "OpenLakehouse domain plugin: stock-market reference pipelines (synthetic fixtures)"
+description = "OpenLakehouse domain plugin: daily exchange rates of the European Central Bank"
 license = "Apache-2.0"
 requires-python = ">=3.12"
 dependencies = [
   "openlakehouse-api",
-  "numpy==2.5.5",
+  "httpx==0.29.0",
 ]
 
 [project.entry-points."openlakehouse.pipelines"]

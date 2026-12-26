@@ -52,6 +52,9 @@ def test_run_pipeline_and_view_logs(page: Page, admin_password):
     page.get_by_test_id("nav-pipelines").click()
     # the markets pipeline by name: the domain pipelines (M5) are listed too and must not be picked by position
     page.get_by_test_id("pipeline-markets_medallion").get_by_test_id("pipeline-run").click()
+    # days of the recorded rates (ADR-0116)
+    page.get_by_test_id("param-start_date").fill("2024-01-01")
+    page.get_by_test_id("param-end_date").fill("2024-04-30")
     page.get_by_test_id("run-confirm").click()
     # starting a run opens its detail page, which updates live
     page.wait_for_url(re.compile(r"/pipelines/runs/"))
@@ -72,7 +75,7 @@ def test_explore_gold_table(page: Page, admin_password):
     page.get_by_test_id("table-tab-snapshots").click()
     expect(page.get_by_test_id("snapshots-table")).to_be_visible()
     page.get_by_test_id("table-tab-preview").click()
-    expect(page.get_by_test_id("preview-table")).to_contain_text("SYN")
+    expect(page.get_by_test_id("preview-table")).to_contain_text("EUR")
     page.get_by_test_id("table-tab-lineage").click()
     expect(page.locator(".react-flow__node").first).to_be_visible()
     follow = page.get_by_test_id("column-lineage")  # ADR-0095
@@ -196,7 +199,7 @@ def test_sql_editor(page: Page, admin_password):
         "SELECT symbol, count(*) AS n FROM lakehouse.gld_markets.fct_daily_features GROUP BY symbol ORDER BY symbol"
     )
     page.get_by_test_id("sql-run").click()
-    expect(page.get_by_test_id("results-table")).to_contain_text("SYN")
+    expect(page.get_by_test_id("results-table")).to_contain_text("EUR")
     expect(page.get_by_test_id("sql-row-count")).to_contain_text(re.compile(r"\d+"))
     expect(page.get_by_test_id("history-list")).to_contain_text("fct_daily_features")
 
@@ -217,7 +220,7 @@ def test_sql_editor_on_trino(page: Page, admin_password):
         "SELECT symbol, count(*) AS n FROM lakehouse.gld_markets.fct_daily_features GROUP BY symbol ORDER BY symbol"
     )
     page.get_by_test_id("sql-run").click()
-    expect(page.get_by_test_id("results-table")).to_contain_text("SYN")
+    expect(page.get_by_test_id("results-table")).to_contain_text("EUR")
     expect(page.get_by_test_id("sql-result-engine")).to_have_text("trino")
     page.get_by_test_id("sql-engine").select_option("duckdb")
     expect(page.get_by_test_id("sql-export-csv")).to_be_enabled()

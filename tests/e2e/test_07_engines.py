@@ -38,7 +38,7 @@ TRINO_HTTP = os.environ.get("OLH_E2E_TRINO_HTTP", "http://trino:8080")
 SPARK = os.environ.get("OLH_E2E_SPARK", "sc://spark:15002")
 NS = "brz_engines"
 GOLD = "lakehouse.gld_markets.fct_daily_features"
-PARAMS = {"symbols": 12, "seed": 7, "start_date": "2024-01-01", "end_date": "2024-03-31"}
+PARAMS = {"symbols": 12, "start_date": "2024-01-01", "end_date": "2024-03-31"}
 state: dict = {}
 
 

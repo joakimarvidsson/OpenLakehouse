@@ -23,6 +23,11 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   Its members can read the schema, and whoever leaves the group loses the access at once.
 
 ### Changed
+- **The markets pipeline loads real data** (ADR-0116): the daily exchange rates of the European Central Bank for 29 currencies, instead of generated prices. `EURUSD` is the
+  price of one euro in US dollars. **Its first run removes the generated rows** from the markets tables; their earlier snapshots stay until they expire. Pipeline,
+  tables and schedules keep their names. Open, high, low, volume, `dollar_volume`, `range_pct`, sector and exchange have no values any more, and new
+  installations do not have these columns. Without dates, a run loads the last 365 days. Train models again that learned from the generated prices. It needs access to
+  `data-api.ecb.europa.eu`; `OLH_RATES_URL` names a mirror.
 - Looking up the feature values of one entity opens only the files that can hold it, not the whole table.
 
 ### Fixed

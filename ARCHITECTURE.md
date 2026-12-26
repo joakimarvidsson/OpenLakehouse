@@ -182,8 +182,8 @@ engines; engineer Trino SQL naming `lakehouse.` is routed to `lakehouse_rw`.
 - Tables are Iceberg v2, Parquet/zstd, merge-on-read defaults. Naming: `dim_*`, `fct_*`, `ref_*`, `brg_*` in Gold.
 
 ### Markets medallion pipeline (reference)
-`synthetic://markets/ohlcv` → `brz_markets.ohlcv_raw` (append, ingestion metadata) →
-`slv_markets.ohlcv_daily` (typed, validated, de-duplicated, upsert on `(symbol, trade_date)`,
+Daily exchange rates of the European Central Bank (ADR-0116) → `brz_markets.ohlcv_raw` (append, ingestion metadata) →
+`slv_markets.ohlcv_daily` (typed, validated, de-duplicated, loaded days are replaced,
 partitioned by month; invalid rows → `slv_markets.ohlcv_rejects`; watermark in table properties) →
 `gld_markets.fct_daily_features` + `gld_markets.dim_symbol` (rebuilt from Silver).
 

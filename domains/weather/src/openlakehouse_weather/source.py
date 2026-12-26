@@ -10,10 +10,10 @@ import csv
 import datetime as dt
 import io
 import re
-import time
 from collections.abc import Iterator
 
 import httpx
+from openlakehouse.pipelines.download import SourceError, client, get_text
 
 ELEMENTS = ("TMAX", "TMIN", "PRCP", "SNOW", "SNWD", "AWND")
 PLACE = ("STATION", "NAME", "LATITUDE", "LONGITUDE", "ELEVATION", "DATE")
@@ -21,11 +21,6 @@ COLUMNS = (*PLACE, *(c for e in ELEMENTS for c in (e, f"{e}_ATTRIBUTES")))
 # USW: weather service offices and airports, USC: the weather service's cooperative stations.
 STATION = re.compile(r"US[WC]\d{8}")
 STATIONS_A_REQUEST = 10
-ATTEMPTS = 4
-
-
-class SourceError(RuntimeError):
-    """The service did not answer with data in the format this pipeline knows."""
 
 
 def years(start: dt.date, end: dt.date) -> Iterator[tuple[dt.date, dt.date]]:
@@ -48,23 +43,6 @@ def parse(text: str) -> list[dict[str, str | None]]:
     return [{c.lower(): (r.get(c) or None) for c in COLUMNS} for r in rows]
 
 
-def _get(client: httpx.Client, url: str, params: dict[str, str], wait_s: float) -> str:
-    for attempt in range(1, ATTEMPTS + 1):
-        problem = ""
-        try:
-            r = client.get(url, params=params)
-            if r.status_code == 200:
-                return r.text
-            problem = f"HTTP {r.status_code}: {r.text[:300]}"
-            if r.status_code != 429 and r.status_code < 500:
-                break
-        except httpx.TransportError as e:
-            problem = f"{type(e).__name__}: {e}"
-        if attempt < ATTEMPTS:
-            time.sleep(wait_s * 2**attempt)
-    raise SourceError(f"The weather service at {httpx.URL(url).host} did not answer: {problem}")
-
-
 def fetch(
     url: str,
     stations: list[str],
@@ -74,7 +52,7 @@ def fetch(
     wait_s: float = 1.0,
 ) -> Iterator[list[dict[str, str | None]]]:
     """The measurements of ``stations`` from ``start`` to ``end``, one request for ten stations and a year at a time."""
-    with httpx.Client(timeout=httpx.Timeout(120, connect=15), transport=transport) as client:
+    with client(transport) as http:
         for first, last in years(start, end):
             for i in range(0, len(stations), STATIONS_A_REQUEST):
                 params = {
@@ -88,4 +66,4 @@ def fetch(
                     "includeStationLocation": "1",
                     "format": "csv",
                 }
-                yield parse(_get(client, url, params, wait_s))
+                yield parse(get_text(http, url, params, "The weather service", wait_s))

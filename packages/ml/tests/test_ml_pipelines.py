@@ -60,6 +60,18 @@ def test_train_logs_registers_and_is_reproducible(make_ctx, feature_table, mlflo
     assert model.metadata.get_input_schema().input_names() == ["close", "ret_1d", "vol_20d"]
 
 
+def test_columns_without_values_are_no_features(make_ctx, feature_table, mlflow_uri, catalog):
+    """Tables of earlier versions keep columns that their source no longer fills (ADR-0116)."""
+    import mlflow
+    from pyiceberg.types import DoubleType
+
+    with catalog.load_table(feature_table).update_schema() as change:
+        change.add_column("dollar_volume", DoubleType())
+    train(make_ctx({**_params(feature_table), "model_family": "sklearn-linear", "hyperparams": ""}))
+    model = mlflow.pyfunc.load_model("models:/unit_model/1")
+    assert model.metadata.get_input_schema().input_names() == ["close", "ret_1d", "vol_20d"]
+
+
 def test_retrain_from_time_travel_snapshot(make_ctx, feature_table, mlflow_uri, catalog):
     import pyarrow as pa
     from mlflow import MlflowClient

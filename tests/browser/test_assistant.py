@@ -31,7 +31,7 @@ def test_ask_suggests_sql_that_the_user_then_runs(page: Page, admin_password):
     page.get_by_test_id("assistant-use").click()
     expect(page.get_by_test_id("sql-editor")).to_contain_text("GROUP BY symbol")
     page.get_by_test_id("sql-run").click()
-    expect(page.get_by_test_id("results-table")).to_contain_text("SYN")
+    expect(page.get_by_test_id("results-table")).to_contain_text("EURUSD")
     page.get_by_test_id("assistant-explain").click()
     expect(page.get_by_test_id("assistant-explanation")).to_contain_text("Counts the rows for each symbol.")
 
