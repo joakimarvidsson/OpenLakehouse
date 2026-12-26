@@ -15,6 +15,7 @@ team defined. An installation that has just loaded public data has none.
   larger than 95% of the earlier ones. Prices and amounts are compared by percent, because ten dollars were a lot for gold in 1970.
 - **The unusual comes first.** A record counts for more the longer the time since a value like it, and for less when records are common: public debt is at one nearly always.
 - One sentence says it all, and the assistant passes it on through the tool `whats_new`. It is told not to give reasons, because the data has none.
+  It gets the tool only for questions about what is new. A question with "now" or "highest" is not one: a small model answered "Which country has the highest inflation now?" from the three countries among the news.
 - **Read once for each run.** The numbers of a pipeline are read when somebody first asks after a run, and kept in memory until the next run. They are read with the platform's own access, and each
   person gets only those of tables that they may read.
 - The tool is offered only when a question is about news and data is loaded, so other questions keep their shorter prompt.
