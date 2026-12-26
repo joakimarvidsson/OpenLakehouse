@@ -86,6 +86,8 @@ async with httpx.AsyncClient(headers={"Authorization": "Bearer olh_…"}, verify
 | `table_quality` | viewer | Latest data-quality results |
 | `list_quality_issues` | viewer | Checks whose latest result did not pass, across all tables (ADR-0066) |
 | `table_lineage` | viewer | Upstream and downstream lineage |
+| `list_metrics` | viewer | The defined metrics: calculation, table, time column and dimensions (ADR-0096) |
+| `query_metric` | analyst | The values of a metric by dimension, time step, period and filter, with the SQL that gave them |
 | `column_lineage` | viewer | The columns a column is computed from and those computed from it, through all SQL models (ADR-0095) |
 | `table_usage` | viewer | SQL models, dashboards, saved queries (analysts) and pipelines that read a table or column |
 | `list_pipelines` | viewer | Pipelines, steps, parameters, last run |
@@ -132,6 +134,7 @@ changes (scope `mcp:write`, shown on the consent page):
 | `request_pipeline_run` | engineer | Files a request to start a pipeline with parameters, with a reason |
 | `request_table_docs` | engineer | Files a request to set a table description and/or column descriptions |
 | `request_column_changes` | engineer | Files a request to add, rename, widen or drop columns of a table; you see what uses them (ADR-0094) |
+| `request_metric` | engineer | Files a request to define a metric or change one; you see the difference and the dashboards that show it (ADR-0096) |
 | `request_schedule` | engineer | Files a request to schedule a pipeline on a cron expression (ADR-0054) |
 | `request_model_tests` | engineer | Files a request to add data tests to a SQL model (ADR-0054) |
 | `request_sql_model` | engineer | Files a request to create a SQL model in a project (ADR-0060) |

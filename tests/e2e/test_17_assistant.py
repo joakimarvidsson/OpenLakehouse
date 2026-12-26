@@ -182,6 +182,18 @@ def test_model_tests_are_drafted_from_metadata_and_validated(users):
 
 
 @needs_model
+def test_metrics_are_drafted_from_metadata_and_checked(users):
+    """ADR-0096: drafts are checked by the engine against the real table; nothing is saved until a person does."""
+    ref = {"table": TABLE.removeprefix("lakehouse.")}
+    assert users["analyst"].post("/assistant/metrics", json=ref).status_code == 403
+    out = users["engineer"].ok("POST", "/assistant/metrics", json=ref)
+    assert [m["name"] for m in out["metrics"]] == ["e2e_drafted_rows"] and out["writes"] is False
+    assert [r["name"] for r in out["rejected"]] == ["e2e_drafted_wrong"], out
+    assert "- symbol string" in _fixture_last()["messages"][1]["content"]
+    assert "e2e_drafted_rows" not in [m["name"] for m in users["viewer"].ok("GET", "/metric-definitions")]
+
+
+@needs_model
 def test_semantic_search_finds_tables_by_meaning(users):
     """ADR-0049: tables ranked by a (stand-in) embedding of their metadata; viewers can use it, also over MCP."""
     hits = users["viewer"].ok("GET", "/catalog/semantic-search", params={"q": "daily closing prices per symbol"})

@@ -30,11 +30,12 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials
+from pydantic import ValidationError
 from sqlalchemy import select
 
-from .. import __version__, oauth
+from .. import __version__, metric_defs, oauth
 from ..config import PROD, get_settings
-from ..db import QueryHistory, RunLog, session_scope
+from ..db import MetricDef, QueryHistory, RunLog, session_scope
 from ..drafts import WIDGETS_SCHEMA
 from ..lakehouse.query import SqlRejected, query_service
 from ..security import Principal, audit, current_principal
@@ -238,6 +239,35 @@ def _run_sql(p: Principal, a: dict[str, Any]) -> Any:
     }
 
 
+def query_metric(p: Principal, name: str, q: metric_defs.MetricQuery) -> dict[str, Any]:
+    with session_scope() as db:
+        row = metric_defs.by_name(db, name)
+        m = metric_defs.definition(row)
+    sql = metric_defs.compile_query(m, q)
+    return {"metric": m.name, "unit": m.unit, "description": m.description, "sql": sql} | _run_sql(
+        p, {"sql": sql, "limit": q.limit}
+    )
+
+
+def metric_question(a: dict[str, Any]) -> metric_defs.MetricQuery:
+    """The question in a query_metric call. ValueError when it does not fit."""
+    try:
+        return metric_defs.MetricQuery.model_validate({"limit": 200, **{k: v for k, v in a.items() if k != "metric"}})
+    except ValidationError as e:
+        first = e.errors()[0]
+        raise ValueError(f"{'.'.join(str(x) for x in first['loc'])}: {first['msg']}") from None
+
+
+def _query_metric(p: Principal, a: dict[str, Any]) -> Any:
+    return query_metric(p, a["metric"], metric_question(a))
+
+
+def _list_metrics(p: Principal, a: dict[str, Any]) -> Any:
+    with session_scope() as db:
+        rows = db.scalars(select(MetricDef).order_by(MetricDef.name)).all()
+        return {"metrics": [metric_defs.content(r) for r in rows]}
+
+
 def _preview_table(p: Principal, a: dict[str, Any]) -> Any:
     ns, table = a["namespace"], a["table"]
     catalog_routes._ident(ns, table)
@@ -338,6 +368,14 @@ def _request_column_changes(p: Principal, a: dict[str, Any]) -> Any:
         payload = actions.check_table_columns(p, a["namespace"], a["table"], a["changes"], db)
         row = actions.create(p, "table_columns", payload, str(a["reason"]), db)
         return _request_view(row)
+
+
+def _request_metric(p: Principal, a: dict[str, Any]) -> Any:
+    from .. import actions
+
+    with session_scope() as db:
+        payload = actions.check_metric(p, {k: v for k, v in a.items() if k != "reason"}, db)
+        return _request_view(actions.create(p, "metric", payload, str(a["reason"]), db))
 
 
 def _request_schedule(p: Principal, a: dict[str, Any]) -> Any:
@@ -468,7 +506,7 @@ def _get_dashboard(p: Principal, a: dict[str, Any]) -> Any:
     with session_scope() as db:
         d = dashboard_routes.get_dashboard(str(a["dashboard_id"]), p, db)
     keys = ("id", "name", "project", "description", "parameters", "can_edit")
-    widget_keys = ("id", "title", "sql", "saved_query_name", "engine", "chart", "position")
+    widget_keys = ("id", "title", "sql", "metric", "saved_query_name", "engine", "chart", "position")
     return {
         **{k: d[k] for k in keys},
         "widgets": [
@@ -546,6 +584,35 @@ WRITE_TOOLS: tuple[Tool, ...] = (
             ["namespace", "table", "changes", "reason"],
         ),
         _request_column_changes,
+        write=True,
+    ),
+    Tool(
+        "request_metric",
+        "Request a metric",
+        "Ask the user to define a metric, or to change the one with this name: an aggregate over one table that people "
+        "and agents then ask for with query_metric. Call list_metrics first. For a change, give only what changes. The "
+        "definition is checked against the table; nothing is saved until the user approves.",
+        "engineer",
+        _obj(
+            {
+                "name": {"type": "string", "minLength": 1, "maxLength": 63, "description": "e.g. net_revenue"},
+                "description": {"type": "string", "maxLength": 1000, "description": "Meaning, and its other names"},
+                "table": {"type": "string", "maxLength": 130, "description": "namespace.table"},
+                "expression": {"type": "string", "maxLength": 2000, "description": "Aggregate, e.g. sum(amount)"},
+                "filter": {"type": "string", "maxLength": 2000, "description": "SQL condition for the rows that count"},
+                "time_column": {"type": "string", "maxLength": 255},
+                "dimensions": {
+                    "type": "array",
+                    "maxItems": 50,
+                    "items": {"type": "string"},
+                    "description": "Columns to split and filter by",
+                },
+                "unit": {"type": "string", "maxLength": 32},
+                "reason": _REASON,
+            },
+            ["name", "reason"],
+        ),
+        _request_metric,
         write=True,
     ),
     Tool(
@@ -771,6 +838,47 @@ TOOLS: dict[str, Tool] = {
                 ["namespace", "table"],
             ),
             _table_usage,
+        ),
+        Tool(
+            "list_metrics",
+            "List metrics",
+            "Metrics that this workspace defined once, such as revenue: what each means, its table and SQL expression, "
+            "and the dimensions it can be split and filtered by.",
+            "viewer",
+            _obj(),
+            _list_metrics,
+        ),
+        Tool(
+            "query_metric",
+            "Get the values of a metric",
+            "Values of a defined metric, by dimension and time step. Prefer it to your own SQL whenever a metric fits "
+            "the question: the definition is the agreed one. The answer includes the SQL.",
+            "analyst",
+            _obj(
+                {
+                    "metric": {"type": "string", "minLength": 1, "maxLength": 63},
+                    "by": {"type": "array", "maxItems": 5, "items": {"type": "string"}, "description": "Dimensions"},
+                    "grain": {"type": "string", "enum": list(metric_defs.GRAINS), "description": "Time step"},
+                    "since": {"type": "string", "description": "First day, YYYY-MM-DD"},
+                    "until": {"type": "string", "description": "Day after the last, YYYY-MM-DD"},
+                    "filters": {
+                        "type": "array",
+                        "maxItems": 20,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "column": {"type": "string"},
+                                "op": {"type": "string", "enum": [*metric_defs.COMPARE, "in"]},
+                                "value": {},
+                            },
+                            "required": ["column", "value"],
+                        },
+                    },
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 1000},
+                },
+                ["metric"],
+            ),
+            _query_metric,
         ),
         Tool(
             "column_lineage",

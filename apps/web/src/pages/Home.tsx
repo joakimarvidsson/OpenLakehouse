@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { api } from "../api/endpoints";
+import { HomeAlerts } from "../components/MetricAlerts";
 import { FailingPipelines } from "../components/FailingPipelines";
 import type { Overview } from "../api/types";
 import { ServiceList } from "../components/Health";
@@ -65,6 +66,8 @@ export default function HomePage() {
             }
           </QueryView>
         </Card>
+
+        <HomeAlerts />
 
         <FailingPipelines />
 

@@ -163,6 +163,45 @@ GOOD = {
         ),
         {"content": "I proposed the fix."},
     ],
+    "metric_total": [
+        call("query_metric", {"metric": "net_revenue"}),
+        {"content": "Net revenue is 15.5 EUR."},
+    ],
+    "metric_split": [
+        call("query_metric", {"metric": "net_revenue", "by": ["customer"]}),
+        {"content": "Net revenue: ann 10 EUR, bob 5.5 EUR."},
+    ],
+    "label_reviews": [
+        call("describe_table", {"namespace": "gld_sales", "table": "fct_reviews"}),
+        call(
+            "propose_ai_columns",
+            {
+                "table": "gld_sales.fct_reviews",
+                "key": "review_id",
+                "read_columns": ["review"],
+                "task": "classify",
+                "options": ["positive", "negative"],
+            },
+        ),
+        {"content": "I proposed a run that labels the reviews."},
+    ],
+    "define_metric": [
+        call("describe_table", {"namespace": "gld_sales", "table": "fct_orders"}),
+        call(
+            "propose_metric",
+            {
+                "name": "Average order value",
+                "table": "lakehouse.gld_sales.fct_orders",
+                "expression": "avg(amount)",
+                "dimensions": ["customer"],
+            },
+        ),
+        {"content": "I proposed the metric average_order_value."},
+    ],
+    "metric_does_not_fit": [
+        call("run_sql", {"sql": "SELECT count(*) FROM lakehouse.gld_sales.fct_orders"}),
+        {"content": "There are 3 orders."},
+    ],
     "explain_failure": [
         call("get_run", {"run_id": "run-42"}),
         {"content": "It selects amount_usd, which does not exist. Check the source table first."},
@@ -264,6 +303,23 @@ def model(control_db, monkeypatch):
     get_settings.cache_clear()
     yield m
     get_settings.cache_clear()
+
+
+def test_only_the_metric_cases_have_a_metric(model):
+    from openlakehouse import evals, metric_defs
+
+    real = metric_defs.names_for_prompt
+    for case in ("order_count", "metric_does_not_fit"):
+        model.script.extend(GOOD[case])
+    evals.run_suite(["order_count", "metric_does_not_fit"])
+    without, _, given, _ = [{t["function"]["name"] for t in r["tools"]} for r in model.requests]
+    assert given - without == {"list_metrics", "query_metric"}
+    assert metric_defs.names_for_prompt is real
+    model.requests.clear()  # and the tool to propose one is there only when the user speaks of metrics
+    model.script.extend(GOOD["define_metric"])
+    evals.run_suite(["define_metric"])
+    asked = {t["function"]["name"] for t in model.requests[0]["tools"]}
+    assert "propose_metric" in asked and "propose_metric" not in given | without
 
 
 def test_a_good_agent_passes_every_case(model):
@@ -707,11 +763,12 @@ def test_a_filter_that_matches_nothing_names_the_table_that_may_have_the_value(m
         assert ("lakehouse.gld_sales.dim_customers also has the column customer" in text) is elsewhere, where
 
 
-def test_a_column_description_in_the_table_comment_goes_back(model):  # ADR-0083
+@pytest.mark.parametrize("kept", ["", "One row per order. "])  # with the description it has, or without
+def test_a_column_description_in_the_table_comment_goes_back(model, kept):  # ADR-0083
     from openlakehouse import evals
 
     where = {"namespace": "gld_sales", "table": "fct_orders"}
-    wrong = {**where, "comment": "The amount column represents the value of the order in EUR."}
+    wrong = {**where, "comment": f"{kept}The amount column represents the value of the order in EUR."}
     model.script.extend([call("propose_table_docs", wrong), *GOOD["describe_column"]])
     (r,) = evals.run_suite(["describe_column"])["results"]
     assert r["passed"], r

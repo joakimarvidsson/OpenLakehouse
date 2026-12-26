@@ -321,7 +321,7 @@ def check_dashboard_widget(p: Principal, args: dict[str, Any]) -> dict[str, Any]
         raise ValueError(f"no widget {args['widget_id']!r} on this dashboard; its widgets are {known}")
     if old["sql"] is None or old["engine"] != "duckdb":
         raise ValueError(
-            f"widget {old['title']!r} uses a saved query or Trino; the user can change it on the dashboard"
+            f"widget {old['title']!r} uses a saved query, a metric or Trino; the user can change it on the dashboard"
         )
     chart = old["chart"]
     before = {"title": old["title"], "sql": old["sql"], "chart": chart["type"], "x": chart.get("x"), "y": chart["y"]}
@@ -389,15 +389,65 @@ def check_model_tests(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
     return {"project": project, "model": name, "tests": new}
 
 
+def check_metric(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
+    """A metric to define, or a change of one (ADR-0096), checked against its table like a connected app's request."""
+    from . import actions
+    from .db import session_scope
+
+    name = re.sub(r"\W+", "_", str(args.get("name") or "").strip().lower()).strip("_")
+    if not name:
+        raise ValueError("name is required, for example net_revenue")
+    fields = ("description", "table", "expression", "filter", "time_column", "dimensions", "unit")
+    given = {k: args[k] for k in fields if args.get(k) is not None}
+    if "table" in given:
+        given["table"] = str(given["table"]).removeprefix("lakehouse.")
+    with session_scope() as db:
+        return actions.check_metric(p, {**given, "name": name}, db)
+
+
+def check_ai_columns(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
+    """A run of the pipeline ``ai_columns`` (ADR-0098), as a proposal to start it."""
+    from . import ai_columns
+
+    source = str(args.get("table") or "").strip().removeprefix("lakehouse.")
+    params = {
+        "source": source,
+        "key": args.get("key"),
+        "columns": _listed(args.get("read_columns")),
+        "task": args.get("task"),
+        "options": _listed(args.get("options")),
+        "instruction": args.get("instruction") or "",
+        "output": str(args.get("output") or f"{source}_ai").strip().removeprefix("lakehouse."),
+    }
+    params = ai_columns.pipeline.resolve_params(params)
+    ns, table = ai_columns.parse(params).source.split(".", 1)
+    types = {
+        f["name"].lower(): f["type"] for f in _tool(p, "describe_table", {"namespace": ns, "table": table})["schema"]
+    }
+    missing = [c for c in (params["key"], *ai_columns.parse(params).columns) if c.lower() not in types]
+    if missing:
+        raise ValueError(f"unknown columns {missing}; the columns are {list(types)[:50]}")
+    if types[params["key"].lower()] not in ai_columns.ID_TYPES:
+        raise ValueError(f"key must be the column that identifies a row, not {params['key']}")
+    what = {"classify": "Label", "extract": "Find values in", "write": "Write a short text about"}[params["task"]]
+    return {"pipeline": "ai_columns", "params": params, "reason": f"{what} each row of {ns}.{table}."}
+
+
+def _listed(value: Any) -> str:
+    return ", ".join(map(str, value)) if isinstance(value, list) else str(value or "")
+
+
 def draft_table_docs(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
     """The assistant's own docs draft. A model that was asked to describe a column can put the text in the table's
-    description, which would replace it (ADR-0083)."""
+    description, which would replace it, or add it there as one more sentence (ADR-0083)."""
     draft = check_table_docs(p, args)
     if draft["comment"] and not draft["columns"]:
         schema = _tool(p, "describe_table", {"namespace": draft["namespace"], "table": draft["table"]})["schema"]
+        new = [s for s in re.split(r"(?<=[.!?])\s+", draft["comment"]) if s not in draft["base"][""]]
         for name in (f["name"] for f in schema):
             n = rf"[`'\"]?{re.escape(name)}[`'\"]?"
-            if re.match(rf"(the\s+)?({n}\s+(column|field)\b|(column|field)\s+{n}(?!\w))", draft["comment"], re.I):
+            about = re.compile(rf"(the\s+)?({n}\s+(column|field)\b|(column|field)\s+{n}(?!\w))", re.I)
+            if any(about.match(s) for s in new):
                 raise ValueError(
                     f"this text describes the column {name}, but comment describes the whole table. Leave comment out "
                     f"and give columns: {{{name!r}: the description}}"

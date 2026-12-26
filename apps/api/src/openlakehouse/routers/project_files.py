@@ -51,9 +51,11 @@ def _dashboards(db: Session, proj: Project) -> list[Dashboard]:
 
 
 def _content(db: Session, d: Dashboard) -> dict[str, Any]:
-    """A dashboard as in the files: with the SQL of a saved query in place of its id."""
+    """A dashboard as in the files: with the SQL of a saved query in place of its id. Metrics stay names."""
     out = versions.dashboard_content(d)
     for w, row in zip(out["widgets"], sorted(d.widgets, key=lambda w: w.position_index), strict=True):
+        if row.metric:  # its definition is not part of the project
+            continue
         try:
             w["sql"] = dash.widget_sql(row, db)
         except SqlRejected as e:
@@ -139,6 +141,8 @@ def _board(db: Session, given: dict[str, Any], row: Dashboard | None, proj: Proj
     widgets = []
     for i, w in enumerate(checked.widgets):
         new = {**WidgetIn.model_dump(w, mode="json"), "position_index": i}
+        if new["metric"] is None:
+            del new["metric"]
         same = next((x for x in left if x[0]["title"] == w.title), None)
         if same is None:
             widgets.append({**new, "id": new_id()})
@@ -146,7 +150,7 @@ def _board(db: Session, given: dict[str, Any], row: Dashboard | None, proj: Proj
         left.remove(same)
         old, seen = same
         source = {"sql": w.sql, "saved_query_id": None}
-        if pf.text(seen["sql"]) == w.sql:
+        if w.sql and seen["sql"] and pf.text(seen["sql"]) == w.sql:
             source = {k: old[k] for k in source}
         widgets.append({**new, **source, "id": old["id"]})
     cron = " ".join(checked.refresh_cron.split()) if checked.refresh_cron else None

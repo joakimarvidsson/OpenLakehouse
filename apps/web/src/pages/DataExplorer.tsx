@@ -5,11 +5,13 @@ import { errorMessage } from "../api/client";
 import { api } from "../api/endpoints";
 import type { Namespace, TableDetail } from "../api/types";
 import { CapabilityGate } from "../components/Capability";
+import { AiColumnsDialog } from "../components/AiColumns";
 import { ColumnChanges } from "../components/ColumnChanges";
 import { ColumnLineageCard } from "../components/ColumnLineageCard";
 import { FlowGraph } from "../components/FlowGraph";
 import { Icon } from "../components/Icon";
 import { ResultTable } from "../components/ResultTable";
+import { TableMetrics } from "../components/TableMetrics";
 import { TableUses } from "../components/TableUses";
 import {
   Card,
@@ -878,6 +880,7 @@ function TableView({ ns, table }: { ns: string; table: string }) {
   const { env } = useCatalogEnv();
   const user = useUser();
   const [promoting, setPromoting] = useState(false);
+  const [asking, setAsking] = useState(false);
   const q = useQuery({ queryKey: ["table", ns, table, env], queryFn: () => api.table(ns, table, env) });
 
   const setTab = (id: string) =>
@@ -926,6 +929,11 @@ function TableView({ ns, table }: { ns: string; table: string }) {
         actions={
           <>
             {hasRole(user, "engineer") && (
+              <button type="button" className="btn" onClick={() => setAsking(true)} data-testid="ai-columns-open">
+                <Icon name="chat" /> AI columns
+              </button>
+            )}
+            {hasRole(user, "engineer") && (
               <button type="button" className="btn" onClick={() => setPromoting(true)} data-testid="promote-table">
                 <Icon name="upload" /> Promote
               </button>
@@ -938,7 +946,12 @@ function TableView({ ns, table }: { ns: string; table: string }) {
       />
       <Tabs tabs={TABS} active={tab} onChange={setTab} testIdPrefix="table-tab" />
       <div role="tabpanel" aria-labelledby={`table-tab-${tab}`} className="tabpanel">
-        {tab === "overview" && <OverviewTab t={t} />}
+        {tab === "overview" && (
+          <div className="stack">
+            <OverviewTab t={t} />
+            {env === PROD && <TableMetrics ns={t.namespace} table={t.name} />}
+          </div>
+        )}
         {tab === "schema" && (
           <div className="stack">
             <SchemaTab t={t} />
@@ -973,6 +986,7 @@ function TableView({ ns, table }: { ns: string; table: string }) {
           </CapabilityGate>
         )}
       </div>
+      {asking && <AiColumnsDialog t={t} open onClose={() => setAsking(false)} />}
       <PromoteDialog ns={ns} table={table} open={promoting} onClose={() => setPromoting(false)} />
     </div>
   );

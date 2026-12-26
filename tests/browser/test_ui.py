@@ -104,6 +104,87 @@ def test_change_columns_and_go_back(page: Page, admin_password):  # ADR-0094
     expect(page.get_by_test_id("preview-table")).to_contain_text("kept")
 
 
+def test_ai_columns_can_be_set_up_from_a_table(page: Page, admin_password):  # ADR-0098
+    login(page, ADMIN, admin_password)
+    page.goto(f"{UI}/data/gld_markets/fct_daily_features")
+    page.get_by_test_id("ai-columns-open").click()
+    dialog = page.get_by_test_id("ai-columns")
+    expect(dialog.get_by_test_id("ai-columns-output")).to_have_value("gld_markets.fct_daily_features_ai")
+    expect(dialog.get_by_test_id("ai-columns-run")).to_be_disabled()
+    dialog.get_by_role("checkbox", name="symbol").check()
+    dialog.get_by_test_id("ai-columns-options").fill("share, index")
+    expect(dialog.get_by_test_id("ai-columns-run")).to_be_enabled()
+    page.keyboard.press("Escape")
+    expect(dialog).to_have_count(0)
+
+
+def test_define_a_metric_and_see_it_split(page: Page, admin_password):  # ADR-0096
+    login(page, ADMIN, admin_password)
+    table = "lakehouse.sbx_ui_metrics.orders"
+    with _api(admin_password) as api:
+        api.delete("/metric-definitions/ui_revenue")
+        for a in api.get("/metric-alerts").json():
+            if a["metric"] == "ui_revenue":
+                api.delete(f"/metric-alerts/{a['id']}")
+        assert api.post("/catalog/namespaces", json={"name": "sbx_ui_metrics"}).status_code in (201, 409)
+        for sql in (
+            f"DROP TABLE IF EXISTS {table}",
+            f"CREATE TABLE {table} AS SELECT * FROM (VALUES (DATE '2026-01-05', 'SE', 30.0::DOUBLE),"
+            " (DATE '2026-02-10', 'NO', 5.0)) t(day, country, amount)",
+        ):
+            r = api.post("/sql/execute", json={"sql": sql})
+            assert r.status_code == 200, r.text
+    page.get_by_test_id("nav-metrics").click()
+    expect(page.get_by_test_id("metric-new")).to_be_visible()
+    page.goto(f"{UI}/data/sbx_ui_metrics/orders")  # the table's page leads to the form, with the table filled in
+    page.get_by_test_id("table-define-metric").click()
+    page.get_by_test_id("metric-name").fill("ui_revenue")
+    expect(page.get_by_test_id("metric-table")).to_have_value("sbx_ui_metrics.orders")
+    page.get_by_test_id("metric-expression").fill("sum(amount)")
+    page.get_by_test_id("metric-dimensions").get_by_label("country").check()
+    page.get_by_test_id("metric-time").select_option("day")
+    page.get_by_test_id("metric-save").click()
+    expect(page.get_by_test_id("metric-value")).to_contain_text("35")
+    page.get_by_test_id("metric-grain").select_option("month")
+    expect(page.get_by_test_id("dashboard-chart").locator("canvas")).to_be_visible()
+    page.get_by_test_id("metric-grain").select_option("")
+    page.get_by_test_id("metric-by").select_option("country")
+    page.get_by_test_id("metric-as-table").click()
+    expect(page.get_by_test_id("dashboard-chart")).to_contain_text("SE")
+
+    # A limit, which it is under now.
+    page.get_by_test_id("metric-alert-limit").fill("50")
+    page.get_by_test_id("metric-alert-create").click()
+    expect(page.get_by_test_id("metric-alert").first).to_contain_text("Alert: ui_revenue is below 50")
+    page.goto(UI)
+    expect(page.get_by_test_id("home-metric-alerts")).to_contain_text("Now 35")
+    page.get_by_test_id("home-alert").first.get_by_role("link", name="ui_revenue").click()
+    page.get_by_role("button", name="Delete alert ui_revenue is below 50").first.click()
+    expect(page.get_by_test_id("metric-alert")).to_have_count(0)
+
+    # Onto a dashboard, from here and from the dashboard's own editor.
+    with _api(admin_password) as api:
+        for d in api.get("/dashboards").json():
+            if d["name"] == "UI metrics":
+                api.delete(f"/dashboards/{d['id']}")
+        assert api.post("/dashboards", json={"name": "UI metrics"}).status_code == 201
+    page.reload()
+    page.get_by_test_id("metric-board").select_option(label="UI metrics")
+    page.get_by_test_id("metric-add").click()
+    page.get_by_role("link", name="Open UI metrics").click()
+    page.get_by_test_id("dashboard-edit").click()
+    page.get_by_test_id("widget-add").click()
+    page.get_by_test_id("widget-source").select_option("metric")
+    page.get_by_test_id("widget-metric").select_option("ui_revenue")
+    page.get_by_test_id("widget-metric-by").select_option("country")
+    page.get_by_test_id("widget-title").fill("By country")
+    page.get_by_test_id("widget-save").click()
+    page.get_by_test_id("dashboard-refresh").click()
+    total = page.locator('[data-widget-title="ui_revenue"]')
+    expect(total.get_by_test_id("dashboard-chart")).to_have_attribute("data-value", "35")
+    expect(page.locator('[data-widget-title="By country"] canvas')).to_be_visible()
+
+
 def test_sql_editor(page: Page, admin_password):
     login(page, ADMIN, admin_password)
     page.get_by_test_id("nav-sql").click()

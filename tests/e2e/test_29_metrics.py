@@ -1,0 +1,85 @@
+"""Define a metric on a real table, ask for it, change it and go back (ADR-0096)."""
+
+from __future__ import annotations
+
+import pytest
+
+
+@pytest.fixture(scope="module")
+def metric(users, suffix):
+    eng, ns, name = users["engineer"], f"sbx_metrics_{suffix}", f"revenue_{suffix}"
+
+    def sql(text):
+        eng.ok("POST", "/sql/execute", json={"sql": text})
+
+    eng.ok("POST", "/catalog/namespaces", json={"name": ns})
+    sql(
+        f"CREATE TABLE lakehouse.{ns}.orders AS SELECT * FROM (VALUES"
+        " (DATE '2026-01-05', 'SE', 'paid', 10.0::DOUBLE), (DATE '2026-02-03', 'SE', 'paid', 20.0),"
+        " (DATE '2026-02-10', 'NO', 'paid', 5.0), (DATE '2026-02-11', 'NO', 'void', 99.0))"
+        " t(day, country, status, amount)"
+    )
+    yield {
+        "name": name,
+        "description": "Paid orders",
+        "table": f"{ns}.orders",
+        "expression": "sum(amount)",
+        "filter": "status = 'paid'",
+        "time_column": "day",
+        "dimensions": ["country"],
+        "unit": "EUR",
+    }
+    eng.delete(f"/metric-definitions/{name}")
+    sql(f"DROP TABLE IF EXISTS lakehouse.{ns}.orders")
+    sql(f"DROP SCHEMA IF EXISTS lakehouse.{ns}")
+
+
+def test_define_ask_change_and_go_back(users, metric):
+    eng, ana, url = users["engineer"], users["analyst"], f"/metric-definitions/{metric['name']}"
+    assert ana.post("/metric-definitions", json=metric).status_code == 403
+    r = eng.post("/metric-definitions", json={**metric, "expression": "amount"})
+    assert r.status_code == 422 and "aggregate" in r.json()["detail"]
+    eng.ok("POST", "/metric-definitions", json=metric)
+
+    def rows(**q):
+        return ana.ok("POST", f"{url}/query", json=q)["rows"]
+
+    assert rows() == [[35.0]]
+    assert rows(by=["country"]) == [["SE", 30.0], ["NO", 5.0]]
+    assert [r[1] for r in rows(grain="month")] == [10.0, 25.0]
+    assert rows(since="2026-02-01", filters=[{"column": "country", "value": "SE"}]) == [[20.0]]
+    assert users["viewer"].post(f"{url}/query", json={}).status_code == 403
+
+    ns, table = metric["table"].split(".")
+    used = users["viewer"].ok("GET", f"/catalog/tables/{ns}/{table}/usage?column=status")["used_by"]
+    assert [u["name"] for u in used] == [metric["name"]]
+
+    widget = {"title": "Revenue", "metric": {"name": metric["name"]}, "chart": {"type": "kpi", "y": [metric["name"]]}}
+    board = ana.ok("POST", "/dashboards", json={"name": f"Metrics {metric['name']}", "widgets": [widget]})
+
+    def shown():
+        (out,) = ana.ok("POST", f"/dashboards/{board['id']}/refresh", json={"force": False})["results"].values()
+        return out["rows"]
+
+    assert shown() == [[35.0]]
+
+    eng.ok("PUT", url, json={**metric, "filter": ""})
+    assert rows() == [[134.0]] and shown() == [[134.0]]
+    (before,) = eng.ok("GET", f"{url}/versions")
+    eng.ok("POST", f"{url}/versions/{before['id']}/restore")
+    assert rows() == [[35.0]] and shown() == [[35.0]]
+    ana.ok("DELETE", f"/dashboards/{board['id']}")
+
+
+def test_an_alert_says_what_the_metric_is_now(users, metric):
+    eng, ana = users["engineer"], users["analyst"]
+    eng.post("/metric-definitions", json=metric)  # there already when the test above ran
+    alert = {"metric": metric["name"], "op": "below", "threshold": 40, "cron": "0 7 * * *"}
+    made = ana.ok("POST", "/metric-alerts", json=alert)
+    try:
+        assert (made["value"], made["state"]) == (35.0, "alert")
+        assert ana.ok("GET", "/metric-alerts/active")["count"] == 1
+        assert eng.get(f"/metric-alerts/{made['id']}").status_code in (404, 405)
+        assert ana.ok("POST", f"/metric-alerts/{made['id']}/check")["checked_at"] >= made["checked_at"]
+    finally:
+        ana.ok("DELETE", f"/metric-alerts/{made['id']}")

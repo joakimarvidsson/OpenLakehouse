@@ -24,13 +24,13 @@ from typing import Any
 import sqlglot
 from sqlglot import exp
 
-from . import drafts, grounding, llm, notebook_draft
+from . import actions, drafts, grounding, llm, metric_defs, notebook_draft
 from .config import get_settings
 from .routers import mcp
 from .security import Principal
 
 RESULT_CHARS = 6000  # per tool result in the model's context
-ROW_TOOLS = {"run_sql", "preview_table", "profile_table"}  # results hold table values: local model only
+ROW_TOOLS = {"run_sql", "query_metric", "preview_table", "profile_table"}  # results hold table values: local model only
 
 SYSTEM = """You are the OpenLakehouse workspace agent. You help a user (role: {role}) explore and understand the
 lakehouse: Iceberg tables in namespaces by medallion layer (brz_ bronze, slv_ silver, gld_ gold, plt_ platform,
@@ -70,6 +70,10 @@ Rules:
 - When the user asks to add data tests to a SQL model, read it with list_models, then call propose_model_tests.
 - When the user asks to describe or document a table or its columns, read it with describe_table, then
   call propose_table_docs.
+- When the user asks to define or change a metric, look at the table with describe_table, then call propose_metric with
+  the aggregate, the columns to split it by and its time column.
+- When the user wants every row of a table labelled, or values or a short text taken from the text in each row, look at
+  the table with describe_table, then call propose_ai_columns. Do not write the labels yourself.
 - To explain a pipeline run, especially a failed one, call get_run and read its step errors and last log lines;
   say what failed, the likely cause, and what to check or change.
 - To fix a failed run of the pipeline sql_models, read the error with get_run and the model with list_models, look up
@@ -382,6 +386,49 @@ PROPOSE_TABLE_DOCS = {
         },
     },
 }
+# Offered when the user speaks of metrics, so that every other conversation keeps its shorter prompt (ADR-0096).
+SAYS_METRIC = re.compile(r"\b(metrics?|kpis?)\b", re.I)
+_METRIC = mcp.TOOLS["request_metric"].input_schema
+PROPOSE_METRIC = {
+    "type": "function",
+    "function": {
+        "name": "propose_metric",
+        "description": "Propose a metric: one aggregate over one table that people then ask for by name. To change a "
+        "metric, give its name and only what changes. The user must save it; this call saves nothing.",
+        "parameters": {
+            "type": "object",
+            "properties": {k: v for k, v in _METRIC["properties"].items() if k != "reason"},
+            "required": ["name"],
+        },
+    },
+}
+# Likewise for work on the text in each row (ADR-0098).
+SAYS_TEXT = re.compile(
+    r"\b(label|tag|classif\w*|categori[sz]\w*|sentiment|extract\w*|summar(?:i[sz]\w*|y|ies)|translat\w*)(s|led|ling|ged|ging)?\b",
+    re.I,
+)
+PROPOSE_AI_COLUMNS = {
+    "type": "function",
+    "function": {
+        "name": "propose_ai_columns",
+        "description": "Propose that a model reads the text in each row of a table and writes the result to a new "
+        "table. task classify chooses one of the labels in options, extract finds the values named in options, write "
+        "writes a short text as instruction says. The user must start it; this call reads nothing.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "table": {"type": "string", "maxLength": 200, "description": "namespace.table with the text"},
+                "key": {"type": "string", "maxLength": 128, "description": "Column that identifies a row"},
+                "read_columns": {"type": "array", "minItems": 1, "maxItems": 10, "items": {"type": "string"}},
+                "task": {"type": "string", "enum": ["classify", "extract", "write"]},
+                "options": {"type": "array", "maxItems": 50, "items": {"type": "string"}},
+                "instruction": {"type": "string", "maxLength": 2000, "description": "What each option means"},
+                "output": {"type": "string", "maxLength": 200, "description": "New table, default <table>_ai"},
+            },
+            "required": ["table", "key", "read_columns", "task"],
+        },
+    },
+}
 # Changes only an engineer may make: tool -> (proposal kind, its check, what the model is told)
 ENGINEER_DRAFTS: dict[str, tuple[str, Callable[[Principal, dict[str, Any]], dict[str, Any]], str]] = {
     "propose_model": (
@@ -408,6 +455,16 @@ ENGINEER_DRAFTS: dict[str, tuple[str, Callable[[Principal, dict[str, Any]], dict
         "model_tests",
         drafts.check_model_tests,
         "Proposed. The tests are added only if the user confirms them.",
+    ),
+    "propose_ai_columns": (
+        "pipeline_run",
+        drafts.check_ai_columns,
+        "Proposed. The model reads the rows only if the user starts the run.",
+    ),
+    "propose_metric": (
+        "metric",
+        drafts.check_metric,
+        "Proposed. The metric is saved only if the user confirms it.",
     ),
     "propose_table_docs": (
         "table_docs",
@@ -452,13 +509,22 @@ def memories_of(user_id: str) -> list[str]:
 
 # For coding agents that work on files (ADR-0090). The assistant has list_models, get_dashboard and its proposals.
 NOT_OFFERED = {"get_project_files", "column_lineage"}
+# Offered once a metric exists (ADR-0096), so that a workspace without any keeps its shorter prompt.
+METRIC_TOOLS = {"list_metrics", "query_metric"}
+METRICS_HEADER = """
+This workspace defined these metrics. When a question asks for one of them, also under another name, call query_metric
+with it instead of writing SQL, and name the metric in your answer. For anything they do not cover, use run_sql.
+{metrics}
+"""
 
 
-def tool_specs(p: Principal) -> list[dict[str, Any]]:
+def tool_specs(p: Principal, about: str = "") -> list[dict[str, Any]]:
+    """The tools for a conversation. ``about`` is what the user said in it."""
+    hidden = NOT_OFFERED if metric_defs.names_for_prompt(1) else NOT_OFFERED | METRIC_TOOLS
     specs = [
         {"type": "function", "function": {"name": t.name, "description": t.description, "parameters": t.input_schema}}
         for t in mcp.visible_tools(p)
-        if t.name not in NOT_OFFERED
+        if t.name not in hidden
     ]
     specs.append(PROPOSE_QUERY)
     specs.append(PROPOSE_MEMORY)
@@ -474,11 +540,15 @@ def tool_specs(p: Principal) -> list[dict[str, Any]]:
         specs.append(PROPOSE_SCHEDULE)
         specs.append(PROPOSE_MODEL_TESTS)
         specs.append(PROPOSE_TABLE_DOCS)
+        if SAYS_METRIC.search(about):
+            specs.append(PROPOSE_METRIC)
+        if SAYS_TEXT.search(about):
+            specs.append(PROPOSE_AI_COLUMNS)
     return specs
 
 
 def _all_tool_names() -> set[str]:
-    return set(mcp.TOOLS) | {t["function"]["name"] for t in tool_specs(Principal("", "", "admin"))}
+    return set(mcp.TOOLS) | {t["function"]["name"] for t in tool_specs(Principal("", "", "admin"), "label metric")}
 
 
 def _args(call: dict[str, Any]) -> tuple[str, dict[str, Any]]:
@@ -511,6 +581,10 @@ def _propose(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> str:
         if pipeline not in known:
             return f"Error: unknown pipeline {pipeline!r}; call list_pipelines"
         params = args.get("params") if isinstance(args.get("params"), dict) else {}
+        try:
+            actions.check_params(pipeline, params)
+        except ValueError as e:
+            return f"Error: {e}. list_pipelines shows the parameters of each pipeline"
         reason = str(args.get("reason") or "")[:300]
         turn.proposals.append({"kind": "pipeline_run", "pipeline": pipeline, "params": params, "reason": reason})
         return "Proposed. The run starts only if the user approves it."
@@ -791,6 +865,8 @@ def _system(p: Principal, tools: list[dict[str, Any]]) -> str:
     if not p.has_role("engineer") and "propose_query" not in missing:  # not for unattended work
         kept.append(NO_ENGINEER.format(role=p.role))
     system = "\n- ".join([intro, *kept]).rstrip() + "\n"
+    if "query_metric" not in missing:
+        system += METRICS_HEADER.format(metrics="\n".join(f"- {m}" for m in metric_defs.names_for_prompt()))
     today = _today()
     system += f"\nToday is {today:%A}, {today.isoformat()} (UTC).\n"  # last, so that what comes before stays the same
     notes = memories_of(p.id)
@@ -815,7 +891,8 @@ def run(
     ``on_step`` is called with each tool step as soon as it finishes (for live progress, ADR-0047).
     ``unattended`` is for work nobody asked for (ADR-0071): only the local model, and nothing to propose to anyone."""
     s = get_settings()
-    tools = [t for t in tool_specs(p) if not (unattended and t["function"]["name"].startswith("propose_"))]
+    said = "\n".join(m["content"] for m in history if m["role"] == "user")
+    tools = [t for t in tool_specs(p, said) if not (unattended and t["function"]["name"].startswith("propose_"))]
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": _system(p, tools)},
         *({"role": m["role"], "content": m["content"]} for m in history),

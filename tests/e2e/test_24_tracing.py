@@ -106,4 +106,5 @@ def test_pipeline_runs_are_traced_with_their_steps(admin):
 def test_health_probes_are_not_traced():
     r = httpx.get(f"{JAEGER}/api/v3/operations", params={"service": "openlakehouse-api"}, timeout=30)
     ops = [o["name"] for o in r.json().get("operations", [])]
-    assert ops and not [o for o in ops if "health" in o or "metrics" in o]
+    # The probes themselves: a person's request such as POST /api/assistant/metrics is traced.
+    assert ops and not [o for o in ops if o.split(" ")[-1].startswith(("/api/health", "/api/metrics"))]

@@ -92,7 +92,7 @@ def messages(
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
 
-def parse(text: str) -> list[Any]:
+def parse(text: str, key: str = "tests") -> list[Any]:
     text = re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
     fenced = re.search(r"```(?:json)?\s*(.*?)```", text, re.S)
     candidates = [fenced.group(1)] if fenced else []
@@ -105,11 +105,11 @@ def parse(text: str) -> list[Any]:
             obj = json.loads(c)
         except ValueError:
             continue
-        if isinstance(obj, dict) and isinstance(obj.get("tests"), list):
-            return obj["tests"]
+        if isinstance(obj, dict) and isinstance(obj.get(key), list):
+            return obj[key]
         if isinstance(obj, list):
             return obj
-    raise SuggestFailed("The model did not return a list of tests; try again or write them yourself")
+    raise SuggestFailed(f"The model did not return a list of {key}; try again or write them yourself")
 
 
 def suggest(sql: str, description: str, existing: list[dict[str, Any]]) -> dict[str, Any]:

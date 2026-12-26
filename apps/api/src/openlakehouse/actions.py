@@ -18,7 +18,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .config import PROD, get_settings
-from .db import ActionRequest, ActionRule
+from .db import ActionRequest, ActionRule, MetricDef
 from .security import Principal
 
 KINDS = (
@@ -31,6 +31,7 @@ KINDS = (
     "dashboard",
     "project_files",
     "table_columns",
+    "metric",
 )
 WRITE_SCOPE = "mcp:write"
 MAX_PENDING = 20  # per person, so a runaway agent cannot flood the approval list
@@ -209,6 +210,31 @@ def check_table_columns(
     return {"namespace": namespace, "table": table, "changes": asked, "schema_id": now, **effect}
 
 
+def check_metric(p: Principal, given: dict[str, Any], db: Session) -> dict[str, Any]:
+    """A new metric, or a change of the one with this name (ADR-0096), with what it was for the person who decides."""
+    from pydantic import ValidationError
+
+    from . import metric_defs
+    from .routers import metric_definitions as metric_routes
+    from .routers.mcp import reader
+
+    name = str(given["name"]).strip().lower()
+    row = db.scalar(select(MetricDef).where(MetricDef.name == name))
+    before = metric_defs.content(row) if row else None
+    try:
+        body = metric_defs.MetricIn.model_validate({**(before or {}), **given, "name": name})
+        after = metric_routes.checked(body, reader(p)).model_dump()
+    except ValidationError as e:
+        first = e.errors()[0]
+        raise ValueError(f"{'.'.join(str(x) for x in first['loc'])}: {first['msg']}") from None
+    except HTTPException as e:
+        raise _http_to_value(e) from None
+    if after == before:
+        raise ValueError(f"{name} already is defined like this")
+    shown = metric_routes.boards(db).get(name, {})
+    return {"metric": after, "before": before, "dashboards": [d["name"] for d in shown.values()]}
+
+
 def _http_to_value(e: HTTPException) -> ValueError:
     return ValueError(str(e.detail))
 
@@ -364,6 +390,20 @@ def approve(row: ActionRequest, p: Principal, db: Session) -> dict[str, Any]:
                 raise HTTPException(409, f"Since the request, {', '.join(new[:5])} started to use these columns")
             catalog_routes.change_columns(pl["namespace"], pl["table"], columns, p, PROD, db)
             result = {"table": f"{pl['namespace']}.{pl['table']}"}
+        elif row.kind == "metric":
+            from . import metric_defs
+            from .routers import metric_definitions as metric_routes
+
+            pl = row.payload
+            metric = metric_defs.MetricIn(**pl["metric"])
+            if pl["before"] is None:
+                metric_routes.create_metric(metric, p, db)
+            else:
+                now = db.scalar(select(MetricDef).where(MetricDef.name == metric.name))
+                if now is None or metric_defs.content(now) != pl["before"]:
+                    raise HTTPException(409, f"The metric {metric.name} was changed since the request")
+                metric_routes.update_metric(metric.name, metric, p, db)
+            result = {"metric": metric.name}
         elif row.kind == "dashboard":
             from .routers import dashboards as dashboard_routes
 

@@ -13,6 +13,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -342,6 +343,31 @@ class AgentMemory(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class MetricAlert(Base):
+    """A limit on a metric that is checked on a cron schedule, as its owner (ADR-0097). Private to its owner."""
+
+    __tablename__ = "metric_alerts"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    owner_id: Mapped[str] = mapped_column(String(32), index=True)
+    metric: Mapped[str] = mapped_column(String(63))  # by name: a deleted metric can come back
+    measure: Mapped[str] = mapped_column(String(16), default="value")
+    period: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    op: Mapped[str] = mapped_column(String(8))
+    threshold: Mapped[float] = mapped_column(Float)
+    filters: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    cron: Mapped[str] = mapped_column(String(128))
+    timezone: Mapped[str] = mapped_column(String(64), default="UTC")
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    next_check_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    state: Mapped[str | None] = mapped_column(String(16), nullable=True)  # ok | alert | no_data | error
+    state_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    value: Mapped[float | None] = mapped_column(Float, nullable=True)
+    compared: Mapped[float | None] = mapped_column(Float, nullable=True)  # what the limit was compared with
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class AgentTask(Base):
     """A question the workspace agent answers on a cron schedule, as its owner (ADR-0069). Private to its owner."""
 
@@ -541,6 +567,7 @@ class DashboardWidget(Base):
     title: Mapped[str] = mapped_column(String(128))
     saved_query_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     sql: Mapped[str | None] = mapped_column(Text, nullable=True)
+    metric: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True), nullable=True)  # ADR-0096
     engine: Mapped[str] = mapped_column(String(16), default="duckdb")
     chart: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     position: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
@@ -625,6 +652,25 @@ class SqlModel(Base):
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class MetricDef(Base):
+    """A metric that is defined once and asked for by name (ADR-0096)."""
+
+    __tablename__ = "metric_defs"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(63), unique=True)
+    description: Mapped[str] = mapped_column(Text, default="")
+    table_name: Mapped[str] = mapped_column(String(130))
+    expression: Mapped[str] = mapped_column(Text)
+    filter: Mapped[str] = mapped_column(Text, default="")
+    time_column: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    dimensions: Mapped[list[str]] = mapped_column(JSON, default=list)
+    unit: Mapped[str] = mapped_column(String(32), default="")
+    created_by: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class RestrictedSchema(Base):
     """A schema whose tables only engineers and admins can read (ADR-0086), in every environment."""
 
@@ -643,7 +689,7 @@ class AssetVersion(Base):
     __tablename__ = "asset_versions"
     __table_args__ = (Index("ix_asset_versions_asset", "kind", "asset", "changed_at"),)
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
-    kind: Mapped[str] = mapped_column(String(16))  # model | dashboard | notebook
+    kind: Mapped[str] = mapped_column(String(16))  # model | dashboard | notebook | metric
     asset: Mapped[str] = mapped_column(String(128))
     content: Mapped[dict[str, Any]] = mapped_column(JSON)
     written_by: Mapped[str] = mapped_column(String(64))

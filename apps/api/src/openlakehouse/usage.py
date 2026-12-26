@@ -14,9 +14,11 @@ from sqlalchemy.orm import Session
 from sqlglot import exp
 from sqlglot.optimizer.scope import Scope, traverse_scope
 
+from . import metric_defs
 from . import transform as tf
-from .db import Dashboard, LineageEdge, Project, SavedQuery, SqlModel
-from .lakehouse.query import CATALOG_ALIAS
+from .dashboards import widget_sql
+from .db import Dashboard, LineageEdge, MetricDef, Project, SavedQuery, SqlModel
+from .lakehouse.query import CATALOG_ALIAS, SqlRejected
 from .security import Principal
 
 BUILD_PIPELINE = "sql_models"  # its lineage edges are the SQL models, which are read from their SQL instead
@@ -116,14 +118,20 @@ def table_usage(
     saved = {q.id: q for q in db.scalars(select(SavedQuery).order_by(SavedQuery.name))}
     for d in db.scalars(select(Dashboard).order_by(Dashboard.name)):
         for w in d.widgets:
-            query = saved.get(w.saved_query_id or "")
-            sql = w.sql or (query.sql if query else "")
+            try:
+                sql = widget_sql(w, db)
+            except SqlRejected:  # its saved query or metric is gone
+                continue
             reads, cols = columns_used(sql, ident, columns, w.engine)
             if reads:
                 out.append(
                     {"kind": "dashboard", "name": d.name, "id": d.id, "project": d.project, "widget": w.title}
                     | {"columns": cols}
                 )
+    for m in db.scalars(select(MetricDef).where(MetricDef.table_name == ident).order_by(MetricDef.name)):
+        reads, cols = columns_used(metric_defs.everything(m), ident, columns)
+        if reads:
+            out.append({"kind": "metric", "name": m.name, "columns": cols})
     if p.has_role("analyst"):  # saved queries are for people who may run SQL
         for q in saved.values():
             reads, cols = columns_used(q.sql, ident, columns)

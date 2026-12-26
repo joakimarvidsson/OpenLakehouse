@@ -19,10 +19,13 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import agent, agent_tasks, assistant, describe, llm, suggest_tests
-from ..db import AgentConversation, AgentMemory, AgentTask, get_db, session_scope, utcnow
-from ..security import Analyst, Principal, Viewer, audit, require_session
+from .. import agent, agent_tasks, ai_columns, assistant, describe, llm, metric_defs, suggest_metrics, suggest_tests
+from ..config import PROD
+from ..db import AgentConversation, AgentMemory, AgentTask, MetricDef, get_db, session_scope, utcnow
+from ..security import Analyst, Engineer, Principal, Viewer, audit, require_session
 from . import catalog as catalog_routes
+from . import mcp
+from . import metric_definitions as metric_routes
 
 router = APIRouter(prefix="/assistant", tags=["assistant"])
 log = logging.getLogger(__name__)
@@ -460,6 +463,74 @@ async def describe_table(body: DescribeIn, p: Viewer, db: Annotated[Session, Dep
         f"columns={filled}/{len(out['columns'])} model={out['model']} via={out['provider']}",
     )
     return {**out, "environment": env}
+
+
+class MetricsIn(BaseModel):
+    table: str = Field(pattern=TABLE_REF, description="namespace.table")
+
+
+@router.post("/metrics")
+async def suggest_table_metrics(
+    body: MetricsIn, p: Engineer, db: Annotated[Session, Depends(get_db)]
+) -> dict[str, Any]:
+    """Draft metrics for a table (ADR-0096) from its columns and their descriptions, never rows. Every suggestion is
+    checked like a saved metric; nothing is saved."""
+    ns, table = body.table.split(".", 1)
+    tbl = catalog_routes._load(ns, table, p, PROD)
+    columns = [{"name": f.name, "type": str(f.field_type), "doc": f.doc or ""} for f in tbl.schema().fields]
+    existing = [metric_defs.definition(r) for r in db.scalars(select(MetricDef).order_by(MetricDef.name))]
+
+    def check(m: metric_defs.MetricIn) -> metric_defs.MetricIn:
+        try:
+            return metric_routes.checked(m, p)
+        except HTTPException as e:
+            raise ValueError(str(e.detail)) from None
+
+    def run() -> dict[str, Any]:
+        try:
+            return suggest_metrics.suggest(f"{ns}.{table}", tbl.properties.get("comment", ""), columns, existing, check)
+        except llm.ModelUnavailable as e:
+            raise assistant.AssistantUnavailable(str(e)) from None
+        except suggest_tests.SuggestFailed as e:
+            raise HTTPException(502, str(e)) from None
+
+    out = await run_in_threadpool(_call, run)
+    found = f"metrics={len(out['metrics'])} rejected={len(out['rejected'])} model={out['model']}"
+    audit("assistant.metrics", "allowed", p.username, body.table, found)
+    return out
+
+
+class AiColumnsIn(BaseModel):
+    params: dict[str, Any] = Field(description="Parameters of the pipeline ai_columns")
+    environment: str = PROD
+
+
+@router.post("/ai-columns/preview")
+async def preview_ai_columns(body: AiColumnsIn, p: Engineer) -> dict[str, Any]:
+    """Have the local model read the first rows for AI columns (ADR-0098), to see what a run would write. Saves
+    nothing."""
+    env = catalog_routes.environment_param(body.environment)
+
+    def run() -> dict[str, Any]:
+        try:
+            params = ai_columns.pipeline.resolve_params(body.params)
+            ns, table = ai_columns.parse(params).source.split(".", 1)
+            tbl = catalog_routes._load(ns, table, p, env)
+            return ai_columns.preview(
+                params,
+                tbl,
+                lambda sql: mcp.query_service().execute(sql, "read", 10, principal=p, environment=env).rows,
+            )
+        except llm.ModelUnavailable as e:
+            raise assistant.AssistantUnavailable(str(e)) from None
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from None
+
+    out = await run_in_threadpool(_call, run)
+    audit(
+        "assistant.ai_columns", "allowed", p.username, f"{env}:{body.params.get('source')}", f"rows={len(out['rows'])}"
+    )
+    return out
 
 
 class ModelTestsIn(BaseModel):

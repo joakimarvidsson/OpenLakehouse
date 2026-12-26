@@ -147,6 +147,13 @@ Step 55 (ADR-0093): full acceptance run and report in `release.yml` (`scripts/ac
 Step 57 (ADR-0094): change columns and go back (`table_columns.py`, `ColumnChanges.tsx`, `request_column_changes`). `test_table_columns.py`, e2e `test_28`.
 Step 58 (ADR-0095): column lineage (`column_lineage.py`, `ColumnLineageCard.tsx`, MCP tool `column_lineage`). `test_column_lineage.py`, e2e `test_14`.
 Next (ROADMAP M9): see the list there.
+Step 59 (ADR-0096): metrics defined once, on dashboards and as requests from connected apps (`metric_defs.py`, `routers/metric_definitions.py`, `Metrics.tsx`, MCP tools `list_metrics` and
+`query_metric`, three evaluation cases). `test_metric_defs.py`, e2e `test_29`.
+Step 60 (ADR-0097): alerts on metrics (`metric_alerts.py`, `MetricAlerts.tsx`). `test_metric_alerts.py`, e2e `test_29`. `test_migrations.py`
+checks that the migrations match the models.
+Step 61 (ADR-0096): the assistant suggests metrics for a table (`suggest_metrics.py`) and proposes one in chat
+(`propose_metric`, evaluation case `define_metric`). `test_metric_defs.py`, `test_evals.py`, `Agent.test.tsx`, e2e `test_17`.
+Step 62 (ADR-0098): AI columns (`ai_columns.py`, pipeline `ai_columns`, `AiColumns.tsx`). `test_ai_columns.py`, e2e `test_30`.
 
 Release 1.8.0 published 2026-12-26 (tag `v1.8.0`, release run 51869150403).
 Release 1.7.0 published 2026-12-25 (tag `v1.7.0`, release run 51852646896).

@@ -47,7 +47,11 @@ def dashboard_content(d: Dashboard) -> dict[str, Any]:
     widgets = sorted(d.widgets, key=lambda w: w.position_index)
     return {
         **{k: getattr(d, k) for k in DASHBOARD_FIELDS},
-        "widgets": [{k: getattr(w, k) for k in WIDGET_FIELDS} for w in widgets],
+        "widgets": [
+            # Versions from before ADR-0096 have no metric. Without one it is left out, so that they stay equal.
+            {k: getattr(w, k) for k in WIDGET_FIELDS} | ({"metric": w.metric} if w.metric else {})
+            for w in widgets
+        ],
     }
 
 

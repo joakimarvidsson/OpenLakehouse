@@ -6,24 +6,34 @@ import { draftToWidget, initialParams } from "./Dashboards";
 describe("dashboard helpers", () => {
   it("turns the widget form into an API payload placed below existing widgets", () => {
     const w = draftToWidget(
-      { title: " Close ", source: "sql", sql: "SELECT 1", savedId: "", engine: "duckdb", type: "line", x: "d", y: "close, open", series: "symbol", aggregation: "none", w: 12, h: 4 },
+      { title: " Close ", source: "sql", sql: "SELECT 1", savedId: "", metric: "", by: "", grain: "", since: "", until: "", engine: "duckdb", type: "line", x: "d", y: "close, open", series: "symbol", aggregation: "none", w: 12, h: 4 },
       7,
     );
     expect(w).toEqual({
       title: "Close",
       sql: "SELECT 1",
       saved_query_id: null,
+      metric: null,
       engine: "duckdb",
       chart: { type: "line", x: "d", y: ["close", "open"], series: "symbol", aggregation: "none" },
       position: { x: 0, y: 7, w: 12, h: 4 },
     });
     const kpi = draftToWidget(
-      { title: "n", source: "saved", sql: "", savedId: "abc", engine: "duckdb", type: "kpi", x: "", y: "n", series: "", aggregation: "sum", w: 3, h: 4 },
+      { title: "n", source: "saved", sql: "", savedId: "abc", metric: "", by: "", grain: "", since: "", until: "", engine: "duckdb", type: "kpi", x: "", y: "n", series: "", aggregation: "sum", w: 3, h: 4 },
       0,
     );
     expect(kpi.sql).toBeNull();
     expect(kpi.saved_query_id).toBe("abc");
     expect(kpi.position?.h).toBe(2);
+  });
+
+  it("sends a metric with its period, and no SQL", () => {
+    const w = draftToWidget(
+      { title: "Revenue", source: "metric", sql: "SELECT 1", savedId: "", metric: "revenue", by: "country", grain: "month", since: "$start_date", until: "", engine: "trino", type: "line", x: "month", y: "revenue", series: "country", aggregation: "none", w: 6, h: 4 },
+      0,
+    );
+    expect(w).toMatchObject({ sql: null, saved_query_id: null, engine: "duckdb" });
+    expect(w.metric).toEqual({ name: "revenue", by: ["country"], grain: "month", since: "$start_date", until: null });
   });
 
   it("starts parameters from their defaults", () => {

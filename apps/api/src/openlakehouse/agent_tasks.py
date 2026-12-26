@@ -45,7 +45,9 @@ def finished(key: str) -> None:
         _inflight.discard(key)
 
 
-def check_cron(cron: str, timezone: str, now: datetime | None = None) -> datetime:
+def check_cron(
+    cron: str, timezone: str, now: datetime | None = None, what: str = "a question can be asked"
+) -> datetime:
     """The first run of a schedule. Raises ValueError when it is not valid or runs more than once an hour."""
     from .pipelines.cron import Cron, validate_timezone
 
@@ -55,7 +57,7 @@ def check_cron(cron: str, timezone: str, now: datetime | None = None) -> datetim
     for _ in range(25):  # enough to see every gap of a day that is repeated
         following = parsed.next_after(at, timezone)
         if following - at < MIN_INTERVAL:
-            raise ValueError("a question can be asked at most once an hour")
+            raise ValueError(f"{what} at most once an hour")
         at = following
     return first
 

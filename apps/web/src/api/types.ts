@@ -328,13 +328,93 @@ export interface QualityIssue extends QualityCheck {
 
 /** Something that reads a table (ADR-0068). `columns` is null when it reads all of them or it is not known. */
 export interface TableUse {
-  kind: "model" | "dashboard" | "saved_query" | "pipeline";
+  kind: "model" | "dashboard" | "saved_query" | "pipeline" | "metric";
   name: string;
   columns: string[] | null;
   id?: string;
   project?: string | null;
   widget?: string;
   table?: string;
+}
+
+/** An aggregate over one table that people and assistants ask for by name (ADR-0096). */
+export interface MetricIn {
+  name: string;
+  description: string;
+  table: string;
+  expression: string;
+  filter: string;
+  time_column: string | null;
+  dimensions: string[];
+  unit: string;
+}
+
+export interface Metric extends MetricIn {
+  /** Dashboards that show it. */
+  dashboards: { id: string; name: string }[];
+  created_by: string;
+  created_at: string;
+  updated_by: string | null;
+  updated_at: string | null;
+}
+
+export type MetricGrain = "day" | "week" | "month" | "quarter" | "year";
+
+export interface MetricQuery {
+  by?: string[];
+  grain?: MetricGrain | null;
+  since?: string | null;
+  until?: string | null;
+}
+
+/** What the model makes of a few rows before a run of AI columns (ADR-0098). */
+export interface AiColumnsPreview {
+  fields: string[];
+  rows: { key: unknown; input: Record<string, unknown>; output: Record<string, string | null> }[];
+}
+
+export interface MetricSuggestions {
+  metrics: MetricIn[];
+  rejected: { name: string; reason: string }[];
+  model: string;
+}
+
+/** A limit on a metric that is checked on a schedule (ADR-0097). Only its owner sees it. */
+export interface MetricAlertIn {
+  metric: string;
+  measure: "value" | "change_pct";
+  period: MetricGrain | null;
+  op: "above" | "below";
+  threshold: number;
+  cron: string;
+  timezone: string;
+}
+
+export interface MetricAlert extends MetricAlertIn {
+  id: string;
+  filters: { column: string; op: string; value: unknown }[];
+  unit: string;
+  enabled: boolean;
+  next_check_at: string | null;
+  checked_at: string | null;
+  state: "ok" | "alert" | "no_data" | "error" | null;
+  state_since: string | null;
+  value: number | null;
+  /** What the limit was compared with: the value, or its change in percent. */
+  compared: number | null;
+  error: string | null;
+}
+
+/** What a dashboard widget shows of a metric. */
+export interface WidgetMetric extends MetricQuery {
+  name: string;
+}
+
+export interface MetricResult extends ResultSet {
+  metric: string;
+  unit: string;
+  sql: string;
+  truncated?: boolean;
 }
 
 export interface TableUsage {
@@ -704,6 +784,7 @@ export interface DashboardWidget {
   saved_query_id: string | null;
   saved_query_name?: string | null;
   sql: string | null;
+  metric?: WidgetMetric | null;
   engine: "duckdb" | "trino";
   chart: ChartSpec;
   position: WidgetPosition;
@@ -739,6 +820,7 @@ export interface WidgetIn {
   title: string;
   sql?: string | null;
   saved_query_id?: string | null;
+  metric?: WidgetMetric | null;
   engine?: "duckdb" | "trino";
   chart: Partial<ChartSpec> & { type: ChartType };
   position?: WidgetPosition;
@@ -1061,6 +1143,7 @@ export type AgentProposal =
   /** Without a time zone the user did not name one: use the browser's. */
   | { kind: "question_schedule"; question: string; cron: string; timezone: string | null }
   | { kind: "model_tests"; project: string; model: string; tests: SqlModelTest[] }
+  | { kind: "metric"; metric: MetricIn; before: MetricIn | null; dashboards: string[] }
   | {
       kind: "table_docs";
       namespace: string;
@@ -1261,7 +1344,7 @@ export interface OAuthAuthorizeCheck {
 /** A change a connected app asked for through an MCP write tool (ADR-0052). */
 export interface ActionRequest {
   id: string;
-  kind: "pipeline_run" | "table_docs" | "schedule" | "model_tests" | "sql_model" | "model_edit" | "dashboard" | "project_files" | "table_columns";
+  kind: "pipeline_run" | "table_docs" | "schedule" | "model_tests" | "sql_model" | "model_edit" | "dashboard" | "project_files" | "table_columns" | "metric";
   client: string;
   requester: string;
   payload: Record<string, unknown>;

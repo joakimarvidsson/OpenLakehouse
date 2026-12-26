@@ -51,6 +51,8 @@ def env(control_db, monkeypatch):
     from openlakehouse.config import get_settings
     from openlakehouse.db import User, session_scope
     from openlakehouse.main import create_app
+    from openlakehouse.pipelines.base import Param, Pipeline
+    from openlakehouse.pipelines.runner import runner
     from openlakehouse.routers import catalog as catalog_routes
     from openlakehouse.routers import mcp
     from openlakehouse.routers import pipelines as pipeline_routes
@@ -93,6 +95,8 @@ def env(control_db, monkeypatch):
         catalog_routes, "list_tables", lambda ns, p, env: [{"namespace": ns, "name": "fct_orders", "layer": "gold"}]
     )
     monkeypatch.setattr(pipeline_routes, "list_pipelines", lambda p, db: [{"name": "markets_medallion"}])
+    markets = Pipeline("markets_medallion", "Markets", "", "markets", [], [Param("days", "integer", 1)])
+    monkeypatch.setattr(runner(), "pipelines", {"markets_medallion": markets})
     monkeypatch.setattr(mcp, "query_service", lambda: FakeQueries())
     client = TestClient(create_app(run_startup=False))
 
@@ -171,6 +175,15 @@ def test_writes_are_refused_and_changes_are_only_proposed(env):
         "EXPLAIN SELECT * FROM lakehouse.gld_sales.fct_orders",
         "SELECT * FROM lakehouse.gld_sales.fct_orders",
     ]
+
+
+def test_a_run_that_could_not_start_is_not_proposed(env):
+    wrong = {"pipeline": "markets_medallion", "params": {"weeks": 1}, "reason": "stale"}
+    env["local"].script = [call("propose_pipeline_run", wrong), {"content": "I could not."}]
+    out = env["turn"]("engineer", "Refresh markets").json()
+    assert out["proposals"] == [] and out["steps"][0]["ok"] is False
+    told = [m["content"] for m in env["local"].requests[1]["messages"] if m["role"] == "tool"]
+    assert "Unknown parameters: ['weeks']" in told[0] and "list_pipelines" in told[0]
 
 
 def test_a_model_that_replies_with_nothing_is_asked_to_go_on(env):

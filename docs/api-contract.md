@@ -73,6 +73,16 @@ Tokens authenticate like a bearer session: `Authorization: Bearer olh_<id>_<secr
 - `GET /catalog/tables/{ns}/{table}/lineage` → `LineageGraph`
 - `GET /catalog/tables/{ns}/{table}/column-lineage?column=` → `{table, column, upstream:[ColumnEdge], downstream:[ColumnEdge], unread_models:[]}`,
   `ColumnEdge = {from_table, from_column|null, to_table, to_column, model, project, expression}` or, for a pipeline, `{..., pipeline}` (ADR-0095)
+- `GET|POST /metric-definitions`, `PUT|DELETE /metric-definitions/{name}`: `Metric = {name, description, table, expression, filter, time_column|null,
+  dimensions:[], unit, dashboards:[{id, name}], created_by, created_at, updated_by, updated_at}`. Engineers define, everyone reads. 422 says why a definition does not work (ADR-0096)
+- `POST /metric-definitions/{name}/query` (analyst) `{by?:[], grain?:day|week|month|quarter|year, since?, until?, filters?:[{column, op, value}], limit?}` →
+  `{metric, unit, description, sql, columns, rows, ...}`; 400 when the question does not fit the definition
+- `GET /metric-definitions/{name}/versions`, `POST .../versions/{id}/restore`, `GET /metric-definitions/deleted` (engineer)
+- `POST /assistant/ai-columns/preview` (engineer) `{params, environment}` → `{fields, rows:[{key, input, output}], writes:false}`: three rows, as pipeline `ai_columns` would (ADR-0098)
+- `POST /assistant/metrics` (engineer) `{table}` → `{metrics:[MetricIn], rejected:[{name, reason}], model, provider, writes:false}`: drafts from metadata
+- `GET /metric-alerts`: the caller's own; `POST` (analyst, signed in) `{metric, measure?:value|change_pct, period?, op:above|below, threshold, filters?, cron?,
+  timezone?}` → `MetricAlert` (201) with `{state:ok|alert|no_data|error, value, compared, checked_at, ...}`; `GET /metric-alerts/active` → `{count}`;
+  `POST /metric-alerts/{id}/check`; `PATCH /metric-alerts/{id}` `{enabled}`; `DELETE` → 204 (ADR-0097)
 - `GET /catalog/tables/{ns}/{table}/maintenance?limit=20` (viewer+) → `{table, snapshot_count, oldest_snapshot_ms, data_files,
   delete_files, total_size_bytes, avg_file_size_bytes, records, refs:[{name, snapshot_id, type:"branch"|"tag"}],
   metadata_log_entries, last_maintenance:History|null, history:[History], orphan_min_age_s, pipeline:"table_maintenance",
@@ -205,7 +215,7 @@ Roles: viewer+ read; analyst+ create, edit/delete their own, refresh any; engine
 - `GET /dashboards/{id}` → `Dashboard = Summary & {layout, parameters, cache_ttl_s, refresh_timezone, next_refresh_at,
   last_refresh_error, widgets:[Widget]}`; `PATCH /dashboards/{id}` (same fields, all optional); `DELETE` → 204
 - `POST /dashboards/{id}/widgets` `WidgetIn` → `Widget` (201); `PATCH /dashboards/{id}/widgets/{wid}`; `DELETE` → 204
-  - `WidgetIn = {title, sql? | saved_query_id?, engine:"duckdb"|"trino", chart:ChartSpec, position:{x:0..11, y, w:1..12, h:1..12}}`
+  - `WidgetIn = {title, sql? | saved_query_id? | metric?:{name, by?, grain?, since?, until?, filters?}, engine:"duckdb"|"trino", chart:ChartSpec, position:{x:0..11, y, w:1..12, h:1..12}}`
   - `ChartSpec = {type:"table"|"bar"|"line"|"area"|"scatter"|"kpi", x?, y:[field ≤ 8], series?, aggregation:"none"|"sum"|"avg"|
     "min"|"max"|"count", stacked}`; `Widget = WidgetIn & {id, saved_query_name, updated_at}`
   - `Param = {name:[a-z][a-z0-9_]{0,31}, type:"string"|"number"|"integer"|"date"|"boolean", label?, default?, options?}`;

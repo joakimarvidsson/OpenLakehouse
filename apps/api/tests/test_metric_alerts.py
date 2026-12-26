@@ -1,0 +1,125 @@
+"""Alerts on metrics (ADR-0097): which period is compared, when it is an alert, and whose rights it uses."""
+
+from __future__ import annotations
+
+from datetime import UTC, date, datetime, timedelta
+
+import pytest
+from openlakehouse import metric_alerts as ma
+from test_metric_defs import REVENUE, _post, agent, lake  # noqa: F401 - revenue: 10 in January, 25 in February
+
+NOW = datetime(2026, 3, 1, 6, 0, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    ("today", "period", "want"),
+    [
+        ("2026-03-01", "day", ("2026-02-27", "2026-02-28", "2026-03-01")),
+        ("2026-03-04", "week", ("2026-02-16", "2026-02-23", "2026-03-02")),
+        ("2026-01-15", "month", ("2025-11-01", "2025-12-01", "2026-01-01")),
+        ("2026-02-15", "quarter", ("2025-07-01", "2025-10-01", "2026-01-01")),
+        ("2026-02-15", "year", ("2024-01-01", "2025-01-01", "2026-01-01")),
+    ],
+)
+def test_only_complete_periods_are_compared(today, period, want):
+    assert ma.last_periods(date.fromisoformat(today), period) == tuple(date.fromisoformat(d) for d in want)
+
+
+@pytest.fixture
+def alerts(lake, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(ma, "utcnow", lambda: NOW)
+    assert _post(lake, **REVENUE).status_code == 201
+
+    def call(method="GET", path="", role="analyst", **body):
+        return lake["req"](method, f"/metric-alerts{path}", role, **({"json": body} if body else {}))
+
+    return call
+
+
+def _new(alerts, **body):
+    r = alerts("POST", **{"metric": "revenue", "op": "above", "threshold": 0, **body})
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def test_values_and_changes_are_compared_with_the_limit(alerts):
+    everything = _new(alerts, threshold=34)
+    assert (everything["value"], everything["state"], everything["unit"]) == (35.0, "alert", "EUR")
+    assert _new(alerts, threshold=35)["state"] == "ok"  # above, not equal
+    month = _new(alerts, period="month", op="below", threshold=30)
+    assert (month["value"], month["compared"], month["state"]) == (25.0, 25.0, "alert")
+    change = _new(alerts, period="month", measure="change_pct", threshold=100)
+    assert (change["value"], change["compared"], change["state"]) == (25.0, 150.0, "alert")
+    only = [{"column": "country", "value": "NO"}]
+    assert _new(alerts, period="month", filters=only, op="below", threshold=6)["value"] == 5.0
+    # Nothing to compare with is said, and is not an alert.
+    none = _new(alerts, period="month", measure="change_pct", filters=only, op="below", threshold=0)
+    assert (none["value"], none["compared"], none["state"]) == (5.0, None, "no_data")
+    assert _new(alerts, period="day", op="below", threshold=1)["state"] == "no_data"
+    assert alerts(path="/active").json() == {"count": 4}
+    assert [a["state"] for a in alerts().json()] == ["alert"] * 4 + ["ok", "no_data", "no_data"]
+
+
+@pytest.mark.parametrize(
+    ("body", "status", "why"),
+    [
+        ({"metric": "nope"}, 404, "There is no metric"),
+        ({"measure": "change_pct"}, 422, "needs a period"),
+        ({"filters": [{"column": "status", "value": "paid"}]}, 422, "Its dimensions: country"),
+        ({"cron": "*/5 * * * *"}, 422, "a metric can be checked at most once an hour"),
+        ({"timezone": "Mars/Base"}, 422, "Mars"),
+    ],
+)
+def test_alerts_that_cannot_work_are_refused(alerts, body, status, why):
+    r = alerts("POST", **{"metric": "revenue", "op": "above", "threshold": 1, **body})
+    assert r.status_code == status and why in r.text
+
+
+def test_a_metric_without_time_has_no_periods(alerts, lake):  # noqa: F811
+    assert _post(lake, **{**REVENUE, "name": "timeless", "time_column": None}).status_code == 201
+    r = alerts("POST", metric="timeless", op="above", threshold=1, period="day")
+    assert r.status_code == 422 and "no time column" in r.text
+
+
+def test_alerts_are_private_and_can_be_paused(alerts):
+    a = _new(alerts)
+    path = f"/{a['id']}"
+    assert alerts(role="engineer").json() == [] and alerts(path="/active", role="engineer").json() == {"count": 0}
+    for method, sub in (("DELETE", ""), ("POST", "/check")):
+        assert alerts(method, path + sub, role="engineer").status_code == 404
+    assert alerts("POST", role="viewer", metric="revenue", op="above", threshold=1).status_code == 403
+    paused = alerts("PATCH", path, enabled=False).json()
+    assert paused["next_check_at"] is None and alerts(path="/active").json() == {"count": 0}
+    assert ma.fire_due_alerts(NOW + timedelta(days=400)) == []
+    assert alerts("PATCH", path, enabled=True).json()["next_check_at"]
+    assert alerts("DELETE", path).status_code == 204 and alerts().json() == []
+
+
+def test_due_alerts_are_checked_and_problems_stay_on_them(alerts, lake, monkeypatch):  # noqa: F811
+    from openlakehouse.db import MetricAlert, User, session_scope
+
+    a = _new(alerts, threshold=100)
+    assert a["state"] == "ok"
+    with session_scope() as db:
+        since = db.get(MetricAlert, a["id"]).state_since
+    ran = []
+    monkeypatch.setattr(ma._pool, "submit", lambda fn, i: (ran.append(i), fn(i)))
+    later = datetime.now(UTC) + timedelta(days=2)
+    monkeypatch.setattr(ma, "utcnow", lambda: later)
+    assert lake["req"]("PUT", "/metric-definitions/revenue", "engineer", json={**REVENUE, "filter": ""}).is_success
+    assert ma.fire_due_alerts() == [a["id"]] == ran
+    (now,) = alerts().json()
+    assert now["value"] == 134.0 and now["state"] == "alert" and now["next_check_at"] > later.isoformat()
+    with session_scope() as db:
+        assert db.get(MetricAlert, a["id"]).state_since != since
+    assert ma.fire_due_alerts() == []  # not before its next time
+
+    assert lake["req"]("DELETE", "/metric-definitions/revenue", "engineer").status_code == 204
+    gone = alerts("POST", f"/{a['id']}/check").json()
+    assert gone["state"] == "error" and "There is no metric" in gone["error"] and gone["unit"] == ""
+
+    with session_scope() as db:
+        db.get(User, db.get(MetricAlert, a["id"]).owner_id).role = "viewer"
+        db.commit()
+    ma.check(a["id"])
+    assert "may no longer query" in alerts().json()[0]["error"]

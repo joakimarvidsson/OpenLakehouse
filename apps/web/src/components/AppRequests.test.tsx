@@ -81,6 +81,16 @@ const COLUMNS: ActionRequest = {
     written_by: ["loader"],
   },
 };
+const METRIC: ActionRequest = {
+  ...RUN,
+  id: "r10",
+  kind: "metric",
+  payload: {
+    metric: { name: "revenue", description: "", table: "s.t", expression: "SUM(a)", filter: "b > 0", time_column: null, dimensions: [], unit: "" },
+    before: { name: "revenue", description: "", table: "s.t", expression: "SUM(a)", filter: "", time_column: null, dimensions: [], unit: "" },
+    dashboards: ["Sales"],
+  },
+};
 const BOARD: ActionRequest = {
   ...RUN,
   id: "r6",
@@ -248,6 +258,21 @@ describe("Requests from connected apps", () => {
     expect(screen.getByText(/Written by loader/)).toBeInTheDocument();
     await userEvent.setup().click(screen.getByTestId("app-request-approve-r9"));
     expect(await screen.findByRole("link", { name: "Open the table" })).toHaveAttribute("href", "/data/gld_markets/daily_close?tab=schema");
+  });
+
+  it("shows what a request changes on a metric, and where it shows", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_: unknown, init?: RequestInit) =>
+        json(init?.method === "POST" ? { ...METRIC, status: "approved", result: { metric: "revenue" } } : [METRIC]),
+      ),
+    );
+    renderIt();
+    expect(await screen.findByText("Change metric revenue")).toBeInTheDocument();
+    expect(screen.getByTestId("metric-change")).toHaveTextContent(/^Only rows where: nothing → b > 0$/);
+    expect(screen.getByText("Changes what these dashboards show: Sales")).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByTestId("app-request-approve-r10"));
+    expect(await screen.findByRole("link", { name: "See its values" })).toHaveAttribute("href", "/metrics?metric=revenue");
   });
 
   it("only engineers can approve", async () => {

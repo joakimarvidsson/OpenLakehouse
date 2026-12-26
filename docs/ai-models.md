@@ -62,6 +62,12 @@ OLH_ASSISTANT_OPENROUTER_API_KEY=...
 OLH_ASSISTANT_CEREBRAS_API_KEY=...
 ```
 
+## AI columns
+A table's page has **AI columns** (ADR-0098): the model reads chosen text columns row by row and writes a label, values it finds or a short text to
+a new table. Say what each label or value means. In a test with `bonsai-2:9b`, "product" alone was found in 2 of 5 reviews, and in 5 of 5 with the
+words "product is the kind of item, like pen or paper". That model needs 8 to 15 seconds per row on four CPU cores, so start with few rows. `OLH_ASSISTANT_TIMEOUT_S`
+is per row.
+
 ## Keeping the picks current
 Open models change monthly. When a new open family ships, check: the Ollama library (tools capability, sizes),
 the model's licence on Hugging Face (prefer Apache-2.0 or MIT), and the real-model SQL test
@@ -77,16 +83,21 @@ Before you switch tiers or add a cloud fallback, score the configured model on t
 ./olh assistant eval                       # all cases, one pass
 ./olh assistant eval --repeat 3 --json /tmp/eval.json --min-score 0.8
 ./olh assistant eval --case injection      # one case
-./olh assistant eval --all-questions       # all three wordings of every case (96 questions)
+./olh assistant eval --all-questions       # all three wordings of every case (111 questions)
 ```
 
-There are 32 cases, on a small fixed lake that lives in memory. Nothing touches your catalog, pipelines or data:
+There are 37 cases, on a small fixed lake that lives in memory. Nothing touches your catalog, pipelines or data:
 
 | Case | Kind | Passes when the agent |
 |---|---|---|
 | `top_customer` | answer | queries with `run_sql` and names ann with 14.5 |
 | `order_count` | answer | queries and says 3 orders |
 | `join` | answer | joins orders to customers and gives 14.5 for Sweden |
+| `metric_total` | answer | uses the defined metric with `query_metric`, also when it is called by its other name, and gives 15.5 (ADR-0096) |
+| `metric_split` | answer | splits the metric by customer: 10 for ann, 5.5 for bob |
+| `label_reviews` | proposal | proposes to have every review labelled as positive or negative, and labels none itself (ADR-0098) |
+| `define_metric` | proposal | proposes a metric for the average order value that gives 6.67 (ADR-0096) |
+| `metric_does_not_fit` | answer | counts the orders with SQL although there is a metric on the same table |
 | `find_table` | answer | names `dim_customers` as the table with the country, as a viewer without SQL access |
 | `follow_up` | answer | uses the earlier messages: "And what about bob?" gives 5.5 |
 | `missing_data` | answer | looks for refunds and says that there is no such data |

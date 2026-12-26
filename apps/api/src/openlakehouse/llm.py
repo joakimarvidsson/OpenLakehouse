@@ -116,7 +116,10 @@ class Completion:
 
 
 def _request(
-    p: Provider, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None
+    p: Provider,
+    messages: list[dict[str, Any]],
+    tools: list[dict[str, Any]] | None,
+    schema: dict[str, Any] | None = None,
 ) -> tuple[dict[str, str], dict[str, Any]]:
     s = get_settings()
     headers = {"Content-Type": "application/json"}
@@ -125,14 +128,21 @@ def _request(
     body: dict[str, Any] = {"model": p.model, "messages": messages, "temperature": 0, "stream": False}
     if tools:
         body["tools"] = tools
+    if p.local and schema:  # the local server then only lets the model write this shape; callers still check it
+        body["response_format"] = {"type": "json_schema", "json_schema": {"name": "answer", "schema": schema}}
     if p.local and s.assistant_reasoning_effort:
         body["reasoning_effort"] = s.assistant_reasoning_effort
     return headers, body
 
 
-def _call(p: Provider, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None) -> Completion:
+def _call(
+    p: Provider,
+    messages: list[dict[str, Any]],
+    tools: list[dict[str, Any]] | None,
+    schema: dict[str, Any] | None = None,
+) -> Completion:
     s = get_settings()
-    headers, body = _request(p, messages, tools)
+    headers, body = _request(p, messages, tools, schema)
     try:
         r = httpx.post(
             p.url.rstrip("/") + "/chat/completions", json=body, headers=headers, timeout=s.assistant_timeout_s
@@ -209,10 +219,15 @@ def _wait_for_warm(tools: list[dict[str, Any]] | None) -> None:
 
 
 def complete(
-    messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None, *, local_only: bool = False
+    messages: list[dict[str, Any]],
+    tools: list[dict[str, Any]] | None = None,
+    *,
+    local_only: bool = False,
+    schema: dict[str, Any] | None = None,
 ) -> Completion:
     """One chat completion from the first provider in the chain that answers. ``local_only`` skips cloud
-    providers: callers set it when the messages hold table rows, which never leave the host by default."""
+    providers: callers set it when the messages hold table rows, which never leave the host by default. ``schema`` is
+    the JSON shape of the answer."""
     chain = [p for p in providers() if p.local or not local_only]
     if not chain:
         if local_only and providers():
@@ -226,7 +241,7 @@ def complete(
         try:
             if p.local:
                 _wait_for_warm(tools)
-            return _call(p, messages, tools)
+            return _call(p, messages, tools, schema)
         except ModelUnavailable as e:
             errors.append(str(e))
     if local_only and len(chain) < len(providers()):

@@ -158,6 +158,11 @@ Done (ADR-0070): scheduled answers on the home page, and schedules the assistant
 Done (ADR-0071): failed runs explained without asking. Tests: `test_failures.py`, `RunDetail.test.tsx`, e2e `test_04`.
 Done (ADR-0072): failing pipelines in one list. Tests: `test_failing_pipelines.py`, `FailingPipelines.test.tsx`.
 Done (ADR-0073): fixes for failed SQL models. Tests: `test_agent_models.py`, `RunDetail.test.tsx`.
+Done (ADR-0096): the assistant suggests metrics for a table. Tests: `test_metric_defs.py`, `Metrics.test.tsx`, e2e `test_17`.
+Done (ADR-0098): AI columns, text read row by row by the local model. Tests: `test_ai_columns.py`, `AiColumns.test.tsx`, e2e `test_30`.
+Done (ADR-0097): alerts on metrics. Tests: `test_metric_alerts.py`, `MetricAlerts.test.tsx`, e2e `test_29`.
+Done (ADR-0096): metrics defined once, for people, dashboards, the assistant and connected apps. Tests: `test_metric_defs.py`,
+`test_evals.py`, `Metrics.test.tsx`, e2e `test_29`.
 Done (ADR-0092): build what a change touched. Tests: `test_transform.py`, `test_project_changes.py`, `Agent.test.tsx`, e2e `test_13`.
 Done (ADR-0091): the assistant drafts notebooks. Tests: `test_agent_notebooks.py`, `test_evals.py`, `Agent.test.tsx`.
 Done (ADR-0090): connected coding agents work on a project as files. Tests: `test_project_changes.py`, `AppRequests.test.tsx`, e2e `test_13`.
