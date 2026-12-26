@@ -305,6 +305,7 @@ pipeline = Pipeline(
     ),
     topics=(
         "foreign holder",
+        "foreign holders of",
         "foreign holding",
         "foreign investor",
         "holders of treasuries",

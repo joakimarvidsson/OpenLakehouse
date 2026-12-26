@@ -98,6 +98,19 @@ def test_the_best_match_comes_first_and_the_list_is_short(monkeypatch):
     assert loadable.fitting("corn prices?")[0]["would_build"] == ["gld_b.t"]
 
 
+def test_the_order_does_not_depend_on_how_the_plugins_are_found(monkeypatch):
+    def pipe(name, *topics):
+        return Pipeline(name, name, "", "x", [Step("s", "", lambda ctx: None, [], [f"gld_{name}.t"])], topics=topics)
+
+    pipes = [pipe("a", "debt"), pipe("b", "debt"), pipe("c", "foreign holder of debt")]
+    monkeypatch.setattr(loadable, "_exists", lambda ident: False)
+    for found in (pipes, pipes[::-1]):
+        by_name = {p.name: p for p in found}
+        monkeypatch.setattr(loadable, "runner", lambda: type("R", (), {"pipelines": by_name}))  # noqa: B023
+        hits = [x["pipeline"] for x in loadable.fitting("Which foreign holder of debt sold?")]
+        assert hits == ["c", "a"]  # the longer topic says more
+
+
 def test_words_meet_in_singular_and_plural_and_only_whole(installed):
     assert loadable.words("Bond yields, T-bills & currencies of the USS") == [
         *("bond", "yield", "t", "bill", "currency", "of", "the", "uss")
