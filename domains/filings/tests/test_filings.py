@@ -194,7 +194,8 @@ def test_quarters_can_be_left_out(run):  # ADR-0130
 
 
 def test_the_same_years_again_change_nothing(run):
-    q = "SELECT count(*), sum(amount) FROM lakehouse.slv_filings.company_figures"
+    # Added up exactly: the last digit of a sum of floating point numbers depends on the order of the rows.
+    q = "SELECT count(*), sum(amount::DECIMAL(38, 2)) FROM lakehouse.slv_filings.company_figures"
     first = run()
     again = run()
     assert again.rows(q) == first.rows(q)

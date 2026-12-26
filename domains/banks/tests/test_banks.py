@@ -27,7 +27,9 @@ _api = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_api)
 GOLD = "lakehouse.gld_us_banks"
 SVB = 24735
-BUILT = f"SELECT count(*), sum(assets_usd), sum(deposits_usd) FROM {GOLD}.fct_bank_quarter"
+BUILT = (
+    f"SELECT count(*), sum(assets_usd::DECIMAL(38, 2)), sum(deposits_usd::DECIMAL(38, 2)) FROM {GOLD}.fct_bank_quarter"
+)
 
 
 class Ctx:

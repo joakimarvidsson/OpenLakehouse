@@ -22,7 +22,8 @@ with zipfile.ZipFile(Path(__file__).parents[3] / "infra/compose/fixtures/treasur
 DEBT = source.FILES["us_treasuries"]
 GOLD = "lakehouse.gld_foreign_holdings"
 BUILT = (
-    f"SELECT count(*), sum(treasuries_usd), sum(stocks_usd), sum(stocks_held_by_us_usd) FROM {GOLD}.fct_country_month"
+    f"SELECT count(*), sum(treasuries_usd::DECIMAL(38, 2)), "
+    f"sum(stocks_usd::DECIMAL(38, 2)), sum(stocks_held_by_us_usd::DECIMAL(38, 2)) FROM {GOLD}.fct_country_month"
 )
 NEWEST = "month_end = DATE '2026-10-31'"
 
