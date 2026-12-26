@@ -343,6 +343,12 @@ daily schedule fits. In a closed network, set `OLH_DEBT_URL` to a mirror of the 
 fit together" means that the Treasury's tables contradict each other: run it again a day later. What the interest really cost is in `gld_debt.fct_interest_month` since May
 2010 (ADR-0131). `interest_a_year_usd` in `gld_debt.fct_security_month` is an estimate at the rates of that month.
 
+## Hedge funds and funding markets (ADR-0158)
+**Pipelines, Hedge funds and funding markets: Bronze → Silver → Gold** loads every series from `data.financialresearch.gov`, without a key, in under a minute. Hedge funds are by quarter and come
+about ten weeks after its end, repo by trading day, money market funds by month. Repo numbers are preliminary for about a quarter (`is_final`). In a closed network, set `OLH_FUNDING_URL` to a
+mirror. "The numbers of the OFR do not add up" means that its series changed: Gold keeps the last good load. The dashboard template is **Hedge funds and funding markets**. To start again, delete
+the tables of `brz_funding`, `slv_funding` and `gld_funding`.
+
 ## Complaints about banks and lenders (ADR-0156)
 **Pipelines, Complaints about banks and lenders: Bronze → Silver → Gold** asks `www.consumerfinance.gov` for the numbers of the last five years, without a key, in some minutes; `years: 15`
 gets everything since 2012. A quarter is loaded a month after its end. In a closed network, set `OLH_COMPLAINTS_URL` to a mirror. The dashboard template is **Complaints about banks and

@@ -47,6 +47,11 @@ TEMPLATES = [
         "description": "What people complain about, by company, product and state (complaints_medallion).",
     },
     {
+        "name": "hedge-funds",
+        "title": "Hedge funds and funding markets",
+        "description": "Debt, bets and returns of hedge funds, and the markets they borrow in (funding_medallion).",
+    },
+    {
         "name": "countries",
         "title": "Countries of the world",
         "description": "Population, economy, health and energy of every country since 1960 (countries_medallion).",

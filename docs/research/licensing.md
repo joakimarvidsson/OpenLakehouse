@@ -170,6 +170,13 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - Banks, their quarters and failures of the Federal Deposit Insurance Corporation: a work of the United States government, listed as
   [public domain](https://catalog.data.gov/dataset/fdic-bankfind-suite-api) in the catalogue of its data. No key. Rows of 82 banks and 599 failures are in the repository for tests.
 
+### Hedge funds and funding markets (2026-12-26, ADR-0158)
+- Series of the [Hedge Fund Monitor](https://www.financialresearch.gov/hedge-fund-monitor/) and the [Short-term Funding Monitor](https://www.financialresearch.gov/short-term-funding-monitor/)
+  of the US Office of Financial Research, an office of the Treasury: works of the US government [without copyright; credit is requested](https://www.financialresearch.gov/legal-notices/), and every
+  table names the source. No key. The series are in the repository for tests (`infra/compose/fixtures/ofr_funding.zip`, unchanged, repo since July 2025).
+- Not loaded: its copies of rates of the New York Fed, whose own terms a person has to accept.
+- No new dependency: `openlakehouse-funding` uses `openlakehouse-api` and `httpx`, already in use.
+
 ### Complaints about banks and lenders (2026-12-26, ADR-0156)
 - The [consumer complaint database](https://www.consumerfinance.gov/data-research/consumer-complaints/) of the US Consumer Financial Protection Bureau: its service names CC0 as the licence in
   each answer. No key. The numbers of 2024 and 2025 are in the repository for tests (`infra/compose/fixtures/cfpb_complaints.zip`, unchanged, without what people wrote).

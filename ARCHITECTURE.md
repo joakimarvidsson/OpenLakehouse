@@ -171,6 +171,8 @@ Domain plugins (`domains/*`) register pipelines via the `openlakehouse.pipelines
   `gld_contracts.dim_place`, `dim_agency`, `dim_industry`, `dim_company`, a fact by year for each, and `fct_month`).
 - `domains/complaints` (ADR-0156): complaints about US banks, credit bureaus and lenders from the CFPB (`brz_complaints` → `slv_complaints` →
   `gld_complaints.dim_company`, `dim_product`, `dim_state`, and a fact by quarter for companies, states, problems and products).
+- `domains/funding` (ADR-0158): hedge funds, the repo market and money market funds from the US Office of Financial Research (`brz_funding` → `slv_funding` →
+  `gld_funding.dim_strategy`, `dim_repo_market`, five facts by quarter, `fct_repo_day` and `fct_money_fund_month`).
 - `domains/yields` (ADR-0123, ADR-0126): daily interest rates of government bonds from the US Treasury and the ECB (`brz_yields` → `slv_yields` → `gld_yields.dim_maturity`,
   `gld_yields.fct_rate_day` and the yield curve `gld_yields.fct_curve_day`).
 - `domains/agriculture` (ADR-0122): harvests, trade and stocks of farm goods from the USDA (`brz_agriculture` with every edition → `slv_agriculture` → the star

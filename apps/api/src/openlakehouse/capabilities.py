@@ -446,6 +446,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: hedge funds, repo and money market funds",
+        "implemented",
+        "M9",
+        "funding_medallion: US hedge funds by strategy, bets, lenders and stress tests, repo rates and volumes by day, "
+        "and money market funds by month, from the Office of Financial Research, dashboard template (ADR-0158)",
+    ),
+    _c(
+        "domains",
         "Real data: farm goods by country from the USDA",
         "implemented",
         "M9",

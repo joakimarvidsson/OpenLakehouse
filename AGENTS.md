@@ -32,6 +32,7 @@ domains/housing     US house prices plugin (indexes of the FHFA for states and c
 domains/holdings    foreign holders of US securities plugin (Treasury International Capital, location dimension)
 domains/contracts   US government contracts plugin (USAspending.gov, location dimension of states and countries)
 domains/complaints  Complaints about banks and lenders plugin (CFPB, location dimension of US states)
+domains/funding     Hedge funds and funding markets plugin (Office of Financial Research, strategies, repo, money market funds)
 domains/countries   Countries plugin (real yearly figures of the World Bank, location dimension)
 domains/filings     Company filings plugin (real yearly and quarterly figures from the SEC, company dimension)
 domains/weather     Weather plugin (real daily measurements from NOAA, location dimension)
