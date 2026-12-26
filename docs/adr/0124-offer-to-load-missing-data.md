@@ -13,6 +13,8 @@ useless answer that there is no such data, although the pipeline that loads it i
 - **A search says what is not loaded yet.** `find_tables` and `search_catalog` add `not_loaded_yet` with the pipeline, what it loads and the tables it would build, when the
   search or the question names one of its topics and none of its Gold tables exists. Connected apps get the same.
 - **The assistant then proposes the run** to an engineer, who starts it with one click. It tells everybody else which pipeline an engineer can run. Nothing starts by itself.
+- **The assistant is told once more when it gives up** (1.21.0). A small model sometimes answers without a search that it has no such data, or names the pipeline and
+  proposes nothing. It then gets the hint, or the request to propose the run, one time.
 - **Plain words are compared, no model is asked.** It costs nothing, works without an embedding model, and a test shows which question finds which pipeline.
 - **Two evaluation cases** with three wordings each check it on a real model: one that has to propose the run without stating a number, and one for an analyst.
 
