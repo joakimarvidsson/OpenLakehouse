@@ -5,6 +5,7 @@ import { errorMessage } from "../api/client";
 import { api } from "../api/endpoints";
 import type { Namespace, TableDetail } from "../api/types";
 import { CapabilityGate } from "../components/Capability";
+import { AiColumnsDialog } from "../components/AiColumns";
 import { ColumnChanges } from "../components/ColumnChanges";
 import { ColumnLineageCard } from "../components/ColumnLineageCard";
 import { FlowGraph } from "../components/FlowGraph";
@@ -879,6 +880,7 @@ function TableView({ ns, table }: { ns: string; table: string }) {
   const { env } = useCatalogEnv();
   const user = useUser();
   const [promoting, setPromoting] = useState(false);
+  const [asking, setAsking] = useState(false);
   const q = useQuery({ queryKey: ["table", ns, table, env], queryFn: () => api.table(ns, table, env) });
 
   const setTab = (id: string) =>
@@ -926,6 +928,11 @@ function TableView({ ns, table }: { ns: string; table: string }) {
         subtitle={`${fmtNumber(t.total_records)} records · ${fmtBytes(t.total_size_bytes)} · updated ${fmtRelative(t.last_updated)}`}
         actions={
           <>
+            {hasRole(user, "engineer") && (
+              <button type="button" className="btn" onClick={() => setAsking(true)} data-testid="ai-columns-open">
+                <Icon name="chat" /> AI columns
+              </button>
+            )}
             {hasRole(user, "engineer") && (
               <button type="button" className="btn" onClick={() => setPromoting(true)} data-testid="promote-table">
                 <Icon name="upload" /> Promote
@@ -979,6 +986,7 @@ function TableView({ ns, table }: { ns: string; table: string }) {
           </CapabilityGate>
         )}
       </div>
+      {asking && <AiColumnsDialog t={t} open onClose={() => setAsking(false)} />}
       <PromoteDialog ns={ns} table={table} open={promoting} onClose={() => setPromoting(false)} />
     </div>
   );

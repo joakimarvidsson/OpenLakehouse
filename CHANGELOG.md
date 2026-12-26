@@ -16,6 +16,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - **Suggest metrics** drafts metrics for a table from its columns and their descriptions. You pick one, check it and create it. A table's
   page lists its metrics.
 - Ask the assistant to define or change a metric. It proposes one that was checked against the table, and you save it.
+- **AI columns** (ADR-0098): the local model reads text in a table and writes a label, extracted values or a short text for each row to a new
+  table. Try it on three rows first. Later runs only read new and changed rows, also by themselves when the table changes.
 - **Alerts on metrics** (ADR-0097): set a limit on a value, or on its change from the period before. It is checked every day, and an alert is on
   your home page and in the menu, with a link that asks the assistant why.
 

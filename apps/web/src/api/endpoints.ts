@@ -59,6 +59,7 @@ import type {
   MetricQuery,
   MetricResult,
   MetricSuggestions,
+  AiColumnsPreview,
   NotebookDetail,
   NotebookFile,
   NotebookRunResult,
@@ -304,6 +305,8 @@ export const api = {
   metricVersions: (name: string) => request<AssetVersion[]>(`/metric-definitions/${enc(name)}/versions`),
   restoreMetric: (name: string, version: string) =>
     request<Metric>(`/metric-definitions/${enc(name)}/versions/${enc(version)}/restore`, { method: "POST" }),
+  previewAiColumns: (params: Record<string, unknown>, environment: string) =>
+    request<AiColumnsPreview>("/assistant/ai-columns/preview", { method: "POST", body: { params, environment } }),
   suggestMetrics: (table: string) => request<MetricSuggestions>("/assistant/metrics", { method: "POST", body: { table } }),
   metricAlerts: () => request<MetricAlert[]>("/metric-alerts"),
   activeMetricAlerts: () => request<{ count: number }>("/metric-alerts/active"),

@@ -367,6 +367,12 @@ export interface MetricQuery {
   until?: string | null;
 }
 
+/** What the model makes of a few rows before a run of AI columns (ADR-0098). */
+export interface AiColumnsPreview {
+  fields: string[];
+  rows: { key: unknown; input: Record<string, unknown>; output: Record<string, string | null> }[];
+}
+
 export interface MetricSuggestions {
   metrics: MetricIn[];
   rejected: { name: string; reason: string }[];

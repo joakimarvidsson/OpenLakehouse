@@ -91,6 +91,13 @@ CAPABILITIES: list[dict[str, Any]] = [
         "M9",
         "A limit on a value or its change, checked on a schedule and shown in the workspace, never sent (ADR-0097)",
     ),
+    _c(
+        "assistant",
+        "AI columns: labels, values and short texts from the text in a table",
+        "implemented",
+        "M9",
+        "Pipeline ai_columns: the local model reads new and changed rows and writes a table of its own (ADR-0098)",
+    ),
     _c("explorer", "Data quality results (Pandera contracts + built-in checks)", "implemented", "M2"),
     _c("pipelines", "Pipeline runs, steps, logs, history", "implemented", "M1"),
     _c("pipelines", "Incremental processing with watermarks", "implemented", "M1"),

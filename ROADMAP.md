@@ -159,6 +159,7 @@ Done (ADR-0071): failed runs explained without asking. Tests: `test_failures.py`
 Done (ADR-0072): failing pipelines in one list. Tests: `test_failing_pipelines.py`, `FailingPipelines.test.tsx`.
 Done (ADR-0073): fixes for failed SQL models. Tests: `test_agent_models.py`, `RunDetail.test.tsx`.
 Done (ADR-0096): the assistant suggests metrics for a table. Tests: `test_metric_defs.py`, `Metrics.test.tsx`, e2e `test_17`.
+Done (ADR-0098): AI columns, text read row by row by the local model. Tests: `test_ai_columns.py`, `AiColumns.test.tsx`, e2e `test_30`.
 Done (ADR-0097): alerts on metrics. Tests: `test_metric_alerts.py`, `MetricAlerts.test.tsx`, e2e `test_29`.
 Done (ADR-0096): metrics defined once, for people, dashboards, the assistant and connected apps. Tests: `test_metric_defs.py`,
 `test_evals.py`, `Metrics.test.tsx`, e2e `test_29`.
