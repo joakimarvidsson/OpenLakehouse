@@ -17,6 +17,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   checked it. Good for what the tables do not say, such as which customers count as active. The Saved panel shows checked
   queries that stopped working, for example since a column was renamed. Connected apps have the tool `find_checked_queries`.
 
+### Fixed
+- A goal for "website visits" goes on the metric `visits` that exists. The assistant sometimes proposed a second metric for the same number.
+
 ## [1.17.0] - 2026-12-26
 
 ### Changed

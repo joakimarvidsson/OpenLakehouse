@@ -225,9 +225,12 @@ def check_metric(p: Principal, given: dict[str, Any], db: Session) -> dict[str, 
         body = metric_defs.MetricIn.model_validate({**(before or {}), **given, "name": name})
         after = metric_routes.checked(body, reader(p)).model_dump()
     except ValidationError as e:
-        raise ValueError(metric_defs.wrong(e, name)) from None
+        raise ValueError(metric_defs.wrong(e, name, db.scalars(select(MetricDef.name)).all())) from None
     except HTTPException as e:
         raise _http_to_value(e) from None
+    if before is None:
+        rows = db.scalars(select(MetricDef).order_by(MetricDef.name))
+        metric_defs.refuse_copy(metric_defs.MetricIn(**after), [metric_defs.definition(r) for r in rows])
     if after == before:
         raise ValueError(f"{name} already is defined like this")
     shown = metric_routes.boards(db).get(name, {})

@@ -262,7 +262,7 @@ class Lake:
         try:
             m = metric_defs.MetricIn.model_validate({**(old.model_dump() if old else {}), **given})
         except ValidationError as e:
-            raise ValueError(metric_defs.wrong(e, given["name"])) from None
+            raise ValueError(metric_defs.wrong(e, given["name"], [m.name for m in self.metrics])) from None
 
         def columns(ident: str, other: bool = False) -> metric_defs.Columns:
             ns, _, table = ident.partition(".")
@@ -273,6 +273,8 @@ class Lake:
             x.table = x.table.removeprefix("lakehouse.")
         m, probe = metric_defs.check(m, columns(m.table), {x.table: columns(x.table, True) for x in m.lookups})
         self.run_sql(p, {"sql": probe})
+        if old is None:
+            metric_defs.refuse_copy(m, self.metrics)
         return {"metric": m.model_dump(), "before": old.model_dump() if old else None, "dashboards": []}
 
     def search_rows(self, p: Principal, a: dict[str, Any]) -> Any:

@@ -484,3 +484,11 @@ def test_the_assistant_proposes_a_metric_and_a_change_of_one(lake):
     ask("Define a metric", {"name": "average", "expression": "avg(amount)", "time_column": "nope"})
     told = str(lake["local"].requests[-1]["messages"][-1])
     assert "average is a new metric and needs table: table is the namespace.table" in told
+    assert "To change one that exists, use its name: revenue" in told
+    copy = {**REVENUE, "name": "money_in", "goal": {"period": "month", "value": 100}}
+    assert ask("Our target for revenue is 100 a month", copy)["proposals"] == []  # the goal belongs on revenue
+    told = str(lake["local"].requests[-1]["messages"][-1])
+    assert "revenue already measures exactly this. To change it, use the name revenue" in told
+    (other,) = ask("Define a metric", {**copy, "expression": "avg(amount)"})["proposals"]
+    assert other["before"] is None
+    assert _post(lake, **copy).status_code == 201  # a person may
