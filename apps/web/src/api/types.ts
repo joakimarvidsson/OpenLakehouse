@@ -1540,6 +1540,22 @@ export interface ActionRule {
   last_used_at: string | null;
 }
 
+/** The newest value of a number that people follow, and what stands out about it (ADR-0160). */
+export interface NewsItem {
+  pipeline: string;
+  title: string;
+  shown: string;
+  unit: string;
+  when: string;
+  change: number;
+  change_shown: string;
+  year_before_shown: string | null;
+  notes: string[];
+  score: number;
+  table: string;
+  recent: number[];
+}
+
 /** An app the user connected to the MCP server (Settings > Connected apps). */
 export interface OAuthGrant {
   id: string;

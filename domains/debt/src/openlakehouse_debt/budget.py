@@ -26,6 +26,7 @@ from openlakehouse.config import get_settings
 from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_table, set_properties
 from openlakehouse.pipelines.base import (
     DataQualityError,
+    Headline,
     Join,
     Param,
     Pipeline,
@@ -347,6 +348,23 @@ pipeline = Pipeline(
     domain="debt",
     example="How much did the US government earn with customs duties in the last twelve months?",
     refresh=Refresh("10 22 * * 1-5", params={"from_year": None}),
+    headlines=(
+        Headline(
+            "US customs duties in twelve months",
+            "gld_budget.fct_budget_month",
+            "last_12m_usd",
+            "month_end",
+            "USD",
+            "line_key = 'customs_duties'",
+        ),
+        Headline(
+            "Budget balance of the USA in twelve months",
+            "gld_budget.fct_budget_total_month",
+            "balance_12m_usd",
+            "month_end",
+            "USD",
+        ),
+    ),
     joins=(Join(FACT_MONTH, DIM_LINE, "line_key"),),
     topics=(
         "government budget",

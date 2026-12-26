@@ -350,6 +350,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "What is new in the data, the most unusual first",
+        "implemented",
+        "M9",
+        "card What is new in the data on Home, GET /pipelines/news and the assistant's whats_new: newest values of the "
+        "numbers that pipelines name (Pipeline.headlines), with records and large moves (ADR-0160)",
+    ),
+    _c(
+        "domains",
         "Real data kept up to date with one click",
         "implemented",
         "M9",

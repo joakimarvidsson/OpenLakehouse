@@ -259,6 +259,10 @@ GOOD = {
         call("review_metrics", {"period": "month"}),
         {"content": "Visits were unusual: 125, where 180 is usual. Signups were as always."},
     ],
+    "whats_new": [
+        call("whats_new", {}),
+        {"content": "The interest rate of Japan's central bank is 1.50%, the highest since March 1995."},
+    ],
     "forecast_metric": [
         call("forecast_metric", {"metric": "signups", "period": "month", "periods": 2}),
         {"content": "About 50 signups next month. It is an estimate from the past."},
@@ -1169,6 +1173,7 @@ def test_every_wording_gets_the_tool_that_is_only_offered_on_request():
         "why_metric_fell": agent.SAYS_WHY,
         "review_numbers": agent.SAYS_REVIEW,
         "forecast_metric": agent.SAYS_NEXT,
+        "whats_new": agent.SAYS_NEWS,
         "metric_alert": agent.SAYS_ALERT,
         "metric_goal": agent.SAYS_METRIC,
         "unusual_alert": agent.SAYS_ALERT,

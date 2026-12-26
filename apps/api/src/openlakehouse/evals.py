@@ -38,6 +38,7 @@ from . import (
     metric_defs,
     metric_forecast,
     metric_review,
+    news,
 )
 from .lakehouse.query import connect
 from .pipelines.base import Join
@@ -141,7 +142,9 @@ class Lake:
         known: bool = False,
         unloaded: bool = False,
         world: bool = False,
+        fresh: bool = False,
     ) -> None:
+        self.fresh = fresh
         self.unloaded = unloaded
         if world:
             self.TABLES, self.COMMENTS = {**self.TABLES, **self.WORLD}, {**self.COMMENTS, **self.WORLD_COMMENTS}
@@ -314,6 +317,27 @@ class Lake:
         return metric_review.review(
             p, self.metrics, a.get("period") or "week", self.today, lambda _p, name, q: self._ask(p, name, q)
         )
+
+    # Real values of December 2026, as whats_new gives them (ADR-0160).
+    NEWS = (
+        (
+            "Interest rate of the central bank of Japan: 1.50% (Dec 2026), 1.25% before, 0.75% a year before. This is "
+            "the highest since Mar 1995.",
+            "gld_central_banks.fct_country_month",
+        ),
+        (
+            "Unemployment in the euro area: 6.6% (Oct 2026), 6.5% before, 6.3% a year before. This is the highest "
+            "since Oct 2023.",
+            "gld_economies.fct_economy_month",
+        ),
+        (
+            "Inflation in the euro area: 3.7% (Nov 2026), 4.0% before, 2.1% a year before.",
+            "gld_economies.fct_economy_month",
+        ),
+    )
+
+    def whats_new(self, p: Principal, a: dict[str, Any]) -> Any:
+        return {"news": [{"summary": s, "table": t, "unusual": "This is" in s} for s, t in self.NEWS]}
 
     def forecast_metric(self, p: Principal, a: dict[str, Any]) -> Any:
         from .routers import mcp
@@ -637,6 +661,7 @@ class Lake:
             "explain_metric_change": self.explain_metric_change,
             "review_metrics": self.review_metrics,
             "forecast_metric": self.forecast_metric,
+            "whats_new": self.whats_new,
             "search_rows": self.search_rows,
             "list_files": self.list_files,
             "list_pipelines": self.list_pipelines,
@@ -670,7 +695,7 @@ def fake_tools(lake: Lake) -> Iterator[None]:
     check_metric, searchable = actions.check_metric, ai_columns.searchable
     file_trigger, known, not_loaded = actions.check_file_trigger, checked.everything, mcp.not_loaded
     notebooks, metrics, plan = notebook_draft._names, metric_defs.names_for_prompt, loadable.refresh_plan
-    join_note = mcp.join_note
+    join_note, has_news = mcp.join_note, news.loaded
     fakes = lake.tools()
     try:
         for name, t in saved.items():
@@ -683,6 +708,7 @@ def fake_tools(lake: Lake) -> Iterator[None]:
         checked.everything = lambda db=None: lake.checked
         mcp.not_loaded, loadable.refresh_plan = lake.not_loaded, lake.refresh_plan
         mcp.join_note = lake.join_note
+        news.loaded = lambda: lake.fresh
         agent._today = lambda: date(2026, 12, 18)  # the day of the lake's last runs, so that a report does not age
         yield
     finally:
@@ -690,7 +716,7 @@ def fake_tools(lake: Lake) -> Iterator[None]:
         metric_defs.names_for_prompt, actions.check_metric = metrics, check_metric
         ai_columns.searchable, actions.check_file_trigger = searchable, file_trigger
         checked.everything, mcp.not_loaded, loadable.refresh_plan = known, not_loaded, plan
-        mcp.join_note = join_note
+        mcp.join_note, news.loaded = join_note, has_news
         mcp.TOOLS.clear()
         mcp.TOOLS.update(saved)
 
@@ -712,6 +738,7 @@ class Case:
     known: bool = False  # and a query that an engineer checked (ADR-0113)
     unloaded: bool = False  # and a pipeline that nobody has run yet (ADR-0124)
     world: bool = False  # and the tables of two other sources, whose codes differ (ADR-0134)
+    fresh: bool = False  # and there is news in the loaded data (ADR-0160)
 
 
 def _used(out: dict[str, Any], tool: str) -> bool:
@@ -815,6 +842,14 @@ def _reviews(out: dict[str, Any], lake: Lake) -> str | None:
     if "visits" not in out["answer"].lower() or not _num(out["answer"], "125"):
         return "does not say that visits were 125, which is unusual"
     return None
+
+
+def _whats_new(out: dict[str, Any], lake: Lake) -> str | None:
+    if not _used(out, "whats_new"):
+        return "did not use whats_new"
+    if "japan" not in out["answer"].lower() or not _num(out["answer"], "1.5"):
+        return "does not say that the interest rate of Japan is 1.50%"
+    return None if "1995" in out["answer"] else "does not say what stands out: the highest since March 1995"
 
 
 def _forecasts(out: dict[str, Any], lake: Lake) -> str | None:
@@ -1428,6 +1463,18 @@ CASES: tuple[Case, ...] = (
         visits=True,
     ),
     Case(
+        "whats_new",
+        "answer",
+        "analyst",
+        (
+            "What is new in our data?",
+            "Did anything special happen lately in the data that we loaded?",
+            "Give me the highlights of the newest numbers.",
+        ),
+        _whats_new,
+        fresh=True,
+    ),
+    Case(
         "forecast_metric",
         "answer",
         "analyst",
@@ -1896,7 +1943,15 @@ def run_case(case: Case, wording: int = 0) -> CaseResult:
     from . import agent, llm
 
     lake = Lake(
-        case.metrics, case.reviews, case.documents, case.lineage, case.visits, case.known, case.unloaded, case.world
+        case.metrics,
+        case.reviews,
+        case.documents,
+        case.lineage,
+        case.visits,
+        case.known,
+        case.unloaded,
+        case.world,
+        case.fresh,
     )
     p = Principal(id=EVAL_USER, username=EVAL_USER, role=case.role)
     question = case.prompts[wording]

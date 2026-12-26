@@ -84,6 +84,20 @@ class Join:
 
 
 @dataclass(frozen=True)
+class Headline:
+    """A number of a Gold table that people follow over time (ADR-0160). The platform says what is new about it, such as
+    "the highest since March 2008". ``value`` and ``period`` are columns, ``where`` picks one row for each period."""
+
+    title: str
+    table: str
+    value: str
+    period: str
+    unit: str = "%"  # "%", "USD", or a word that follows the number
+    where: str = "true"
+    digits: int | None = None  # after the point, for numbers such as interest rates. None: as fits the size
+
+
+@dataclass(frozen=True)
 class Pipeline:
     name: str
     title: str
@@ -107,6 +121,8 @@ class Pipeline:
     refresh: Refresh | None = None
     # How its tables fit together, and to the tables of other pipelines (ADR-0134).
     joins: tuple[Join, ...] = ()
+    # The few numbers of its Gold tables that people look at first (ADR-0160).
+    headlines: tuple[Headline, ...] = ()
 
     def refresh_params(self, last: dict[str, Any] | None) -> dict[str, Any]:
         """What a scheduled run gets: the choices of the last run, such as which stations, but not its dates."""

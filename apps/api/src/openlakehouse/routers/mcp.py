@@ -201,6 +201,12 @@ def _list_failing_pipelines(p: Principal, a: dict[str, Any]) -> Any:
         return {"pipelines": _dump(pipeline_routes.failing_pipelines(reader(p), db, int(a.get("days", 30))))}
 
 
+def _whats_new(p: Principal, a: dict[str, Any]) -> Any:
+    with session_scope() as db:
+        found = pipeline_routes.whats_new(p, db, str(a.get("topic") or "")[:200], int(a.get("limit", 8)))
+    return {"news": [{"summary": n["summary"], "table": n["table"], "unusual": n["score"] >= 0.5} for n in found]}
+
+
 def _table_lineage(p: Principal, a: dict[str, Any]) -> Any:
     with session_scope() as db:
         return _dump(catalog_routes.table_lineage(a["namespace"], a["table"], reader(p), PROD, db))
@@ -979,6 +985,21 @@ TOOLS: dict[str, Tool] = {
             "viewer",
             _obj({"days": {"type": "integer", "minimum": 1, "maximum": 365, "description": "Default 30"}}),
             _list_failing_pipelines,
+        ),
+        Tool(
+            "whats_new",
+            "What is new in the data",
+            "The newest values of the numbers that people follow in the loaded data, such as inflation, interest "
+            "rates, prices and debt, compared with before and with all of their history. The most unusual come first. "
+            "Start from the summaries. With a topic: only what is about it.",
+            "analyst",
+            _obj(
+                {
+                    "topic": {"type": "string", "maxLength": 200, "description": "Such as gold, or inflation in Japan"},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 50, "description": "Default 8"},
+                }
+            ),
+            _whats_new,
         ),
         Tool(
             "table_lineage",
