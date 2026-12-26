@@ -249,6 +249,39 @@ function ConfirmProposal({
   );
 }
 
+function NotebookProposal({ p, allowed }: { p: Extract<AgentProposal, { kind: "notebook" }>; allowed: boolean }) {
+  return (
+    <ConfirmProposal
+      title={`New notebook ${p.name} in ${p.project}`}
+      action="Create notebook"
+      busy="Creating"
+      done={
+        <>
+          Notebook created: <Link to="/notebooks">open Notebooks</Link>.
+        </>
+      }
+      failed="Could not create the notebook"
+      allowed={allowed}
+      apply={() => api.createNotebook(p.project, { name: p.name, source: p.source })}
+      refresh={["notebooks"]}
+    >
+      <ol className="small">
+        {p.steps.map((s, i) => (
+          <li key={i}>
+            <details>
+              <summary>
+                {s.title} ({s.chart.type})
+              </summary>
+              {s.text && <p>{s.text}</p>}
+              <pre className="code small">{s.sql}</pre>
+            </details>
+          </li>
+        ))}
+      </ol>
+    </ConfirmProposal>
+  );
+}
+
 function ScheduleProposal({ p, allowed }: { p: Extract<AgentProposal, { kind: "schedule" }>; allowed: boolean }) {
   const { name, pipeline, cron, timezone, params } = p;
   return (
@@ -393,6 +426,7 @@ function Proposal({ p, canRun, canDraft }: { p: AgentProposal; canRun: boolean; 
   if (p.kind === "model_edit") return <ModelEditProposal p={p} canEdit={canRun} />;
   if (p.kind === "widget") return <WidgetProposal p={p} canEdit={canDraft} />;
   if (p.kind === "dashboard") return <DashboardProposal p={p} canCreate={canDraft} />;
+  if (p.kind === "notebook") return <NotebookProposal p={p} allowed={canRun} />;
   if (p.kind === "schedule") return <ScheduleProposal p={p} allowed={canRun} />;
   if (p.kind === "question_schedule") return <QuestionScheduleProposal p={p} />;
   if (p.kind === "model_tests") return <ModelTestsProposal p={p} allowed={canRun} />;

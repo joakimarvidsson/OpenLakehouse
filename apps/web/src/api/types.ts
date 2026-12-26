@@ -1070,6 +1070,14 @@ export type AgentProposal =
       /** Current text of what changes, by column; "" is the table itself. */
       base: Record<string, string>;
     }
+  | {
+      kind: "notebook";
+      project: string;
+      name: string;
+      title: string;
+      steps: { title: string; text: string; sql: string; chart: ChartSpec }[];
+      source: string;
+    }
   | { kind: "dashboard"; name: string; description: string; widgets: (WidgetIn & { sql: string })[] };
 
 /** A note the user saved for the workspace agent (ADR-0057). */

@@ -69,6 +69,26 @@ GOOD = {
         ),
         {"content": "I proposed the change."},
     ],
+    "draft_notebook": [
+        call(
+            "propose_notebook",
+            {
+                "project": "sales",
+                "title": "Orders by customer",
+                "steps": [
+                    {
+                        "title": "Amount by customer",
+                        "text": "The total order amount of each customer.",
+                        "sql": "SELECT customer, sum(amount) AS total FROM lakehouse.gld_sales.fct_orders GROUP BY 1",
+                        "chart": "bar",
+                        "x": "customer",
+                        "y": ["total"],
+                    },
+                ],
+            },
+        ),
+        {"content": "I drafted the notebook."},
+    ],
     "draft_dashboard": [
         call(
             "propose_dashboard",
@@ -311,6 +331,7 @@ def test_a_good_agent_passes_every_case(model):
             ],
             "did not add a new widget",
         ),
+        ("draft_notebook", [{"content": "Open the editor."}], "expected one notebook in sales"),
         ("draft_dashboard", [{"content": "Create it yourself."}], "expected one dashboard proposal"),
         ("draft_model", [{"content": "Here is the SQL: SELECT 1"}], "expected one model proposal"),
         (

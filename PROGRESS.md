@@ -141,6 +141,7 @@ Step 51 (ADR-0089): DuckDB 2.0.1 with the SQL meaning of 1.5 (`connect`, `AS_BEF
 1.13.35, Trino client 0.341.0. PyArrow 27.0.0 is out since 2026-12-21; wait for a patch release or a few weeks.
 Step 52 (ADR-0090): connected coding agents read a project as files (`get_project_files`) and request changes to several of them
 (`request_project_changes`): `project_changes.py`, `ProjectChange.tsx`, the number of waiting requests in the menu. `Shell.test.tsx`, `test_project_changes.py`, `AppRequests.test.tsx`, e2e `test_13`.
+Step 53 (ADR-0091): the assistant drafts notebooks (`notebook_draft.py`, `propose_notebook`, eval case `draft_notebook`). `test_agent_notebooks.py`.
 Next (ROADMAP M9): see the list there.
 
 Release 1.7.0 published 2026-12-25 (tag `v1.7.0`, release run 51852646896).

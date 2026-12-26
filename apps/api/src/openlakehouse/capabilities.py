@@ -382,6 +382,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "ai",
+        "Agent drafts notebooks from a question",
+        "implemented",
+        "M9",
+        "ADR-0091: engineers' agents propose text, a checked query and a chart per step; the platform writes the code, "
+        "never the model; you click Create notebook",
+    ),
+    _c(
+        "ai",
         "Agent flags numbers it did not look up",
         "implemented",
         "M9",

@@ -225,11 +225,18 @@ def _chart_fields(chart: str, x: Any, y: Any, columns: list[dict[str, Any]]) -> 
     return x, y
 
 
-def _widget(p: Principal, w: Any, base: dict[str, Any] | None = None, own_y: bool = True) -> dict[str, Any]:
+def _widget(
+    p: Principal,
+    w: Any,
+    base: dict[str, Any] | None = None,
+    own_y: bool = True,
+    types: dict[str, str] | None = None,
+) -> dict[str, Any]:
     """One checked widget. Raises ValueError with what to fix. No row values are returned to the model.
 
     ``base``: the chart settings to start from when changing a widget, so its series, aggregation and stacking stay.
-    ``own_y``: the draft names its value fields, so a wrong one goes back instead of being filled in."""
+    ``own_y``: the draft names its value fields, so a wrong one goes back instead of being filled in.
+    ``types``: filled with the type of each column of the result."""
     from pydantic import ValidationError
 
     from .dashboards import ChartSpec, check_widget_sql
@@ -243,6 +250,8 @@ def _widget(p: Principal, w: Any, base: dict[str, Any] | None = None, own_y: boo
     check_widget_sql(sql, "duckdb", "read", set())
     found = _tool(p, "run_sql", {"sql": sql, "limit": 1})["columns"]
     columns = [c["name"] for c in found]
+    if types is not None:
+        types.update({c["name"]: str(c.get("type") or "") for c in found})
     kind, x, y = w.get("chart") or "table", w.get("x"), w.get("y") or []
     x = x[0] if isinstance(x, list) and len(x) == 1 else x  # y is a list, so models make x one too
     y = [y] if isinstance(y, str) else y

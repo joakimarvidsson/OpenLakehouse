@@ -24,7 +24,7 @@ from typing import Any
 import sqlglot
 from sqlglot import exp
 
-from . import drafts, grounding, llm
+from . import drafts, grounding, llm, notebook_draft
 from .config import get_settings
 from .routers import mcp
 from .security import Principal
@@ -60,6 +60,8 @@ Rules:
 - To draft a dashboard when the user asks for one, find the tables and columns first, then call propose_dashboard
   once with a query per widget. Chart fields must be column names of that widget's query. The user decides whether
   to create it.
+- To draft a notebook when the user asks for one, find the tables and columns first, then call propose_notebook once
+  with a query, a chart and one or two sentences of text per step. The user decides whether to create it.
 - To add a widget to an existing dashboard or change one, read it with list_dashboards and get_dashboard, then call
   propose_dashboard_widget. Give widget_id and only what changes, or no widget_id to add a widget.
 - When the user wants to be told something regularly ("every morning, tell me which checks fail"), call
@@ -153,8 +155,9 @@ CHECK_NUMBERS = (
 
 # For everyone who is not offered the engineer's tools (ADR-0079).
 NO_ENGINEER = (
-    "You cannot start or schedule pipelines, or draft SQL models, for this user (role: {role}). When asked to run, "
-    "load or change something like that, say that you cannot and that an engineer can. Do nothing else instead."
+    "You cannot start or schedule pipelines, or draft SQL models or notebooks, for this user (role: {role}). When "
+    "asked to run, load or change something like that, say that you cannot and that an engineer can. Do "
+    "nothing else instead."
 )
 # Added when the model reads one SQL model (ADR-0082).
 EDIT_MODEL = "\nTo change this model, call propose_model_edit with its complete new SQL. A query does not change it."
@@ -260,6 +263,24 @@ PROPOSE_DASHBOARD = {
                 "widgets": drafts.WIDGETS_SCHEMA,
             },
             "required": ["name", "widgets"],
+        },
+    },
+}
+PROPOSE_NOTEBOOK = {
+    "type": "function",
+    "function": {
+        "name": "propose_notebook",
+        "description": "Propose a new notebook in a project (see list_models for projects): 1 to 8 steps, each a text, "
+        "a read-only SQL query and how to draw its result. Every query is checked by running it. The user must create "
+        "the notebook; this call creates nothing.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "project": {"type": "string", "minLength": 1, "maxLength": 128},
+                "title": {"type": "string", "minLength": 1, "maxLength": 128},
+                "steps": notebook_draft.STEPS_SCHEMA,
+            },
+            "required": ["project", "title", "steps"],
         },
     },
 }
@@ -373,6 +394,11 @@ ENGINEER_DRAFTS: dict[str, tuple[str, Callable[[Principal, dict[str, Any]], dict
         drafts.check_model_edit,
         "Proposed. The model changes only if the user applies the edit.",
     ),
+    "propose_notebook": (
+        "notebook",
+        notebook_draft.check,
+        "Proposed. The notebook is created only if the user confirms it.",
+    ),
     "propose_schedule": (
         "schedule",
         drafts.check_schedule,
@@ -444,6 +470,7 @@ def tool_specs(p: Principal) -> list[dict[str, Any]]:
         specs.append(PROPOSE_RUN)
         specs.append(PROPOSE_MODEL)
         specs.append(PROPOSE_MODEL_EDIT)
+        specs.append(PROPOSE_NOTEBOOK)
         specs.append(PROPOSE_SCHEDULE)
         specs.append(PROPOSE_MODEL_TESTS)
         specs.append(PROPOSE_TABLE_DOCS)

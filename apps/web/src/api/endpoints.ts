@@ -301,7 +301,7 @@ export const api = {
   notebookTemplates: () => request<NotebookTemplate[]>("/notebook-templates"),
   notebooks: (project: string) => request<NotebookFile[]>(`/notebooks/${enc(project)}`),
   notebook: (project: string, name: string) => request<NotebookDetail>(`/notebooks/${enc(project)}/${enc(name)}`),
-  createNotebook: (project: string, body: { name: string; template?: string }) =>
+  createNotebook: (project: string, body: { name: string; template?: string; source?: string }) =>
     request<NotebookFile>(`/notebooks/${enc(project)}`, { method: "POST", body }),
   renameNotebook: (project: string, name: string, to: string) =>
     request<NotebookFile>(`/notebooks/${enc(project)}/${enc(name)}/rename`, { method: "POST", body: { to } }),
