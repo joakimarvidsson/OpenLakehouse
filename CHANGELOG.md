@@ -9,6 +9,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.29.0] - 2026-12-26
+
 ### Added
 - **What the US government buys** (ADR-0153). The new pipeline **US government contracts** loads contracts by agency, industry, company, month and place of the work for ten fiscal years
   from USAspending.gov, without a key. Gold has a location dimension of states, territories and countries, and a dashboard shows maps, the largest companies and industries. It needs
