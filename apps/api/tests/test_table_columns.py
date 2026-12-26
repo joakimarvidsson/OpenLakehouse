@@ -36,27 +36,27 @@ def _rows(env, table="gld_markets.daily_close"):  # noqa: F811
 def test_change_in_one_commit_and_go_back(env, call):  # noqa: F811
     r = _change(
         call,
-        {"op": "drop", "name": "secret_note"},
-        {"op": "rename", "name": "close_usd", "to": "secret_note"},  # takes the name of the dropped one
+        {"op": "drop", "name": "private_note"},
+        {"op": "rename", "name": "close_usd", "to": "private_note"},  # takes the name of the dropped one
         {"op": "add", "name": "volume", "type": "decimal(18, 2)", "doc": "Shares."},
     )
     assert r.status_code == 200, r.text
     assert [(c["name"], c["type"]) for c in r.json()["schema"]] == [
         ("symbol", "string"),
-        ("secret_note", "double"),
+        ("private_note", "double"),
         ("volume", "decimal(18, 2)"),
     ]
     assert len(r.json()["snapshots"]) == 1  # no data was written
-    assert _rows(env) == [{"symbol": "AAA", "secret_note": 10.5, "volume": None}]
+    assert _rows(env) == [{"symbol": "AAA", "private_note": 10.5, "volume": None}]
 
     seen = call(method="GET", role="viewer").json()
     (before,) = seen["earlier"]
     assert before["blocked"] is None
-    assert before["going_back"] == ["brings back secret_note", "removes volume", "renames secret_note to close_usd"]
+    assert before["going_back"] == ["brings back private_note", "removes volume", "renames private_note to close_usd"]
     body = {"schema_id": seen["schema_id"], "to_schema_id": before["schema_id"]}
     assert call("/restore", role="analyst", **body).status_code == 403
     assert call("/restore", **body).status_code == 200
-    assert _rows(env) == [{"symbol": "AAA", "close_usd": 10.5, "secret_note": "do not send"}]
+    assert _rows(env) == [{"symbol": "AAA", "close_usd": 10.5, "private_note": "do not send"}]
     assert call("/restore", **body).status_code == 409  # based on columns that are no longer current
     assert call("/restore", **{**body, "schema_id": before["schema_id"], "to_schema_id": 99}).status_code == 422
 
@@ -74,7 +74,7 @@ def test_change_in_one_commit_and_go_back(env, call):  # noqa: F811
         ([{"op": "widen", "name": "close_usd", "type": "float"}], "cannot change from double to float"),
         ([{"op": "widen", "name": "symbol", "type": "long"}], "cannot change from string to long"),
         ([{"op": "drop", "name": "symbol"}, {"op": "rename", "name": "symbol", "to": "x"}], "More than one change"),
-        ([{"op": "drop", "name": n} for n in ("symbol", "close_usd", "secret_note")], "at least one column"),
+        ([{"op": "drop", "name": n} for n in ("symbol", "close_usd", "private_note")], "at least one column"),
     ],
 )
 def test_what_cannot_work_is_refused(env, call, changes, why):  # noqa: F811
@@ -103,7 +103,7 @@ def test_uses_have_to_be_accepted_and_writers_are_named(env, call):  # noqa: F81
     rename = {"op": "rename", "name": "close_usd", "to": "close"}
     seen = _change(call, rename, path="/check").json()
     assert [u["name"] for u in seen["used_by"]] == ["Closes"] and "loader" in seen["written_by"]
-    assert _change(call, {"op": "drop", "name": "secret_note"}, path="/check").json()["used_by"] == []
+    assert _change(call, {"op": "drop", "name": "private_note"}, path="/check").json()["used_by"] == []
     r = _change(call, rename)
     assert r.status_code == 409 and "Still used by Closes" in r.json()["detail"]
     assert _change(call, rename, accept_uses=True).status_code == 200

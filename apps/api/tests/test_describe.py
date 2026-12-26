@@ -49,7 +49,7 @@ def env(control_db, monkeypatch, tmp_path):
 
     cat = SqlCatalog("t", uri=f"sqlite:///{tmp_path}/cat.db", warehouse=f"file://{tmp_path}/wh")
     cat.create_namespace("gld_markets")
-    data = pa.table({"symbol": ["AAA"], "close_usd": [10.5], "secret_note": ["do not send"]})
+    data = pa.table({"symbol": ["AAA"], "close_usd": [10.5], "private_note": ["do not send"]})
     cat.create_table("gld_markets.daily_close", schema=data.schema).append(data)
     monkeypatch.setattr(catalog_routes, "principal_catalog", lambda p, env="prod", access=None: cat)
 
@@ -105,7 +105,7 @@ def test_viewer_gets_a_draft_built_from_metadata_only(env):
     assert [(c["name"], c["suggested"]) for c in out["columns"]] == [
         ("symbol", "Ticker symbol."),
         ("close_usd", "Closing price in US dollars."),
-        ("secret_note", ""),
+        ("private_note", ""),
     ]
     assert out["writes"] is False and out["provider"] == "local" and out["environment"] == "prod"
     prompt = json.dumps(env["model"].requests[0]["messages"])
@@ -139,7 +139,7 @@ def test_engineer_saves_docs_in_one_commit_and_others_cannot(env):
     assert {c["name"]: c["doc"] for c in out["schema"]} == {
         "symbol": "Ticker symbol.",
         "close_usd": "Close in USD.",
-        "secret_note": None,
+        "private_note": None,
     }
     tbl = env["cat"].load_table("gld_markets.daily_close")
     assert len(tbl.metadata.metadata_log) == before + 1  # one metadata commit
