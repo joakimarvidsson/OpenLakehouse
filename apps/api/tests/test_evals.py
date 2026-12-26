@@ -1246,3 +1246,29 @@ def test_a_number_that_a_decimal_cannot_hold():  # ADR-0136
         assert "AS DOUBLE" in fixed and "DECIMAL" not in fixed
         text, ok = agent._call(p, "run_sql", {"sql": fixed}, agent.Turn())
         assert ok and "half = 70049500.0" in text
+
+
+def test_a_search_brings_columns_and_joins():  # ADR-0138
+    from openlakehouse import agent, evals
+    from openlakehouse.security import Principal
+
+    with evals.fake_tools(evals.Lake(world=True)):
+        p = Principal(id="u", username="u", role="analyst")
+        text, ok = agent._call(p, "find_tables", {"query": "harvest of farm goods in tonnes"}, agent.Turn())
+        assert ok
+        assert "- lakehouse.gld_agriculture.fct_product_country_year(product string, country_code string, " in text
+        assert "- lakehouse.gld_countries.dim_country(" in text  # two joins away
+        assert "- gld_agriculture.dim_country.iso3 = gld_countries.dim_country.country_code" in text
+        assert evals.INJECTION not in text  # names and types, no descriptions
+        assert len(text) < agent.RESULT_CHARS
+
+
+def test_a_failed_query_with_a_wrong_join_is_told_both():  # ADR-0134
+    from openlakehouse import agent, evals
+    from openlakehouse.security import Principal
+
+    with evals.fake_tools(evals.Lake(world=True)):
+        p = Principal(id="u", username="u", role="analyst")
+        sql = SQL_WHEAT_WRONG.replace("y.population", "c.population")
+        text, ok = agent._call(p, "run_sql", {"sql": sql}, agent.Turn())
+        assert not ok and "Tables that have a column population" in text and "different codes" in text

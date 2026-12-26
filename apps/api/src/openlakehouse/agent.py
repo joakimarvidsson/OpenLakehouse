@@ -912,6 +912,45 @@ def _tables_with(p: Principal, column: str) -> list[str]:
     ]
 
 
+COLUMNS_OF = 3  # the best tables of a search come with their columns, and with the tables they join to
+MOST_TABLES = 6
+MOST_COLUMNS = 40
+
+
+def _with_columns(p: Principal, found: list[dict[str, Any]]) -> str:
+    """The columns and joins of the first tables that a search found (ADR-0138). Small models otherwise need a step for
+    each table, and stop before they have the one that completes the answer. Read as the user; no descriptions."""
+    wanted = [(t["namespace"], t["table"]) for t in found[:COLUMNS_OF]]
+    lines, joined, more = [], [], []
+    for ns, table in wanted:  # grows: a table brings the dimensions that it joins to
+        res = mcp.call_tool(p, {"name": "describe_table", "arguments": {"namespace": ns, "table": table}})
+        if res["isError"]:
+            continue
+        about = res["structuredContent"]
+        columns = [f"{c['name']} {c['type']}" for c in about["schema"]]
+        left_out = ["..."] if len(columns) > MOST_COLUMNS else []
+        lines.append(f"- lakehouse.{ns}.{table}({', '.join([*columns[:MOST_COLUMNS], *left_out])})")
+        for j in about.get("joins") or []:
+            here, there = f"{ns}.{table}.{j['column']}", f"{j['table']}.{j['table_column']}"
+            other = tuple(j["table"].split(".", 1))
+            if other not in wanted and (j["matches"] == "many" or len(wanted) >= MOST_TABLES):
+                more.append(j["table"])
+                continue
+            if other not in wanted:
+                wanted.append(other)
+            if j["matches"] == "one":
+                joined.append(f"- {here} = {there}")
+    if not lines:
+        return ""
+    known = {".".join(w) for w in wanted}
+    text = "\nColumns of the best tables, so you need no describe_table for them:\n" + "\n".join(lines)
+    if joined:
+        text += "\nThey join on:\n" + "\n".join(joined)
+    if rest := [t for t in dict.fromkeys(more) if t not in known]:
+        text += f"\nMore tables that join to these: {', '.join(rest[:8])}."
+    return text
+
+
 def _usage_note(p: Principal, args: dict[str, Any], result: dict[str, Any]) -> str:
     """What a list of uses does not say by itself (ADR-0082): people act on "nothing uses it" by dropping something."""
     if not result.get("exists", True):
@@ -1160,6 +1199,8 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn, question: s
     text = res["content"][0]["text"]
     if res["isError"] and name == "run_sql":
         text += _query_hint(p, text, str(args.get("sql") or ""))
+        if wrong := mcp.join_note(p, sql):
+            text += f"\n{wrong}."
     if not res["isError"] and name == "run_sql" and (wrong := res["structuredContent"].get("note")):
         text += f"\nDo not use this result. {wrong}."  # it is in the JSON too, but small models read the end (ADR-0134)
         if _no_values(res["structuredContent"]) and (other := _written_otherwise(p, sql)):
@@ -1179,6 +1220,8 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn, question: s
     if not res["isError"] and name in ("find_tables", "search_catalog"):
         text += _pipeline_note(p, str(args.get("query") or ""))
         found = res["structuredContent"]
+        if name == "find_tables":
+            text += _with_columns(p, found["tables"])
         # The search of a small model can be shorter than the question, and leave out the word that counts.
         if missing := found.get("not_loaded_yet") or mcp.not_loaded(question).get("not_loaded_yet"):
             if "not_loaded_yet" not in found:
