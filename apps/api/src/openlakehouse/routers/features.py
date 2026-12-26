@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 from typing import Annotated, Any
 
 import pandas as pd
@@ -17,6 +18,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from pyiceberg.exceptions import NoSuchNamespaceError, NoSuchTableError
+from pyiceberg.expressions import AlwaysFalse, AlwaysTrue, EqualTo
+from pyiceberg.types import IntegerType, LongType, StringType
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -159,6 +162,18 @@ def _plain(x: Any) -> Any:
     return x.item() if hasattr(x, "item") else x
 
 
+def only_entity(tbl: Any, column: str, entity: str) -> Any:
+    """A filter with which Iceberg's file statistics skip the files without this entity. The comparison in
+    ``lookup`` stays the one that counts, so a type that is not handled here only reads more."""
+    kind = tbl.schema().find_field(column).field_type
+    if isinstance(kind, StringType):
+        return EqualTo(column, entity)
+    if isinstance(kind, IntegerType | LongType) and re.fullmatch(r"0|-?[1-9][0-9]{0,17}", entity):
+        n = int(entity)
+        return EqualTo(column, n) if isinstance(kind, LongType) or abs(n) < 2**31 else AlwaysFalse()
+    return AlwaysTrue()
+
+
 def lookup(arrow: Any, spec: dict[str, Any], entity: str, as_of: dt.datetime) -> dict[str, Any]:
     """The newest row of ``entity`` whose values were available at ``as_of`` (same rule as training sets)."""
     df = arrow.to_pandas()
@@ -194,7 +209,8 @@ async def view_values(
     def _read() -> dict[str, Any]:
         tbl = _load_table(p, spec["source_table"])
         cols = [spec["entity_column"], spec["time_column"], *spec["features"]]
-        arrow = tbl.scan(selected_fields=tuple(cols)).to_arrow()
+        only = only_entity(tbl, spec["entity_column"], entity)
+        arrow = tbl.scan(row_filter=only, selected_fields=tuple(cols)).to_arrow()
         snap = tbl.current_snapshot()
         out = lookup(arrow, spec, entity, when)
         return {"view": name, "entity": entity, "snapshot_id": snap.snapshot_id if snap else None, **out}

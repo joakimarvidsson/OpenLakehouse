@@ -19,6 +19,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - **Share a restricted schema with a group** (ADR-0114). With SCIM provisioning, an admin picks a group of your identity provider under **Settings, Catalogs**.
   Its members can read the schema, and whoever leaves the group loses the access at once.
 
+### Changed
+- Looking up the feature values of one entity opens only the files that can hold it, not the whole table.
+
 ### Fixed
 - A goal for "website visits" goes on the metric `visits` that exists. The assistant sometimes proposed a second metric for the same number.
 - When an identity provider changes a group in several steps and one is refused, the steps before it change roles and access at once.
