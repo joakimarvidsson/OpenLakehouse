@@ -298,6 +298,7 @@ def test_template_is_created_on_demand(client):
         "government-contracts",
         "complaints",
         "hedge-funds",
+        "economic-outlook",
         "farm-goods",
         "food-and-prices",
         "commodities-overview",
@@ -318,7 +319,8 @@ def test_template_is_created_on_demand(client):
 @pytest.mark.parametrize("name", list(dash.TEMPLATES))
 def test_every_template_makes_a_dashboard(client, name):
     r = client.as_("ana", "analyst").post(f"/api/dashboard-templates/{name}")
-    assert r.status_code in (200, 201) and len(r.json()["widgets"]) == len(dash.TEMPLATES[name]["widgets"])
+    assert r.status_code in (200, 201), r.text
+    assert len(r.json()["widgets"]) == len(dash.TEMPLATES[name]["widgets"])
 
 
 def test_scheduled_refresh_runs_as_the_owner(client, control_db):

@@ -164,6 +164,7 @@ Done (ADR-0151): the assistant notices queries that leave out the period or sort
 Done (ADR-0153): contracts of the US government by agency, industry, company, state and country. Tests: `domains/contracts/tests`, e2e `test_49`, weekly `live-data.yml`.
 Done (ADR-0156): complaints about banks and lenders by company, product, problem and state. Tests: `domains/complaints/tests`, e2e `test_51`, weekly `live-data.yml`.
 Done (ADR-0158): US hedge funds by strategy, repo rates by day and money market funds. Tests: `domains/funding/tests`, e2e `test_52`, weekly `live-data.yml`.
+Done (ADR-0159): large economies by month and quarter, and the forecasts of the OECD. Tests: `domains/economies/tests`, e2e `test_53`, weekly `live-data.yml`.
 Done (ADR-0157): the assistant notices figures of a whole year that are added up over months. Tests: `apps/api/tests/test_asked.py`.
 Done (ADR-0152): open interest of every coin on Hyperliquid by day, and its funding rate at Binance and Bybit. Tests: `domains/crypto/tests/test_crypto.py`, `tests/e2e/test_34_crypto.py`.
 Done (ADR-0150): the budget and the cash of the US government. Tests: `domains/debt/tests/test_budget.py`, e2e `test_48`, weekly `live-data.yml`.

@@ -343,6 +343,12 @@ daily schedule fits. In a closed network, set `OLH_DEBT_URL` to a mirror of the 
 fit together" means that the Treasury's tables contradict each other: run it again a day later. What the interest really cost is in `gld_debt.fct_interest_month` since May
 2010 (ADR-0131). `interest_a_year_usd` in `gld_debt.fct_security_month` is an estimate at the rates of that month.
 
+## Large economies and their forecasts (ADR-0159)
+**Pipelines, Large economies and their forecasts: Bronze → Silver → Gold** asks `sdmx.oecd.org` for months, quarters, prices and the newest Economic Outlook, without a key, in under a minute.
+`start_year: 1960` gets everything there is. The OECD allows about 60 requests an hour for each address, and a run needs five. In a closed network, set `OLH_ECONOMIES_URL` to a mirror. "The OECD
+no longer delivers" names an indicator that is gone: Gold keeps the last good load. The dashboard template is **Large economies and their forecasts**. To start again, delete the tables of
+`brz_economies`, `slv_economies` and `gld_economies`.
+
 ## Hedge funds and funding markets (ADR-0158)
 **Pipelines, Hedge funds and funding markets: Bronze → Silver → Gold** loads every series from `data.financialresearch.gov`, without a key, in under a minute. Hedge funds are by quarter and come
 about ten weeks after its end, repo by trading day, money market funds by month. Repo numbers are preliminary for about a quarter (`is_final`). In a closed network, set `OLH_FUNDING_URL` to a

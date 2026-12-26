@@ -170,6 +170,12 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - Banks, their quarters and failures of the Federal Deposit Insurance Corporation: a work of the United States government, listed as
   [public domain](https://catalog.data.gov/dataset/fdic-bankfind-suite-api) in the catalogue of its data. No key. Rows of 82 banks and 599 failures are in the repository for tests.
 
+### Large economies and their forecasts (2026-12-26, ADR-0159)
+- Key short-term economic indicators, consumer prices and the Economic Outlook of the [OECD](https://data-explorer.oecd.org): its [terms](https://www.oecd.org/en/about/terms-conditions.html) let
+  everybody copy, share and adapt the data for any purpose, also commercial, with credit to the source. Every table names it. No key, about 60 requests an hour.
+- Real answers from January 2025 on are in the repository for tests, unchanged (`infra/compose/fixtures/oecd_economies.zip`).
+- No new dependency: `openlakehouse-economies` uses `openlakehouse-api` and `httpx`, already in use.
+
 ### Hedge funds and funding markets (2026-12-26, ADR-0158)
 - Series of the [Hedge Fund Monitor](https://www.financialresearch.gov/hedge-fund-monitor/) and the [Short-term Funding Monitor](https://www.financialresearch.gov/short-term-funding-monitor/)
   of the US Office of Financial Research, an office of the Treasury: works of the US government [without copyright; credit is requested](https://www.financialresearch.gov/legal-notices/), and every

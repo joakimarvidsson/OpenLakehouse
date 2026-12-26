@@ -454,6 +454,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: large economies by month and the forecasts of the OECD",
+        "implemented",
+        "M9",
+        "economies_medallion: inflation, unemployment, interest rates, growth, trade and confidence of 51 countries by "
+        "month and quarter, forecasts by year, gld_economies.dim_economy, dashboard template (ADR-0159)",
+    ),
+    _c(
+        "domains",
         "Real data: farm goods by country from the USDA",
         "implemented",
         "M9",

@@ -76,6 +76,7 @@ OLH_FHFA_URL=http://synthetic-api:8000/fhfa
 OLH_TIC_URL=http://synthetic-api:8000/tic
 OLH_COMPLAINTS_URL=http://synthetic-api:8000/cfpb
 OLH_FUNDING_URL=http://synthetic-api:8000/ofr
+OLH_ECONOMIES_URL=http://synthetic-api:8000/oecd
 OLH_USASPENDING_URL=http://synthetic-api:8000/usaspending
 OLH_USDA_PSD_URL=http://synthetic-api:8000/usda/psd_alldata_csv.zip
 OLH_HYPERLIQUID_URL=http://synthetic-api:8000/hyperliquid

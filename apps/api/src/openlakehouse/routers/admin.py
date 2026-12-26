@@ -52,6 +52,11 @@ TEMPLATES = [
         "description": "Debt, bets and returns of hedge funds, and the markets they borrow in (funding_medallion).",
     },
     {
+        "name": "economic-outlook",
+        "title": "Large economies and their forecasts",
+        "description": "Inflation, jobs, rates and growth now, and what the OECD expects (economies_medallion).",
+    },
+    {
         "name": "countries",
         "title": "Countries of the world",
         "description": "Population, economy, health and energy of every country since 1960 (countries_medallion).",

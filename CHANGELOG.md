@@ -13,6 +13,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - **Hedge funds and funding markets** (ADR-0158). The new pipeline loads what US hedge funds own, owe, earn and bet on by strategy since 2013, rates and volumes of the repo market by
   day, and what money market funds hold by month, from the US Office of Financial Research, without a key. With a dashboard and a project template. It needs access to
   `data.financialresearch.gov`.
+- **Large economies and their forecasts** (ADR-0159). The new pipeline loads inflation, unemployment, interest rates, growth, trade, share prices and confidence of 51 countries by month and
+  quarter since 2000, and what the OECD expects for the next two years, with a location dimension of countries and groups such as the euro area. Without a key. With a dashboard and a
+  project template. It needs access to `sdmx.oecd.org`.
 
 ## [1.30.0] - 2026-12-26
 
