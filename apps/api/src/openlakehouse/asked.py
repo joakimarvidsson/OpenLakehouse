@@ -1,7 +1,8 @@
 """Whether a query answers what was asked (ADR-0151): the last year and not all of them, and those who sold the most and
 not those who bought the most. Small models get both wrong, and the result looks right. Only what the question says in
 so many words is checked, and the answer is a note for the model: the query may be right after all. Figures that cover a
-whole year in each row, and are added up over the months, are found without the question (ADR-0157)."""
+whole year in each row, and are added up over the months, or are set against a single month, are found without the
+question (ADR-0157)."""
 
 from __future__ import annotations
 
@@ -27,6 +28,7 @@ LESS = re.compile(
 MOST = re.compile(r"\b(most|biggest|largest|strongest|top)\b", re.I)
 # Each row has the figure of a whole year, or of the year so far.
 _ROLLING = re.compile(r"(^|_)(change_\d+y|last_\d+[wmy]|so_far|to_date|ytd)(_|$)", re.I)
+_LAST = re.compile(r"(^|_)last_(\d+[wmy])(_|$)", re.I)
 _NEVER_ADD = re.compile(r"\bnever add\b", re.I)
 _RANGE = (exp.GT, exp.GTE, exp.LT, exp.LTE, exp.Between)
 BELOW_ZERO = re.compile(r"\b(below zero|negative)\b", re.I)
@@ -112,10 +114,37 @@ def _added_up(tree: exp.Expression, tables: dict[str, list[Column]]) -> str:
     return ""
 
 
+def _single(side: Any) -> set[str]:
+    """The columns of one side of a minus that are not added up in it."""
+    found = side.find_all(exp.Column) if isinstance(side, exp.Expression) else ()
+    return {c.name.lower() for c in found if not c.find_ancestor(exp.Sum)}
+
+
+def _set_against(tree: exp.Expression, tables: dict[str, list[Column]]) -> str:
+    """Twelve months minus one month. A small model took the column of the month for the year before."""
+    for minus in tree.find_all(exp.Sub):
+        left, right = _single(minus.this), _single(minus.expression)
+        for columns in tables.values():
+            names = {c["name"].lower() for c in columns}
+            for long in sorted((left ^ right) & names):
+                other = right if long in left else left
+                unit = long.rsplit("_", 1)[-1]
+                m = _LAST.search(long)
+                short = [c for c in sorted(other & names) if c.endswith(f"_{unit}") and not _WITH_PERIOD.search(c)]
+                if not (m and short):
+                    continue
+                text = f"each row of {long} covers {m[2]} and each row of {short[0]} one period: they do not compare"
+                ready = f"change_1y_{unit}"
+                if ready in names:
+                    return f"{text}. {ready} is the change of {long} since a year before: use that"
+                return f"{text}. Compare {long} with {long} of an earlier row"
+    return ""
+
+
 def missed(question: str, sql: str, describe: Describe) -> str:
     """What the query does otherwise than the question says. Empty: nothing that we can tell."""
     words = PERIOD.search(question) or (LESS.search(question) and MOST.search(question))
-    if not words and "sum" not in sql.lower():
+    if not words and "sum" not in sql.lower() and "last_" not in sql.lower():
         return ""
     try:
         tree = sqlglot.parse_one(sql, read="duckdb")
@@ -125,4 +154,6 @@ def missed(question: str, sql: str, describe: Describe) -> str:
     tables = {name: describe(*t) for name, t in list(used.items())[:4]}
     if added := _added_up(tree, tables):  # its condition is the period, too
         return added
+    if compared := _set_against(tree, tables):
+        return compared
     return "; ".join(x for x in (_period(question, tree, tables), _direction(question, tree, tables)) if x)
