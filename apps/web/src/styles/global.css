@@ -1664,6 +1664,15 @@ table.grid tbody tr:hover td {
   font-size: 12px;
   min-height: 22px;
 }
+.sql-results > .stats {
+  flex: none;
+}
+/* The rows of the query stay in view below an open forecast. */
+.series-forecast {
+  flex: none;
+  max-height: 65%;
+  overflow: auto;
+}
 .stat {
   display: inline-flex;
   gap: 6px;

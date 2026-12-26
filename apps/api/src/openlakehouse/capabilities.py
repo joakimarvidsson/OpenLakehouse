@@ -128,6 +128,13 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "sql",
+        "Forecasts of any query",
+        "implemented",
+        "M9",
+        "What comes next in rows with a date and a number, in the SQL editor and the assistant (ADR-0165)",
+    ),
+    _c(
+        "sql",
         "Review of all metrics",
         "implemented",
         "M9",

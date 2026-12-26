@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
-from .. import checked, integrations, metrics
+from .. import checked, integrations, metrics, series_forecast
 from ..config import get_settings
 from ..db import QueryHistory, SavedQuery, get_db, session_scope, utcnow
 from ..lakehouse.catalog import access_for, principal_catalog
@@ -156,6 +156,23 @@ async def execute(body: ExecuteIn, p: Analyst) -> dict[str, Any]:
         "statement_type": res.statement_type,
         "environment": env,
     }
+
+
+class ForecastIn(BaseModel):
+    columns: list[str] = Field(min_length=2, max_length=2000)
+    rows: list[list[Any]] = Field(max_length=series_forecast.MAX_POINTS)
+    periods: int | None = Field(None, ge=1, le=series_forecast.MAX_AHEAD)
+
+
+@router.post("/forecast")
+def forecast_rows(body: ForecastIn, p: Analyst) -> dict[str, Any]:
+    """What comes next in a result that the caller has already (ADR-0165). Nothing is queried or stored."""
+    if any(len(r) != len(body.columns) for r in body.rows):
+        raise HTTPException(422, "Each row needs one value for each column")
+    try:
+        return series_forecast.forecast(body.columns, body.rows, body.periods, utcnow().date())
+    except series_forecast.SeriesError as e:
+        raise HTTPException(422, f"No forecast: {e}") from None
 
 
 @router.post("/{query_id}/cancel")

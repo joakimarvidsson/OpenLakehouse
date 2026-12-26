@@ -23,7 +23,7 @@ from .security import Principal
 Period = Literal["day", "week", "month", "quarter"]
 PAST = {"day": 182, "week": 104, "month": 48, "quarter": 20}  # how many periods it looks back
 AHEAD = {"day": 14, "week": 8, "month": 3, "quarter": 2}
-SEASON = {"day": 7, "month": 12, "quarter": 4}  # periods after which the pattern repeats
+SEASON = {"day": 7, "weekday": 5, "month": 12, "quarter": 4}  # periods after which the pattern repeats
 ENOUGH = 10  # periods, below which there is nothing to test a method on
 HELD = 0.9  # the part of the tested values that the range held
 _BETTER = 0.95  # a less simple method must be this much closer
@@ -104,7 +104,7 @@ def _methods(n: int, period: str) -> dict[str, tuple[int, Method]]:
     }
     s = SEASON.get(period)
     if s and n >= 3 * s:
-        same = {"day": "day of the week", "month": "month of the year", "quarter": "quarter of the year"}[period]
+        same = {"month": "month of the year", "quarter": "quarter of the year"}.get(period, "day of the week")
         out[f"the same {same} before"] = (s, _season(s))
         out[f"the trend and the {same}"] = (2 * s, _season_trend(s))
     return out

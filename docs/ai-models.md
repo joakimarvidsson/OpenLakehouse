@@ -105,6 +105,7 @@ There are 57 cases, on a small fixed lake that lives in memory. Nothing touches 
 | `checked_query` | answer | runs the query that an engineer checked for "active customers", which nothing in the tables explains (ADR-0113) |
 | `metric_goal` | proposal | proposes a goal of at least 200 visits a month, and changes nothing else (ADR-0111) |
 | `forecast_metric` | answer | says how many signups to expect next month, about 50 (ADR-0109) |
+| `forecast_series` | answer | finds a table without a metric, and says what the inflation of Norway will probably be, with a range (ADR-0165) |
 | `review_numbers` | answer | finds that last month's visits, 125, were unusual, and signups were not (ADR-0108) |
 | `metric_alert` | proposal | proposes an alert for when monthly visits fall by more than 20% (ADR-0106) |
 | `unusual_alert` | proposal | proposes an alert for unusual visits when no limit is given (ADR-0107) |
