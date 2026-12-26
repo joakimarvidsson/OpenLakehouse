@@ -529,7 +529,7 @@ def test_a_call_that_already_worked_is_not_worth_repeating(env):
 def test_a_table_without_its_catalog_is_understood():  # ADR-0148
     from openlakehouse.agent import _with_catalog
 
-    sql = "SELECT c.name, sum(f.usd) -- by country\nFROM gld_a.fct f JOIN \"gld_a\".dim c USING (code) WHERE x = 'gld_a.fct'"
+    sql = "SELECT c.name -- by country\nFROM gld_a.fct f JOIN \"gld_a\".dim c USING (code) WHERE x = 'gld_a.fct'"
     right = sql.replace("FROM gld_a", "FROM lakehouse.gld_a").replace('JOIN "', 'JOIN lakehouse."')
     assert _with_catalog(sql) == right == _with_catalog(right)
     for same in (

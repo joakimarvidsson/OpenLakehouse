@@ -24,6 +24,7 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   overview** shows it; make it again from its template. A run takes about two minutes longer; the parameter `filings` turns it off.
 
 ### Fixed
+- The assistant understands tables that a model writes without the catalog, such as `gld_debt.fct_auction`. Small models repeated the query that failed.
 - When two sources fit a question equally well, the assistant proposes the same one in every installation. Before, it depended on the order in which Python found the plugins.
 
 ## [1.26.0] - 2026-12-26
