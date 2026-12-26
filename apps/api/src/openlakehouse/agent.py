@@ -538,8 +538,8 @@ REVIEW_TOOLS = {"review_metrics"}
 # And for what comes next (ADR-0109).
 SAYS_NEWS = re.compile(
     r"\b(news|what('s| is| has| are)? (new|happen\w*|changed|going on)|(anything|something|everything) (new|special|"
-    r"interesting|unusual|changed?)|newest|latest|lately|recent(ly)?|highlights?|briefing|stands? out|unusual\w*|"
-    r"records?|highest|lowest|since (when|\d{4}|the)|catch me up|up to date)\b",
+    r"interesting|unusual|changed?|happen\w*)|highlights?|briefing|stands? out|unusual\w*|catch me up|"
+    r"bring me up to date)\b",
     re.I,
 )
 NEWS_TOOLS = {"whats_new"}
@@ -685,7 +685,8 @@ a goal, say what it is, how much there is so far, and what is expected at the en
 NEWS_HEADER = """
 When asked what is new, what happened or what stands out in the data, call whats_new once, with a topic if the user
 named one. Tell the most unusual ones first, each with its value, its month or day, and what makes it stand out, in the
-words of the summary. Do not say why it happened: the data does not tell. For the rest, query the tables.
+words of the summary. Do not say why it happened: the data does not tell. It only has a few chosen numbers: for a
+ranking, such as which country has the highest, for a comparison or for a forecast, query the tables instead.
 """
 NEXT_HEADER = """\
 When asked what a metric will be, call forecast_metric once. Give the value for the period that was asked about with its

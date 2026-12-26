@@ -991,7 +991,8 @@ TOOLS: dict[str, Tool] = {
             "What is new in the data",
             "The newest values of the numbers that people follow in the loaded data, such as inflation, interest "
             "rates, prices and debt, compared with before and with all of their history. The most unusual come first. "
-            "Start from the summaries. With a topic: only what is about it.",
+            "Start from the summaries. With a topic: only what is about it. A few chosen numbers, not all countries or "
+            "companies: for a ranking, a comparison or a forecast, query the tables.",
             "analyst",
             _obj(
                 {

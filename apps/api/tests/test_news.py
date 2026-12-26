@@ -201,6 +201,9 @@ def test_the_page_and_the_assistant(loaded, client_for):
 
     assert offered("What is new in our data?") and offered("Any news on gold?") and offered("What's happening lately?")
     assert not offered("How many customers are in Sweden?")
+    # A small model took the three countries among the news for all countries.
+    assert not offered("Which country has the highest inflation now, and what does the OECD expect for it next year?")
+    assert not offered("What was the lowest price of wheat since 2020?")
     assert "call whats_new once" in agent._system(ANN, agent.tool_specs(ANN, "What is new?"))
 
 
