@@ -79,10 +79,10 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "sql",
-        "Metrics defined once, for people, the assistant and connected apps",
+        "Metrics defined once, for people, dashboards, the assistant and connected apps",
         "implemented",
         "M9",
-        "One aggregate over one table, asked for by dimension, time step and period (ADR-0096); not in dashboards yet",
+        "One aggregate over one table, asked for by dimension, time step and period (ADR-0096)",
     ),
     _c("explorer", "Data quality results (Pandera contracts + built-in checks)", "implemented", "M2"),
     _c("pipelines", "Pipeline runs, steps, logs, history", "implemented", "M1"),

@@ -10,8 +10,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 ## [Unreleased]
 
 ### Added
-- **Metrics** (ADR-0096): define a number such as revenue once, with its calculation, rows and columns to split by. The new Metrics page shows it
-  over time or split, with the SQL. The assistant and connected apps use the same definition through `list_metrics` and `query_metric`.
+- **Metrics** (ADR-0096): define a number such as revenue once, with its calculation, rows and columns to split by. The new Metrics page shows
+  it over time or split, with the SQL, and puts it on a dashboard, where it follows the definition. The assistant and connected apps use the
+  same definition through `list_metrics` and `query_metric`.
 
 ## [1.9.0] - 2026-12-26
 

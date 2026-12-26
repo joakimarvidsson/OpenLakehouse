@@ -31,7 +31,10 @@ def upgrade() -> None:
         sa.Column("updated_by", sa.String(64), nullable=True),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=True),
     )
+    op.add_column("dashboard_widgets", sa.Column("metric", sa.JSON(), nullable=True))
 
 
 def downgrade() -> None:
+    op.execute("DELETE FROM dashboard_widgets WHERE metric IS NOT NULL")  # they have no SQL of their own
+    op.drop_column("dashboard_widgets", "metric")
     op.drop_table("metric_defs")

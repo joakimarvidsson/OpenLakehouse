@@ -7,14 +7,14 @@ from typing import Annotated, Any
 import duckdb
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pyiceberg.exceptions import ForbiddenError, NoSuchNamespaceError, NoSuchTableError
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import metric_defs as md
 from .. import versions
 from ..config import PROD
-from ..db import MetricDef, get_db, utcnow
+from ..db import Dashboard, DashboardResult, DashboardWidget, MetricDef, get_db, utcnow
 from ..lakehouse.query import SqlRejected
 from ..security import Analyst, Engineer, Principal, Viewer, audit
 from . import catalog as catalog_routes
@@ -24,9 +24,30 @@ router = APIRouter(prefix="/metric-definitions", tags=["metric definitions"])
 DB = Annotated[Session, Depends(get_db)]
 
 
-def _out(row: MetricDef) -> dict[str, Any]:
+def _boards(db: Session) -> dict[str, dict[str, dict[str, str]]]:
+    """The dashboards that show each metric, by metric name and dashboard id."""
+    out: dict[str, dict[str, dict[str, str]]] = {}
+    shown = select(DashboardWidget.metric, Dashboard.id, Dashboard.name).join(Dashboard).order_by(Dashboard.name)
+    for metric, i, name in db.execute(shown.where(DashboardWidget.metric.is_not(None))):
+        out.setdefault(metric["name"], {})[i] = {"id": i, "name": name}
+    return out
+
+
+def _forget_results(db: Session, name: str) -> None:
+    """Dashboards must not show the values of another definition until their cache runs out."""
+    metrics = db.execute(select(DashboardWidget.id, DashboardWidget.metric).where(DashboardWidget.metric.is_not(None)))
+    ids = [i for i, metric in metrics if metric["name"] == name]
+    db.execute(delete(DashboardResult).where(DashboardResult.widget_id.in_(ids)))
+
+
+def _out(db: Session, row: MetricDef) -> dict[str, Any]:
+    return _shown(row, _boards(db))
+
+
+def _shown(row: MetricDef, boards: dict[str, dict[str, dict[str, str]]]) -> dict[str, Any]:
     return {
         **md.content(row),
+        "dashboards": list(boards.get(row.name, {}).values()),
         "created_by": row.created_by,
         "created_at": row.created_at,
         "updated_by": row.updated_by,
@@ -83,7 +104,8 @@ def _keep(db: Session, row: MetricDef, action: str, by: str) -> None:
 
 @router.get("")
 def list_metrics(p: Viewer, db: DB) -> list[dict[str, Any]]:
-    return [_out(r) for r in db.scalars(select(MetricDef).order_by(MetricDef.name))]
+    boards = _boards(db)
+    return [_shown(r, boards) for r in db.scalars(select(MetricDef).order_by(MetricDef.name))]
 
 
 @router.post("", status_code=201)
@@ -94,7 +116,7 @@ def create_metric(body: md.MetricIn, p: Engineer, db: DB) -> dict[str, Any]:
     db.add(row)
     _commit(db, m.name)
     audit("metric.create", "allowed", p.username, m.name, m.expression[:500])
-    return _out(row)
+    return _out(db, row)
 
 
 @router.get("/deleted")
@@ -112,13 +134,14 @@ def update_metric(name: str, body: md.MetricIn, p: Engineer, db: DB) -> dict[str
         raise HTTPException(422, "A metric keeps its name. Create a new one instead")
     m = _checked(body, p)
     if m.model_dump() == md.content(row):
-        return _out(row)
+        return _out(db, row)
     _keep(db, row, "update", p.username)
     _set(row, m)
+    _forget_results(db, row.name)
     row.updated_by, row.updated_at = p.username, utcnow()
     db.commit()
     audit("metric.update", "allowed", p.username, m.name, m.expression[:500])
-    return _out(row)
+    return _out(db, row)
 
 
 @router.delete("/{name}", status_code=204)
@@ -126,6 +149,7 @@ def delete_metric(name: str, p: Engineer, db: DB) -> Response:
     row = _get(db, name)
     _keep(db, row, "delete", p.username)
     db.delete(row)
+    _forget_results(db, row.name)
     db.commit()
     audit("metric.delete", "allowed", p.username, row.name)
     return Response(status_code=204)
@@ -157,9 +181,10 @@ def restore_metric(name: str, version_id: str, p: Engineer, db: DB) -> dict[str,
         _keep(db, row, "restore", p.username)
         row.updated_by, row.updated_at = p.username, utcnow()
     _set(row, m)
+    _forget_results(db, name)
     _commit(db, name)
     audit("metric.restore", "allowed", p.username, name, f"version {version_id}")
-    return _out(row)
+    return _out(db, row)
 
 
 @router.post("/{name}/query")

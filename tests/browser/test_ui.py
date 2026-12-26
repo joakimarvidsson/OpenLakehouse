@@ -133,6 +133,28 @@ def test_define_a_metric_and_see_it_split(page: Page, admin_password):  # ADR-00
     page.get_by_test_id("metric-as-table").click()
     expect(page.get_by_test_id("dashboard-chart")).to_contain_text("SE")
 
+    # Onto a dashboard, from here and from the dashboard's own editor.
+    with _api(admin_password) as api:
+        for d in api.get("/dashboards").json():
+            if d["name"] == "UI metrics":
+                api.delete(f"/dashboards/{d['id']}")
+        assert api.post("/dashboards", json={"name": "UI metrics"}).status_code == 201
+    page.reload()
+    page.get_by_test_id("metric-board").select_option(label="UI metrics")
+    page.get_by_test_id("metric-add").click()
+    page.get_by_role("link", name="Open UI metrics").click()
+    page.get_by_test_id("dashboard-edit").click()
+    page.get_by_test_id("widget-add").click()
+    page.get_by_test_id("widget-source").select_option("metric")
+    page.get_by_test_id("widget-metric").select_option("ui_revenue")
+    page.get_by_test_id("widget-metric-by").select_option("country")
+    page.get_by_test_id("widget-title").fill("By country")
+    page.get_by_test_id("widget-save").click()
+    page.get_by_test_id("dashboard-refresh").click()
+    total = page.locator('[data-widget-title="ui_revenue"]')
+    expect(total.get_by_test_id("dashboard-chart")).to_have_attribute("data-value", "35")
+    expect(page.locator('[data-widget-title="By country"] canvas')).to_be_visible()
+
 
 def test_sql_editor(page: Page, admin_password):
     login(page, ADMIN, admin_password)

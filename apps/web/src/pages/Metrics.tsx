@@ -3,21 +3,16 @@ import { useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 import { errorMessage } from "../api/client";
 import { api } from "../api/endpoints";
-import type { ChartSpec, Metric, MetricGrain, MetricIn, MetricResult } from "../api/types";
+import type { Metric, MetricGrain, MetricIn, MetricQuery, MetricResult } from "../api/types";
 import { WidgetChart } from "../components/Chart";
 import { Deleted, History } from "../components/History";
 import { Icon } from "../components/Icon";
 import { Card, EmptyState, KeyValues, PageHeader, QueryView } from "../components/ui";
 import { hasRole, useUser } from "../lib/auth";
 import { fmtCell } from "../lib/format";
+import { chartOf, GRAINS } from "../lib/metrics";
 
-const GRAINS: MetricGrain[] = ["day", "week", "month", "quarter", "year"];
 const EMPTY: MetricIn = { name: "", description: "", table: "", expression: "", filter: "", time_column: null, dimensions: [], unit: "" };
-
-/** Lines over time, bars for a split without time. */
-export function chartOf(metric: string, grain: string, by: string): ChartSpec {
-  return { type: grain ? "line" : "bar", x: grain || by, y: [metric], series: grain && by ? by : null, aggregation: "none" };
-}
 
 export function MetricForm({ metric, onSaved, onCancel }: { metric?: Metric; onSaved: (m: Metric) => void; onCancel: () => void }) {
   const [m, setM] = useState<MetricIn>(metric ?? EMPTY);
@@ -175,16 +170,75 @@ function Values({ r, grain, by }: { r: MetricResult; grain: string; by: string }
   );
 }
 
+/** A widget with what is on the screen. It follows the definition when that changes. */
+function AddToDashboard({ metric, query }: { metric: string; query: MetricQuery & { by: string[] } }) {
+  const qc = useQueryClient();
+  const [board, setBoard] = useState("");
+  const boards = useQuery({ queryKey: ["dashboards"], queryFn: () => api.dashboards() });
+  const mine = (boards.data ?? []).filter((d) => d.can_edit);
+  const by = query.by[0] ?? "";
+  const add = useMutation({
+    mutationFn: async () => {
+      const now = await api.dashboard(board);
+      const y = Math.max(0, ...now.widgets.map((w) => w.position.y + w.position.h));
+      const chart = chartOf(metric, query.grain ?? "", by);
+      const kpi = chart.type === "kpi";
+      const title = [metric, by && `by ${by}`, query.grain && `per ${query.grain}`].filter(Boolean).join(" ");
+      return api.addWidget(board, { title, metric: { name: metric, ...query }, chart, position: { x: 0, y, w: kpi ? 3 : 6, h: kpi ? 2 : 4 } });
+    },
+    onSuccess: (d) => {
+      qc.setQueryData(["dashboard", d.id], d);
+      void qc.invalidateQueries({ queryKey: ["metrics"] });
+    },
+  });
+  if (mine.length === 0) return null;
+  return (
+    <div className="row-wrap">
+      <label className="field field-inline">
+        <span>Add this to</span>
+        <select
+          value={board}
+          onChange={(e) => {
+            setBoard(e.target.value);
+            add.reset();
+          }}
+          data-testid="metric-board"
+        >
+          <option value="">Choose a dashboard…</option>
+          {mine.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button type="button" className="btn btn-sm" disabled={!board || add.isPending} onClick={() => add.mutate()} data-testid="metric-add">
+        <Icon name="plus" /> Add
+      </button>
+      {add.isSuccess && (
+        <span className="small" role="status">
+          Added. <Link to={`/dashboards/${encodeURIComponent(add.data.id)}`}>Open {add.data.name}</Link>
+        </span>
+      )}
+      {add.isError && (
+        <span className="err small" role="alert">
+          {errorMessage(add.error)}
+        </span>
+      )}
+    </div>
+  );
+}
+
 export function MetricExplorer({ metric }: { metric: Metric }) {
   const [grain, setGrain] = useState<MetricGrain | "">("");
   const [by, setBy] = useState("");
   const [since, setSince] = useState("");
   const [until, setUntil] = useState("");
+  const query = { by: by ? [by] : [], grain: grain || null, since: since || null, until: until || null };
   // The definition is part of the key: a changed metric has other values.
   const q = useQuery({
     queryKey: ["metric-values", metric.name, metric.updated_at, grain, by, since, until],
-    queryFn: () =>
-      api.queryMetric(metric.name, { by: by ? [by] : [], grain: grain || null, since: since || null, until: until || null }),
+    queryFn: () => api.queryMetric(metric.name, query),
   });
   return (
     <Card title="Values">
@@ -238,6 +292,7 @@ export function MetricExplorer({ metric }: { metric: Metric }) {
                   Open in the SQL Editor
                 </Link>
               </details>
+              <AddToDashboard key={JSON.stringify(query)} metric={metric.name} query={query} />
             </>
           )}
         </QueryView>
@@ -303,6 +358,20 @@ function Definition({ metric, onGone }: { metric: Metric; onGone: () => void }) 
                 ],
                 ["Time column", metric.time_column ?? "None"],
                 ["Split by", metric.dimensions.join(", ") || "Nothing"],
+                ...(metric.dashboards.length
+                  ? [
+                      [
+                        "On dashboards",
+                        <span key="d" className="row-wrap" data-testid="metric-dashboards">
+                          {metric.dashboards.map((d) => (
+                            <Link key={d.id} to={`/dashboards/${encodeURIComponent(d.id)}`}>
+                              {d.name}
+                            </Link>
+                          ))}
+                        </span>,
+                      ] as [string, React.ReactNode],
+                    ]
+                  : []),
               ]}
             />
             {remove.isError && (

@@ -18,6 +18,8 @@ open models also make most of their mistakes when they write SQL.
 - A definition is saved only when the engine accepts it against the table as it is now.
 - The assistant is told the names and descriptions, and gets the two tools, only once a metric exists. A workspace without metrics keeps its
   shorter prompt. Three evaluation cases check that it uses a metric that fits, and does not use one that does not.
+- A dashboard widget can show a metric in place of SQL. It keeps the name and what is asked of it, so it follows the definition: a change
+  also drops the cached values. Its period and filters may be dashboard parameters, which are bound like in SQL widgets.
 - **Used by** and the check before a column change list the metrics that read a column.
 
 We did not add a separate semantic layer server (Cube, MetricFlow): both need their own service or project files and duplicate the catalog, for a
@@ -26,5 +28,7 @@ feature that is small on top of the parser we already use.
 ## Consequences
 - One table per metric. For a metric over several tables, build a SQL model that joins them first.
 - Everyone who can sign in sees the definitions, also of tables they cannot read. Only the values need access to the table.
-- Values run on DuckDB in the `prod` environment. Dashboards do not take metrics yet, and metrics are not part of the project files (ADR-0090).
-- **Rollback:** revert the change. The downgrade of migration `b7d9f1a3c5e8` drops the table `metric_defs`; nothing else refers to it.
+- Values run on DuckDB in the `prod` environment.
+- Metrics belong to the workspace, not to a project. Project files (ADR-0087) name the metric of a widget, without its definition.
+- **Rollback:** revert the change. The downgrade of migration `b7d9f1a3c5e8` drops the table `metric_defs` and removes the widgets that
+  show a metric, because they have no SQL of their own.

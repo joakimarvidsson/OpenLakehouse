@@ -18,7 +18,7 @@ teams expect from a lakehouse platform. Last reviewed: 2026-12-14 (before v1.0).
 | Job scheduling and triggers | Built-in scheduler: cron, table-change and file-arrival triggers, retries, backfills; Dagster executor in the full profile | Implemented and tested |
 | Expectations / data quality | Built-in per-run checks, Pandera contracts, SQL model data tests | Implemented and tested |
 | Lineage | Pipeline-recorded table lineage + OpenLineage events; column lineage through SQL models (ADR-0095) | Partially implemented |
-| Metrics (semantic layer) | Metrics defined once over one table, asked for by name on the Metrics page, by the assistant and over MCP (ADR-0096) | Implemented and tested (no joins, not in dashboards) |
+| Metrics (semantic layer) | Metrics defined once over one table, asked for by name on the Metrics page, on dashboards, by the assistant and over MCP (ADR-0096) | Implemented and tested (no joins) |
 | SQL editor | SQL editor: history, saved queries, export, cancel, autocomplete | Implemented and tested (API); UI covered by browser test |
 | SQL warehouses (serverless/distributed) | DuckDB (single node, both profiles); Trino on the same Polaris tables in the full profile, with the same SQL guard (ADR-0018) | Implemented and tested (single-node Trino; no autoscaling) |
 | Spark clusters | Spark 4.1 Connect and `./olh spark-submit` on Polaris tables, read-only and writer catalogs (full profile, ADR-0018) | Implemented and tested (single node; no cluster manager) |

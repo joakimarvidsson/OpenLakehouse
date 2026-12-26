@@ -12,6 +12,7 @@ import type {
   DashboardSummary,
   DashboardWidget,
   ExecuteResult,
+  MetricGrain,
   WidgetIn,
   WidgetResult,
 } from "../api/types";
@@ -22,6 +23,7 @@ import { Card, EmptyState, PageHeader, QueryView, StatusChip } from "../componen
 import { hasRole, useUser } from "../lib/auth";
 import { suggestChart } from "../lib/charts";
 import { fmtDate, fmtRelative } from "../lib/format";
+import { chartOf, GRAINS } from "../lib/metrics";
 
 const CHART_TYPES: { id: ChartType; label: string }[] = [
   { id: "table", label: "Table" },
@@ -102,9 +104,14 @@ function ParamControls({
 
 interface Draft {
   title: string;
-  source: "sql" | "saved";
+  source: "sql" | "saved" | "metric";
   sql: string;
   savedId: string;
+  metric: string;
+  by: string;
+  grain: MetricGrain | "";
+  since: string;
+  until: string;
   engine: "duckdb" | "trino";
   type: ChartType;
   x: string;
@@ -120,6 +127,11 @@ const EMPTY: Draft = {
   source: "sql",
   sql: "",
   savedId: "",
+  metric: "",
+  by: "",
+  grain: "",
+  since: "",
+  until: "",
   engine: "duckdb",
   type: "table",
   x: "",
@@ -139,7 +151,11 @@ export function draftToWidget(d: Draft, nextY: number): WidgetIn {
     title: d.title.trim(),
     sql: d.source === "sql" ? d.sql : null,
     saved_query_id: d.source === "saved" ? d.savedId : null,
-    engine: d.engine,
+    metric:
+      d.source === "metric"
+        ? { name: d.metric, by: d.by ? [d.by] : [], grain: d.grain || null, since: d.since.trim() || null, until: d.until.trim() || null }
+        : null,
+    engine: d.source === "metric" ? "duckdb" : d.engine,
     chart: { type: d.type, x: d.x || null, y, series: d.series || null, aggregation: d.aggregation },
     position: { x: 0, y: nextY, w: d.w, h: d.type === "kpi" ? Math.min(d.h, 2) : d.h },
   };
@@ -151,6 +167,15 @@ function WidgetEditor({ dashboard, onDone }: { dashboard: Dashboard; onDone: () 
   const [preview, setPreview] = useState<ExecuteResult | null>(null);
   const saved = useQuery({ queryKey: ["saved"], queryFn: api.saved });
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((p) => ({ ...p, [k]: v }));
+  const metrics = useQuery({ queryKey: ["metrics"], queryFn: api.metrics });
+  const metric = metrics.data?.find((m) => m.name === d.metric);
+  /** The chart follows what is asked of the metric. It can still be changed below. */
+  const setMetric = (change: Partial<Draft>) =>
+    setD((p) => {
+      const n = { ...p, ...change };
+      const c = chartOf(n.metric, n.grain, n.by);
+      return { ...n, type: c.type, x: c.x ?? "", y: n.metric, series: c.series ?? "", aggregation: "none", title: p.title || n.metric };
+    });
   const sqlText = d.source === "sql" ? d.sql : (saved.data?.find((s) => String(s.id) === d.savedId)?.sql ?? "");
   const nextY = Math.max(0, ...dashboard.widgets.map((w) => w.position.y + w.position.h));
 
@@ -191,17 +216,70 @@ function WidgetEditor({ dashboard, onDone }: { dashboard: Dashboard; onDone: () 
           <select value={d.source} onChange={(e) => set("source", e.target.value as Draft["source"])} data-testid="widget-source">
             <option value="sql">SQL</option>
             <option value="saved">Saved query</option>
+            <option value="metric">Metric</option>
           </select>
         </label>
-        <label className="field">
-          <span>Engine</span>
-          <select value={d.engine} onChange={(e) => set("engine", e.target.value as Draft["engine"])} data-testid="widget-engine">
-            <option value="duckdb">DuckDB</option>
-            <option value="trino">Trino (full profile)</option>
-          </select>
-        </label>
+        {d.source !== "metric" && (
+          <label className="field">
+            <span>Engine</span>
+            <select value={d.engine} onChange={(e) => set("engine", e.target.value as Draft["engine"])} data-testid="widget-engine">
+              <option value="duckdb">DuckDB</option>
+              <option value="trino">Trino (full profile)</option>
+            </select>
+          </label>
+        )}
       </div>
-      {d.source === "sql" ? (
+      {d.source === "metric" && (
+        <div className="row-wrap">
+          <label className="field">
+            <span>Metric</span>
+            <select
+              value={d.metric}
+              onChange={(e) => setMetric({ metric: e.target.value, by: "", grain: "", since: "", until: "" })}
+              required
+              data-testid="widget-metric"
+            >
+              <option value="">Choose…</option>
+              {(metrics.data ?? []).map((m) => (
+                <option key={m.name}>{m.name}</option>
+              ))}
+            </select>
+          </label>
+          {metric && metric.dimensions.length > 0 && (
+            <label className="field">
+              <span>Split by</span>
+              <select value={d.by} onChange={(e) => setMetric({ by: e.target.value })} data-testid="widget-metric-by">
+                <option value="">Nothing</option>
+                {metric.dimensions.map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          {metric?.time_column && (
+            <>
+              <label className="field">
+                <span>Over time</span>
+                <select value={d.grain} onChange={(e) => setMetric({ grain: e.target.value as Draft["grain"] })} data-testid="widget-metric-grain">
+                  <option value="">Total</option>
+                  {GRAINS.map((g) => (
+                    <option key={g} value={g}>
+                      By {g}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {(["since", "until"] as const).map((k) => (
+                <label key={k} className="field" title="A date like 2026-01-31, or a dashboard parameter like $start_date">
+                  <span>{k === "since" ? "From" : "Before"}</span>
+                  <input value={d[k]} onChange={(e) => set(k, e.target.value)} placeholder="date or $parameter" data-testid={`widget-metric-${k}`} />
+                </label>
+              ))}
+            </>
+          )}
+        </div>
+      )}
+      {d.source === "sql" && (
         <label className="field">
           <span>
             SQL <span className="muted small">(one SELECT; dashboard parameters as $name)</span>
@@ -216,7 +294,8 @@ function WidgetEditor({ dashboard, onDone }: { dashboard: Dashboard; onDone: () 
             data-testid="widget-sql"
           />
         </label>
-      ) : (
+      )}
+      {d.source === "saved" && (
         <label className="field">
           <span>Saved query</span>
           <select value={d.savedId} onChange={(e) => set("savedId", e.target.value)} required data-testid="widget-saved-query">
@@ -229,18 +308,20 @@ function WidgetEditor({ dashboard, onDone }: { dashboard: Dashboard; onDone: () 
           </select>
         </label>
       )}
-      <div className="row-wrap">
-        <button type="button" className="btn btn-sm" disabled={!sqlText || run.isPending || usesParams} onClick={() => run.mutate()} data-testid="widget-preview">
-          <Icon name="play" /> {run.isPending ? "Running…" : "Preview columns"}
-        </button>
-        {usesParams && <span className="muted small">Preview is unavailable for SQL with parameters; type the field names.</span>}
-        {run.isError && (
-          <span className="err small" role="alert">
-            {errorMessage(run.error)}
-          </span>
-        )}
-        {preview && <span className="muted small">Columns: {cols.join(", ")}</span>}
-      </div>
+      {d.source !== "metric" && (
+        <div className="row-wrap">
+          <button type="button" className="btn btn-sm" disabled={!sqlText || run.isPending || usesParams} onClick={() => run.mutate()} data-testid="widget-preview">
+            <Icon name="play" /> {run.isPending ? "Running…" : "Preview columns"}
+          </button>
+          {usesParams && <span className="muted small">Preview is unavailable for SQL with parameters; type the field names.</span>}
+          {run.isError && (
+            <span className="err small" role="alert">
+              {errorMessage(run.error)}
+            </span>
+          )}
+          {preview && <span className="muted small">Columns: {cols.join(", ")}</span>}
+        </div>
+      )}
       <div className="row-wrap">
         <label className="field">
           <span>Chart</span>
@@ -307,7 +388,7 @@ function WidgetEditor({ dashboard, onDone }: { dashboard: Dashboard; onDone: () 
         <button type="button" className="btn" onClick={onDone}>
           Cancel
         </button>
-        <button type="submit" className="btn btn-primary" disabled={!d.title.trim() || !sqlText || save.isPending} data-testid="widget-save">
+        <button type="submit" className="btn btn-primary" disabled={!d.title.trim() || !(d.source === "metric" ? d.metric : sqlText) || save.isPending} data-testid="widget-save">
           <Icon name="save" /> {save.isPending ? "Saving…" : "Add widget"}
         </button>
       </div>
@@ -339,7 +420,7 @@ function WidgetCard({
       data-status={result?.status ?? "empty"}
     >
       <header className="dash-widget-head">
-        <h3 title={w.saved_query_name ? `Saved query: ${w.saved_query_name}` : undefined}>{w.title}</h3>
+        <h3 title={w.saved_query_name ? `Saved query: ${w.saved_query_name}` : w.metric ? `Metric: ${w.metric.name}` : undefined}>{w.title}</h3>
         <span className="row-wrap">
           {result && result.status !== "ok" && <StatusChip status={result.status === "rejected" ? "denied" : "failed"} />}
           {w.chart.type !== "table" && w.chart.type !== "kpi" && result?.status === "ok" && (

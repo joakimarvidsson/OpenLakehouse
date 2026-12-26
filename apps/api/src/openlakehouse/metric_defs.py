@@ -8,6 +8,7 @@ question brings in is parsed and written again from the parsed form; no text is 
 from __future__ import annotations
 
 import re
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Literal
@@ -63,6 +64,15 @@ class MetricQuery(BaseModel):
     until: str | None = Field(None, max_length=32, description="Up to this date (not included), YYYY-MM-DD")
     filters: list[MetricFilter] = Field(default_factory=list, max_length=20)
     limit: int = Field(1000, ge=1, le=10_000)
+
+
+class WidgetMetric(MetricQuery):
+    """What a dashboard widget shows of a metric. ``since``, ``until`` and filter values may be a parameter ($name)."""
+
+    name: str = Field(min_length=1, max_length=63)
+    since: str | None = Field(None, max_length=33)
+    until: str | None = Field(None, max_length=33)
+    limit: int = Field(1000, exclude=True)  # the limit of dashboards applies
 
 
 @dataclass(frozen=True)
@@ -153,11 +163,7 @@ def check(m: MetricIn, columns: Columns) -> tuple[MetricIn, str]:
     return out, probe.sql("duckdb")
 
 
-def _literal(v: Value) -> exp.Expr:
-    return exp.convert(v)
-
-
-def _day(text: str, what: str) -> exp.Expr:
+def _date(text: str, what: str) -> exp.Expr:
     try:
         value = date.fromisoformat(text) if len(text) <= 10 else datetime.fromisoformat(text)
     except ValueError:
@@ -165,8 +171,19 @@ def _day(text: str, what: str) -> exp.Expr:
     return exp.Literal.string(value.isoformat())
 
 
-def compile_query(m: MetricIn, q: MetricQuery) -> str:
-    """The SQL for a stored metric: one row per time step and combination of dimensions."""
+def compile_query(m: MetricIn, q: MetricQuery, params: Collection[str] = ()) -> str:
+    """The SQL for a stored metric: one row per time step and combination of dimensions. A value that is ``$`` and one
+    of ``params`` becomes that parameter, to be bound when the query runs."""
+
+    def bound(v: Any) -> exp.Expr | None:
+        return exp.Parameter(this=exp.var(v[1:])) if isinstance(v, str) and v[:1] == "$" and v[1:] in params else None
+
+    def _day(text: str, what: str) -> exp.Expr:
+        return bound(text) or _date(text, what)
+
+    def _literal(v: Value) -> exp.Expr:
+        return bound(v) or exp.convert(v)
+
     dims = {d.lower(): d for d in m.dimensions}
 
     def dimension(name: str) -> str:

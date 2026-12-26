@@ -321,7 +321,7 @@ def check_dashboard_widget(p: Principal, args: dict[str, Any]) -> dict[str, Any]
         raise ValueError(f"no widget {args['widget_id']!r} on this dashboard; its widgets are {known}")
     if old["sql"] is None or old["engine"] != "duckdb":
         raise ValueError(
-            f"widget {old['title']!r} uses a saved query or Trino; the user can change it on the dashboard"
+            f"widget {old['title']!r} uses a saved query, a metric or Trino; the user can change it on the dashboard"
         )
     chart = old["chart"]
     before = {"title": old["title"], "sql": old["sql"], "chart": chart["type"], "x": chart.get("x"), "y": chart["y"]}

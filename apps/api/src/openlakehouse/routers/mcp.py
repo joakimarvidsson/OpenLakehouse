@@ -498,7 +498,7 @@ def _get_dashboard(p: Principal, a: dict[str, Any]) -> Any:
     with session_scope() as db:
         d = dashboard_routes.get_dashboard(str(a["dashboard_id"]), p, db)
     keys = ("id", "name", "project", "description", "parameters", "can_edit")
-    widget_keys = ("id", "title", "sql", "saved_query_name", "engine", "chart", "position")
+    widget_keys = ("id", "title", "sql", "metric", "saved_query_name", "engine", "chart", "position")
     return {
         **{k: d[k] for k in keys},
         "widgets": [

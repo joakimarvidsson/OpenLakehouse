@@ -350,6 +350,8 @@ export interface MetricIn {
 }
 
 export interface Metric extends MetricIn {
+  /** Dashboards that show it. */
+  dashboards: { id: string; name: string }[];
   created_by: string;
   created_at: string;
   updated_by: string | null;
@@ -363,6 +365,11 @@ export interface MetricQuery {
   grain?: MetricGrain | null;
   since?: string | null;
   until?: string | null;
+}
+
+/** What a dashboard widget shows of a metric. */
+export interface WidgetMetric extends MetricQuery {
+  name: string;
 }
 
 export interface MetricResult extends ResultSet {
@@ -739,6 +746,7 @@ export interface DashboardWidget {
   saved_query_id: string | null;
   saved_query_name?: string | null;
   sql: string | null;
+  metric?: WidgetMetric | null;
   engine: "duckdb" | "trino";
   chart: ChartSpec;
   position: WidgetPosition;
@@ -774,6 +782,7 @@ export interface WidgetIn {
   title: string;
   sql?: string | null;
   saved_query_id?: string | null;
+  metric?: WidgetMetric | null;
   engine?: "duckdb" | "trino";
   chart: Partial<ChartSpec> & { type: ChartType };
   position?: WidgetPosition;

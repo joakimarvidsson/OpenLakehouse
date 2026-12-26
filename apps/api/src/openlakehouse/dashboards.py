@@ -31,6 +31,7 @@ import duckdb
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import select
 
+from . import metric_defs
 from .config import get_settings
 from .db import Dashboard, DashboardResult, DashboardWidget, SavedQuery, User, session_scope, utcnow
 from .lakehouse.catalog import Access
@@ -233,6 +234,14 @@ def check_widget_sql(sql: str, engine: str, access: Access, param_names: set[str
 
 
 def widget_sql(w: DashboardWidget, db: Any) -> str:
+    if w.metric:
+        q = metric_defs.WidgetMetric.model_validate(w.metric)
+        try:
+            row = metric_defs.by_name(db, q.name)
+            names = {p["name"] for p in w.dashboard.parameters} if w.dashboard else set()
+            return metric_defs.compile_query(metric_defs.definition(row), q, names)
+        except (LookupError, metric_defs.MetricError) as e:
+            raise SqlRejected(str(e)) from None
     if w.sql:
         return w.sql
     if w.saved_query_id:

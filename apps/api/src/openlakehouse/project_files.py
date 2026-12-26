@@ -6,7 +6,7 @@
     models/<name>.sql                  the SQL of a model
     models/<name>.json                 its schema, description, tests and how it is built (optional)
     dashboards/<name>/dashboard.json   settings and widgets
-    dashboards/<name>/<n>-<title>.sql  the query of a widget
+    dashboards/<name>/<n>-<title>.sql  the query of a widget (one that shows a metric has its name in dashboard.json)
     notebooks/<name>.py                a notebook
 
 The order of keys and widgets is fixed and nothing that changes by itself, such as ids, times and users, is written, so
@@ -89,6 +89,9 @@ def to_files(
         folder = f"dashboards/{_unique(slug(d['name']), used)}"
         widgets = []
         for i, w in enumerate(d["widgets"], 1):
+            if w.get("metric"):
+                widgets.append({k: w[k] for k in (*WIDGET_KEYS, "metric")})
+                continue
             file = f"{i:02d}-{slug(w['title'])}.sql"
             out[f"{folder}/{file}"] = text(w["sql"]) + "\n"
             widgets.append({**{k: w[k] for k in WIDGET_KEYS}, "sql": file})
@@ -156,9 +159,12 @@ def parse(files: dict[str, str]) -> ProjectFiles:
             raise FilesError(f"{path}: widgets must be a list of objects")
         board["widgets"] = []
         for w in widgets:
-            unknown = sorted(set(w) - {*WIDGET_KEYS, "sql"})
+            unknown = sorted(set(w) - {*WIDGET_KEYS, "sql", "metric"})
             if unknown:
                 raise FilesError(f"{path}: unknown widget keys {', '.join(unknown)}")
+            if w.get("metric") is not None and "sql" not in w:
+                board["widgets"].append(w)
+                continue
             query = f"dashboards/{f}/{w.get('sql')}"
             if not isinstance(w.get("sql"), str) or not text(files.get(query, "")):
                 raise FilesError(

@@ -191,3 +191,109 @@ def test_a_metric_shows_up_in_what_uses_a_column(lake):
     (use,) = lake["req"]("GET", url, "viewer").json()["used_by"]
     assert use == {"kind": "metric", "name": "revenue", "columns": ["country", "status", "day", "amount"]}
     assert len(lake["req"]("GET", f"{url}?column=amount", "viewer").json()["used_by"]) == 1
+
+
+# ------------------------------------------------------------------ on dashboards
+
+
+@pytest.fixture
+def board(lake, monkeypatch):
+    """A dashboard with the metric over time, from a day that its reader chooses."""
+    from openlakehouse import dashboards as dash
+    from openlakehouse.routers import mcp
+
+    monkeypatch.setattr(dash, "query_service", mcp.query_service)
+    assert _post(lake, **REVENUE).status_code == 201
+    widget = {
+        "title": "Revenue",
+        "metric": {"name": "revenue", "grain": "month", "since": "$start"},
+        "chart": {"type": "line", "x": "month", "y": ["revenue"]},
+    }
+    body = {
+        "name": "Sales",
+        "parameters": [{"name": "start", "type": "date", "default": "2026-02-01"}],
+        "widgets": [widget],
+    }
+    r = lake["req"]("POST", "/dashboards", "analyst", json=body)
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def _refresh(lake, board, force=False, **params):
+    body = {"force": force, "params": params}
+    r = lake["req"]("POST", f"/dashboards/{board['id']}/refresh", "analyst", json=body)
+    assert r.status_code == 200, r.text
+    (out,) = r.json()["results"].values()
+    return out
+
+
+def test_a_dashboard_follows_the_definition(lake, board):
+    assert [r[1] for r in _refresh(lake, board)["rows"]] == [25.0]
+    assert [r[1] for r in _refresh(lake, board, start="2026-01-01")["rows"]] == [10.0, 25.0]
+    (m,) = lake["req"]("GET", "/metric-definitions", "viewer").json()
+    assert m["dashboards"] == [{"id": board["id"], "name": "Sales"}]
+    uses = lake["req"]("GET", "/catalog/tables/gld_sales/orders/usage?column=status", "viewer").json()["used_by"]
+    assert [(u["kind"], u["name"]) for u in uses] == [("dashboard", "Sales"), ("metric", "revenue")]
+
+    assert _refresh(lake, board)["cached"]
+    changed = {**REVENUE, "filter": ""}
+    assert lake["req"]("PUT", "/metric-definitions/revenue", "engineer", json=changed).status_code == 200
+    after = _refresh(lake, board)  # the cached values of the old definition are gone
+    assert not after["cached"] and [r[1] for r in after["rows"]] == [124.0]
+
+    assert lake["req"]("DELETE", "/metric-definitions/revenue", "engineer").status_code == 204
+    gone = _refresh(lake, board)
+    assert gone["status"] == "rejected" and "There is no metric 'revenue'" in gone["error"]
+
+
+def test_what_a_widget_may_show_of_a_metric(lake, board):
+    url = f"/dashboards/{board['id']}/widgets"
+
+    def add(metric, **more):
+        body = {"title": "w", "metric": metric, **more}
+        return lake["req"]("POST", url, "analyst", json=body)
+
+    for metric, more, why in (
+        ({"name": "nope"}, {}, "There is no metric"),
+        ({"name": "revenue", "by": ["status"]}, {}, "Its dimensions: country"),
+        ({"name": "revenue", "since": "$nope"}, {}, "must be a date"),
+        ({"name": "revenue"}, {"sql": "SELECT 1"}, "exactly one of"),
+        ({"name": "revenue"}, {"engine": "trino"}, "DuckDB"),
+    ):
+        r = add(metric, **more)
+        assert r.status_code == 422 and why in r.json()["detail"], r.text
+
+    # The parameter is in use, and a widget can go from a metric to SQL and back.
+    r = lake["req"]("PATCH", f"/dashboards/{board['id']}", "analyst", json={"parameters": []})
+    assert r.status_code == 422
+    (w,) = board["widgets"]
+    for source, other in (({"sql": "SELECT 1 AS month, 2 AS revenue"}, "metric"), ({"metric": w["metric"]}, "sql")):
+        r = lake["req"]("PATCH", f"{url}/{w['id']}", "analyst", json=source)
+        assert r.status_code == 200, r.text
+        assert r.json()["widgets"][0][other] is None
+    versions = lake["req"]("GET", f"/dashboards/{board['id']}/versions", "analyst").json()
+    r = lake["req"]("POST", f"/dashboards/{board['id']}/versions/{versions[0]['id']}/restore", "analyst")
+    assert r.json()["widgets"][0]["sql"].startswith("SELECT 1") and r.json()["widgets"][0]["metric"] is None
+
+
+def test_a_metric_widget_in_the_project_files(lake):
+    import json
+
+    assert _post(lake, **REVENUE).status_code == 201
+    assert lake["req"]("POST", "/projects", "engineer", json={"name": "shop"}).status_code == 201
+    widgets = [{"title": "Revenue", "metric": {"name": "revenue"}, "chart": {"type": "kpi", "y": ["revenue"]}}]
+    body = {"name": "Sales", "project": "shop", "widgets": widgets}
+    assert lake["req"]("POST", "/dashboards", "engineer", json=body).status_code == 201
+    files = lake["req"]("GET", "/projects/shop/files", "engineer").json()["files"]
+    (path,) = [f for f in files if f.startswith("dashboards/")]  # no .sql file
+    assert json.loads(files[path])["widgets"][0]["metric"]["name"] == "revenue"
+
+    def put(files):
+        r = lake["req"]("POST", "/projects/shop/files", "engineer", json={"files": files, "dry_run": False})
+        return r.status_code, r.json()
+
+    assert put(files)[1]["applied"] is False  # nothing changed
+    split = files[path].replace('"by": []', '"by": ["country"]')
+    assert put({**files, path: split})[1]["changes"][0]["changes"] == ["widget 'Revenue' changed"]
+    status, out = put({**files, path: split.replace('"name": "revenue"', '"name": "nope"')})
+    assert status == 422 and "There is no metric" in out["detail"]

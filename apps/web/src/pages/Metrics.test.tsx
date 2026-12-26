@@ -6,7 +6,8 @@ import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Metric } from "../api/types";
 import { UseList } from "../components/TableUses";
-import { chartOf, MetricExplorer, MetricForm } from "./Metrics";
+import { chartOf } from "../lib/metrics";
+import { MetricExplorer, MetricForm } from "./Metrics";
 
 // There is no canvas in these tests. The browser tests look at a drawn chart.
 vi.mock("echarts/core", async (original) => ({
@@ -34,6 +35,7 @@ const METRIC: Metric = {
   time_column: "day",
   dimensions: ["country"],
   unit: "EUR",
+  dashboards: [],
   created_by: "eng",
   created_at: "2026-12-26T00:00:00Z",
   updated_by: null,
@@ -125,7 +127,30 @@ describe("MetricExplorer", () => {
     await user.click(await screen.findByTestId("metric-as-table"));
     expect(screen.getByTestId("dashboard-chart")).toHaveTextContent("SE");
     expect(screen.getByTestId("metric-sql")).toHaveTextContent("SELECT 2");
-    expect(calls.at(-1)).toMatchObject({ url: "/api/metric-definitions/revenue/query", body: { by: ["country"], grain: null } });
+    expect(calls.filter((c) => c.url.includes("/query")).at(-1)).toMatchObject({ url: "/api/metric-definitions/revenue/query", body: { by: ["country"], grain: null } });
+  });
+
+  it("puts what is shown on a dashboard", async () => {
+    const board = { id: "d1", name: "Sales", can_edit: true, widgets: [{ position: { x: 0, y: 2, w: 6, h: 4 } }] };
+    const calls = stub((url) =>
+      url.endsWith("/query")
+        ? json({ metric: "revenue", unit: "EUR", sql: "SELECT 1", columns: [{ name: "revenue", type: "DOUBLE" }], rows: [[35]], row_count: 1 })
+        : url.endsWith("/dashboards")
+          ? json([board, { ...board, id: "d2", name: "Not mine", can_edit: false }])
+          : json(board),
+    );
+    wrap(<MetricExplorer metric={METRIC} />);
+    const user = userEvent.setup();
+    const select = await screen.findByTestId("metric-board");
+    expect(select).not.toHaveTextContent("Not mine");
+    await user.selectOptions(select, "Sales");
+    await user.click(screen.getByTestId("metric-add"));
+    expect(await screen.findByRole("link", { name: "Open Sales" })).toHaveAttribute("href", "/dashboards/d1");
+    expect(calls.find((c) => c.url.endsWith("/widgets"))!.body).toMatchObject({
+      metric: { name: "revenue", by: [], grain: null },
+      chart: { type: "kpi", y: ["revenue"] },
+      position: { y: 6 },
+    });
   });
 
   it("asks for time only when the metric has a time column", () => {

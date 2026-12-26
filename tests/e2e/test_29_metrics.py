@@ -54,8 +54,18 @@ def test_define_ask_change_and_go_back(users, metric):
     used = users["viewer"].ok("GET", f"/catalog/tables/{ns}/{table}/usage?column=status")["used_by"]
     assert [u["name"] for u in used] == [metric["name"]]
 
+    widget = {"title": "Revenue", "metric": {"name": metric["name"]}, "chart": {"type": "kpi", "y": [metric["name"]]}}
+    board = ana.ok("POST", "/dashboards", json={"name": f"Metrics {metric['name']}", "widgets": [widget]})
+
+    def shown():
+        (out,) = ana.ok("POST", f"/dashboards/{board['id']}/refresh", json={"force": False})["results"].values()
+        return out["rows"]
+
+    assert shown() == [[35.0]]
+
     eng.ok("PUT", url, json={**metric, "filter": ""})
-    assert rows() == [[134.0]]
+    assert rows() == [[134.0]] and shown() == [[134.0]]
     (before,) = eng.ok("GET", f"{url}/versions")
     eng.ok("POST", f"{url}/versions/{before['id']}/restore")
-    assert rows() == [[35.0]]
+    assert rows() == [[35.0]] and shown() == [[35.0]]
+    ana.ok("DELETE", f"/dashboards/{board['id']}")

@@ -541,6 +541,7 @@ class DashboardWidget(Base):
     title: Mapped[str] = mapped_column(String(128))
     saved_query_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     sql: Mapped[str | None] = mapped_column(Text, nullable=True)
+    metric: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True), nullable=True)  # ADR-0096
     engine: Mapped[str] = mapped_column(String(16), default="duckdb")
     chart: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     position: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)

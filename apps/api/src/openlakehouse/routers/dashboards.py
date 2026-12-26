@@ -13,17 +13,19 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, selectinload
 
 from .. import dashboards as dash
-from .. import versions
+from .. import metric_defs, versions
 from ..dashboards import ChartSpec, DashboardError, ParamDef, Position
 from ..db import Dashboard, DashboardResult, DashboardWidget, SavedQuery, get_db, utcnow
 from ..lakehouse.catalog import access_for
 from ..lakehouse.query import SqlRejected
+from ..metric_defs import WidgetMetric
 from ..pipelines.cron import Cron, CronError, validate_timezone
 from ..security import Analyst, Principal, Viewer, audit
 
 router = APIRouter(tags=["dashboards"])
 DB = Annotated[Session, Depends(get_db)]
 
+SOURCES = ("sql", "saved_query_id", "metric")
 NAME = r"^[^\x00-\x1f]{1,128}$"
 
 
@@ -31,6 +33,7 @@ class WidgetIn(BaseModel):
     title: str = Field(min_length=1, max_length=128, pattern=NAME)
     saved_query_id: str | None = Field(None, max_length=32)
     sql: str | None = Field(None, min_length=1, max_length=100_000)
+    metric: WidgetMetric | None = None
     engine: Literal["duckdb", "trino"] = "duckdb"
     chart: ChartSpec = Field(default_factory=ChartSpec)
     position: Position = Field(default_factory=Position)
@@ -40,6 +43,7 @@ class WidgetPatch(BaseModel):
     title: str | None = Field(None, min_length=1, max_length=128, pattern=NAME)
     saved_query_id: str | None = Field(None, max_length=32)
     sql: str | None = Field(None, min_length=1, max_length=100_000)
+    metric: WidgetMetric | None = None
     engine: Literal["duckdb", "trino"] | None = None
     chart: ChartSpec | None = None
     position: Position | None = None
@@ -118,6 +122,7 @@ def _widget_out(w: DashboardWidget, saved: dict[str, str]) -> dict[str, Any]:
         "saved_query_id": w.saved_query_id,
         "saved_query_name": saved.get(w.saved_query_id or ""),
         "sql": w.sql,
+        "metric": w.metric,
         "engine": w.engine,
         "chart": w.chart,
         "position": w.position,
@@ -165,9 +170,17 @@ def _param_defs(d: Dashboard) -> list[ParamDef]:
 
 
 def _check_widget(db: Session, body: WidgetIn, p: Principal, param_names: set[str]) -> None:
-    if bool(body.sql) == bool(body.saved_query_id):
-        raise HTTPException(422, "A widget needs exactly one of sql or saved_query_id")
+    if sum(map(bool, (body.sql, body.saved_query_id, body.metric))) != 1:
+        raise HTTPException(422, "A widget needs exactly one of sql, saved_query_id or metric")
     sql = body.sql
+    if body.metric:
+        if body.engine != "duckdb":
+            raise HTTPException(422, "Metrics run on DuckDB")
+        try:
+            row = metric_defs.by_name(db, body.metric.name)
+            sql = metric_defs.compile_query(metric_defs.definition(row), body.metric, param_names)
+        except (LookupError, metric_defs.MetricError) as e:
+            raise HTTPException(422, str(e)) from None
     if body.saved_query_id:
         sq = db.get(SavedQuery, body.saved_query_id)
         if sq is None:
@@ -191,11 +204,16 @@ def _cron(expr: str | None, tz: str) -> datetime | None:
         raise HTTPException(422, f"refresh_cron: {e}") from None
 
 
+def _metric(body: WidgetIn) -> dict[str, Any] | None:
+    return body.metric.model_dump(mode="json") if body.metric else None
+
+
 def _add_widget(d: Dashboard, body: WidgetIn, index: int) -> DashboardWidget:
     w = DashboardWidget(
         title=body.title,
         saved_query_id=body.saved_query_id,
         sql=body.sql,
+        metric=_metric(body),
         engine=body.engine,
         chart=body.chart.model_dump(),
         position=body.position.model_dump(),
@@ -343,7 +361,7 @@ def set_content(db: Session, d: Dashboard, c: dict[str, Any], p: Principal) -> N
     """Check ``c`` (as ``versions.dashboard_content`` makes it) and make it the content of ``d``, without committing."""
     names = {x.name for x in dash.parse_params([ParamDef.model_validate(x) for x in c["parameters"]])}
     for w in c["widgets"]:  # a saved query can be gone by now, for example
-        _check_widget(db, WidgetIn.model_validate({k: w[k] for k in WidgetIn.model_fields}), p, names)
+        _check_widget(db, WidgetIn.model_validate({k: w.get(k) for k in WidgetIn.model_fields}), p, names)
     next_refresh = _cron(c["refresh_cron"], c["refresh_timezone"])
     old = {w.id: w for w in d.widgets}
     for k in versions.DASHBOARD_FIELDS:
@@ -352,9 +370,10 @@ def set_content(db: Session, d: Dashboard, c: dict[str, Any], p: Principal) -> N
     rows = []
     for want in c["widgets"]:
         row = old.get(want["id"]) or DashboardWidget()
-        if any(getattr(row, k) != want[k] for k in versions.WIDGET_FIELDS):
-            for k in versions.WIDGET_FIELDS:
-                setattr(row, k, want[k])
+        fields = (*versions.WIDGET_FIELDS, "metric")
+        if any(getattr(row, k) != want.get(k) for k in fields):
+            for k in fields:
+                setattr(row, k, want.get(k))
             row.updated_at = utcnow()
             if want["id"] in old:  # cached results of the other version
                 db.execute(delete(DashboardResult).where(DashboardResult.widget_id == row.id))
@@ -434,10 +453,11 @@ def update_widget(dashboard_id: str, widget_id: str, body: WidgetPatch, p: Analy
     if body.expected_updated_at is not None and body.expected_updated_at != w.updated_at.isoformat():
         raise HTTPException(409, f"Widget {w.title!r} was changed since this edit was drafted; ask for a new draft")
     changes = body.model_dump(exclude_unset=True, exclude={"expected_updated_at"})
+    # A new source replaces the one it had.
+    kept = {k: getattr(w, k) for k in SOURCES} if not any(changes.get(k) for k in SOURCES) else dict.fromkeys(SOURCES)
     merged = WidgetIn(
         title=changes.get("title") or w.title,
-        sql=changes["sql"] if "sql" in changes else w.sql,
-        saved_query_id=changes["saved_query_id"] if "saved_query_id" in changes else w.saved_query_id,
+        **{**kept, **{k: changes[k] for k in SOURCES if k in changes}},
         engine=changes.get("engine") or w.engine,
         chart=body.chart if body.chart is not None else ChartSpec.model_validate(w.chart),
         position=body.position if body.position is not None else Position.model_validate(w.position),
@@ -445,6 +465,7 @@ def update_widget(dashboard_id: str, widget_id: str, body: WidgetPatch, p: Analy
     _check_widget(db, merged, p, {x.name for x in _param_defs(d)})
     before = versions.dashboard_content(d)
     w.title, w.sql, w.saved_query_id, w.engine = merged.title, merged.sql, merged.saved_query_id, merged.engine
+    w.metric = _metric(merged)
     w.chart, w.position = merged.chart.model_dump(), merged.position.model_dump()
     w.updated_at = utcnow()
     _changed(db, d, before, p)
