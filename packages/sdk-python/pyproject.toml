@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-sdk"
-version = "1.19.0"
+version = "1.20.0"
 description = "Python client for the OpenLakehouse control-plane API"
 license = "Apache-2.0"
 requires-python = ">=3.10"

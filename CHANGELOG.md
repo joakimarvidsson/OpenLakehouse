@@ -9,6 +9,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.20.0] - 2026-12-26
+
 ### Added
 - **Farm goods** (ADR-0122). The new pipeline **Farm goods: Bronze → Silver → Gold** loads what each country grows, uses, trades and stores of about 60 goods, from the
   US Department of Agriculture. Gold has `gld_agriculture.dim_country` (ISO code, region), `gld_agriculture.dim_product` and
