@@ -144,6 +144,7 @@ Step 52 (ADR-0090): connected coding agents read a project as files (`get_projec
 Step 53 (ADR-0091): the assistant drafts notebooks (`notebook_draft.py`, `propose_notebook`, eval case `draft_notebook`). `test_agent_notebooks.py`.
 Next (ROADMAP M9): see the list there.
 
+Release 1.8.0 published 2026-12-26 (tag `v1.8.0`, release run 51869150403).
 Release 1.7.0 published 2026-12-25 (tag `v1.7.0`, release run 51852646896).
 Release 1.2.0 published 2026-12-22 (tag `v1.2.0`, release run 51064567906).
 Release 1.1.0 published 2026-12-18 (tag `v1.1.0`, release run 50332761489). 1.0.0 and 1.0.1 were never published; 1.0.1's arm64 web image failed the scan on Alpine
