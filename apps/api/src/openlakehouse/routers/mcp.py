@@ -39,6 +39,7 @@ from .. import (
     ai_columns,
     checked,
     load_files,
+    loadable,
     metric_changes,
     metric_defs,
     metric_forecast,
@@ -159,11 +160,21 @@ def _describe_table(p: Principal, a: dict[str, Any]) -> Any:
     return catalog_routes.get_table(a["namespace"], a["table"], reader(p), PROD)
 
 
+def not_loaded(query: str) -> dict[str, Any]:
+    """Pipelines that would load what a search is about, when nobody has run them yet (ADR-0124)."""
+    try:
+        found = loadable.fitting(query)
+    except Exception:  # a hint is not worth a failed search
+        log.warning("could not look for data that is not loaded", exc_info=True)
+        return {}
+    return {"not_loaded_yet": found} if found else {}
+
+
 def _search(p: Principal, a: dict[str, Any]) -> Any:
     q = str(a["query"]).strip()
     if not 1 <= len(q) <= 100:
         raise ValueError("query must be 1-100 characters")
-    return {"hits": catalog_routes.search(reader(p), PROD, q)}
+    return {"hits": catalog_routes.search(reader(p), PROD, q)} | not_loaded(q)
 
 
 def _table_quality(p: Principal, a: dict[str, Any]) -> Any:
@@ -376,7 +387,8 @@ def _search_rows(p: Principal, a: dict[str, Any]) -> Any:
 
 def _find_tables(p: Principal, a: dict[str, Any]) -> Any:
     """Tables ranked by meaning (ADR-0049); fails with a tool error when no embedding model is configured."""
-    return {"tables": catalog_routes.semantic_search(reader(p), PROD, str(a["query"]), int(a.get("limit", 10)))}
+    q = str(a["query"])
+    return {"tables": catalog_routes.semantic_search(reader(p), PROD, q, int(a.get("limit", 10)))} | not_loaded(q)
 
 
 def _profile_table(p: Principal, a: dict[str, Any]) -> Any:
@@ -1174,7 +1186,8 @@ TOOLS: dict[str, Tool] = {
             "find_tables",
             "Find tables by meaning",
             "Semantic search: tables whose name, description and column descriptions best match a question in "
-            "plain language (for example 'daily revenue per customer'). Use it when you do not know the table name.",
+            "plain language (for example 'daily revenue per customer'). Use it when you do not know the table name. "
+            "not_loaded_yet names pipelines that would load such data, but have not run.",
             "viewer",
             _obj(
                 {

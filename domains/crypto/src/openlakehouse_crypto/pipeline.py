@@ -347,6 +347,19 @@ pipeline = Pipeline(
     description="Loads daily prices and hourly funding rates of the most traded perpetual futures on Hyperliquid, and "
     "builds a coin dimension and a daily fact table in Gold. It only reads public data: no key, no wallet, no orders.",
     domain="crypto",
+    topics=(
+        "crypto",
+        "cryptocurrency",
+        "bitcoin",
+        "btc",
+        "ethereum",
+        "eth",
+        "solana",
+        "coin",
+        "funding rate",
+        "perpetual",
+        "hyperliquid",
+    ),
     params=[
         Param("coins", "string", "", "Names of coins, with commas: BTC,ETH. Empty: the most traded"),
         Param("top", "integer", 10, "How many of the most traded coins, when none are named"),

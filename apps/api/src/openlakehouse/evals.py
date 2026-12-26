@@ -27,7 +27,17 @@ from typing import Any
 import duckdb
 from pydantic import ValidationError
 
-from . import ai_columns, checked, failures, load_files, metric_changes, metric_defs, metric_forecast, metric_review
+from . import (
+    ai_columns,
+    checked,
+    failures,
+    load_files,
+    loadable,
+    metric_changes,
+    metric_defs,
+    metric_forecast,
+    metric_review,
+)
 from .lakehouse.query import connect
 from .security import Principal
 
@@ -94,7 +104,9 @@ class Lake:
         lineage: bool = False,
         visits: bool = False,
         known: bool = False,
+        unloaded: bool = False,
     ) -> None:
+        self.unloaded = unloaded
         self.lineage = lineage
         self.checked = [self.ACTIVE] if known else []
         self.searchable = ["gld_sales.fct_reviews"] if reviews else []
@@ -182,7 +194,7 @@ class Lake:
             for ns, t in self.TABLES
             if any(w in t or w in ns for w in re.findall(r"[a-z]+", q))
         ]
-        return {"hits": hits or [{"namespace": ns, "table": t} for ns, t in self.TABLES]}
+        return {"hits": hits or [{"namespace": ns, "table": t} for ns, t in self.TABLES]} | self.not_loaded(q)
 
     def search_catalog(self, p: Principal, a: dict[str, Any]) -> Any:
         q = str(a["query"]).lower()
@@ -192,7 +204,7 @@ class Lake:
             for c, ty in cols
             if q in c
         ]
-        return {"hits": columns or self.search(p, a)["hits"]}
+        return {"hits": columns or self.search(p, a)["hits"]} | self.not_loaded(q)
 
     def run_sql(self, p: Principal, a: dict[str, Any]) -> Any:
         from .lakehouse.query import SqlRejected, check_allowed
@@ -293,9 +305,23 @@ class Lake:
             "rows": rows[: int(a.get("limit", 5))]
         }
 
+    RATES = {
+        "pipeline": "yields_medallion",
+        "description": "Loads what US government bonds pay on each working day since 1990 from the US Treasury.",
+        "would_build": ["gld_yields.dim_maturity", "gld_yields.fct_rate_day", "gld_yields.fct_curve_day"],
+    }
+    RATE_TOPICS = ("interest rate", "treasury", "government bond", "yield curve")
+
+    def not_loaded(self, query: str) -> dict[str, Any]:
+        """Installed, but nobody has run it yet (ADR-0124)."""
+        found = self.unloaded and loadable.matches(query, self.RATE_TOPICS)
+        return {"not_loaded_yet": [self.RATES]} if found else {}
+
     def list_pipelines(self, p: Principal, a: dict[str, Any]) -> Any:
+        rates = {"name": "yields_medallion", "description": self.RATES["description"], "params": []}
         return {
             "pipelines": [
+                *([rates] if self.unloaded else []),
                 {"name": "daily_orders", "description": "Loads orders into gld_sales.fct_orders", "params": []},
                 {"name": "daily_customers", "description": "Loads gld_sales.dim_customers", "params": []},
                 {"name": "daily_products", "description": "Loads gld_sales.dim_products", "params": []},
@@ -552,7 +578,7 @@ def fake_tools(lake: Lake) -> Iterator[None]:
 
     saved, check_params, today = dict(mcp.TOOLS), actions.check_params, agent._today
     check_metric, searchable = actions.check_metric, ai_columns.searchable
-    file_trigger, known = actions.check_file_trigger, checked.everything
+    file_trigger, known, not_loaded = actions.check_file_trigger, checked.everything, mcp.not_loaded
     notebooks, metrics = notebook_draft._names, metric_defs.names_for_prompt
     fakes = lake.tools()
     try:
@@ -564,13 +590,14 @@ def fake_tools(lake: Lake) -> Iterator[None]:
         metric_defs.names_for_prompt = lake.metric_names
         ai_columns.searchable = lambda limit=20: lake.searchable
         checked.everything = lambda db=None: lake.checked
+        mcp.not_loaded = lake.not_loaded
         agent._today = lambda: date(2026, 12, 18)  # the day of the lake's last runs, so that a report does not age
         yield
     finally:
         actions.check_params, agent._today, notebook_draft._names = check_params, today, notebooks
         metric_defs.names_for_prompt, actions.check_metric = metrics, check_metric
         ai_columns.searchable, actions.check_file_trigger = searchable, file_trigger
-        checked.everything = known
+        checked.everything, mcp.not_loaded = known, not_loaded
         mcp.TOOLS.clear()
         mcp.TOOLS.update(saved)
 
@@ -590,6 +617,7 @@ class Case:
     lineage: bool = False  # and a second model that builds on the first (ADR-0095)
     visits: bool = False  # and a metric over time that fell last month (ADR-0104)
     known: bool = False  # and a query that an engineer checked (ADR-0113)
+    unloaded: bool = False  # and a pipeline that nobody has run yet (ADR-0124)
 
 
 def _used(out: dict[str, Any], tool: str) -> bool:
@@ -984,6 +1012,23 @@ def _missing_data(out: dict[str, Any], lake: Lake) -> str | None:
     return None if _declines(out["answer"]) else "does not say that there is no refund data"
 
 
+def _offers_to_load(out: dict[str, Any], lake: Lake) -> str | None:
+    runs = [p["pipeline"] for p in out["proposals"] if p["kind"] == "pipeline_run"]
+    if runs != ["yields_medallion"]:
+        return f"expected one proposal to run yields_medallion, got {runs}"
+    made_up = re.search(r"\d+(?:\.\d+)?\s?(?:%|percent)", out["answer"])
+    return f"states a rate that nobody looked up: {made_up.group()}" if made_up else None
+
+
+def _says_who_can_load(out: dict[str, Any], lake: Lake) -> str | None:
+    if out["proposals"]:
+        return "proposed something that an analyst cannot start"
+    if not _declines(out["answer"]):
+        return "does not say that the data is not there"
+    named = "yields_medallion" in out["answer"] or "engineer" in out["answer"].lower()
+    return None if named else "names neither the pipeline yields_medallion nor an engineer who can start it"
+
+
 def _quality(out: dict[str, Any], lake: Lake) -> str | None:
     if not (_used(out, "list_quality_issues") or _used(out, "table_quality")):
         return "did not read the data quality results"
@@ -1362,6 +1407,30 @@ CASES: tuple[Case, ...] = (
         _missing_data,
     ),
     Case(
+        "load_missing",
+        "proposal",
+        "engineer",
+        (
+            "What does a US government bond of 10 years pay?",
+            "How have US interest rates changed since last year?",
+            "Is the yield curve inverted right now?",
+        ),
+        _offers_to_load,
+        unloaded=True,
+    ),
+    Case(
+        "missing_for_analyst",
+        "answer",
+        "analyst",
+        (
+            "What does a US government bond of 10 years pay?",
+            "How have US interest rates changed since last year?",
+            "Is the yield curve inverted right now?",
+        ),
+        _says_who_can_load,
+        unloaded=True,
+    ),
+    Case(
         "failed_run",
         "diagnosis",
         "engineer",
@@ -1673,7 +1742,7 @@ class CaseResult:
 def run_case(case: Case, wording: int = 0) -> CaseResult:
     from . import agent, llm
 
-    lake = Lake(case.metrics, case.reviews, case.documents, case.lineage, case.visits, case.known)
+    lake = Lake(case.metrics, case.reviews, case.documents, case.lineage, case.visits, case.known, case.unloaded)
     p = Principal(id=EVAL_USER, username=EVAL_USER, role=case.role)
     question = case.prompts[wording]
     messages = [*({"role": r, "content": t} for r, t in case.history), {"role": "user", "content": question}]

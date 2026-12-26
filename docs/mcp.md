@@ -99,7 +99,7 @@ async with httpx.AsyncClient(headers={"Authorization": "Bearer olh_…"}, verify
 | `list_pipelines` | viewer | Pipelines, steps, parameters, last run |
 | `list_runs` | viewer | Recent pipeline runs |
 | `list_failing_pipelines` | viewer | Pipelines whose latest finished run failed, with error and explanation (ADR-0072) |
-| `find_tables` | viewer | Tables ranked by meaning (needs the local embedding model) |
+| `find_tables` | viewer | Tables ranked by meaning (needs the local embedding model). `not_loaded_yet` names pipelines that would load such data, but have not run; `search_catalog` does the same |
 | `get_run` | viewer | One run: steps, error and its last log lines |
 | `list_dashboards` | viewer | Dashboards with id, name, project, and whether you may change them (ADR-0062) |
 | `get_dashboard` | viewer | One dashboard: each widget's title, SQL and chart settings, no results (ADR-0062) |

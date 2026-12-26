@@ -280,6 +280,18 @@ pipeline = Pipeline(
     description="Loads what US government bonds pay on each working day since 1990 from the US Treasury, and builds a "
     "dimension of maturities, the daily rates, and the yield curve with expected inflation in Gold.",
     domain="yields",
+    topics=(
+        "interest rate",
+        "treasury",
+        "treasury yield",
+        "bond yield",
+        "government bond",
+        "yield curve",
+        "inverted curve",
+        "expected inflation",
+        "breakeven inflation",
+        "t bill",
+    ),
     params=[
         Param(
             "from_year",
