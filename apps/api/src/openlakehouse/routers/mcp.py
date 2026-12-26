@@ -47,6 +47,7 @@ from .. import (
     metric_goals,
     metric_review,
     oauth,
+    series_forecast,
 )
 from ..config import PROD, get_settings
 from ..db import MetricDef, QueryHistory, RunLog, session_scope
@@ -374,6 +375,19 @@ def forecast_question(a: dict[str, Any]) -> metric_forecast.ForecastQuery:
 
 def _forecast_metric(p: Principal, a: dict[str, Any]) -> Any:
     out = forecast_metric(p, a["metric"], forecast_question(a))
+    return out | {"history": out["history"][-5:]}  # the summary says from how many
+
+
+def forecast_series(p: Principal, a: dict[str, Any], today: date | None = None) -> dict[str, Any]:
+    out = _run_sql(p, {"sql": a["sql"], "limit": series_forecast.MAX_POINTS})
+    if out["truncated"]:
+        raise ValueError(f"the query gives more than {series_forecast.MAX_POINTS} rows. Select one series")
+    names = [c["name"] for c in out["columns"]]
+    return series_forecast.forecast(names, out["rows"], a.get("periods"), today or datetime.now(UTC).date())
+
+
+def _forecast_series(p: Principal, a: dict[str, Any]) -> Any:
+    out = forecast_series(p, a)
     return out | {"history": out["history"][-5:]}  # the summary says from how many
 
 
@@ -1072,6 +1086,32 @@ TOOLS: dict[str, Tool] = {
                 ["metric", "period"],
             ),
             _forecast_metric,
+        ),
+        Tool(
+            "forecast_series",
+            "Forecast a series",
+            "What the values of a query will probably be next, from their own past, with a range and how far off such "
+            "forecasts were. For any table with dates. The query gives two columns, the date first and the value "
+            "second, one row for each date, all of the past. Start from the summary.",
+            "analyst",
+            _obj(
+                {
+                    "sql": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 20000,
+                        "description": "SELECT date, value FROM lakehouse.<namespace>.<table> WHERE one series",
+                    },
+                    "periods": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": series_forecast.MAX_AHEAD,
+                        "description": "How many values after the newest one, such as 6 for six months",
+                    },
+                },
+                ["sql"],
+            ),
+            _forecast_series,
         ),
         Tool(
             "find_checked_queries",

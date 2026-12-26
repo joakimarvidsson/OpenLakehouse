@@ -535,6 +535,18 @@ export interface MetricForecastResult {
   late: boolean;
 }
 
+/** What comes next in the rows of a query (ADR-0165). */
+export interface SeriesForecastResult {
+  date: string;
+  value: string;
+  period: string;
+  history: [string, number][];
+  forecast: { date: string; when: string; value: number; low: number; high: number }[];
+  method: string;
+  off_by_pct: number | null;
+  maybe_incomplete: string | null;
+}
+
 export interface MetricChangeQuery {
   period?: MetricGrain;
   since?: string;

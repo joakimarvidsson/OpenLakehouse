@@ -96,6 +96,7 @@ async with httpx.AsyncClient(headers={"Authorization": "Bearer olh_…"}, verify
 | `review_metrics` | analyst | How all metrics did in the last complete period, the unusual ones first, with a summary in words (ADR-0108) |
 | `whats_new` | analyst | The newest values of the numbers that people follow in the loaded data, the most unusual first, such as "the highest since Mar 1995" (ADR-0160) |
 | `forecast_metric` | analyst | What a metric will probably be in the coming periods, with a range and how far off such forecasts were (ADR-0109) |
+| `forecast_series` | analyst | What the values of a query will probably be next, for any table with dates, with a range and how far off such forecasts were (ADR-0165) |
 | `column_lineage` | viewer | The columns a column is computed from and those computed from it, through all SQL models (ADR-0095) |
 | `table_usage` | viewer | SQL models, dashboards, saved queries (analysts) and pipelines that read a table or column |
 | `list_files` | engineer | Uploaded files that can be loaded: path, size, time and format, never the contents (ADR-0102) |

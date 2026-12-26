@@ -37,6 +37,7 @@ ROW_TOOLS = {
     "explain_metric_change",
     "review_metrics",
     "forecast_metric",
+    "forecast_series",
     "whats_new",
     "preview_table",
     "profile_table",
@@ -549,6 +550,7 @@ SAYS_NEXT = re.compile(
     re.I,
 )
 NEXT_TOOLS = {"forecast_metric"}
+SERIES_TOOLS = {"forecast_series"}  # of a table, also without any metric (ADR-0165)
 PROPOSE_LOAD_FILES = {
     "type": "function",
     "function": {
@@ -692,6 +694,12 @@ NEXT_HEADER = """\
 When asked what a metric will be, call forecast_metric once. Give the value for the period that was asked about with its
 range, and say how far off such forecasts were. It is an estimate from the past, so do not promise it.
 """
+SERIES_HEADER = """\
+When asked what a value of a table will be, such as an interest rate or a price, first look if a table holds forecasts
+by an institution, and prefer them. Else find the table and its columns, then call forecast_series once with a SELECT of
+the date and the value of one country or item, for all of the past. Give the value for the period that was asked about
+with its range, and say how far off such forecasts were. It is an estimate from the past, and no advice.
+"""
 CHANGE_HEADER = """\
 When asked why a metric went up or down, or what changed in it, call explain_metric_change once. Say how much it
 changed, and name the groups that made the difference with their numbers. They say where it changed, not what caused
@@ -727,6 +735,8 @@ def tool_specs(p: Principal, about: str = "") -> list[dict[str, Any]]:
         hidden = hidden | REVIEW_TOOLS
     if "query_metric" in hidden or not SAYS_NEXT.search(about):
         hidden = hidden | NEXT_TOOLS
+    if not SAYS_NEXT.search(about):
+        hidden = hidden | SERIES_TOOLS
     if not SAYS_NEWS.search(about) or not news.loaded():
         hidden = hidden | NEWS_TOOLS
     specs = [
@@ -1420,6 +1430,8 @@ def _system(p: Principal, tools: list[dict[str, Any]]) -> str:
         system += NEWS_HEADER
     if "forecast_metric" not in missing:
         system += NEXT_HEADER
+    if "forecast_series" not in missing:
+        system += SERIES_HEADER
     if "search_rows" not in missing:
         system += SEARCH_HEADER.format(tables=", ".join(ai_columns.searchable()))
     today = _today()

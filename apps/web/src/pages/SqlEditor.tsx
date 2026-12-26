@@ -10,6 +10,7 @@ import { SavedQuestion } from "../components/CheckedAnswer";
 import { CodeEditor, type CodeEditorHandle } from "../components/CodeEditor";
 import { Icon } from "../components/Icon";
 import { ResultTable } from "../components/ResultTable";
+import { canForecast, SeriesForecast } from "../components/SeriesForecast";
 import { Dialog, EmptyState, ErrorState, QueryView, Spinner, StatusChip, Tabs } from "../components/ui";
 import { hasRole, useUser } from "../lib/auth";
 import { PROD, useCatalogEnv } from "../lib/environment";
@@ -546,6 +547,7 @@ export default function SqlEditorPage() {
             </div>
           )}
           {error != null && <ErrorState error={error} title="Query failed" />}
+          {result && !running && canForecast(result.columns, result.rows) && <SeriesForecast key={result.query_id} columns={result.columns} rows={result.rows} />}
           {result && <ResultTable columns={result.columns} rows={result.rows} />}
           {!result && !error && !running && !cancelNote && <EmptyState title="Run a query to see results" />}
         </div>

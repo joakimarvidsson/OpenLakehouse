@@ -12,6 +12,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 ## [1.33.0] - 2026-12-26
 
 ### Added
+- **What comes next, for any query** (ADR-0165). A result with dates and numbers in the SQL editor has the button **What comes next?**: a chart and a table with the forecast, the range, and how far off
+  such forecasts were on the recent past. The assistant and connected apps have it as the tool `forecast_series`, so "What will inflation in Norway be in February?" works without a metric.
 - **What the currencies of the world are worth** (ADR-0164). The new pipeline loads what a US dollar costs in 147 currencies, by month, and how the money of 63 countries does against that of all their
   trading partners, also after inflation, so that you see which are cheap or expensive for their own history. From the Bank for International Settlements, without a key and without a new address: it
   uses `data.bis.org`, like the central banks. With a dashboard and a project template.

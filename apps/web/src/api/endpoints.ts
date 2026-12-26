@@ -1,6 +1,8 @@
 import { envQuery } from "../lib/environment";
 import { download, downloadFile, request, streamRequest, type ServerEvent } from "./client";
 import type {
+  Cell,
+  SeriesForecastResult,
   ApiToken,
   ActionRequest,
   ActionRule,
@@ -330,6 +332,8 @@ export const api = {
   queryMetric: (name: string, body: MetricQuery) =>
     request<MetricResult>(`/metric-definitions/${enc(name)}/query`, { method: "POST", body }),
   metricGoal: (name: string) => request<MetricGoalProgress>(`/metric-definitions/${encodeURIComponent(name)}/goal`),
+  forecastRows: (columns: string[], rows: Cell[][], periods?: number) =>
+    request<SeriesForecastResult>("/sql/forecast", { method: "POST", body: { columns, rows, periods } }),
   forecastMetric: (name: string, period: MetricReviewPeriod) =>
     request<MetricForecastResult>(`/metric-definitions/${encodeURIComponent(name)}/forecast`, { method: "POST", body: { period } }),
   reviewMetrics: (period: MetricReviewPeriod) => request<MetricReviewResult>(`/metric-definitions/review?period=${period}`),

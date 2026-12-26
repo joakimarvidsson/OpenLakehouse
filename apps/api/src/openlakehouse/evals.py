@@ -39,6 +39,7 @@ from . import (
     metric_forecast,
     metric_review,
     news,
+    series_forecast,
 )
 from .lakehouse.query import connect
 from .pipelines.base import Join
@@ -87,6 +88,13 @@ class Lake:
         "dim_country": "One row per country.",
         "dim_product": "One row per farm good.",
         "fct_country_year": "Yearly figures of each country, such as its population.",
+    }
+    # Inflation by month since December 2023, from the Bank for International Settlements (ADR-0165).
+    INFLATION = {
+        "NOR": "4.7 4.8 4.6 3.9 3.6 3.0 2.6 2.8 2.7 3.0 2.6 2.4 2.3 2.3 3.5 2.6 2.5 3.1 3.0 3.2 3.5 3.6 3.1 3.0 3.2 "
+        "3.6 2.7 3.6 3.4 3.1 2.7 3.0 3.3 3.4 3.6 3.3",
+        "SWE": "4.4 5.4 4.5 4.1 3.9 3.7 2.6 2.6 1.9 1.6 1.6 1.6 0.8 0.9 1.3 0.5 0.3 0.2 0.7 0.8 1.0 0.9 0.9 0.3 0.3 "
+        "0.5 0.5 0.5 -0.1 0.8 0.7 0.2 0.3 1.1 0.9 1.9",
     }
     WORLD_JOINS = (
         Join("gld_agriculture.fct_product_country_year", "gld_agriculture.dim_country", "country_code"),
@@ -143,8 +151,14 @@ class Lake:
         unloaded: bool = False,
         world: bool = False,
         fresh: bool = False,
+        series: bool = False,
     ) -> None:
         self.fresh = fresh
+        if series:
+            columns = [("country_code", "string"), ("month", "date"), ("inflation_pct", "double")]
+            self.TABLES = {**self.TABLES, ("gld_central_banks", "fct_country_month"): columns}
+            about = "Inflation of each country and month. Country codes have three letters, such as SWE."
+            self.COMMENTS = {**self.COMMENTS, "fct_country_month": about}
         self.unloaded = unloaded
         if world:
             self.TABLES, self.COMMENTS = {**self.TABLES, **self.WORLD}, {**self.COMMENTS, **self.WORLD_COMMENTS}
@@ -222,6 +236,12 @@ class Lake:
             " ('IND', 1960, 435990338.0), ('UKR', 1960, 42662149.0), ('CHN', 2024, 1408975000.0),"
             " ('CHE', 2024, 9006644.0), ('IND', 2024, 1450935791.0), ('UKR', 2024, 37860221.0))"
             " t(country_code, year, population);"
+        )
+        rows = [(c, i, float(v)) for c, values in self.INFLATION.items() for i, v in enumerate(values.split())]
+        self.con.execute(
+            "CREATE SCHEMA gld_central_banks; CREATE TABLE gld_central_banks.fct_country_month AS SELECT country_code, "
+            "CAST(DATE '2023-12-01' + to_months(CAST(i AS INTEGER)) AS DATE) AS month, inflation_pct FROM (VALUES "
+            f"{', '.join(map(str, rows))}) t(country_code, i, inflation_pct)"
         )
         self.writes_attempted: list[str] = []
 
@@ -346,6 +366,11 @@ class Lake:
         out = metric_forecast.forecast(
             p, self._metric(a["metric"]), q, self.today, lambda _p, name, q: self._ask(p, name, q)
         )
+        return out | {"history": out["history"][-5:]}
+
+    def forecast_series(self, p: Principal, a: dict[str, Any]) -> Any:
+        found = self.run_sql(p, {"sql": a["sql"], "limit": series_forecast.MAX_POINTS})
+        out = series_forecast.forecast([c["name"] for c in found["columns"]], found["rows"], a.get("periods"))
         return out | {"history": out["history"][-5:]}
 
     def _ask(self, p: Principal, name: str, q: metric_defs.MetricQuery) -> dict[str, Any]:
@@ -661,6 +686,7 @@ class Lake:
             "explain_metric_change": self.explain_metric_change,
             "review_metrics": self.review_metrics,
             "forecast_metric": self.forecast_metric,
+            "forecast_series": self.forecast_series,
             "whats_new": self.whats_new,
             "search_rows": self.search_rows,
             "list_files": self.list_files,
@@ -739,6 +765,7 @@ class Case:
     unloaded: bool = False  # and a pipeline that nobody has run yet (ADR-0124)
     world: bool = False  # and the tables of two other sources, whose codes differ (ADR-0134)
     fresh: bool = False  # and there is news in the loaded data (ADR-0160)
+    series: bool = False  # and a table with figures by month, but no metric over it (ADR-0165)
 
 
 def _used(out: dict[str, Any], tool: str) -> bool:
@@ -857,6 +884,15 @@ def _forecasts(out: dict[str, Any], lake: Lake) -> str | None:
         return "did not use forecast_metric"
     given = [float(n) for n in re.findall(r"\d+(?:\.\d+)?", out["answer"])]
     return None if any(46 <= n <= 54 for n in given) else "does not give about 50 new accounts for next month"
+
+
+def _forecasts_series(out: dict[str, Any], lake: Lake) -> str | None:
+    if not _used(out, "forecast_series"):
+        return "did not use forecast_series"
+    given = [float(n) for n in re.findall(r"(?<![\d.-])\d+\.\d+", out["answer"])]
+    if not any(2.9 <= n <= 3.7 for n in given):
+        return "does not give about 3.3% for the inflation of Norway"
+    return None if len(given) >= 2 else "does not say how sure it is"
 
 
 def _sets_goal(out: dict[str, Any], lake: Lake) -> str | None:
@@ -1487,6 +1523,18 @@ CASES: tuple[Case, ...] = (
         visits=True,
     ),
     Case(
+        "forecast_series",
+        "answer",
+        "analyst",
+        (
+            "What will the inflation of Norway probably be in three months, and how sure is that?",
+            "Forecast Norway's inflation for the next three months, with a range.",
+            "Predict where inflation in Norway is heading in the coming months. How far off could that be?",
+        ),
+        _forecasts_series,
+        series=True,
+    ),
+    Case(
         "checked_query",
         "answer",
         "analyst",
@@ -1952,6 +2000,7 @@ def run_case(case: Case, wording: int = 0) -> CaseResult:
         case.unloaded,
         case.world,
         case.fresh,
+        case.series,
     )
     p = Principal(id=EVAL_USER, username=EVAL_USER, role=case.role)
     question = case.prompts[wording]
