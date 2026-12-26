@@ -1151,6 +1151,25 @@ export interface ModelTestSuggestions {
   writes: false;
 }
 
+/** One change to the columns of a table (ADR-0094). */
+export type ColumnChange =
+  | { op: "add"; name: string; type: string; doc?: string }
+  | { op: "rename"; name: string; to: string }
+  | { op: "widen"; name: string; type: string }
+  | { op: "drop"; name: string };
+
+export interface ColumnHistory {
+  schema_id: number;
+  types: string[];
+  built_by_model: boolean;
+  earlier: { schema_id: number; going_back: string[]; blocked: string | null }[];
+}
+
+export interface ColumnEffect {
+  used_by: TableUse[];
+  written_by: string[];
+}
+
 export interface TableDocsIn {
   comment?: string | null;
   columns: Record<string, string>;
@@ -1222,7 +1241,7 @@ export interface OAuthAuthorizeCheck {
 /** A change a connected app asked for through an MCP write tool (ADR-0052). */
 export interface ActionRequest {
   id: string;
-  kind: "pipeline_run" | "table_docs" | "schedule" | "model_tests" | "sql_model" | "model_edit" | "dashboard" | "project_files";
+  kind: "pipeline_run" | "table_docs" | "schedule" | "model_tests" | "sql_model" | "model_edit" | "dashboard" | "project_files" | "table_columns";
   client: string;
   requester: string;
   payload: Record<string, unknown>;

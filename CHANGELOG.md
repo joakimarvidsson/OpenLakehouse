@@ -16,6 +16,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   `get_project_files` and request changes to several at once with `request_project_changes`. You approve the diffs.
 - The assistant drafts notebooks (ADR-0091): text, a query and a chart per step, which you create with one click and continue in the editor.
 - **Build now** after you accept a change to SQL models builds those models and what depends on them (ADR-0092). A build can name several models.
+- Add, rename, widen and drop columns of a table on its Schema tab (ADR-0094). You see first which models, dashboards, queries and pipelines
+  use them, and can go back, also to get a dropped column with its values. Connected apps can ask for it with `request_column_changes`.
 - The menu shows how many requests from connected apps wait for you.
 - Each release now passes the full acceptance run before it is published, and has the report attached (ADR-0093).
 

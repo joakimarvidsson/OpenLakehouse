@@ -130,6 +130,7 @@ changes (scope `mcp:write`, shown on the consent page):
 |---|---|---|
 | `request_pipeline_run` | engineer | Files a request to start a pipeline with parameters, with a reason |
 | `request_table_docs` | engineer | Files a request to set a table description and/or column descriptions |
+| `request_column_changes` | engineer | Files a request to add, rename, widen or drop columns of a table; you see what uses them (ADR-0094) |
 | `request_schedule` | engineer | Files a request to schedule a pipeline on a cron expression (ADR-0054) |
 | `request_model_tests` | engineer | Files a request to add data tests to a SQL model (ADR-0054) |
 | `request_sql_model` | engineer | Files a request to create a SQL model in a project (ADR-0060) |

@@ -144,6 +144,7 @@ Step 52 (ADR-0090): connected coding agents read a project as files (`get_projec
 Step 53 (ADR-0091): the assistant drafts notebooks (`notebook_draft.py`, `propose_notebook`, eval case `draft_notebook`). `test_agent_notebooks.py`.
 Step 54 (ADR-0092): Build now after a model change (`BuildNow.tsx`), several names in `select`, `next` in `get_request`.
 Step 55 (ADR-0093): full acceptance run and report in `release.yml` (`scripts/acceptance_report.py`). First used by release 1.9.0. Step 56: version 1.9.0.
+Step 57 (ADR-0094): change columns and go back (`table_columns.py`, `ColumnChanges.tsx`, `request_column_changes`). `test_table_columns.py`, e2e `test_28`.
 Next (ROADMAP M9): see the list there.
 
 Release 1.8.0 published 2026-12-26 (tag `v1.8.0`, release run 51869150403).

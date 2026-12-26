@@ -8,6 +8,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from pyiceberg.exceptions import (
+    CommitFailedException,
     ForbiddenError,
     NamespaceAlreadyExistsError,
     NoSuchNamespaceError,
@@ -16,6 +17,7 @@ from pyiceberg.exceptions import (
 from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
+from .. import table_columns
 from ..config import PROD, get_settings
 from ..db import (
     CatalogPrincipal,
@@ -24,6 +26,7 @@ from ..db import (
     PipelineRun,
     QualityResult,
     RestrictedSchema,
+    SqlModel,
     get_db,
     utcnow,
 )
@@ -34,6 +37,7 @@ from ..lakehouse.query import CATALOG_ALIAS, query_service
 from ..lakehouse.restricted import visible_tables
 from ..schemas import LineageGraph, ResultSet
 from ..security import Admin, Analyst, Engineer, Viewer, audit
+from ..usage import BUILD_PIPELINE
 from ..usage import table_usage as usage_of
 from .lineage import build_graph
 
@@ -279,6 +283,135 @@ def set_docs(ns: str, table: str, body: DocsIn, p: Engineer, env: Env) -> dict[s
         f"{env}:{ident}",
         f"comment={'set' if body.comment is not None else 'kept'} columns={len(changed)}",
     )
+    return {**table_detail(tbl.refresh()), "environment": env}
+
+
+class ColumnsIn(BaseModel):
+    changes: list[table_columns.Change] = Field(min_length=1, max_length=100)
+    schema_id: int = Field(description="The schema_id this change was based on; refused if the columns changed since")
+    accept_uses: bool = Field(False, description="Go on although something reads a renamed or dropped column")
+
+
+class ColumnsRestoreIn(BaseModel):
+    to_schema_id: int
+    schema_id: int = Field(description="The current schema_id this was based on")
+
+
+def _built_by_model(db: Session, ns: str, table: str) -> bool:
+    return db.scalar(select(SqlModel.id).where(SqlModel.namespace == ns, SqlModel.name == table).limit(1)) is not None
+
+
+def _load_for_columns(ns: str, table: str, p, env: str, db: Session, access: str = "write") -> Any:
+    """The table, to change its columns. Those of a table that a SQL model builds come from the model."""
+    ident = _ident(ns, table)
+    if _built_by_model(db, ns, table):
+        raise HTTPException(409, f"The SQL model {table} builds {ident}: change its SQL instead")
+    try:
+        return principal_catalog(p, env, access).load_table(ident)
+    except (NoSuchTableError, NoSuchNamespaceError):
+        raise HTTPException(404, f"Table {ident} not found") from None
+
+
+def _same_columns(tbl: Any, schema_id: int) -> None:
+    if tbl.schema().schema_id != schema_id:
+        raise HTTPException(409, "The columns of this table changed meanwhile: load it again")
+
+
+def _column_uses(db: Session, p, env: str, ident: str, tbl: Any, names: list[str]) -> list[dict[str, Any]]:
+    """What reads these columns. SQL that is stored reads the prod catalog."""
+    if env != PROD:
+        return []
+    low = {n.lower() for n in names}
+    uses = usage_of(db, p, ident, [f.name for f in tbl.schema().fields]) if low else []
+    return [u for u in uses if u["columns"] is None or low & {c.lower() for c in u["columns"]}]
+
+
+def _writers(db: Session, env: str, ident: str) -> list[str]:
+    """Pipelines that wrote the table: a next run may add a column again that was renamed or dropped."""
+    return list(
+        db.scalars(
+            select(LineageEdge.pipeline)
+            .where(LineageEdge.target == scoped_ident(env, ident), LineageEdge.pipeline != BUILD_PIPELINE)
+            .distinct()
+            .order_by(LineageEdge.pipeline)
+        )
+    )
+
+
+@router.get("/tables/{ns}/{table}/columns")
+def column_history(ns: str, table: str, p: Viewer, env: Env, db: Annotated[Session, Depends(get_db)]) -> dict[str, Any]:
+    """The current ``schema_id`` and the earlier sets of columns, each with what going back does (ADR-0094)."""
+    tbl = _load(ns, table, p, env)
+    return {
+        "schema_id": tbl.schema().schema_id,
+        "types": [*table_columns.TYPES, "decimal(38,9)"],
+        "built_by_model": _built_by_model(db, ns, table),
+        "earlier": table_columns.earlier(tbl),
+    }
+
+
+def columns_effect(ns: str, table: str, body: ColumnsIn, p, env: str, db: Session) -> dict[str, Any]:
+    """Check a change of columns with read access, and name what it affects."""
+    tbl = _load_for_columns(ns, table, p, env, db, "read")
+    _same_columns(tbl, body.schema_id)
+    try:
+        table_columns.check(tbl, body.changes)
+    except table_columns.ColumnError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from None
+    lost = [c.name for c in body.changes if c.op in ("rename", "drop")]
+    ident = _ident(ns, table)
+    return {"used_by": _column_uses(db, p, env, ident, tbl, lost), "written_by": _writers(db, env, ident)}
+
+
+@router.post("/tables/{ns}/{table}/columns/check")
+def check_columns(
+    ns: str, table: str, body: ColumnsIn, p: Engineer, env: Env, db: Annotated[Session, Depends(get_db)]
+) -> dict[str, Any]:
+    """What a change of columns would affect. Nothing changes."""
+    return columns_effect(ns, table, body, p, env, db)
+
+
+@router.post("/tables/{ns}/{table}/columns")
+def change_columns(
+    ns: str, table: str, body: ColumnsIn, p: Engineer, env: Env, db: Annotated[Session, Depends(get_db)]
+) -> dict[str, Any]:
+    """Add, rename, widen and drop columns in one Iceberg commit (ADR-0094). Only metadata changes: dropped columns
+    stay in the data files, and ``POST .../columns/restore`` brings them back."""
+    tbl = _load_for_columns(ns, table, p, env, db)
+    _same_columns(tbl, body.schema_id)
+    ident = _ident(ns, table)
+    try:
+        table_columns.check(tbl, body.changes)
+        lost = [c.name for c in body.changes if c.op in ("rename", "drop")]
+        uses = _column_uses(db, p, env, ident, tbl, lost)
+        if uses and not body.accept_uses:
+            names = ", ".join(dict.fromkeys(str(u["name"]) for u in uses[:5]))
+            raise HTTPException(409, f"Still used by {names}. Set accept_uses to go on")
+        table_columns.apply(tbl, body.changes)
+    except table_columns.ColumnError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from None
+    except CommitFailedException:
+        raise HTTPException(409, "Someone else changed this table at the same time: load it again") from None
+    what = "; ".join(" ".join(str(v) for k, v in c.model_dump().items() if v and k != "doc") for c in body.changes)
+    audit("catalog.columns", "allowed", p.username, f"{env}:{ident}", what[:500])
+    return {**table_detail(tbl.refresh()), "environment": env}
+
+
+@router.post("/tables/{ns}/{table}/columns/restore")
+def restore_columns(
+    ns: str, table: str, body: ColumnsRestoreIn, p: Engineer, env: Env, db: Annotated[Session, Depends(get_db)]
+) -> dict[str, Any]:
+    """Go back to an earlier set of columns. The rows stay as they are."""
+    tbl = _load_for_columns(ns, table, p, env, db)
+    _same_columns(tbl, body.schema_id)
+    ident = _ident(ns, table)
+    try:
+        done = table_columns.restore(tbl, body.to_schema_id)
+    except table_columns.ColumnError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from None
+    except CommitFailedException:
+        raise HTTPException(409, "Someone else changed this table at the same time: load it again") from None
+    audit("catalog.columns_restored", "allowed", p.username, f"{env}:{ident}", "; ".join(done)[:500])
     return {**table_detail(tbl.refresh()), "environment": env}
 
 

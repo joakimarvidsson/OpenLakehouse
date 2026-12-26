@@ -326,6 +326,15 @@ def _request_table_docs(p: Principal, a: dict[str, Any]) -> Any:
         return _request_view(row)
 
 
+def _request_column_changes(p: Principal, a: dict[str, Any]) -> Any:
+    from .. import actions
+
+    with session_scope() as db:
+        payload = actions.check_table_columns(p, a["namespace"], a["table"], a["changes"], db)
+        row = actions.create(p, "table_columns", payload, str(a["reason"]), db)
+        return _request_view(row)
+
+
 def _request_schedule(p: Principal, a: dict[str, Any]) -> Any:
     from .. import actions
 
@@ -511,6 +520,27 @@ WRITE_TOOLS: tuple[Tool, ...] = (
             ["namespace", "table", "reason"],
         ),
         _request_table_docs,
+        write=True,
+    ),
+    Tool(
+        "request_column_changes",
+        "Request changes to the columns of a table",
+        "Ask the user to add, rename, widen or drop columns of a table that no SQL model builds (for those, change the "
+        "model). Each change is an object: {op: add, name, type, doc?} | {op: rename, name, to} | {op: widen, name, "
+        "type} (int to long, float to double, decimal with more digits) | {op: drop, name}. One change per column. No "
+        "data is rewritten. The answer lists what reads and writes these columns; nothing changes until the user "
+        "approves.",
+        "engineer",
+        _obj(
+            {
+                "namespace": _IDENT,
+                "table": _IDENT,
+                "changes": {"type": "array", "minItems": 1, "maxItems": 100, "items": {"type": "object"}},
+                "reason": _REASON,
+            },
+            ["namespace", "table", "changes", "reason"],
+        ),
+        _request_column_changes,
         write=True,
     ),
     Tool(

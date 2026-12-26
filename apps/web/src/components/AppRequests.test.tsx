@@ -68,6 +68,19 @@ const MODEL: ActionRequest = {
   kind: "sql_model",
   payload: { project: "sales", name: "customer_revenue", sql: "SELECT customer FROM t", description: "Per customer" },
 };
+const COLUMNS: ActionRequest = {
+  ...RUN,
+  id: "r9",
+  kind: "table_columns",
+  payload: {
+    namespace: "gld_markets",
+    table: "daily_close",
+    schema_id: 0,
+    changes: [{ op: "rename", name: "close_usd", to: "close" }],
+    used_by: [{ kind: "saved_query", name: "Closes", id: "q1", columns: ["close_usd"] }],
+    written_by: ["loader"],
+  },
+};
 const BOARD: ActionRequest = {
   ...RUN,
   id: "r6",
@@ -221,6 +234,20 @@ describe("Requests from connected apps", () => {
     expect(screen.queryByTestId("app-request-always-r2")).not.toBeInTheDocument(); // table docs: no rule
     await userEvent.click(screen.getByTestId("app-request-approve-r1"));
     await waitFor(() => expect(bodies).toEqual([{ always_allow: true }]));
+  });
+
+  it("shows what a change of columns breaks, and links to the table", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_: unknown, init?: RequestInit) => json(init?.method === "POST" ? { ...COLUMNS, status: "approved", result: {} } : [COLUMNS])),
+    );
+    renderIt();
+    expect(await screen.findByText("Change the columns of gld_markets.daily_close")).toBeInTheDocument();
+    expect(screen.getByText("Rename close_usd to close")).toBeInTheDocument();
+    expect(screen.getByText("Closes")).toBeInTheDocument();
+    expect(screen.getByText(/Written by loader/)).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByTestId("app-request-approve-r9"));
+    expect(await screen.findByRole("link", { name: "Open the table" })).toHaveAttribute("href", "/data/gld_markets/daily_close?tab=schema");
   });
 
   it("only engineers can approve", async () => {
