@@ -63,6 +63,11 @@ TEMPLATES = [
         "(europe_medallion).",
     },
     {
+        "name": "electricity",
+        "title": "Electricity of the world",
+        "description": "What every country makes its electricity from, and how clean it is (electricity_medallion).",
+    },
+    {
         "name": "farm-goods",
         "title": "Farm goods",
         "description": "Harvests, trade and stocks by country from the US Department of Agriculture "

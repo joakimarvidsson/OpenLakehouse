@@ -68,6 +68,7 @@ OLH_TREASURY_URL=http://synthetic-api:8000/treasury
 OLH_EURO_YIELDS_URL=http://synthetic-api:8000/ecb-yields
 OLH_DEBT_URL=http://synthetic-api:8000/debt
 OLH_EUROSTAT_URL=http://synthetic-api:8000/eurostat
+OLH_ELECTRICITY_URL=http://synthetic-api:8000/ember
 OLH_USDA_PSD_URL=http://synthetic-api:8000/usda/psd_alldata_csv.zip
 OLH_HYPERLIQUID_URL=http://synthetic-api:8000/hyperliquid
 OLH_SEC_URL=http://synthetic-api:8000/sec

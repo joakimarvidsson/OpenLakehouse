@@ -136,6 +136,8 @@ class Settings(BaseSettings):
     debt_url: str = "https://api.fiscaldata.treasury.gov/services/api/fiscal_service"
     # Monthly figures of European economies from Eurostat (ADR-0132). The pipeline adds the name of each table.
     eurostat_url: str = "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data"
+    # Electricity of every country by source from Ember (ADR-0135). The pipeline adds the names of the two files.
+    electricity_url: str = "https://files.ember-energy.org/public-downloads/generation/outputs"
     # Yield curves of the euro area from the ECB (ADR-0126). The pipeline adds the series and the days.
     euro_yields_url: str = "https://data-api.ecb.europa.eu/service/data/YC"
     # Daily interest rates of the US Treasury (ADR-0123). The pipeline adds the year and the kind of rate.

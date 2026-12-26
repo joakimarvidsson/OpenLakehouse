@@ -305,6 +305,13 @@ edition comes out every few weeks, so a weekly schedule is enough: an edition th
 schedule on working days fits. In a closed network, set `OLH_EUROSTAT_URL` to a mirror of the interface. Values that were set aside are in `slv_europe.rejects`. Leave out rows
 with `is_group` in sums. `country_code` is the same as in `gld_countries.dim_country`, which has capitals and coordinates.
 
+## Electricity of the world (ADR-0135)
+**Pipelines, Electricity of the world: Bronze → Silver → Gold** loads two files from `files.ember-energy.org`, without a key, in a few seconds. Ember updates them twice a month,
+so a schedule on two days of the week fits; a file that is loaded already is not stored again. In a closed network, set `OLH_ELECTRICITY_URL` to a folder with both files. Rows
+that were set aside are in `slv_electricity.rejects`. Years cover about 210 countries, months about 90, and the newest months are not there for all of them: compare countries
+by year, or look at `last_month` in `gld_electricity.dim_country`. Leave out rows with `is_group` in sums. The licence, CC BY 4.0, asks everybody who shows the figures to name
+Ember.
+
 ## US national debt (ADR-0127)
 **Pipelines, US national debt: Bronze → Silver → Gold** loads what the US government owes from `api.fiscaldata.treasury.gov`, without a key, in a few seconds. The first run
 loads everything since 1993, later runs the last two years. The debt of a day comes on the next working day, and the kinds of securities in the first days of a month, so a

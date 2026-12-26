@@ -288,6 +288,7 @@ def test_template_is_created_on_demand(client):
         "interest-rates",
         "national-debt",
         "european-economies",
+        "electricity",
         "farm-goods",
         "food-and-prices",
         "commodities-overview",

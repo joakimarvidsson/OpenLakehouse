@@ -374,6 +374,15 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: electricity of every country by source",
+        "implemented",
+        "M9",
+        "electricity_medallion: solar, wind, nuclear, coal and more, imports, clean share and CO2 from Ember, by year "
+        "since 1985 and by month, gld_electricity.dim_country, dim_source, fct_source_year, fct_source_month, "
+        "fct_country_year and fct_country_month, dashboard template (ADR-0135)",
+    ),
+    _c(
+        "domains",
         "Real data: farm goods by country from the USDA",
         "implemented",
         "M9",
