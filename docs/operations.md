@@ -303,7 +303,8 @@ edition comes out every few weeks, so a weekly schedule is enough: an edition th
 **Pipelines, US national debt: Bronze → Silver → Gold** loads what the US government owes from `api.fiscaldata.treasury.gov`, without a key, in a few seconds. The first run
 loads everything since 1993, later runs the last two years. The debt of a day comes on the next working day, and the kinds of securities in the first days of a month, so a
 daily schedule fits. In a closed network, set `OLH_DEBT_URL` to a mirror of the interface. Rows that were set aside are in `slv_debt.rejects`. A run that stops with "do not
-fit together" means that the Treasury's two tables contradict each other: run it again a day later.
+fit together" means that the Treasury's tables contradict each other: run it again a day later. What the interest really cost is in `gld_debt.fct_interest_month` since May
+2010 (ADR-0131). `interest_a_year_usd` in `gld_debt.fct_security_month` is an estimate at the rates of that month.
 
 ## Interest rates (ADR-0123, ADR-0126)
 **Pipelines, Interest rates: Bronze → Silver → Gold** loads the US Treasury's daily rates from `home.treasury.gov`, without a key, in a few seconds. The first run loads

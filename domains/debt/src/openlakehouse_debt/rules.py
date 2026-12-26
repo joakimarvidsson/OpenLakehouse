@@ -24,3 +24,11 @@ MONTH_CONTRACT = pa.DataFrameSchema(
     },
     unique=["security_key", "month_end"],
 )
+
+INTEREST_CONTRACT = pa.DataFrameSchema(
+    {
+        "month_end": pa.Column(nullable=False, unique=True),
+        "interest_usd": pa.Column(float, pa.Check.in_range(-1e12, 1e12), nullable=False),
+        "interest_12m_usd": pa.Column(float, pa.Check.gt(0), nullable=True),
+    }
+)

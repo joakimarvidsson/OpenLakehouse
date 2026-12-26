@@ -19,7 +19,8 @@ from pyiceberg.catalog.sql import SqlCatalog
 
 with zipfile.ZipFile(Path(__file__).parents[3] / "infra/compose/fixtures/us_debt.zip") as z:
     RECORDS = {n.removesuffix(".json"): json.loads(z.read(n)) for n in z.namelist()}
-DAY, MONTH, RATE = "debt_to_penny", "mspd_table_1", "avg_interest_rates"
+DAY, MONTH, RATE, INTEREST = "debt_to_penny", "mspd_table_1", "avg_interest_rates", "interest_expense"
+ACCRUED = "ACCRUED INTEREST EXPENSE"
 FACTS = "SELECT * FROM lakehouse.gld_debt.fct_security_month ORDER BY ALL"
 
 
@@ -135,7 +136,7 @@ def test_later_runs_ask_for_two_years_and_corrections_count(run):
     first = run()
     where = {"record_date": "2026-11-30", "security_desc": "Treasury Bills"}
     ctx = run(edited(RATE, where, {"avg_interest_rate_amt": "4.2"}), from_year=None)
-    assert ctx.asked == [f"{n} 2025-01-01 1" for n in (DAY, MONTH, RATE)]
+    assert ctx.asked == [f"{n} 2025-01-01 1" for n in (DAY, MONTH, RATE, INTEREST)]
     assert ctx.rows(
         "SELECT avg_rate_pct FROM lakehouse.gld_debt.fct_security_month "
         "WHERE security_key = 'bills' AND month_end = '2026-11-30'"
@@ -188,6 +189,51 @@ def test_securities_that_do_not_add_up_stop_the_run(run):
     with pytest.raises(DataQualityError, match="do not fit together"):
         run(edited(MONTH, where, {"total_mil_amt": "1000000"}))
     assert Ctx(run.catalog, {}).rows(FACTS) == before
+
+
+def test_what_the_interest_really_costs(run):
+    ctx = run()
+    # Against the Treasury's own sum since October: $1,360.4 billion in the financial year 2026.
+    ((year, twelve, to_date, parts),) = ctx.rows(
+        "SELECT fiscal_year, interest_12m_usd, fiscal_year_to_date_usd, round(interest_usd - public_usd - "
+        "government_usd, 1) FROM lakehouse.gld_debt.fct_interest_month WHERE month_end = '2026-09-30'"
+    )
+    assert (year, twelve, abs(parts)) == (2026, to_date, 0.0) and round(twelve / 1e9, 1) == 1360.4
+    assert ctx.rows(
+        "SELECT min(month_end) FILTER (interest_12m_usd IS NOT NULL), min(month_end) FILTER (change_1y_pct IS NOT NULL)"
+        ", min(fiscal_year) FILTER (month(month_end) = 10), count(*) FROM lakehouse.gld_debt.fct_interest_month"
+    ) == [(dt.date(2024, 12, 31), dt.date(2025, 12, 31), 2025, 35)]
+
+
+def test_an_installation_without_the_interest_gets_all_of_it(run):
+    run()
+    for table in (mod.INTEREST, mod.FACT_INTEREST):  # as an installation from before ADR-0131 is
+        run.catalog.drop_table(table)
+    ctx = run(from_year=None)
+    assert ctx.asked == [f"{n} 2025-01-01 1" for n in (DAY, MONTH, RATE)] + [f"{INTEREST} 1993-01-01 1"]
+    assert ctx.rows("SELECT count(*) FROM lakehouse.gld_debt.fct_interest_month") == [(35,)]
+
+
+def test_interest_that_does_not_add_up_stops_the_run(run):
+    before = run().rows(FACTS)
+    where = {"record_date": "2026-09-30", "expense_type_desc": "Treasury Notes", "expense_group_desc": ACCRUED}
+    with pytest.raises(DataQualityError, match="of the months and of the financial year"):
+        run(edited(INTEREST, where, {"month_expense_amt": "1.00"}))
+    assert Ctx(run.catalog, {}).rows(FACTS) == before
+
+
+def test_interest_that_cannot_be_read_is_never_left_out_of_a_sum(run):
+    where = {"record_date": "2026-09-30", "expense_type_desc": "Treasury Notes", "expense_group_desc": ACCRUED}
+    broken = edited(INTEREST, where, {"month_expense_amt": "null"})
+    with pytest.raises(DataQualityError, match="of the months and of the financial year"):
+        run(broken)
+    run()
+    ctx = run(broken)  # the good row of the run before stays
+    assert ctx.rows("SELECT DISTINCT dataset, reason FROM lakehouse.slv_debt.rejects") == [("interest", "not a number")]
+    assert ctx.rows(
+        "SELECT round(interest_12m_usd / 1e9, 1) FROM lakehouse.gld_debt.fct_interest_month "
+        "WHERE month_end = '2026-09-30'"
+    ) == [(1360.4,)]
 
 
 def test_a_new_kind_of_security_needs_no_change(run):

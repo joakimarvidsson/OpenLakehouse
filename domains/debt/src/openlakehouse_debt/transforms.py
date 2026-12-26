@@ -53,6 +53,21 @@ SELECT {_KEY} AS security_key, name AS security, replace(type, 'Non-m', 'Nonm') 
 FROM short
 """
 
+# Each month has a line for each kind of interest, with the sum since October, when the financial year begins.
+INTEREST_SQL = """
+SELECT record ->> 'expense_catg_desc' AS category, record ->> 'expense_group_desc' AS expense_group,
+       record ->> 'expense_type_desc' AS expense_type, try_cast(record ->> 'record_date' AS DATE) AS month_end,
+       contains(category, 'PUBLIC') AS is_public, try_cast(record ->> 'month_expense_amt' AS DOUBLE) AS month_usd,
+       try_cast(record ->> 'fytd_expense_amt' AS DOUBLE) AS year_to_date_usd, record::VARCHAR AS raw, _batch_id,
+       _ingested_at,
+       CASE WHEN month_end IS NULL THEN 'unreadable date'
+            WHEN month_usd IS NULL OR year_to_date_usd IS NULL OR NOT isfinite(month_usd + year_to_date_usd)
+            THEN 'not a number' END AS reason
+FROM batch WHERE dataset = 'interest'
+QUALIFY row_number() OVER (PARTITION BY category, expense_group, expense_type, record ->> 'record_date'
+                           ORDER BY _ingested_at DESC) = 1
+"""
+
 DIM_SQL = """
 SELECT security_key, arg_max(security, month_end) AS security, arg_max(is_marketable, month_end) AS is_marketable,
        CASE WHEN NOT arg_max(is_marketable, month_end) THEN 'Not traded'
@@ -92,4 +107,30 @@ SUM_SQL = """
 SELECT m.month_end, m.total, d.total_usd FROM (
     SELECT month_end, sum(total_usd) AS total FROM amounts GROUP BY 1
 ) m JOIN days d ON d.record_date = m.month_end WHERE abs(m.total / d.total_usd - 1) > 0.001 ORDER BY 1
+"""
+
+INTEREST_FACT_SQL = """
+WITH months AS (
+    SELECT month_end, year(month_end + INTERVAL 3 MONTH)::INTEGER AS fiscal_year, sum(month_usd) AS interest_usd,
+           coalesce(sum(month_usd) FILTER (is_public), 0) AS public_usd,
+           coalesce(sum(month_usd) FILTER (NOT is_public), 0) AS government_usd,
+           sum(year_to_date_usd) AS fiscal_year_to_date_usd
+    FROM interest GROUP BY month_end
+), rolled AS (
+    SELECT *, sum(interest_usd) OVER w AS last_12, count(*) OVER w AS n
+    FROM months WINDOW w AS (ORDER BY month_end RANGE BETWEEN INTERVAL 340 DAYS PRECEDING AND CURRENT ROW)
+), years AS (SELECT * EXCLUDE (last_12, n), CASE WHEN n = 12 THEN last_12 END AS interest_12m_usd FROM rolled)
+SELECT m.month_end, m.fiscal_year, round(m.interest_usd, 2) AS interest_usd, round(m.public_usd, 2) AS public_usd,
+       round(m.government_usd, 2) AS government_usd, round(m.fiscal_year_to_date_usd, 2) AS fiscal_year_to_date_usd,
+       round(m.interest_12m_usd, 2) AS interest_12m_usd,
+       round(100 * (m.interest_12m_usd / nullif(y.interest_12m_usd, 0) - 1), 2) AS change_1y_pct
+FROM years m LEFT JOIN years y ON y.month_end = last_day(m.month_end - INTERVAL 1 YEAR)
+"""
+
+# Months that are not what the sum since October grew by. The month before has to be there, or it is October.
+INTEREST_SUM_SQL = """
+SELECT m.month_end, m.interest_usd, m.fiscal_year_to_date_usd - coalesce(b.fiscal_year_to_date_usd, 0) AS grown
+FROM interest_months m LEFT JOIN interest_months b ON b.month_end = last_day(m.month_end - INTERVAL 1 MONTH)
+     AND b.fiscal_year = m.fiscal_year
+WHERE (b.month_end IS NOT NULL OR month(m.month_end) = 10) AND abs(m.interest_usd - grown) > 1000 ORDER BY 1
 """

@@ -863,13 +863,21 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "position": {"x": 6, "y": 7, "w": 6, "h": 5},
             },
             {
+                "title": "What the interest of twelve months cost (billion dollars)",
+                "sql": "SELECT month_end, round(interest_12m_usd / 1e9, 1) AS billion_dollars "
+                "FROM lakehouse.gld_debt.fct_interest_month WHERE interest_12m_usd IS NOT NULL "
+                "AND year(month_end) >= $from_year ORDER BY 1",
+                "chart": {"type": "line", "x": "month_end", "y": ["billion_dollars"]},
+                "position": {"x": 0, "y": 12, "w": 12, "h": 5},
+            },
+            {
                 "title": "Securities now",
                 "sql": "SELECT d.security, d.kind, round(f.total_usd / 1e9) AS billion_dollars, f.share_pct, "
                 "f.avg_rate_pct, f.change_1y_pct "
                 f"{_DEBT} AND f.month_end = (SELECT max(month_end) FROM lakehouse.gld_debt.fct_security_month) "
                 "ORDER BY f.total_usd DESC",
                 "chart": {"type": "table"},
-                "position": {"x": 0, "y": 12, "w": 12, "h": 5},
+                "position": {"x": 0, "y": 17, "w": 12, "h": 5},
             },
         ],
     },
