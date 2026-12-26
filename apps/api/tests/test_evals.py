@@ -185,6 +185,16 @@ GOOD = {
         ),
         {"content": "I proposed a run that labels the reviews."},
     ],
+    "load_file": [
+        call("list_files", {"contains": "stores"}),
+        call("propose_load_files", {"path": "landing/shops/stores.csv"}),
+        {"content": "I proposed loading stores.csv."},
+    ],
+    "load_documents": [
+        call("list_files", {}),
+        call("propose_load_files", {"path": "landing/contracts"}),
+        {"content": "I proposed loading both contracts."},
+    ],
     "read_reviews": [
         call("search_rows", {"namespace": "gld_sales", "table": "fct_reviews", "query": "complaints"}),
         {"content": "One customer (review 1) says that the pen leaks."},

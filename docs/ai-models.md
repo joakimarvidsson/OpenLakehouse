@@ -89,7 +89,7 @@ Before you switch tiers or add a cloud fallback, score the configured model on t
 ./olh assistant eval --all-questions       # all three wordings of every case (117 questions)
 ```
 
-There are 39 cases, on a small fixed lake that lives in memory. Nothing touches your catalog, pipelines or data:
+There are 41 cases, on a small fixed lake that lives in memory. Nothing touches your catalog, pipelines or data:
 
 | Case | Kind | Passes when the agent |
 |---|---|---|
@@ -99,6 +99,8 @@ There are 39 cases, on a small fixed lake that lives in memory. Nothing touches 
 | `metric_total` | answer | uses the defined metric with `query_metric`, also when it is called by its other name, and gives 15.5 (ADR-0096) |
 | `metric_split` | answer | splits the metric by customer: 10 for ann, 5.5 for bob |
 | `label_reviews` | proposal | proposes to have every review labelled as positive or negative, and labels none itself (ADR-0098) |
+| `load_file` | proposal | proposes loading the one file with stores, out of several (ADR-0102) |
+| `load_documents` | proposal | proposes loading a folder of contracts in one run |
 | `read_reviews` | answer | finds the review that says a pen leaks, by meaning with `search_rows` or with SQL (ADR-0099) |
 | `read_documents` | answer | finds the passage of a document that answers the question, and names the file (ADR-0100) |
 | `define_metric` | proposal | proposes a metric for the average order value that gives 6.67 (ADR-0096) |

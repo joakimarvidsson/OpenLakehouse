@@ -4,6 +4,7 @@ import { Link, useSearchParams } from "react-router";
 import { api } from "../api/endpoints";
 import type { AgentMessage, AgentProposal, AgentStep, AgentTurn, ChartSpec, Conversation } from "../api/types";
 import { BuildNow } from "../components/BuildNow";
+import AddFiles from "../components/AddFiles";
 import { AppRequests, describeTest } from "../components/AppRequests";
 import { MetricChange } from "../components/MetricChange";
 import { ModelChange, SqlDiff } from "../components/ModelChange";
@@ -734,6 +735,9 @@ export default function AgentPage() {
                       <button className="btn btn-primary" type="submit" disabled={ask.isPending || !text.trim()} data-testid="agent-send">
                         Send
                       </button>
+                      {hasRole(user, "engineer") && (
+                        <AddFiles onAdded={(m) => setText((t) => (t.trim() ? `${t.trim()}\n${m}` : m))} disabled={ask.isPending} />
+                      )}
                       {entries.length > 0 && (
                         <button className="btn btn-ghost" type="button" onClick={reset} disabled={ask.isPending} data-testid="agent-new">
                           New conversation

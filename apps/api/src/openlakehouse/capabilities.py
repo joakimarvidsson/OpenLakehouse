@@ -100,6 +100,13 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "assistant",
+        "Load files by asking",
+        "implemented",
+        "M9",
+        "Files added in the chat go to the landing zone; the assistant proposes the run that loads them (ADR-0102)",
+    ),
+    _c(
+        "assistant",
         "Search rows by meaning",
         "implemented",
         "M9",

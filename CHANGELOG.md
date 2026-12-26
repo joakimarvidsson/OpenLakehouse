@@ -9,6 +9,12 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Added
+- **Load files by asking** (ADR-0102): add files in the assistant's chat, or name files that are already uploaded, and it proposes the run that loads
+  them into a table. The proposal says what happens to the table, and you start it.
+- Long titles of saved conversations no longer run into the chat.
+- Connected apps can list the uploaded files with the tool `list_files` (engineers only).
+
 ## [1.12.0] - 2026-12-26
 
 ### Added

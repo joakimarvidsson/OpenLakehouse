@@ -24,7 +24,7 @@ from typing import Any
 import sqlglot
 from sqlglot import exp
 
-from . import actions, ai_columns, drafts, grounding, llm, metric_defs, notebook_draft
+from . import actions, ai_columns, drafts, grounding, llm, load_files, metric_defs, notebook_draft
 from .config import get_settings
 from .routers import mcp
 from .security import Principal
@@ -80,6 +80,8 @@ Rules:
   the aggregate, the columns to split it by and its time column.
 - When the user wants every row of a table labelled, or values or a short text taken from the text in each row, look at
   the table with describe_table, then call propose_ai_columns. Do not write the labels yourself.
+- When the user wants uploaded files or documents loaded into a table, look at list_files, then call
+  propose_load_files. Files can only be loaded once they are uploaded, on the Ingest page.
 - To explain a pipeline run, especially a failed one, call get_run and read its step errors and last log lines;
   say what failed, the likely cause, and what to check or change.
 - To fix a failed run of the pipeline sql_models, read the error with get_run and the model with list_models, look up
@@ -435,6 +437,43 @@ PROPOSE_AI_COLUMNS = {
         },
     },
 }
+# Likewise for files that were uploaded (ADR-0102).
+SAYS_FILE = re.compile(
+    r"\b(files?|documents|(this|that|the|a|my|our) document|pdfs?|csvs?|jsonl?|parquet|docx|folders?|landing|upload\w*|"
+    r"import\w*|ingest\w*)\b",
+    re.I,
+)
+FILE_TOOLS = {"list_files"}
+PROPOSE_LOAD_FILES = {
+    "type": "function",
+    "function": {
+        "name": "propose_load_files",
+        "description": "Propose loading uploaded files into a Bronze table: CSV, JSON and Parquet as rows, documents "
+        "such as PDF as one row per passage. The user must start it; this call loads nothing.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "description": "From list_files: one file, a folder for all its files, or a pattern such as "
+                    "landing/sales/2026-*.csv",
+                },
+                "table": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "brz_<area>.<table>. Leave it out if the user named none",
+                },
+                "mode": {
+                    "type": "string",
+                    "enum": ["append", "replace"],
+                    "description": "replace only if the user wants the rows that are there now gone",
+                },
+            },
+            "required": ["path"],
+        },
+    },
+}
 # Changes only an engineer may make: tool -> (proposal kind, its check, what the model is told)
 ENGINEER_DRAFTS: dict[str, tuple[str, Callable[[Principal, dict[str, Any]], dict[str, Any]], str]] = {
     "propose_model": (
@@ -466,6 +505,11 @@ ENGINEER_DRAFTS: dict[str, tuple[str, Callable[[Principal, dict[str, Any]], dict
         "pipeline_run",
         drafts.check_ai_columns,
         "Proposed. The model reads the rows only if the user starts the run.",
+    ),
+    "propose_load_files": (
+        "pipeline_run",
+        load_files.check,
+        "Proposed. The files are loaded only if the user starts the run.",
     ),
     "propose_metric": (
         "metric",
@@ -537,6 +581,8 @@ def tool_specs(p: Principal, about: str = "") -> list[dict[str, Any]]:
     hidden = NOT_OFFERED if metric_defs.names_for_prompt(1) else NOT_OFFERED | METRIC_TOOLS
     if not ai_columns.searchable(1):
         hidden = hidden | {"search_rows"}
+    if not SAYS_FILE.search(about):
+        hidden = hidden | FILE_TOOLS
     specs = [
         {"type": "function", "function": {"name": t.name, "description": t.description, "parameters": t.input_schema}}
         for t in mcp.visible_tools(p)
@@ -560,11 +606,13 @@ def tool_specs(p: Principal, about: str = "") -> list[dict[str, Any]]:
             specs.append(PROPOSE_METRIC)
         if SAYS_TEXT.search(about):
             specs.append(PROPOSE_AI_COLUMNS)
+        if SAYS_FILE.search(about):
+            specs.append(PROPOSE_LOAD_FILES)
     return specs
 
 
 def _all_tool_names() -> set[str]:
-    return set(mcp.TOOLS) | {t["function"]["name"] for t in tool_specs(Principal("", "", "admin"), "label metric")}
+    return set(mcp.TOOLS) | {t["function"]["name"] for t in tool_specs(Principal("", "", "admin"), "label metric file")}
 
 
 def _args(call: dict[str, Any]) -> tuple[str, dict[str, Any]]:

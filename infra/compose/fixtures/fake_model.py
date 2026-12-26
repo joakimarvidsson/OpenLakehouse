@@ -13,6 +13,7 @@ the platform built the prompt from the live catalog:
   table documentation      -> "The <column> column." for every column listed in the request (ADR-0046)
   agent requests (tools)   -> "how many feature rows": a run_sql tool call, then an answer quoting the row count
                               from the tool result; "refresh markets": a propose_pipeline_run tool call
+  "load the file X into Y" -> a propose_load_files tool call (ADR-0102)
   failed runs (ADR-0071)   -> a get_run tool call, then "The run stopped with: <its error>"
 
 GET /last returns the most recent request body, so tests can check what the platform sent to the model.
@@ -28,6 +29,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 TABLE = "lakehouse.gld_markets.fct_daily_features"
 LAST: dict = {}
+LOAD = re.compile(r"load the files? (\S+) into (\S+)")
 FAILED_RUN = re.compile(r"^Run (\w+) of the pipeline \S+ failed\.")
 
 
@@ -58,6 +60,8 @@ def agent_step(messages: list[dict], tools: list[dict]) -> dict:
     if "refresh markets" in question and "propose_pipeline_run" in names:
         args = {"pipeline": "markets_medallion", "params": {}, "reason": "You asked to refresh markets."}
         return {"content": None, "tool_calls": [_call("propose_pipeline_run", args)]}
+    if (m := LOAD.match(question)) and "propose_load_files" in names:
+        return {"content": None, "tool_calls": [_call("propose_load_files", {"path": m.group(1), "table": m.group(2)})]}
     return {"content": "I cannot help with that using my tools."}
 
 

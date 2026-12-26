@@ -157,6 +157,8 @@ Step 62 (ADR-0098): AI columns (`ai_columns.py`, pipeline `ai_columns`, `AiColum
 Step 63 (ADR-0099): search rows by meaning (task `embed`, `search_rows`, `RowSearch.tsx`). `test_ai_columns.py`, e2e `test_30`.
 Step 64 (ADR-0100): documents as rows (`documents.py`, `read_document.py`). `test_connectors_documents.py`, e2e `test_31`.
 Step 65 (ADR-0101): scanned pages read by a local vision model (`llm.read_picture`, `./olh assistant scans on`). Same test files.
+Step 66 (ADR-0102): files loaded by asking the assistant (`load_files.py`, tools `list_files` and `propose_load_files`, **Add files** in the chat).
+`test_load_files.py`, `test_evals.py` (two new cases), `Agent.test.tsx`, e2e `test_31`.
 
 Release 1.8.0 published 2026-12-26 (tag `v1.8.0`, release run 51869150403).
 Release 1.7.0 published 2026-12-25 (tag `v1.7.0`, release run 51852646896).

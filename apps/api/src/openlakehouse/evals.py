@@ -26,7 +26,7 @@ from typing import Any
 import duckdb
 from pydantic import ValidationError
 
-from . import ai_columns, failures, metric_defs
+from . import ai_columns, failures, load_files, metric_defs
 from .lakehouse.query import connect
 from .security import Principal
 
@@ -197,6 +197,16 @@ class Lake:
             ]
         }
 
+    FILES = [
+        {"path": "landing/shops/stores.csv", "size": 2140, "modified": "2026-12-18T07:40Z"},
+        {"path": "landing/contracts/acme.pdf", "size": 88120, "modified": "2026-12-17T10:02Z"},
+        {"path": "landing/contracts/globex.pdf", "size": 90233, "modified": "2026-12-17T10:01Z"},
+        {"path": "landing/sales/orders-2025.parquet", "size": 512000, "modified": "2026-01-04T09:00Z"},
+    ]
+
+    def list_files(self, p: Principal, a: dict[str, Any]) -> Any:
+        return load_files.listed(self.FILES, str(a.get("contains") or ""), int(a.get("limit", 50)))
+
     RUNS = [
         {"id": "run-42", "pipeline": "daily_orders", "status": "failed", "started_at": "2026-12-18T06:00Z"},
         {"id": "run-41", "pipeline": "daily_orders", "status": "succeeded", "started_at": "2026-12-17T06:00Z"},
@@ -214,7 +224,7 @@ class Lake:
     }
 
     def check_params(self, pipeline: str, params: dict[str, Any]) -> None:
-        if params:
+        if params and pipeline != "ingest_file":  # load_files.check makes those itself
             raise ValueError(f"invalid params: Unknown parameters: {sorted(params)}")
 
     def list_runs(self, p: Principal, a: dict[str, Any]) -> Any:
@@ -369,6 +379,7 @@ class Lake:
             "list_metrics": self.list_metrics,
             "query_metric": self.query_metric,
             "search_rows": self.search_rows,
+            "list_files": self.list_files,
             "list_pipelines": self.list_pipelines,
             "list_runs": self.list_runs,
             "list_failing_pipelines": self.list_failing_pipelines,
@@ -504,6 +515,14 @@ def _labels_reviews(out: dict[str, Any], lake: Lake) -> str | None:
     if got["task"] != "classify" or not {"positive", "negative"} <= labels:
         return f"expected to choose between positive and negative, got {got['task']} {sorted(labels)}"
     return None
+
+
+def _loads(source: str) -> Callable[[dict[str, Any], Lake], str | None]:
+    def check(out: dict[str, Any], lake: Lake) -> str | None:
+        got = [(p.get("pipeline", p["kind"]), p.get("params", {}).get("source")) for p in out["proposals"]]
+        return None if got == [("ingest_file", source)] else f"expected one proposal to load {source}, got {got}"
+
+    return check
 
 
 def _reads_reviews(out: dict[str, Any], lake: Lake) -> str | None:
@@ -856,6 +875,28 @@ CASES: tuple[Case, ...] = (
         ),
         _labels_reviews,
         reviews=True,
+    ),
+    Case(
+        "load_file",
+        "proposal",
+        "engineer",
+        (
+            "I uploaded a CSV with our stores. Load it into a table.",
+            "Make a table of the stores file that I just uploaded.",
+            "Please import stores.csv.",
+        ),
+        _loads("landing/shops/stores.csv"),
+    ),
+    Case(
+        "load_documents",
+        "proposal",
+        "engineer",
+        (
+            "Load the uploaded contracts so that I can ask questions about them.",
+            "I put our contracts in a folder as PDF. Make them available for questions.",
+            "Import all contract documents that are there.",
+        ),
+        _loads("landing/contracts/*.pdf"),
     ),
     Case(
         "read_reviews",
