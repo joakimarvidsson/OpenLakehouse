@@ -9,6 +9,13 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.28.0] - 2026-12-26
+
+### Added
+- **What companies do with their money** (ADR-0149). `gld_filings.fct_company_year` also has investments, free cash flow, dividends, share buybacks, pay in shares, cash and long-term debt of
+  every US listed company, and the dashboard **Companies overview** shows them. Run the pipeline **Company filings** once with as many `years` as you have, and make the dashboard again
+  from its template.
+
 ## [1.27.0] - 2026-12-26
 
 ### Added

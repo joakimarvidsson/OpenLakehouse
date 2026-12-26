@@ -23,6 +23,8 @@ SELECT lpad(CAST(cik_n AS VARCHAR), 10, '0') AS company_id, concept, unit, frame
             WHEN unit = 'USD' AND abs(v) > 2e13 THEN 'more than any company has'
             WHEN unit <> 'USD' AND abs(v) > 1e6 THEN 'more than any share earns'
             WHEN concept = 'Assets' AND v < 0 THEN 'negative assets'
+            WHEN v < 0 AND (concept LIKE 'Payments%' OR concept LIKE 'LongTermDebt%' OR concept LIKE 'CashAnd%')
+            THEN 'below zero'
        END AS reason
 FROM typed
 """
@@ -62,7 +64,7 @@ FROM seen s LEFT JOIN companies c USING (company_id)
 ORDER BY 1
 """
 
-# Companies name their sales in different ways. The first of these that a company reports is used.
+# Companies name their sales, investments and debts in different ways. The first that a company reports is used.
 FACT_SQL = """
 WITH yearly AS (
     SELECT company_id, calendar_year, max(first_day) AS first_day, max(last_day) AS last_day,
@@ -75,16 +77,29 @@ WITH yearly AS (
            max(amount) FILTER (concept = 'NetCashProvidedByUsedInOperatingActivities') AS operating_cash_flow,
            max(amount) FILTER (concept = 'ResearchAndDevelopmentExpense') AS research_and_development,
            max(amount) FILTER (concept = 'EarningsPerShareDiluted') AS earnings_per_share,
+           coalesce(max(amount) FILTER (concept = 'PaymentsToAcquirePropertyPlantAndEquipment'),
+                    max(amount) FILTER (concept = 'PaymentsToAcquireProductiveAssets')) AS capital_expenditure,
+           coalesce(max(amount) FILTER (concept = 'PaymentsOfDividendsCommonStock'),
+                    max(amount) FILTER (concept = 'PaymentsOfOrdinaryDividends'),
+                    max(amount) FILTER (concept = 'PaymentsOfDividends')) AS dividends_paid,
+           max(amount) FILTER (concept = 'PaymentsForRepurchaseOfCommonStock') AS share_buybacks,
+           max(amount) FILTER (concept = 'ShareBasedCompensation') AS stock_compensation,
            arg_max(accession, last_day) AS accession
     FROM figures WHERE frame NOT LIKE '%I' GROUP BY company_id, calendar_year
 ), year_end AS (
     SELECT company_id, last_day, max(amount) FILTER (concept = 'Assets') AS assets,
-           max(amount) FILTER (concept = 'StockholdersEquity') AS equity
+           max(amount) FILTER (concept = 'StockholdersEquity') AS equity,
+           max(amount) FILTER (concept = 'CashAndCashEquivalentsAtCarryingValue') AS cash,
+           coalesce(max(amount) FILTER (concept = 'LongTermDebt'),
+                    max(amount) FILTER (concept = 'LongTermDebtNoncurrent')
+                    + coalesce(max(amount) FILTER (concept = 'LongTermDebtCurrent'), 0),
+                    max(amount) FILTER (concept = 'LongTermDebtAndCapitalLeaseObligations')) AS long_term_debt
     FROM figures WHERE frame LIKE '%I' GROUP BY company_id, last_day
 )
 SELECT y.company_id, y.calendar_year, y.first_day AS year_started_on, y.last_day AS year_ended_on, y.revenue,
        y.operating_income, y.net_income, y.operating_cash_flow, y.research_and_development, y.earnings_per_share,
-       e.assets, e.equity,
+       y.capital_expenditure, y.operating_cash_flow - y.capital_expenditure AS free_cash_flow, y.dividends_paid,
+       y.share_buybacks, y.stock_compensation, e.assets, e.equity, e.cash, e.long_term_debt,
        CASE WHEN y.revenue > 0 THEN y.net_income / y.revenue END AS net_margin,
        CASE WHEN p.revenue > 0 THEN y.revenue / p.revenue - 1 END AS revenue_growth,
        'https://www.sec.gov/Archives/edgar/data/' || CAST(CAST(y.company_id AS BIGINT) AS VARCHAR) || '/'

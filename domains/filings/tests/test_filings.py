@@ -126,6 +126,24 @@ def test_figures_become_facts_with_their_company(run):
 QUARTER = "lakehouse.gld_filings.fct_company_quarter"
 
 
+def test_what_companies_do_with_their_money(run):  # ADR-0149
+    rows = run().rows(
+        "SELECT ticker, round(capital_expenditure / 1e9, 1), round(free_cash_flow / 1e9, 1), "
+        "round(dividends_paid / 1e9, 1), round(share_buybacks / 1e9, 1), round(cash / 1e9, 1), "
+        "round(long_term_debt / 1e9, 1) FROM lakehouse.gld_filings.fct_company_year "
+        "JOIN lakehouse.gld_filings.dim_company USING (company_id) "
+        "WHERE calendar_year = 2025 AND ticker IN ('AAPL', 'BA', 'JPM', 'KO', 'NVDA', 'PFE') ORDER BY 1"
+    )
+    assert rows == [
+        ("AAPL", 12.7, 98.8, 15.4, 90.7, 35.9, 90.7),
+        ("BA", 2.9, -1.9, 0.3, None, 10.9, 53.8),  # it spent more than it earned
+        ("JPM", None, None, 16.6, 31.6, None, None),  # a bank has other words for these
+        ("KO", 2.1, 5.3, 8.8, 0.7, 10.3, 42.1),  # its debt is reported with its leases
+        ("NVDA", 6.0, 96.7, 1.0, 40.1, 10.6, 8.5),  # its investments have another name
+        ("PFE", 2.6, 9.1, 9.8, None, 1.1, 64.6),  # its debt is the sum of two figures
+    ]
+
+
 def test_quarters_join_to_their_company_and_the_last_one_is_calculated(run):  # ADR-0130
     ctx = run()
     apple = ctx.rows(
@@ -210,6 +228,14 @@ def test_a_corrected_figure_replaces_the_first_and_a_withdrawn_one_goes_away(run
     ) == [(APPLE, 1e6), ("0000789019", None)]
 
 
+def test_a_payment_below_zero_is_set_aside(run, data):  # ADR-0149
+    data["frames"]["PaymentsForRepurchaseOfCommonStock/USD/CY2025"][0]["val"] = -5
+    ctx = run(data)
+    assert ctx.rows("SELECT concept, reason FROM lakehouse.slv_filings.figure_rejects") == [
+        ("PaymentsForRepurchaseOfCommonStock", "below zero")
+    ]
+
+
 @pytest.mark.parametrize(
     "change, reason",
     [
@@ -235,7 +261,7 @@ def test_bad_figures_are_set_aside(run, data, change, reason):
 def test_a_run_that_fails_leaves_gold_alone(run, data):
     gold = "SELECT count(*), sum(revenue) FROM lakehouse.gld_filings.fct_company_year"
     before = run().rows(gold)
-    for name in ("Assets/USD/CY2025Q4I", "NetIncomeLoss/USD/CY2025"):
+    for name in ("Assets/USD/CY2025Q4I", "NetIncomeLoss/USD/CY2025", "Assets/USD/CY2025Q3I", "Assets/USD/CY2025Q2I"):
         for r in data["frames"][name]:
             r["val"] = "?"
     with pytest.raises(DataQualityError, match="broke a rule"):

@@ -44,6 +44,14 @@ def test_quarters_join_to_the_same_companies(users, filings):  # ADR-0130
     ) == [[1, 95.4, False], [2, 94.0, False], [3, 102.5, True]]
 
 
+def test_what_a_company_does_with_its_money(users, filings):  # ADR-0149
+    assert sql(
+        users["analyst"],
+        "SELECT round(capital_expenditure / 1e9), round(dividends_paid / 1e9), round(share_buybacks / 1e9) "
+        f"FROM {FACT} JOIN {DIM} USING (company_id) WHERE ticker = 'AAPL' AND calendar_year = 2025",
+    ) == [[13.0, 15.0, 91.0]]
+
+
 def test_what_happened_joins_to_the_company_and_the_event(users, filings):  # ADR-0148
     assert sql(
         users["analyst"],

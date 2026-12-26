@@ -23,6 +23,11 @@ def test_last_year_from_the_sec(tmp_path):
     )
     print(companies, states, revenue, tickers, ctx.checks)
     assert companies > 4000 and states >= 50 and 5e11 < revenue < 2e12 and tickers >= 3
+    ((invested, dividends, buybacks, debts),) = ctx.rows(
+        "SELECT count(capital_expenditure), count(dividends_paid), count(share_buybacks), count(long_term_debt) "
+        "FROM lakehouse.gld_filings.fct_company_year"
+    )
+    assert invested > 3000 and dividends > 1500 and buybacks > 1500 and debts > 1500  # ADR-0149
     ((events, companies, newest),) = ctx.rows(
         "SELECT count(*), count(DISTINCT company_id), max(filed_on) FROM lakehouse.gld_filings.fct_company_event"
     )

@@ -1,4 +1,545 @@
 {"frames": {
+"PaymentsOfOrdinaryDividends/USD/CY2024": [
+{"accn": "0000078003-26-000026", "cik": 78003, "entityName": "PFIZER INC", "loc": "US-NY", "start": "2024-01-01", "end": "2024-12-31", "val": 9512000000},
+{"accn": "0001467373-26-000049", "cik": 1467373, "entityName": "Accenture plc", "loc": "IE-", "start": "2023-09-01", "end": "2024-08-31", "val": 3241479000}
+],
+"PaymentsOfOrdinaryDividends/USD/CY2025": [
+{"accn": "0000078003-26-000026", "cik": 78003, "entityName": "PFIZER INC", "loc": "US-NY", "start": "2025-01-01", "end": "2025-12-31", "val": 9771000000},
+{"accn": "0001467373-26-000049", "cik": 1467373, "entityName": "Accenture plc", "loc": "IE-", "start": "2024-09-01", "end": "2025-08-31", "val": 3700169000}
+],
+"PaymentsToAcquirePropertyPlantAndEquipment/USD/CY2024": [
+{"accn": "0001628280-26-004357", "cik": 12927, "entityName": "BOEING CO", "loc": "US-VA", "start": "2024-01-01", "end": "2024-12-31", "val": 2230000000},
+{"accn": "0001628280-26-010047", "cik": 21344, "entityName": "COCA COLA CO", "loc": "US-GA", "start": "2024-01-01", "end": "2024-12-31", "val": 2064000000},
+{"accn": "0000034088-26-000045", "cik": 34088, "entityName": "Exxon Mobil Corporation", "loc": "US-TX", "start": "2024-01-01", "end": "2024-12-31", "val": 24306000000},
+{"accn": "0000078003-26-000026", "cik": 78003, "entityName": "PFIZER INC", "loc": "US-NY", "start": "2024-01-01", "end": "2024-12-31", "val": 2909000000},
+{"accn": "0000104169-26-000055", "cik": 104169, "entityName": "Walmart Inc.", "loc": "US-AR", "start": "2024-02-01", "end": "2025-01-31", "val": 23783000000},
+{"accn": "0000320187-26-000088", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "start": "2024-06-01", "end": "2025-05-31", "val": 430000000},
+{"accn": "0000320193-26-000026", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "start": "2023-10-01", "end": "2024-09-28", "val": 9447000000},
+{"accn": "0000731766-26-000062", "cik": 731766, "entityName": "UnitedHealth Group Incorporated", "loc": "US-MN", "start": "2024-01-01", "end": "2024-12-31", "val": 3499000000},
+{"accn": "0001193125-26-323660", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "start": "2023-07-01", "end": "2024-06-30", "val": 44477000000},
+{"accn": "0001193125-26-083899", "cik": 1067983, "entityName": "BERKSHIRE HATHAWAY INC", "loc": "US-NE", "start": "2024-01-01", "end": "2024-12-31", "val": 18976000000},
+{"accn": "0001467373-26-000049", "cik": 1467373, "entityName": "Accenture plc", "loc": "IE-", "start": "2023-09-01", "end": "2024-08-31", "val": 516509000}
+],
+"PaymentsToAcquireProductiveAssets/USD/CY2024": [
+{"accn": "0001045810-26-000021", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "start": "2024-01-29", "end": "2025-01-26", "val": 3236000000}
+],
+"PaymentsForRepurchaseOfCommonStock/USD/CY2024": [
+{"accn": "0001628280-26-008131", "cik": 19617, "entityName": "JPMorgan Chase & Co", "loc": "US-NY", "start": "2024-01-01", "end": "2024-12-31", "val": 18830000000},
+{"accn": "0001628280-26-010047", "cik": 21344, "entityName": "COCA COLA CO", "loc": "US-GA", "start": "2024-01-01", "end": "2024-12-31", "val": 1795000000},
+{"accn": "0000034088-26-000045", "cik": 34088, "entityName": "Exxon Mobil Corporation", "loc": "US-TX", "start": "2024-01-01", "end": "2024-12-31", "val": 19629000000},
+{"accn": "0000078003-25-000054", "cik": 78003, "entityName": "PFIZER INC", "loc": "US-NY", "start": "2024-01-01", "end": "2024-12-31", "val": 0},
+{"accn": "0000104169-26-000055", "cik": 104169, "entityName": "Walmart Inc.", "loc": "US-AR", "start": "2024-02-01", "end": "2025-01-31", "val": 4494000000},
+{"accn": "0000320187-26-000088", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "start": "2024-06-01", "end": "2025-05-31", "val": 2985000000},
+{"accn": "0000320193-26-000026", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "start": "2023-10-01", "end": "2024-09-28", "val": 94949000000},
+{"accn": "0000731766-26-000062", "cik": 731766, "entityName": "UnitedHealth Group Incorporated", "loc": "US-MN", "start": "2024-01-01", "end": "2024-12-31", "val": 9000000000},
+{"accn": "0001193125-26-323660", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "start": "2023-07-01", "end": "2024-06-30", "val": 17254000000},
+{"accn": "0001045810-26-000021", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "start": "2024-01-29", "end": "2025-01-26", "val": 33706000000},
+{"accn": "0001193125-26-083899", "cik": 1067983, "entityName": "BERKSHIRE HATHAWAY INC", "loc": "US-NE", "start": "2024-01-01", "end": "2024-12-31", "val": 2918000000},
+{"accn": "0001467373-26-000049", "cik": 1467373, "entityName": "Accenture plc", "loc": "IE-", "start": "2023-09-01", "end": "2024-08-31", "val": 4524646000}
+],
+"PaymentsOfDividendsCommonStock/USD/CY2024": [
+{"accn": "0000034088-26-000045", "cik": 34088, "entityName": "Exxon Mobil Corporation", "loc": "US-TX", "start": "2024-01-01", "end": "2024-12-31", "val": 16704000000},
+{"accn": "0000104169-26-000055", "cik": 104169, "entityName": "Walmart Inc.", "loc": "US-AR", "start": "2024-02-01", "end": "2025-01-31", "val": 6688000000},
+{"accn": "0000320187-26-000088", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "start": "2024-06-01", "end": "2025-05-31", "val": 2300000000},
+{"accn": "0000731766-26-000062", "cik": 731766, "entityName": "UnitedHealth Group Incorporated", "loc": "US-MN", "start": "2024-01-01", "end": "2024-12-31", "val": 7533000000},
+{"accn": "0001193125-26-323660", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "start": "2023-07-01", "end": "2024-06-30", "val": 21771000000}
+],
+"PaymentsOfDividends/USD/CY2024": [
+{"accn": "0001628280-26-008131", "cik": 19617, "entityName": "JPMorgan Chase & Co", "loc": "US-NY", "start": "2024-01-01", "end": "2024-12-31", "val": 14783000000},
+{"accn": "0001628280-26-010047", "cik": 21344, "entityName": "COCA COLA CO", "loc": "US-GA", "start": "2024-01-01", "end": "2024-12-31", "val": 8359000000},
+{"accn": "0000320193-26-000026", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "start": "2023-10-01", "end": "2024-09-28", "val": 15234000000},
+{"accn": "0001045810-26-000021", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "start": "2024-01-29", "end": "2025-01-26", "val": 834000000}
+],
+"ShareBasedCompensation/USD/CY2024": [
+{"accn": "0001628280-26-004357", "cik": 12927, "entityName": "BOEING CO", "loc": "US-VA", "start": "2024-01-01", "end": "2024-12-31", "val": 407000000},
+{"accn": "0001628280-26-008131", "cik": 19617, "entityName": "JPMorgan Chase & Co", "loc": "US-NY", "start": "2024-01-01", "end": "2024-12-31", "val": 3504000000},
+{"accn": "0001628280-26-010047", "cik": 21344, "entityName": "COCA COLA CO", "loc": "US-GA", "start": "2024-01-01", "end": "2024-12-31", "val": 286000000},
+{"accn": "0000078003-26-000026", "cik": 78003, "entityName": "PFIZER INC", "loc": "US-NY", "start": "2024-01-01", "end": "2024-12-31", "val": 877000000},
+{"accn": "0000320187-26-000088", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "start": "2024-06-01", "end": "2025-05-31", "val": 709000000},
+{"accn": "0000320193-26-000026", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "start": "2023-10-01", "end": "2024-09-28", "val": 11688000000},
+{"accn": "0000731766-26-000062", "cik": 731766, "entityName": "UnitedHealth Group Incorporated", "loc": "US-MN", "start": "2024-01-01", "end": "2024-12-31", "val": 1018000000},
+{"accn": "0001193125-26-323660", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "start": "2023-07-01", "end": "2024-06-30", "val": 10734000000},
+{"accn": "0001045810-26-000021", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "start": "2024-01-29", "end": "2025-01-26", "val": 4737000000},
+{"accn": "0001467373-26-000049", "cik": 1467373, "entityName": "Accenture plc", "loc": "IE-", "start": "2023-09-01", "end": "2024-08-31", "val": 1941590000}
+],
+"PaymentsToAcquirePropertyPlantAndEquipment/USD/CY2025": [
+{"accn": "0001628280-26-004357", "cik": 12927, "entityName": "BOEING CO", "loc": "US-VA", "start": "2025-01-01", "end": "2025-12-31", "val": 2942000000},
+{"accn": "0001628280-26-010047", "cik": 21344, "entityName": "COCA COLA CO", "loc": "US-GA", "start": "2025-01-01", "end": "2025-12-31", "val": 2112000000},
+{"accn": "0000034088-26-000045", "cik": 34088, "entityName": "Exxon Mobil Corporation", "loc": "US-TX", "start": "2025-01-01", "end": "2025-12-31", "val": 28358000000},
+{"accn": "0000078003-26-000026", "cik": 78003, "entityName": "PFIZER INC", "loc": "US-NY", "start": "2025-01-01", "end": "2025-12-31", "val": 2629000000},
+{"accn": "0000104169-26-000055", "cik": 104169, "entityName": "Walmart Inc.", "loc": "US-AR", "start": "2025-02-01", "end": "2026-01-31", "val": 26642000000},
+{"accn": "0000320187-26-000088", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "start": "2025-06-01", "end": "2026-05-31", "val": 684000000},
+{"accn": "0000320193-26-000026", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "start": "2024-09-29", "end": "2025-09-27", "val": 12715000000},
+{"accn": "0000731766-26-000062", "cik": 731766, "entityName": "UnitedHealth Group Incorporated", "loc": "US-MN", "start": "2025-01-01", "end": "2025-12-31", "val": 3622000000},
+{"accn": "0001193125-26-323660", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "start": "2024-07-01", "end": "2025-06-30", "val": 64551000000},
+{"accn": "0001193125-26-083899", "cik": 1067983, "entityName": "BERKSHIRE HATHAWAY INC", "loc": "US-NE", "start": "2025-01-01", "end": "2025-12-31", "val": 20927000000},
+{"accn": "0001467373-26-000049", "cik": 1467373, "entityName": "Accenture plc", "loc": "IE-", "start": "2024-09-01", "end": "2025-08-31", "val": 600039000}
+],
+"PaymentsToAcquireProductiveAssets/USD/CY2025": [
+{"accn": "0001045810-26-000021", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "start": "2025-01-27", "end": "2026-01-25", "val": 6042000000}
+],
+"PaymentsForRepurchaseOfCommonStock/USD/CY2025": [
+{"accn": "0001628280-26-008131", "cik": 19617, "entityName": "JPMorgan Chase & Co", "loc": "US-NY", "start": "2025-01-01", "end": "2025-12-31", "val": 31591000000},
+{"accn": "0001628280-26-010047", "cik": 21344, "entityName": "COCA COLA CO", "loc": "US-GA", "start": "2025-01-01", "end": "2025-12-31", "val": 746000000},
+{"accn": "0000034088-26-000045", "cik": 34088, "entityName": "Exxon Mobil Corporation", "loc": "US-TX", "start": "2025-01-01", "end": "2025-12-31", "val": 20273000000},
+{"accn": "0000104169-26-000055", "cik": 104169, "entityName": "Walmart Inc.", "loc": "US-AR", "start": "2025-02-01", "end": "2026-01-31", "val": 8088000000},
+{"accn": "0000320187-26-000088", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "start": "2025-06-01", "end": "2026-05-31", "val": 146000000},
+{"accn": "0000320193-26-000026", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "start": "2024-09-29", "end": "2025-09-27", "val": 90711000000},
+{"accn": "0000731766-26-000062", "cik": 731766, "entityName": "UnitedHealth Group Incorporated", "loc": "US-MN", "start": "2025-01-01", "end": "2025-12-31", "val": 5545000000},
+{"accn": "0001193125-26-323660", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "start": "2024-07-01", "end": "2025-06-30", "val": 18420000000},
+{"accn": "0001045810-26-000021", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "start": "2025-01-27", "end": "2026-01-25", "val": 40086000000},
+{"accn": "0001467373-26-000049", "cik": 1467373, "entityName": "Accenture plc", "loc": "IE-", "start": "2024-09-01", "end": "2025-08-31", "val": 4619497000}
+],
+"PaymentsOfDividendsCommonStock/USD/CY2025": [
+{"accn": "0000034088-26-000045", "cik": 34088, "entityName": "Exxon Mobil Corporation", "loc": "US-TX", "start": "2025-01-01", "end": "2025-12-31", "val": 17231000000},
+{"accn": "0000104169-26-000055", "cik": 104169, "entityName": "Walmart Inc.", "loc": "US-AR", "start": "2025-02-01", "end": "2026-01-31", "val": 7507000000},
+{"accn": "0000320187-26-000088", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "start": "2025-06-01", "end": "2026-05-31", "val": 2407000000},
+{"accn": "0000731766-26-000062", "cik": 731766, "entityName": "UnitedHealth Group Incorporated", "loc": "US-MN", "start": "2025-01-01", "end": "2025-12-31", "val": 7916000000},
+{"accn": "0001193125-26-323660", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "start": "2024-07-01", "end": "2025-06-30", "val": 24082000000}
+],
+"PaymentsOfDividends/USD/CY2025": [
+{"accn": "0001628280-26-004357", "cik": 12927, "entityName": "BOEING CO", "loc": "US-VA", "start": "2025-01-01", "end": "2025-12-31", "val": 331000000},
+{"accn": "0001628280-26-008131", "cik": 19617, "entityName": "JPMorgan Chase & Co", "loc": "US-NY", "start": "2025-01-01", "end": "2025-12-31", "val": 16625000000},
+{"accn": "0001628280-26-010047", "cik": 21344, "entityName": "COCA COLA CO", "loc": "US-GA", "start": "2025-01-01", "end": "2025-12-31", "val": 8779000000},
+{"accn": "0000320193-26-000026", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "start": "2024-09-29", "end": "2025-09-27", "val": 15421000000},
+{"accn": "0001045810-26-000021", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "start": "2025-01-27", "end": "2026-01-25", "val": 974000000}
+],
+"ShareBasedCompensation/USD/CY2025": [
+{"accn": "0001628280-26-004357", "cik": 12927, "entityName": "BOEING CO", "loc": "US-VA", "start": "2025-01-01", "end": "2025-12-31", "val": 426000000},
+{"accn": "0001628280-26-008131", "cik": 19617, "entityName": "JPMorgan Chase & Co", "loc": "US-NY", "start": "2025-01-01", "end": "2025-12-31", "val": 3614000000},
+{"accn": "0001628280-26-010047", "cik": 21344, "entityName": "COCA COLA CO", "loc": "US-GA", "start": "2025-01-01", "end": "2025-12-31", "val": 279000000},
+{"accn": "0000078003-26-000026", "cik": 78003, "entityName": "PFIZER INC", "loc": "US-NY", "start": "2025-01-01", "end": "2025-12-31", "val": 799000000},
+{"accn": "0000320187-26-000088", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "start": "2025-06-01", "end": "2026-05-31", "val": 715000000},
+{"accn": "0000320193-26-000026", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "start": "2024-09-29", "end": "2025-09-27", "val": 12863000000},
+{"accn": "0000731766-26-000062", "cik": 731766, "entityName": "UnitedHealth Group Incorporated", "loc": "US-MN", "start": "2025-01-01", "end": "2025-12-31", "val": 971000000},
+{"accn": "0001193125-26-323660", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "start": "2024-07-01", "end": "2025-06-30", "val": 11974000000},
+{"accn": "0001045810-26-000021", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "start": "2025-01-27", "end": "2026-01-25", "val": 6386000000},
+{"accn": "0001467373-26-000049", "cik": 1467373, "entityName": "Accenture plc", "loc": "IE-", "start": "2024-09-01", "end": "2025-08-31", "val": 2093878000}
+],
+"CashAndCashEquivalentsAtCarryingValue/USD/CY2024Q1I": [
+{"accn": "0000012927-25-000031", "cik": 12927, "entityName": "THE BOEING COMPANY", "loc": "US-VA", "end": "2024-03-31", "val": 6914000000},
+{"accn": "0000021344-25-000029", "cik": 21344, "entityName": "COCA COLA CO", "loc": "US-GA", "end": "2024-03-29", "val": 10443000000},
+{"accn": "0000034088-24-000029", "cik": 34088, "entityName": "Exxon Mobil Corporation", "loc": "US-TX", "end": "2024-03-31", "val": 33320000000},
+{"accn": "0000078003-24-000107", "cik": 78003, "entityName": "PFIZER INC", "loc": "US-NY", "end": "2024-03-31", "val": 719000000},
+{"accn": "0000104169-25-000090", "cik": 104169, "entityName": "Walmart Inc.", "loc": "US-AR", "end": "2024-04-30", "val": 9405000000},
+{"accn": "0000320187-24-000019", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "end": "2024-02-29", "val": 8960000000},
+{"accn": "0000320193-24-000069", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2024-03-30", "val": 32695000000},
+{"accn": "0000731766-24-000155", "cik": 731766, "entityName": "UnitedHealth Group Incorporated", "loc": "US-MN", "end": "2024-03-31", "val": 28414000000},
+{"accn": "0000950170-24-048288", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2024-03-31", "val": 19634000000},
+{"accn": "0001045810-24-000124", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2024-04-28", "val": 7587000000},
+{"accn": "0001467373-24-000108", "cik": 1467373, "entityName": "Accenture plc", "loc": "IE-", "end": "2024-02-29", "val": 5121107000}
+],
+"LongTermDebt/USD/CY2024Q1I": [
+{"accn": "0000012927-24-000025", "cik": 12927, "entityName": "THE BOEING COMPANY", "loc": "US-VA", "end": "2024-03-31", "val": 47689000000},
+{"accn": "0000021344-24-000017", "cik": 21344, "entityName": "COCA COLA CO", "loc": "US-GA", "end": "2024-03-29", "val": 36496000000},
+{"accn": "0000320193-24-000069", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2024-03-30", "val": 102600000000},
+{"accn": "0000950170-24-048288", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2024-03-31", "val": 44907000000},
+{"accn": "0001045810-24-000124", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2024-04-28", "val": 9710000000}
+],
+"LongTermDebtNoncurrent/USD/CY2024Q1I": [
+{"accn": "0000021344-24-000017", "cik": 21344, "entityName": "COCA COLA CO", "loc": "US-GA", "end": "2024-03-29", "val": 35104000000},
+{"accn": "0000078003-24-000107", "cik": 78003, "entityName": "PFIZER INC", "loc": "US-NY", "end": "2024-03-31", "val": 61307000000},
+{"accn": "0000104169-25-000090", "cik": 104169, "entityName": "Walmart Inc.", "loc": "US-AR", "end": "2024-04-30", "val": 35928000000},
+{"accn": "0000320187-24-000019", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "end": "2024-02-29", "val": 8930000000},
+{"accn": "0000320193-24-000069", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2024-03-30", "val": 91831000000},
+{"accn": "0000731766-24-000155", "cik": 731766, "entityName": "UnitedHealth Group Incorporated", "loc": "US-MN", "end": "2024-03-31", "val": 63850000000},
+{"accn": "0000950170-24-048288", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2024-03-31", "val": 42658000000},
+{"accn": "0001045810-24-000124", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2024-04-28", "val": 8460000000}
+],
+"LongTermDebtCurrent/USD/CY2024Q1I": [
+{"accn": "0000021344-24-000017", "cik": 21344, "entityName": "COCA COLA CO", "loc": "US-GA", "end": "2024-03-29", "val": 1392000000},
+{"accn": "0000078003-24-000107", "cik": 78003, "entityName": "PFIZER INC", "loc": "US-NY", "end": "2024-03-31", "val": 1001000000},
+{"accn": "0000104169-25-000090", "cik": 104169, "entityName": "Walmart Inc.", "loc": "US-AR", "end": "2024-04-30", "val": 1865000000},
+{"accn": "0000320187-24-000019", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "end": "2024-02-29", "val": 0},
+{"accn": "0000320193-24-000069", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2024-03-30", "val": 10762000000},
+{"accn": "0000950170-24-048288", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2024-03-31", "val": 2249000000},
+{"accn": "0001045810-24-000124", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2024-04-28", "val": 1250000000}
+],
+"LongTermDebtAndCapitalLeaseObligations/USD/CY2024Q1I": [
+{"accn": "0000012927-24-000025", "cik": 12927, "entityName": "THE BOEING COMPANY", "loc": "US-VA", "end": "2024-03-31", "val": 46877000000},
+{"accn": "0000034088-24-000029", "cik": 34088, "entityName": "Exxon Mobil Corporation", "loc": "US-TX", "end": "2024-03-31", "val": 32213000000},
+{"accn": "0001467373-24-000108", "cik": 1467373, "entityName": "Accenture plc", "loc": "IE-", "end": "2024-02-29", "val": 71635000}
+],
+"CashAndCashEquivalentsAtCarryingValue/USD/CY2024Q2I": [
+{"accn": "0000012927-25-000062", "cik": 12927, "entityName": "THE BOEING COMPANY", "loc": "US-VA", "end": "2024-06-30", "val": 10894000000},
+{"accn": "0000021344-25-000061", "cik": 21344, "entityName": "COCA COLA CO", "loc": "US-GA", "end": "2024-06-28", "val": 13708000000},
+{"accn": "0000034088-24-000050", "cik": 34088, "entityName": "Exxon Mobil Corporation", "loc": "US-TX", "end": "2024-06-30", "val": 26460000000},
+{"accn": "0000078003-24-000166", "cik": 78003, "entityName": "PFIZER INC", "loc": "US-NY", "end": "2024-06-30", "val": 1052000000},
+{"accn": "0000104169-25-000137", "cik": 104169, "entityName": "Walmart Inc.", "loc": "US-AR", "end": "2024-07-31", "val": 8811000000},
+{"accn": "0000320187-25-000047", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "end": "2024-05-31", "val": 9860000000},
+{"accn": "0000320193-24-000081", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2024-06-29", "val": 25565000000},
+{"accn": "0000731766-24-000262", "cik": 731766, "entityName": "UnitedHealth Group Incorporated", "loc": "US-MN", "end": "2024-06-30", "val": 26286000000},
+{"accn": "0000950170-25-100235", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2024-06-30", "val": 18315000000},
+{"accn": "0001045810-24-000264", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2024-07-28", "val": 8563000000},
+{"accn": "0001467373-24-000196", "cik": 1467373, "entityName": "Accenture plc", "loc": "IE-", "end": "2024-05-31", "val": 5537217000}
+],
+"LongTermDebt/USD/CY2024Q2I": [
+{"accn": "0000012927-24-000055", "cik": 12927, "entityName": "THE BOEING COMPANY", "loc": "US-VA", "end": "2024-06-30", "val": 57669000000},
+{"accn": "0000320187-25-000047", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "end": "2024-05-31", "val": 8903000000},
+{"accn": "0000320193-24-000081", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2024-06-29", "val": 98300000000},
+{"accn": "0000950170-25-100235", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2024-06-30", "val": 44937000000},
+{"accn": "0001045810-24-000264", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2024-07-28", "val": 8461000000}
+],
+"LongTermDebtNoncurrent/USD/CY2024Q2I": [
+{"accn": "0000078003-24-000166", "cik": 78003, "entityName": "PFIZER INC", "loc": "US-NY", "end": "2024-06-30", "val": 57506000000},
+{"accn": "0000104169-25-000137", "cik": 104169, "entityName": "Walmart Inc.", "loc": "US-AR", "end": "2024-07-31", "val": 35364000000},
+{"accn": "0000320187-25-000047", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "end": "2024-05-31", "val": 7903000000},
+{"accn": "0000320193-24-000081", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2024-06-29", "val": 86196000000},
+{"accn": "0000731766-24-000262", "cik": 731766, "entityName": "UnitedHealth Group Incorporated", "loc": "US-MN", "end": "2024-06-30", "val": 63727000000},
+{"accn": "0000950170-25-100235", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2024-06-30", "val": 42688000000},
+{"accn": "0001045810-24-000264", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2024-07-28", "val": 8461000000}
+],
+"LongTermDebtCurrent/USD/CY2024Q2I": [
+{"accn": "0000078003-24-000166", "cik": 78003, "entityName": "PFIZER INC", "loc": "US-NY", "end": "2024-06-30", "val": 3745000000},
+{"accn": "0000104169-25-000137", "cik": 104169, "entityName": "Walmart Inc.", "loc": "US-AR", "end": "2024-07-31", "val": 1495000000},
+{"accn": "0000320187-25-000047", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "end": "2024-05-31", "val": 1000000000},
+{"accn": "0000320193-24-000081", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2024-06-29", "val": 12114000000},
+{"accn": "0000950170-25-100235", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2024-06-30", "val": 2249000000},
+{"accn": "0001045810-24-000264", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2024-07-28", "val": 0}
+],
+"LongTermDebtAndCapitalLeaseObligations/USD/CY2024Q2I": [
+{"accn": "0000012927-24-000055", "cik": 12927, "entityName": "THE BOEING COMPANY", "loc": "US-VA", "end": "2024-06-30", "val": 53162000000},
+{"accn": "0000021344-24-000044", "cik": 21344, "entityName": "COCA COLA CO", "loc": "US-GA", "end": "2024-06-28", "val": 38085000000},
+{"accn": "0000034088-24-000050", "cik": 34088, "entityName": "Exxon Mobil Corporation", "loc": "US-TX", "end": "2024-06-30", "val": 36565000000},
+{"accn": "0001467373-24-000196", "cik": 1467373, "entityName": "Accenture plc", "loc": "IE-", "end": "2024-05-31", "val": 68878000}
+],
+"CashAndCashEquivalentsAtCarryingValue/USD/CY2024Q3I": [
+{"accn": "0001628280-25-047023", "cik": 12927, "entityName": "THE BOEING COMPANY", "loc": "US-VA", "end": "2024-09-30", "val": 9961000000},
+{"accn": "0001628280-25-046054", "cik": 21344, "entityName": "COCA COLA CO", "loc": "US-GA", "end": "2024-09-27", "val": 13938000000},
+{"accn": "0000034088-24-000068", "cik": 34088, "entityName": "Exxon Mobil Corporation", "loc": "US-TX", "end": "2024-09-30", "val": 26926000000},
+{"accn": "0000078003-24-000191", "cik": 78003, "entityName": "PFIZER INC", "loc": "US-NY", "end": "2024-09-29", "val": 1092000000},
+{"accn": "0000104169-25-000191", "cik": 104169, "entityName": "Walmart Inc.", "loc": "US-AR", "end": "2024-10-31", "val": 10049000000},
+{"accn": "0000320187-24-000065", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "end": "2024-08-31", "val": 8485000000},
+{"accn": "0000320193-25-000079", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2024-09-28", "val": 29943000000},
+{"accn": "0000731766-24-000323", "cik": 731766, "entityName": "UnitedHealth Group Incorporated", "loc": "US-MN", "end": "2024-09-30", "val": 32400000000},
+{"accn": "0000950170-24-118967", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2024-09-30", "val": 20840000000},
+{"accn": "0001045810-24-000316", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2024-10-27", "val": 9107000000},
+{"accn": "0001467373-25-000217", "cik": 1467373, "entityName": "Accenture plc", "loc": "IE-", "end": "2024-08-31", "val": 5004469000}
+],
+"LongTermDebt/USD/CY2024Q3I": [
+{"accn": "0000012927-24-000082", "cik": 12927, "entityName": "THE BOEING COMPANY", "loc": "US-VA", "end": "2024-09-30", "val": 57397000000},
+{"accn": "0000320193-25-000079", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2024-09-28", "val": 96662000000},
+{"accn": "0000950170-24-118967", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2024-09-30", "val": 45117000000},
+{"accn": "0001045810-24-000316", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2024-10-27", "val": 8462000000}
+],
+"LongTermDebtNoncurrent/USD/CY2024Q3I": [
+{"accn": "0000078003-24-000191", "cik": 78003, "entityName": "PFIZER INC", "loc": "US-NY", "end": "2024-09-29", "val": 58002000000},
+{"accn": "0000104169-25-000191", "cik": 104169, "entityName": "Walmart Inc.", "loc": "US-AR", "end": "2024-10-31", "val": 33645000000},
+{"accn": "0000320187-24-000065", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "end": "2024-08-31", "val": 7998000000},
+{"accn": "0000320193-25-000079", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2024-09-28", "val": 85750000000},
+{"accn": "0000731766-24-000323", "cik": 731766, "entityName": "UnitedHealth Group Incorporated", "loc": "US-MN", "end": "2024-09-30", "val": 74101000000},
+{"accn": "0000950170-24-118967", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2024-09-30", "val": 42868000000},
+{"accn": "0001045810-24-000316", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2024-10-27", "val": 8462000000}
+],
+"LongTermDebtCurrent/USD/CY2024Q3I": [
+{"accn": "0000078003-24-000191", "cik": 78003, "entityName": "PFIZER INC", "loc": "US-NY", "end": "2024-09-29", "val": 3746000000},
+{"accn": "0000104169-25-000191", "cik": 104169, "entityName": "Walmart Inc.", "loc": "US-AR", "end": "2024-10-31", "val": 3246000000},
+{"accn": "0000320187-24-000065", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "end": "2024-08-31", "val": 1000000000},
+{"accn": "0000320193-25-000079", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2024-09-28", "val": 10912000000},
+{"accn": "0000950170-24-118967", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2024-09-30", "val": 2249000000},
+{"accn": "0001045810-24-000316", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2024-10-27", "val": 0}
+],
+"LongTermDebtAndCapitalLeaseObligations/USD/CY2024Q3I": [
+{"accn": "0000012927-24-000082", "cik": 12927, "entityName": "THE BOEING COMPANY", "loc": "US-VA", "end": "2024-09-30", "val": 53176000000},
+{"accn": "0000021344-24-000060", "cik": 21344, "entityName": "COCA COLA CO", "loc": "US-GA", "end": "2024-09-27", "val": 42994000000},
+{"accn": "0000034088-24-000068", "cik": 34088, "entityName": "Exxon Mobil Corporation", "loc": "US-TX", "end": "2024-09-30", "val": 36918000000},
+{"accn": "0001467373-25-000217", "cik": 1467373, "entityName": "Accenture plc", "loc": "IE-", "end": "2024-08-31", "val": 78628000}
+],
+"CashAndCashEquivalentsAtCarryingValue/USD/CY2024Q4I": [
+{"accn": "0001628280-26-004357", "cik": 12927, "entityName": "BOEING CO", "loc": "US-VA", "end": "2024-12-31", "val": 13801000000},
+{"accn": "0001628280-26-067844", "cik": 21344, "entityName": "COCA COLA CO", "loc": "US-GA", "end": "2024-12-31", "val": 10828000000},
+{"accn": "0000034088-26-000045", "cik": 34088, "entityName": "Exxon Mobil Corporation", "loc": "US-TX", "end": "2024-12-31", "val": 23029000000},
+{"accn": "0000078003-26-000026", "cik": 78003, "entityName": "PFIZER INC", "loc": "US-NY", "end": "2024-12-31", "val": 1043000000},
+{"accn": "0000104169-26-000055", "cik": 104169, "entityName": "Walmart Inc.", "loc": "US-AR", "end": "2025-01-31", "val": 9037000000},
+{"accn": "0000320187-25-000004", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "end": "2024-11-30", "val": 7979000000},
+{"accn": "0000320193-25-000008", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2024-12-28", "val": 30299000000},
+{"accn": "0000731766-26-000062", "cik": 731766, "entityName": "UnitedHealth Group Incorporated", "loc": "US-MN", "end": "2024-12-31", "val": 25312000000},
+{"accn": "0000950170-25-010491", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2024-12-31", "val": 17482000000},
+{"accn": "0001045810-26-000021", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2025-01-26", "val": 8589000000},
+{"accn": "0001467373-24-000352", "cik": 1467373, "entityName": "Accenture plc", "loc": "IE-", "end": "2024-11-30", "val": 8306055000}
+],
+"LongTermDebt/USD/CY2024Q4I": [
+{"accn": "0001628280-26-004357", "cik": 12927, "entityName": "BOEING CO", "loc": "US-VA", "end": "2024-12-31", "val": 53625000000},
+{"accn": "0000104169-26-000055", "cik": 104169, "entityName": "Walmart Inc.", "loc": "US-AR", "end": "2025-01-31", "val": 35999000000},
+{"accn": "0000320193-25-000008", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2024-12-28", "val": 94800000000},
+{"accn": "0000950170-25-010491", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2024-12-31", "val": 44970000000},
+{"accn": "0001045810-26-000021", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2025-01-26", "val": 8463000000}
+],
+"LongTermDebtNoncurrent/USD/CY2024Q4I": [
+{"accn": "0000078003-26-000026", "cik": 78003, "entityName": "PFIZER INC", "loc": "US-NY", "end": "2024-12-31", "val": 57405000000},
+{"accn": "0000104169-26-000055", "cik": 104169, "entityName": "Walmart Inc.", "loc": "US-AR", "end": "2025-01-31", "val": 33401000000},
+{"accn": "0000320187-25-000004", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "end": "2024-11-30", "val": 7973000000},
+{"accn": "0000320193-25-000008", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2024-12-28", "val": 83956000000},
+{"accn": "0000731766-26-000062", "cik": 731766, "entityName": "UnitedHealth Group Incorporated", "loc": "US-MN", "end": "2024-12-31", "val": 72359000000},
+{"accn": "0000950170-25-010491", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2024-12-31", "val": 39722000000},
+{"accn": "0001045810-26-000021", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2025-01-26", "val": 8463000000}
+],
+"LongTermDebtCurrent/USD/CY2024Q4I": [
+{"accn": "0000034088-25-000010", "cik": 34088, "entityName": "Exxon Mobil Corporation", "loc": "US-TX", "end": "2024-12-31", "val": 4892000000},
+{"accn": "0000078003-26-000026", "cik": 78003, "entityName": "PFIZER INC", "loc": "US-NY", "end": "2024-12-31", "val": 3747000000},
+{"accn": "0000104169-26-000055", "cik": 104169, "entityName": "Walmart Inc.", "loc": "US-AR", "end": "2025-01-31", "val": 2598000000},
+{"accn": "0000320187-25-000004", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "end": "2024-11-30", "val": 1000000000},
+{"accn": "0000320193-25-000008", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2024-12-28", "val": 10848000000},
+{"accn": "0000950170-25-010491", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2024-12-31", "val": 5248000000},
+{"accn": "0001045810-26-000021", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2025-01-26", "val": 0}
+],
+"LongTermDebtAndCapitalLeaseObligations/USD/CY2024Q4I": [
+{"accn": "0001628280-26-004357", "cik": 12927, "entityName": "BOEING CO", "loc": "US-VA", "end": "2024-12-31", "val": 52586000000},
+{"accn": "0001628280-26-010047", "cik": 21344, "entityName": "COCA COLA CO", "loc": "US-GA", "end": "2024-12-31", "val": 42375000000},
+{"accn": "0000034088-26-000045", "cik": 34088, "entityName": "Exxon Mobil Corporation", "loc": "US-TX", "end": "2024-12-31", "val": 36755000000},
+{"accn": "0001467373-24-000352", "cik": 1467373, "entityName": "Accenture plc", "loc": "IE-", "end": "2024-11-30", "val": 5039460000}
+],
+"CashAndCashEquivalentsAtCarryingValue/USD/CY2025Q1I": [
+{"accn": "0001628280-26-026458", "cik": 12927, "entityName": "THE BOEING COMPANY", "loc": "US-VA", "end": "2025-03-31", "val": 10142000000},
+{"accn": "0001628280-26-028802", "cik": 21344, "entityName": "COCA COLA CO", "loc": "US-GA", "end": "2025-03-28", "val": 8417000000},
+{"accn": "0000034088-25-000024", "cik": 34088, "entityName": "Exxon Mobil Corporation", "loc": "US-TX", "end": "2025-03-31", "val": 17036000000},
+{"accn": "0000078003-25-000114", "cik": 78003, "entityName": "PFIZER INC", "loc": "US-NY", "end": "2025-03-30", "val": 1430000000},
+{"accn": "0000104169-26-000102", "cik": 104169, "entityName": "WALMART INC.", "loc": "US-AR", "end": "2025-04-30", "val": 9311000000},
+{"accn": "0000320187-25-000016", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "end": "2025-02-28", "val": 8601000000},
+{"accn": "0000320193-25-000057", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2025-03-29", "val": 28162000000},
+{"accn": "0000731766-25-000131", "cik": 731766, "entityName": "UnitedHealth Group Incorporated", "loc": "US-MN", "end": "2025-03-31", "val": 30717000000},
+{"accn": "0000950170-25-061046", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2025-03-31", "val": 28828000000},
+{"accn": "0001045810-25-000116", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2025-04-27", "val": 15234000000},
+{"accn": "0001467373-25-000100", "cik": 1467373, "entityName": "Accenture plc", "loc": "IE-", "end": "2025-02-28", "val": 8490438000}
+],
+"LongTermDebt/USD/CY2025Q1I": [
+{"accn": "0000012927-25-000031", "cik": 12927, "entityName": "THE BOEING COMPANY", "loc": "US-VA", "end": "2025-03-31", "val": 53394000000},
+{"accn": "0000320193-25-000057", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2025-03-29", "val": 92200000000},
+{"accn": "0000950170-25-061046", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2025-03-31", "val": 42881000000},
+{"accn": "0001045810-25-000116", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2025-04-27", "val": 8464000000}
+],
+"LongTermDebtNoncurrent/USD/CY2025Q1I": [
+{"accn": "0000078003-25-000114", "cik": 78003, "entityName": "PFIZER INC", "loc": "US-NY", "end": "2025-03-30", "val": 57639000000},
+{"accn": "0000104169-26-000102", "cik": 104169, "entityName": "WALMART INC.", "loc": "US-AR", "end": "2025-04-30", "val": 36520000000},
+{"accn": "0000320187-25-000016", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "end": "2025-02-28", "val": 7956000000},
+{"accn": "0000320193-25-000057", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2025-03-29", "val": 78566000000},
+{"accn": "0000731766-25-000131", "cik": 731766, "entityName": "UnitedHealth Group Incorporated", "loc": "US-MN", "end": "2025-03-31", "val": 71285000000},
+{"accn": "0000950170-25-061046", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2025-03-31", "val": 39882000000},
+{"accn": "0001045810-25-000116", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2025-04-27", "val": 8464000000}
+],
+"LongTermDebtCurrent/USD/CY2025Q1I": [
+{"accn": "0000078003-25-000114", "cik": 78003, "entityName": "PFIZER INC", "loc": "US-NY", "end": "2025-03-30", "val": 3749000000},
+{"accn": "0000104169-26-000102", "cik": 104169, "entityName": "WALMART INC.", "loc": "US-AR", "end": "2025-04-30", "val": 4085000000},
+{"accn": "0000320187-25-000016", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "end": "2025-02-28", "val": 1000000000},
+{"accn": "0000320193-25-000057", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2025-03-29", "val": 13638000000},
+{"accn": "0000950170-25-061046", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2025-03-31", "val": 2999000000}
+],
+"LongTermDebtAndCapitalLeaseObligations/USD/CY2025Q1I": [
+{"accn": "0000012927-25-000031", "cik": 12927, "entityName": "THE BOEING COMPANY", "loc": "US-VA", "end": "2025-03-31", "val": 45688000000},
+{"accn": "0000021344-25-000029", "cik": 21344, "entityName": "COCA COLA CO", "loc": "US-GA", "end": "2025-03-28", "val": 43530000000},
+{"accn": "0000034088-25-000024", "cik": 34088, "entityName": "Exxon Mobil Corporation", "loc": "US-TX", "end": "2025-03-31", "val": 32823000000},
+{"accn": "0001467373-25-000100", "cik": 1467373, "entityName": "Accenture plc", "loc": "IE-", "end": "2025-02-28", "val": 5042111000}
+],
+"CashAndCashEquivalentsAtCarryingValue/USD/CY2025Q2I": [
+{"accn": "0001628280-26-050038", "cik": 12927, "entityName": "THE BOEING COMPANY", "loc": "US-VA", "end": "2025-06-30", "val": 7087000000},
+{"accn": "0001628280-26-050503", "cik": 21344, "entityName": "COCA COLA CO", "loc": "US-GA", "end": "2025-06-27", "val": 9590000000},
+{"accn": "0000034088-25-000042", "cik": 34088, "entityName": "Exxon Mobil Corporation", "loc": "US-TX", "end": "2025-06-30", "val": 14352000000},
+{"accn": "0000078003-25-000138", "cik": 78003, "entityName": "PFIZER INC", "loc": "US-NY", "end": "2025-06-29", "val": 1638000000},
+{"accn": "0000104169-26-000154", "cik": 104169, "entityName": "WALMART INC.", "loc": "US-AR", "end": "2025-07-31", "val": 9431000000},
+{"accn": "0000320187-26-000088", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "end": "2025-05-31", "val": 7464000000},
+{"accn": "0000320193-25-000073", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2025-06-28", "val": 36269000000},
+{"accn": "0000731766-25-000236", "cik": 731766, "entityName": "UnitedHealth Group Incorporated", "loc": "US-MN", "end": "2025-06-30", "val": 28596000000},
+{"accn": "0001193125-26-323660", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2025-06-30", "val": 30242000000},
+{"accn": "0001045810-25-000209", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2025-07-27", "val": 11639000000},
+{"accn": "0001467373-25-000169", "cik": 1467373, "entityName": "Accenture plc", "loc": "IE-", "end": "2025-05-31", "val": 9631607000}
+],
+"LongTermDebt/USD/CY2025Q2I": [
+{"accn": "0000012927-25-000062", "cik": 12927, "entityName": "THE BOEING COMPANY", "loc": "US-VA", "end": "2025-06-30", "val": 53143000000},
+{"accn": "0000320187-26-000088", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "end": "2025-05-31", "val": 7961000000},
+{"accn": "0000320193-25-000073", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2025-06-28", "val": 91800000000},
+{"accn": "0001193125-26-323660", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2025-06-30", "val": 43151000000},
+{"accn": "0001045810-25-000209", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2025-07-27", "val": 8466000000}
+],
+"LongTermDebtNoncurrent/USD/CY2025Q2I": [
+{"accn": "0000078003-25-000138", "cik": 78003, "entityName": "PFIZER INC", "loc": "US-NY", "end": "2025-06-29", "val": 57502000000},
+{"accn": "0000104169-26-000154", "cik": 104169, "entityName": "WALMART INC.", "loc": "US-AR", "end": "2025-07-31", "val": 35640000000},
+{"accn": "0000320187-26-000088", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "end": "2025-05-31", "val": 7961000000},
+{"accn": "0000320193-25-000073", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2025-06-28", "val": 82430000000},
+{"accn": "0000731766-25-000236", "cik": 731766, "entityName": "UnitedHealth Group Incorporated", "loc": "US-MN", "end": "2025-06-30", "val": 73495000000},
+{"accn": "0001193125-26-323660", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2025-06-30", "val": 40152000000},
+{"accn": "0001045810-25-000209", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2025-07-27", "val": 8466000000}
+],
+"LongTermDebtCurrent/USD/CY2025Q2I": [
+{"accn": "0000078003-25-000138", "cik": 78003, "entityName": "PFIZER INC", "loc": "US-NY", "end": "2025-06-29", "val": 4246000000},
+{"accn": "0000104169-26-000154", "cik": 104169, "entityName": "WALMART INC.", "loc": "US-AR", "end": "2025-07-31", "val": 4011000000},
+{"accn": "0000320187-26-000088", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "end": "2025-05-31", "val": 0},
+{"accn": "0000320193-25-000073", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2025-06-28", "val": 9345000000},
+{"accn": "0001193125-26-323660", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2025-06-30", "val": 2999000000}
+],
+"LongTermDebtAndCapitalLeaseObligations/USD/CY2025Q2I": [
+{"accn": "0000012927-25-000062", "cik": 12927, "entityName": "THE BOEING COMPANY", "loc": "US-VA", "end": "2025-06-30", "val": 44604000000},
+{"accn": "0000021344-25-000061", "cik": 21344, "entityName": "COCA COLA CO", "loc": "US-GA", "end": "2025-06-27", "val": 44976000000},
+{"accn": "0000034088-25-000042", "cik": 34088, "entityName": "Exxon Mobil Corporation", "loc": "US-TX", "end": "2025-06-30", "val": 33570000000},
+{"accn": "0001467373-25-000169", "cik": 1467373, "entityName": "Accenture plc", "loc": "IE-", "end": "2025-05-31", "val": 5035975000}
+],
+"CashAndCashEquivalentsAtCarryingValue/USD/CY2025Q3I": [
+{"accn": "0001628280-26-067508", "cik": 12927, "entityName": "THE BOEING COMPANY", "loc": "US-VA", "end": "2025-09-30", "val": 6173000000},
+{"accn": "0001628280-26-067844", "cik": 21344, "entityName": "COCA COLA CO", "loc": "US-GA", "end": "2025-09-26", "val": 12732000000},
+{"accn": "0000034088-25-000061", "cik": 34088, "entityName": "Exxon Mobil Corporation", "loc": "US-TX", "end": "2025-09-30", "val": 13814000000},
+{"accn": "0000078003-25-000150", "cik": 78003, "entityName": "PFIZER INC", "loc": "US-NY", "end": "2025-09-28", "val": 1343000000},
+{"accn": "0000104169-26-000174", "cik": 104169, "entityName": "WALMART INC.", "loc": "US-AR", "end": "2025-10-31", "val": 10582000000},
+{"accn": "0000320187-25-000097", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "end": "2025-08-31", "val": 7024000000},
+{"accn": "0000320193-26-000026", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2025-09-27", "val": 35934000000},
+{"accn": "0000731766-25-000305", "cik": 731766, "entityName": "UnitedHealth Group Incorporated", "loc": "US-MN", "end": "2025-09-30", "val": 27210000000},
+{"accn": "0001193125-25-256321", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2025-09-30", "val": 28849000000},
+{"accn": "0001045810-25-000230", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2025-10-26", "val": 11486000000},
+{"accn": "0001467373-26-000049", "cik": 1467373, "entityName": "Accenture plc", "loc": "IE-", "end": "2025-08-31", "val": 11478729000}
+],
+"LongTermDebt/USD/CY2025Q3I": [
+{"accn": "0001628280-25-047023", "cik": 12927, "entityName": "THE BOEING COMPANY", "loc": "US-VA", "end": "2025-09-30", "val": 53177000000},
+{"accn": "0000320193-26-000026", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2025-09-27", "val": 90678000000},
+{"accn": "0001193125-25-256321", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2025-09-30", "val": 43208000000},
+{"accn": "0001045810-25-000230", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2025-10-26", "val": 8467000000}
+],
+"LongTermDebtNoncurrent/USD/CY2025Q3I": [
+{"accn": "0000078003-25-000150", "cik": 78003, "entityName": "PFIZER INC", "loc": "US-NY", "end": "2025-09-28", "val": 57409000000},
+{"accn": "0000104169-26-000174", "cik": 104169, "entityName": "WALMART INC.", "loc": "US-AR", "end": "2025-10-31", "val": 34445000000},
+{"accn": "0000320187-25-000097", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "end": "2025-08-31", "val": 7996000000},
+{"accn": "0000320193-26-000026", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2025-09-27", "val": 78328000000},
+{"accn": "0000731766-25-000305", "cik": 731766, "entityName": "UnitedHealth Group Incorporated", "loc": "US-MN", "end": "2025-09-30", "val": 72399000000},
+{"accn": "0001193125-25-256321", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2025-09-30", "val": 35376000000},
+{"accn": "0001045810-25-000230", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2025-10-26", "val": 7468000000}
+],
+"LongTermDebtCurrent/USD/CY2025Q3I": [
+{"accn": "0000078003-25-000150", "cik": 78003, "entityName": "PFIZER INC", "loc": "US-NY", "end": "2025-09-28", "val": 4247000000},
+{"accn": "0000104169-26-000174", "cik": 104169, "entityName": "WALMART INC.", "loc": "US-AR", "end": "2025-10-31", "val": 3523000000},
+{"accn": "0000320193-26-000026", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2025-09-27", "val": 12350000000},
+{"accn": "0001193125-25-256321", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2025-09-30", "val": 7832000000},
+{"accn": "0001045810-25-000230", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2025-10-26", "val": 999000000}
+],
+"LongTermDebtAndCapitalLeaseObligations/USD/CY2025Q3I": [
+{"accn": "0001628280-25-047023", "cik": 12927, "entityName": "THE BOEING COMPANY", "loc": "US-VA", "end": "2025-09-30", "val": 44611000000},
+{"accn": "0001628280-25-046054", "cik": 21344, "entityName": "COCA COLA CO", "loc": "US-GA", "end": "2025-09-26", "val": 43177000000},
+{"accn": "0000034088-25-000061", "cik": 34088, "entityName": "Exxon Mobil Corporation", "loc": "US-TX", "end": "2025-09-30", "val": 32824000000},
+{"accn": "0001467373-26-000049", "cik": 1467373, "entityName": "Accenture plc", "loc": "IE-", "end": "2025-08-31", "val": 5034169000}
+],
+"CashAndCashEquivalentsAtCarryingValue/USD/CY2025Q4I": [
+{"accn": "0001628280-26-067508", "cik": 12927, "entityName": "THE BOEING COMPANY", "loc": "US-VA", "end": "2025-12-31", "val": 10921000000},
+{"accn": "0001628280-26-067844", "cik": 21344, "entityName": "COCA COLA CO", "loc": "US-GA", "end": "2025-12-31", "val": 10270000000},
+{"accn": "0000034088-26-000067", "cik": 34088, "entityName": "Exxon Mobil Corporation", "loc": "US-TX", "end": "2025-12-31", "val": 10681000000},
+{"accn": "0000078003-26-000127", "cik": 78003, "entityName": "PFIZER INC", "loc": "US-NY", "end": "2025-12-31", "val": 1142000000},
+{"accn": "0000104169-26-000174", "cik": 104169, "entityName": "WALMART INC.", "loc": "US-AR", "end": "2026-01-31", "val": 10727000000},
+{"accn": "0000320187-25-000151", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "end": "2025-11-30", "val": 6974000000},
+{"accn": "0000320193-26-000006", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2025-12-27", "val": 45317000000},
+{"accn": "0000731766-26-000266", "cik": 731766, "entityName": "UnitedHealth Group Incorporated", "loc": "US-MN", "end": "2025-12-31", "val": 24365000000},
+{"accn": "0001193125-26-027207", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2025-12-31", "val": 24296000000},
+{"accn": "0001045810-26-000101", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2026-01-25", "val": 10605000000},
+{"accn": "0001467373-25-000222", "cik": 1467373, "entityName": "Accenture plc", "loc": "IE-", "end": "2025-11-30", "val": 9649405000}
+],
+"LongTermDebt/USD/CY2025Q4I": [
+{"accn": "0001628280-26-067508", "cik": 12927, "entityName": "THE BOEING COMPANY", "loc": "US-VA", "end": "2025-12-31", "val": 53848000000},
+{"accn": "0000104169-26-000055", "cik": 104169, "entityName": "Walmart Inc.", "loc": "US-AR", "end": "2026-01-31", "val": 38166000000},
+{"accn": "0000320193-26-000006", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2025-12-27", "val": 88500000000},
+{"accn": "0001193125-26-027207", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2025-12-31", "val": 40262000000},
+{"accn": "0001045810-26-000101", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2026-01-25", "val": 8468000000}
+],
+"LongTermDebtNoncurrent/USD/CY2025Q4I": [
+{"accn": "0000078003-26-000127", "cik": 78003, "entityName": "PFIZER INC", "loc": "US-NY", "end": "2025-12-31", "val": 61641000000},
+{"accn": "0000104169-26-000174", "cik": 104169, "entityName": "WALMART INC.", "loc": "US-AR", "end": "2026-01-31", "val": 34624000000},
+{"accn": "0000320187-25-000151", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "end": "2025-11-30", "val": 7016000000},
+{"accn": "0000320193-26-000006", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2025-12-27", "val": 76685000000},
+{"accn": "0000731766-26-000266", "cik": 731766, "entityName": "UnitedHealth Group Incorporated", "loc": "US-MN", "end": "2025-12-31", "val": 72320000000},
+{"accn": "0001193125-26-027207", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2025-12-31", "val": 35425000000},
+{"accn": "0001045810-26-000101", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2026-01-25", "val": 7469000000}
+],
+"LongTermDebtCurrent/USD/CY2025Q4I": [
+{"accn": "0000034088-26-000045", "cik": 34088, "entityName": "Exxon Mobil Corporation", "loc": "US-TX", "end": "2025-12-31", "val": 6200000000},
+{"accn": "0000078003-26-000127", "cik": 78003, "entityName": "PFIZER INC", "loc": "US-NY", "end": "2025-12-31", "val": 2997000000},
+{"accn": "0000104169-26-000174", "cik": 104169, "entityName": "WALMART INC.", "loc": "US-AR", "end": "2026-01-31", "val": 3542000000},
+{"accn": "0000320187-25-000151", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "end": "2025-11-30", "val": 999000000},
+{"accn": "0000320193-26-000006", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2025-12-27", "val": 11827000000},
+{"accn": "0001193125-26-027207", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2025-12-31", "val": 4837000000},
+{"accn": "0001045810-26-000101", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2026-01-25", "val": 999000000}
+],
+"LongTermDebtAndCapitalLeaseObligations/USD/CY2025Q4I": [
+{"accn": "0001628280-26-067508", "cik": 12927, "entityName": "THE BOEING COMPANY", "loc": "US-VA", "end": "2025-12-31", "val": 45637000000},
+{"accn": "0001628280-26-067844", "cik": 21344, "entityName": "COCA COLA CO", "loc": "US-GA", "end": "2025-12-31", "val": 42119000000},
+{"accn": "0000034088-26-000067", "cik": 34088, "entityName": "Exxon Mobil Corporation", "loc": "US-TX", "end": "2025-12-31", "val": 34241000000},
+{"accn": "0001467373-25-000222", "cik": 1467373, "entityName": "Accenture plc", "loc": "IE-", "end": "2025-11-30", "val": 5031646000}
+],
+"CashAndCashEquivalentsAtCarryingValue/USD/CY2026Q1I": [
+{"accn": "0001628280-26-026458", "cik": 12927, "entityName": "THE BOEING COMPANY", "loc": "US-VA", "end": "2026-03-31", "val": 9441000000},
+{"accn": "0001628280-26-028802", "cik": 21344, "entityName": "COCA COLA CO", "loc": "US-GA", "end": "2026-04-03", "val": 10574000000},
+{"accn": "0000034088-26-000067", "cik": 34088, "entityName": "Exxon Mobil Corporation", "loc": "US-TX", "end": "2026-03-31", "val": 8435000000},
+{"accn": "0000078003-26-000054", "cik": 78003, "entityName": "PFIZER INC", "loc": "US-NY", "end": "2026-03-29", "val": 1703000000},
+{"accn": "0000104169-26-000102", "cik": 104169, "entityName": "WALMART INC.", "loc": "US-AR", "end": "2026-04-30", "val": 10729000000},
+{"accn": "0000320187-26-000037", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "end": "2026-02-28", "val": 6660000000},
+{"accn": "0000320193-26-000013", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2026-03-28", "val": 45572000000},
+{"accn": "0000731766-26-000127", "cik": 731766, "entityName": "UnitedHealth Group Incorporated", "loc": "US-MN", "end": "2026-03-31", "val": 28001000000},
+{"accn": "0001193125-26-191507", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2026-03-31", "val": 32105000000},
+{"accn": "0001045810-26-000052", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2026-04-26", "val": 13237000000},
+{"accn": "0001467373-26-000014", "cik": 1467373, "entityName": "Accenture plc", "loc": "IE-", "end": "2026-02-28", "val": 9399183000}
+],
+"LongTermDebt/USD/CY2026Q1I": [
+{"accn": "0001628280-26-026458", "cik": 12927, "entityName": "THE BOEING COMPANY", "loc": "US-VA", "end": "2026-03-31", "val": 46962000000},
+{"accn": "0000320193-26-000013", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2026-03-28", "val": 82700000000},
+{"accn": "0001193125-26-191507", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2026-03-31", "val": 40262000000},
+{"accn": "0001045810-26-000052", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2026-04-26", "val": 8470000000}
+],
+"LongTermDebtNoncurrent/USD/CY2026Q1I": [
+{"accn": "0000078003-26-000054", "cik": 78003, "entityName": "PFIZER INC", "loc": "US-NY", "end": "2026-03-29", "val": 60565000000},
+{"accn": "0000104169-26-000102", "cik": 104169, "entityName": "WALMART INC.", "loc": "US-AR", "end": "2026-04-30", "val": 36887000000},
+{"accn": "0000320187-26-000037", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "end": "2026-02-28", "val": 7030000000},
+{"accn": "0000320193-26-000013", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2026-03-28", "val": 74404000000},
+{"accn": "0000731766-26-000127", "cik": 731766, "entityName": "UnitedHealth Group Incorporated", "loc": "US-MN", "end": "2026-03-31", "val": 71440000000},
+{"accn": "0001193125-26-191507", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2026-03-31", "val": 31423000000},
+{"accn": "0001045810-26-000052", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2026-04-26", "val": 7470000000}
+],
+"LongTermDebtCurrent/USD/CY2026Q1I": [
+{"accn": "0000078003-26-000054", "cik": 78003, "entityName": "PFIZER INC", "loc": "US-NY", "end": "2026-03-29", "val": 3861000000},
+{"accn": "0000104169-26-000102", "cik": 104169, "entityName": "WALMART INC.", "loc": "US-AR", "end": "2026-04-30", "val": 3896000000},
+{"accn": "0000320187-26-000037", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "end": "2026-02-28", "val": 999000000},
+{"accn": "0000320193-26-000013", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2026-03-28", "val": 8310000000},
+{"accn": "0001193125-26-191507", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2026-03-31", "val": 8839000000},
+{"accn": "0001045810-26-000052", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2026-04-26", "val": 1000000000}
+],
+"LongTermDebtAndCapitalLeaseObligations/USD/CY2026Q1I": [
+{"accn": "0001628280-26-026458", "cik": 12927, "entityName": "THE BOEING COMPANY", "loc": "US-VA", "end": "2026-03-31", "val": 44354000000},
+{"accn": "0001628280-26-028802", "cik": 21344, "entityName": "COCA COLA CO", "loc": "US-GA", "end": "2026-04-03", "val": 39065000000},
+{"accn": "0000034088-26-000067", "cik": 34088, "entityName": "Exxon Mobil Corporation", "loc": "US-TX", "end": "2026-03-31", "val": 33130000000},
+{"accn": "0001467373-26-000014", "cik": 1467373, "entityName": "Accenture plc", "loc": "IE-", "end": "2026-02-28", "val": 5030322000}
+],
+"CashAndCashEquivalentsAtCarryingValue/USD/CY2026Q2I": [
+{"accn": "0001628280-26-050038", "cik": 12927, "entityName": "THE BOEING COMPANY", "loc": "US-VA", "end": "2026-06-30", "val": 7239000000},
+{"accn": "0001628280-26-050503", "cik": 21344, "entityName": "COCA COLA CO", "loc": "US-GA", "end": "2026-07-03", "val": 12907000000},
+{"accn": "0000078003-26-000095", "cik": 78003, "entityName": "PFIZER INC", "loc": "US-NY", "end": "2026-06-28", "val": 976000000},
+{"accn": "0000104169-26-000154", "cik": 104169, "entityName": "WALMART INC.", "loc": "US-AR", "end": "2026-07-31", "val": 11529000000},
+{"accn": "0000320187-26-000193", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "end": "2026-05-31", "val": 7563000000},
+{"accn": "0000320193-26-000020", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2026-06-27", "val": 39544000000},
+{"accn": "0000731766-26-000197", "cik": 731766, "entityName": "UnitedHealth Group Incorporated", "loc": "US-MN", "end": "2026-06-30", "val": 28585000000},
+{"accn": "0001193125-26-436133", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2026-06-30", "val": 20935000000},
+{"accn": "0001045810-26-000075", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2026-07-26", "val": 22443000000},
+{"accn": "0001467373-26-000032", "cik": 1467373, "entityName": "Accenture plc", "loc": "IE-", "end": "2026-05-31", "val": 10165245000}
+],
+"LongTermDebt/USD/CY2026Q2I": [
+{"accn": "0001628280-26-050038", "cik": 12927, "entityName": "THE BOEING COMPANY", "loc": "US-VA", "end": "2026-06-30", "val": 45596000000},
+{"accn": "0000320187-26-000088", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "end": "2026-05-31", "val": 7942000000},
+{"accn": "0000320193-26-000020", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2026-06-27", "val": 82300000000},
+{"accn": "0001193125-26-436133", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2026-06-30", "val": 40294000000},
+{"accn": "0001045810-26-000075", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2026-07-26", "val": 33366000000}
+],
+"LongTermDebtNoncurrent/USD/CY2026Q2I": [
+{"accn": "0000078003-26-000095", "cik": 78003, "entityName": "PFIZER INC", "loc": "US-NY", "end": "2026-06-28", "val": 60495000000},
+{"accn": "0000104169-26-000154", "cik": 104169, "entityName": "WALMART INC.", "loc": "US-AR", "end": "2026-07-31", "val": 36462000000},
+{"accn": "0000320187-26-000193", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "end": "2026-05-31", "val": 5942000000},
+{"accn": "0000320193-26-000020", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2026-06-27", "val": 71340000000},
+{"accn": "0000731766-26-000197", "cik": 731766, "entityName": "UnitedHealth Group Incorporated", "loc": "US-MN", "end": "2026-06-30", "val": 69501000000},
+{"accn": "0001193125-26-436133", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2026-06-30", "val": 31067000000},
+{"accn": "0001045810-26-000075", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2026-07-26", "val": 32366000000}
+],
+"LongTermDebtCurrent/USD/CY2026Q2I": [
+{"accn": "0000078003-26-000095", "cik": 78003, "entityName": "PFIZER INC", "loc": "US-NY", "end": "2026-06-28", "val": 2605000000},
+{"accn": "0000104169-26-000154", "cik": 104169, "entityName": "WALMART INC.", "loc": "US-AR", "end": "2026-07-31", "val": 3470000000},
+{"accn": "0000320187-26-000193", "cik": 320187, "entityName": "NIKE, Inc.", "loc": "US-OR", "end": "2026-05-31", "val": 2000000000},
+{"accn": "0000320193-26-000020", "cik": 320193, "entityName": "Apple Inc.", "loc": "US-CA", "end": "2026-06-27", "val": 11007000000},
+{"accn": "0001193125-26-436133", "cik": 789019, "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "end": "2026-06-30", "val": 9227000000},
+{"accn": "0001045810-26-000075", "cik": 1045810, "entityName": "NVIDIA CORP", "loc": "US-CA", "end": "2026-07-26", "val": 1000000000}
+],
+"LongTermDebtAndCapitalLeaseObligations/USD/CY2026Q2I": [
+{"accn": "0001628280-26-050038", "cik": 12927, "entityName": "THE BOEING COMPANY", "loc": "US-VA", "end": "2026-06-30", "val": 41335000000},
+{"accn": "0001628280-26-050503", "cik": 21344, "entityName": "COCA COLA CO", "loc": "US-GA", "end": "2026-07-03", "val": 37001000000},
+{"accn": "0001467373-26-000032", "cik": 1467373, "entityName": "Accenture plc", "loc": "IE-", "end": "2026-05-31", "val": 5029449000}
+],
 "Revenues/USD/CY2024": [
 {"accn": "0001628280-26-004357", "cik": 12927, "entityName": "BOEING CO", "loc": "US-VA", "start": "2024-01-01", "end": "2024-12-31", "val": 66517000000},
 {"accn": "0001628280-26-008131", "cik": 19617, "entityName": "JPMorgan Chase & Co", "loc": "US-NY", "start": "2024-01-01", "end": "2024-12-31", "val": 177556000000},

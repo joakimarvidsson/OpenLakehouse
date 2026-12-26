@@ -710,19 +710,29 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "position": {"x": 0, "y": 13, "w": 12, "h": 5},
             },
             {
+                "title": "What the largest companies do with their money (billion USD)",
+                "sql": "SELECT coalesce(c.ticker, c.name) AS company, "
+                "round(f.capital_expenditure / 1e9, 1) AS investments, "
+                "round(f.dividends_paid / 1e9, 1) AS dividends, round(f.share_buybacks / 1e9, 1) AS share_buybacks "
+                f"{_FILINGS} AND f.operating_cash_flow IS NOT NULL AND f.capital_expenditure IS NOT NULL "
+                "ORDER BY f.operating_cash_flow DESC LIMIT 12",
+                "chart": {"type": "bar", "x": "company", "y": ["investments", "dividends", "share_buybacks"]},
+                "position": {"x": 0, "y": 18, "w": 12, "h": 5},
+            },
+            {
                 "title": "Bad news of the last twelve months",
                 "sql": f"SELECT e.filed_on, c.name, d.event, c.industry, c.state {_EVENTS} WHERE d.is_warning "
                 "AND NOT e.is_correction AND e.filed_on > current_date - INTERVAL 12 MONTH "
                 "ORDER BY 1 DESC, 2, 3 LIMIT 100",
                 "chart": {"type": "table"},
-                "position": {"x": 0, "y": 18, "w": 6, "h": 6},
+                "position": {"x": 0, "y": 23, "w": 6, "h": 6},
             },
             {
                 "title": "What happened to one company",
                 "sql": f"SELECT e.filed_on, d.event, d.kind, e.filing_url {_EVENTS} WHERE c.ticker = upper($ticker) "
                 "AND d.kind <> 'Attachment' ORDER BY 1 DESC, 2 LIMIT 100",
                 "chart": {"type": "table"},
-                "position": {"x": 6, "y": 18, "w": 6, "h": 6},
+                "position": {"x": 6, "y": 23, "w": 6, "h": 6},
             },
             {
                 "title": "Large companies whose directors or top managers changed, by month",
@@ -730,7 +740,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 f"{_EVENTS} WHERE e.item_code = '5.02' AND e.filed_on >= date_trunc('month', current_date) - "
                 "INTERVAL 12 MONTH GROUP BY 1 ORDER BY 1",
                 "chart": {"type": "bar", "x": "month_end", "y": ["companies"]},
-                "position": {"x": 0, "y": 24, "w": 12, "h": 5},
+                "position": {"x": 0, "y": 29, "w": 12, "h": 5},
             },
         ],
     },
