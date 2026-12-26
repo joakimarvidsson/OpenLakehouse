@@ -8,7 +8,7 @@ question brings in is parsed and written again from the parsed form; no text is 
 from __future__ import annotations
 
 import re
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from functools import partial
@@ -90,14 +90,25 @@ class MetricIn(BaseModel):
         return [*self.dimensions, *(c for x in self.lookups for c in x.columns)]
 
 
-def wrong(e: ValidationError, name: str) -> str:
+def wrong(e: ValidationError, name: str, known: Iterable[str] = ()) -> str:
     """What to correct in a proposed metric, so that a small model can."""
     absent = [str(x["loc"][0]) for x in e.errors() if x["type"] == "missing"]
     if absent:
         hint = "table is the namespace.table with the rows, expression is one aggregate such as sum(amount)"
-        return f"{name} is a new metric and needs {' and '.join(absent)}: {hint}"
+        there = f". To change one that exists, use its name: {', '.join(list(known)[:20])}" if known else ""
+        return f"{name} is a new metric and needs {' and '.join(absent)}: {hint}{there}"
     first = e.errors()[0]
     return f"{'.'.join(str(x) for x in first['loc'])}: {first['msg']}"
+
+
+def refuse_copy(new: MetricIn, others: Iterable[MetricIn]) -> None:
+    """No second metric for the same number. Asked for a goal on "website visits", a small model defined that instead of
+    changing visits, and then two metrics say the same thing until somebody changes one of them."""
+    for m in others:
+        if (m.table, m.expression, m.filter) == (new.table, new.expression, new.filter):
+            raise ValueError(
+                f"{m.name} already measures exactly this. To change it, use the name {m.name} and only what changes"
+            )
 
 
 class MetricFilter(BaseModel):
