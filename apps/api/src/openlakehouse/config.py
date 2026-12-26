@@ -130,6 +130,8 @@ class Settings(BaseSettings):
     cftc_url: str = "https://publicreporting.cftc.gov/resource/6dca-aqww.csv"
     # The World Bank's page that links to the workbook of commodity prices (ADR-0121), or a workbook at a mirror.
     commodities_url: str = "https://www.worldbank.org/en/research/commodity-markets"
+    # Countries and their yearly figures from the World Bank (ADR-0125).
+    world_bank_url: str = "https://api.worldbank.org/v2"
     # Daily interest rates of the US Treasury (ADR-0123). The pipeline adds the year and the kind of rate.
     treasury_url: str = (
         "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv"

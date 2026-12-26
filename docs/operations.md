@@ -285,6 +285,12 @@ schedule, use a time after 16:00 Central European Time on working days, with `da
 In a closed network, set `OLH_RATES_URL` to a mirror. When you upgrade from a version before 1.18, the first run removes the prices that those versions
 made up.
 
+## Countries of the world (ADR-0125)
+**Pipelines, Countries: Bronze → Silver → Gold** loads 27 yearly figures of every country since 1960 from `api.worldbank.org`, without a key, in about ten seconds. A new
+edition comes out every few weeks, so a weekly schedule is enough: an edition that is loaded already is not stored again. In a closed network, set
+`OLH_WORLD_BANK_URL` to a mirror of the interface. Impossible values that were set aside are in `slv_countries.rejects`. To join other data, use the ISO code
+`country_code`, or `iso2` for codes of two letters, and leave out rows with `is_group` in sums.
+
 ## Interest rates (ADR-0123)
 **Pipelines, Interest rates: Bronze → Silver → Gold** loads the US Treasury's daily rates from `home.treasury.gov`, without a key, in a few seconds. The first run loads
 everything since 1990, later runs the last two years. New rates come in the evening of a working day in the US, so a daily schedule at 23:00 UTC fits. In a closed

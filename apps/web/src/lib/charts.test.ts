@@ -44,6 +44,9 @@ describe("chart data", () => {
   it("builds scatter points from numeric columns only", () => {
     const d = scatterData(spec({ type: "scatter", x: "close", y: ["close"] }), cols, [...rows, ["x", "C", "n/a"]]);
     expect(d.series[0]!.data).toHaveLength(5);
+    expect(d.series[0]!.names.slice(0, 2)).toEqual(["AAA", "BBB"]); // which point is which
+    const split = scatterData(spec({ type: "scatter", x: "close", y: ["close"], series: "symbol" }), cols, rows);
+    expect(split.series[0]!.names[0]).toBe(""); // the legend says it already
   });
 
   it("computes KPI values and formats them", () => {
