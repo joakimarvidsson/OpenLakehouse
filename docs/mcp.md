@@ -72,7 +72,9 @@ async with httpx.AsyncClient(headers={"Authorization": "Bearer olh_…"}, verify
     async with streamable_http_client("https://127.0.0.1:8444/api/mcp", http_client=hc) as (r, w, *_):
         async with ClientSession(r, w) as s:
             await s.initialize()
-            print(await s.call_tool("run_sql", {"sql": "SELECT count(*) FROM lakehouse.gld_markets.fct_daily_features"}))
+            print(
+                await s.call_tool("run_sql", {"sql": "SELECT count(*) FROM lakehouse.gld_markets.fct_daily_features"})
+            )
 ```
 
 ## Tools
