@@ -150,3 +150,14 @@ def test_listing_files_over_mcp_needs_an_engineer(control_db, monkeypatch):
     assert out["structuredContent"]["total"] == 2 and len(out["structuredContent"]["files"]) == 1
     denied = mcp.call_tool(Principal("2", "a", "analyst"), {"name": "list_files", "arguments": {}})
     assert denied["isError"] and "engineer" in denied["content"][0]["text"]
+
+
+def test_a_model_that_repeats_itself_makes_one_proposal(monkeypatch):
+    from openlakehouse import agent
+
+    run, schedule = {"kind": "pipeline_run", "pipeline": "ingest_file"}, {"kind": "schedule", "name": "Load a"}
+    monkeypatch.setattr(load_files, "check", lambda p, a: [run, schedule] if a.get("new_files_too") else [run])
+    turn = agent.Turn()
+    for args in ({}, {}, {"new_files_too": True}):
+        assert agent._propose(P, "propose_load_files", args, turn).startswith("Proposed")
+    assert turn.proposals == [run, schedule]

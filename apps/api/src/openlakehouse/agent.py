@@ -82,7 +82,8 @@ Rules:
   the table with describe_table, then call propose_ai_columns. Do not write the labels yourself.
 - When the user wants uploaded files or documents loaded into a table, look at list_files, then call
   propose_load_files right away with the path. Never ask for a table name: without one, the table is named after the
-  file, and the user sees the name before anything is loaded.
+  file, and the user sees the name before anything is loaded. For all files of a folder, call it once with the folder.
+  When they want new, future or every uploaded file loaded too, set new_files_too to true in that call.
 - To explain a pipeline run, especially a failed one, call get_run and read its step errors and last log lines;
   say what failed, the likely cause, and what to check or change.
 - To fix a failed run of the pipeline sql_models, read the error with get_run and the model with list_models, look up
@@ -667,7 +668,8 @@ def _propose(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> str:
         return "Proposed. The run starts only if the user approves it."
     if name == "propose_load_files" and p.has_role("engineer"):
         try:
-            turn.proposals.extend(load_files.check(p, args))
+            found = load_files.check(p, args)
+            turn.proposals.extend(x for x in found if x not in turn.proposals)
         except ValueError as e:
             return f"Error: {e}"
         return "Proposed. Nothing is loaded until the user starts the run, or creates the schedule for new files."

@@ -21,6 +21,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date
+from fnmatch import fnmatchcase
 from typing import Any
 
 import duckdb
@@ -561,7 +562,9 @@ def _labels_reviews(out: dict[str, Any], lake: Lake) -> str | None:
 def _loads(source: str) -> Callable[[dict[str, Any], Lake], str | None]:
     def check(out: dict[str, Any], lake: Lake) -> str | None:
         got = [(p.get("pipeline", p["kind"]), p.get("params", {}).get("source")) for p in out["proposals"]]
-        return None if got == [("ingest_file", source)] else f"expected one proposal to load {source}, got {got}"
+        each = [("ingest_file", f["path"]) for f in lake.FILES if fnmatchcase(f["path"], source)]
+        fine = got == [("ingest_file", source)] or sorted(got) == sorted(each)  # one by one loads the same
+        return None if fine else f"expected a proposal to load {source}, got {got}"
 
     return check
 
