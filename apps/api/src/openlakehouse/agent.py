@@ -445,7 +445,7 @@ PROPOSE_TABLE_DOCS = {
     },
 }
 # Offered when the user speaks of metrics, so that every other conversation keeps its shorter prompt (ADR-0096).
-SAYS_METRIC = re.compile(r"\b(metrics?|kpis?)\b", re.I)
+SAYS_METRIC = re.compile(r"\b(metrics?|kpis?|goals?|targets?)\b", re.I)
 _METRIC = mcp.TOOLS["request_metric"].input_schema
 PROPOSE_METRIC = {
     "type": "function",
@@ -513,7 +513,7 @@ CHANGE_TOOLS = {"explain_metric_change"}
 SAYS_REVIEW = re.compile(
     r"\b(unusual\w*|anomal\w*|abnormal\w*|out of the ordinary|odd|strange|stands? out|metrics|kpis|numbers|"
     r"overview|summar\w*|recap|digest|report|review|how (are|is|did) (we|things|business|it|everything)|"
-    r"anything (wrong|new|special|interesting))\b",
+    r"goals?|targets?|on track|anything (wrong|new|special|interesting))\b",
     re.I,
 )
 REVIEW_TOOLS = {"review_metrics"}
@@ -648,8 +648,9 @@ else, also about the same table, such as a count of rows when the metric adds up
 {metrics}
 """
 REVIEW_HEADER = """\
-When asked how the numbers or metrics are doing in general, or whether anything is unusual, call review_metrics once.
-Start with the unusual ones, and give their values with what is usual for them.
+When asked how the numbers or metrics are doing in general, whether anything is unusual, or whether a goal will be
+reached, call review_metrics once. Start with the unusual ones, and give their values with what is usual for them. For
+a goal, say what it is, how much there is so far, and what is expected at the end.
 """
 NEXT_HEADER = """\
 When asked what a metric will be, call forecast_metric once. Give the value for the period that was asked about with its

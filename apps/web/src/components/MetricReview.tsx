@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { api } from "../api/endpoints";
 import type { MetricReviewPeriod, MetricReviewResult } from "../api/types";
+import { GoalProgress } from "./MetricGoal";
 import { dates } from "./MetricWhy";
 import { Card, QueryView } from "./ui";
 
@@ -55,6 +56,9 @@ function Result({ r }: { r: MetricReviewResult }) {
           </tbody>
         </table>
       </div>
+      {(r.goals ?? []).map((g) => (
+        <GoalProgress key={g.metric} g={g} named />
+      ))}
       {r.left_out > 0 && <p className="muted small">{r.left_out} more metrics were left out.</p>}
       {r.without_time.length > 0 && <p className="muted small">Without a time column: {r.without_time.join(", ")}.</p>}
     </div>

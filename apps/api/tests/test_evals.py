@@ -240,6 +240,10 @@ GOOD = {
         call("forecast_metric", {"metric": "signups", "period": "month", "periods": 2}),
         {"content": "About 50 signups next month. It is an estimate from the past."},
     ],
+    "metric_goal": [
+        call("propose_metric", {"name": "visits", "goal": {"period": "month", "value": 200}}),
+        {"content": "I proposed a goal of at least 200 visits a month. Confirm it to save it."},
+    ],
     "metric_alert": [
         call(
             "propose_metric_alert",
@@ -997,6 +1001,7 @@ def test_every_wording_gets_the_tool_that_is_only_offered_on_request():
         "review_numbers": agent.SAYS_REVIEW,
         "forecast_metric": agent.SAYS_NEXT,
         "metric_alert": agent.SAYS_ALERT,
+        "metric_goal": agent.SAYS_METRIC,
         "unusual_alert": agent.SAYS_ALERT,
     }
     cases = {c.id: c for c in evals.CASES}

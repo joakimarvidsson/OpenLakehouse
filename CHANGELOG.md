@@ -18,6 +18,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - **Forecast a metric** (ADR-0109). Ask "what will signups be next month?", or use **What comes next** on the page of a metric. It gives a value and a
   range for each coming day, week, month or quarter, and says how far off such forecasts were on the recent past. Connected apps have the tool
   `forecast_metric`.
+- **Goals on metrics** (ADR-0111). Say "set a goal of at least 200 visits a month", or set it on the form of a metric. The page of the metric then shows
+  how much there is so far, what to expect at the end, and whether that reaches the goal. "Are we on track this month?" answers it for all goals.
 - **Share a restricted schema with people** (ADR-0110). Under **Settings, Catalogs**, an admin lets a chosen viewer or analyst read a restricted schema,
   such as salaries, without making them an engineer. The catalog enforces it. The assistant, connected apps, notebooks and dashboards still never show it
   to them.

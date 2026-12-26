@@ -61,6 +61,7 @@ import type {
   MetricQuery,
   MetricResult,
   MetricForecastResult,
+  MetricGoalProgress,
   MetricReviewPeriod,
   MetricReviewResult,
   MetricSuggestions,
@@ -312,6 +313,7 @@ export const api = {
   deleteMetric: (name: string) => request<void>(`/metric-definitions/${enc(name)}`, { method: "DELETE" }),
   queryMetric: (name: string, body: MetricQuery) =>
     request<MetricResult>(`/metric-definitions/${enc(name)}/query`, { method: "POST", body }),
+  metricGoal: (name: string) => request<MetricGoalProgress>(`/metric-definitions/${encodeURIComponent(name)}/goal`),
   forecastMetric: (name: string, period: MetricReviewPeriod) =>
     request<MetricForecastResult>(`/metric-definitions/${encodeURIComponent(name)}/forecast`, { method: "POST", body: { period } }),
   reviewMetrics: (period: MetricReviewPeriod) => request<MetricReviewResult>(`/metric-definitions/review?period=${period}`),

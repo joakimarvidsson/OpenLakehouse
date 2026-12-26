@@ -34,7 +34,17 @@ from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import ValidationError
 from sqlalchemy import select
 
-from .. import __version__, ai_columns, load_files, metric_changes, metric_defs, metric_forecast, metric_review, oauth
+from .. import (
+    __version__,
+    ai_columns,
+    load_files,
+    metric_changes,
+    metric_defs,
+    metric_forecast,
+    metric_goals,
+    metric_review,
+    oauth,
+)
 from ..config import PROD, get_settings
 from ..db import MetricDef, QueryHistory, RunLog, session_scope
 from ..drafts import WIDGETS_SCHEMA
@@ -306,6 +316,12 @@ def forecast_metric(p: Principal, name: str, q: metric_forecast.ForecastQuery) -
     with session_scope() as db:
         m = metric_defs.definition(metric_defs.by_name(db, name))
     return metric_forecast.forecast(p, m, q, datetime.now(UTC).date())
+
+
+def metric_goal(p: Principal, name: str) -> dict[str, Any]:
+    with session_scope() as db:
+        m = metric_defs.definition(metric_defs.by_name(db, name))
+    return metric_goals.progress(p, m, datetime.now(UTC).date())
 
 
 def forecast_question(a: dict[str, Any]) -> metric_forecast.ForecastQuery:
@@ -703,6 +719,16 @@ WRITE_TOOLS: tuple[Tool, ...] = (
                     },
                 },
                 "unit": {"type": "string", "maxLength": 32},
+                "goal": {
+                    "type": "object",
+                    "description": "Only when the user names a target: what each period should reach",
+                    "properties": {
+                        "period": {"type": "string", "enum": ["week", "month", "quarter", "year"]},
+                        "direction": {"type": "string", "enum": ["at_least", "at_most"]},
+                        "value": {"type": "number"},
+                    },
+                    "required": ["period", "value"],
+                },
                 "reason": _REASON,
             },
             ["name", "reason"],
@@ -989,7 +1015,8 @@ TOOLS: dict[str, Tool] = {
             "review_metrics",
             "Review all metrics",
             "How every defined metric did in the last complete day, week, month or quarter: its value, its change, and "
-            "whether that is unusual for its own history. Unusual ones come first. Start from the summary.",
+            "whether that is unusual for its own history. Also whether goals for the current period will be reached. "
+            "Unusual ones come first. Start from the summary.",
             "analyst",
             _obj(
                 {

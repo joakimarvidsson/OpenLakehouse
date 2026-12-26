@@ -2138,3 +2138,29 @@ table.list tr.selected td {
 .change-bar.down {
   background: var(--fg-faint);
 }
+
+/* How far a metric is to its goal (ADR-0111): so far, expected at the end, and the goal as a line. */
+.goal-bar {
+  position: relative;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--muted-bg);
+}
+.goal-expected,
+.goal-so-far {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 3px;
+  background: var(--accent);
+}
+.goal-expected {
+  opacity: 0.35;
+}
+.goal-mark {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--fg);
+}

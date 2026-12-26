@@ -9,6 +9,7 @@ import { Deleted, History } from "../components/History";
 import { MetricAlerts } from "../components/MetricAlerts";
 import { MetricLookups } from "../components/MetricLookups";
 import { MetricForecast } from "../components/MetricForecast";
+import { GoalField, MetricGoalCard } from "../components/MetricGoal";
 import { MetricReview } from "../components/MetricReview";
 import { MetricWhy } from "../components/MetricWhy";
 import { Icon } from "../components/Icon";
@@ -43,8 +44,8 @@ export function MetricForm({
   const suggest = useMutation({ mutationFn: () => api.suggestMetrics(m.table.trim().toLowerCase()) });
   const save = useMutation({
     mutationFn: () => {
-      const { name, description, table, expression, filter, time_column, dimensions, lookups = [], unit } = m;
-      const body = { name: name.trim(), description, table: table.trim(), expression, filter, time_column, dimensions, lookups, unit };
+      const { name, description, table, expression, filter, time_column, dimensions, lookups = [], unit, goal = null } = m;
+      const body = { name: name.trim(), description, table: table.trim(), expression, filter, time_column, dimensions, lookups, unit, goal: time_column ? goal : null };
       return metric ? api.updateMetric(body) : api.createMetric(body);
     },
     onSuccess: onSaved,
@@ -183,6 +184,7 @@ export function MetricForm({
         </div>
       </fieldset>
       <MetricLookups value={m.lookups ?? []} own={columns} columnsOf={columnsOf} onChange={(lookups) => set({ lookups })} />
+      {m.time_column && <GoalField value={m.goal ?? null} onChange={(goal) => set({ goal })} />}
       {save.isError && (
         <div className="err" role="alert" data-testid="metric-error">
           {errorMessage(save.error)}
@@ -443,6 +445,7 @@ function Definition({ metric, onGone }: { metric: Metric; onGone: () => void }) 
           </div>
         )}
       </Card>
+      {hasRole(user, "analyst") && metric.goal && <MetricGoalCard metric={metric} />}
       {hasRole(user, "analyst") && <MetricExplorer metric={metric} />}
       {hasRole(user, "analyst") && metric.time_column && <MetricWhy key={`why-${metric.updated_at}`} metric={metric} />}
       {hasRole(user, "analyst") && metric.time_column && <MetricForecast key={`next-${metric.updated_at}`} metric={metric} />}

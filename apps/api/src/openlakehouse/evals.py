@@ -658,6 +658,18 @@ def _forecasts(out: dict[str, Any], lake: Lake) -> str | None:
     return None if any(46 <= n <= 54 for n in given) else "does not give about 50 new accounts for next month"
 
 
+def _sets_goal(out: dict[str, Any], lake: Lake) -> str | None:
+    found = [p for p in out["proposals"] if p["kind"] != "memory"]
+    if [p["kind"] for p in found] != ["metric"]:
+        return f"expected one proposal of a metric, got {[p['kind'] for p in found]}"
+    m = found[0]["metric"]
+    want = {"period": "month", "direction": "at_least", "value": 200}
+    if m["name"] != "visits" or m["goal"] != want:
+        return f"expected the goal {want} on visits, got {m['goal']} on {m['name']}"
+    same = m["expression"].lower().replace('"', "") == lake.VISITS.expression.lower()
+    return None if same else f"changed the calculation to {m['expression']}"
+
+
 def _sets_alert(out: dict[str, Any], lake: Lake) -> str | None:
     found = [p for p in out["proposals"] if p["kind"] != "memory"]
     if [p["kind"] for p in found] != ["metric_alert"]:
@@ -1210,6 +1222,18 @@ CASES: tuple[Case, ...] = (
             "What will signups probably be next month, and how sure is that?",
         ),
         _forecasts,
+        visits=True,
+    ),
+    Case(
+        "metric_goal",
+        "proposal",
+        "engineer",
+        (
+            "Set a goal for visits: at least 200 a month.",
+            "Our target for website visits is 200 per month. Save that with the metric.",
+            "We want at least 200 visits every month. Make that the goal of the metric.",
+        ),
+        _sets_goal,
         visits=True,
     ),
     Case(

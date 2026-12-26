@@ -86,6 +86,13 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "sql",
+        "Goals on metrics",
+        "implemented",
+        "M9",
+        "The value so far, the expected end of the period, and whether the goal will be reached (ADR-0111)",
+    ),
+    _c(
+        "sql",
         "Forecasts of metrics",
         "implemented",
         "M9",

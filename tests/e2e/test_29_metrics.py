@@ -112,6 +112,12 @@ def test_an_alert_for_something_unusual(users, metric, suffix):  # ADR-0107
         nxt = ana.ok("POST", f"/metric-definitions/{name}/forecast", json={"period": "day", "periods": 7})  # ADR-0109
         assert len(nxt["forecast"]) == 7 and nxt["forecast"][0]["current"] and not nxt["late"]
         assert all(0 <= r["low"] <= r["value"] <= r["high"] for r in nxt["forecast"])
+        eng = users["engineer"]  # ADR-0111
+        old = next(m for m in eng.ok("GET", "/metric-definitions") if m["name"] == name)
+        eng.ok("PUT", f"/metric-definitions/{name}", json={**old, "goal": {"period": "year", "value": 1}})
+        goal = ana.ok("GET", f"/metric-definitions/{name}/goal")
+        assert goal["status"] == "reached" and goal["so_far"] > 1 and goal["expected"] >= goal["so_far"], goal
+        assert "Reached" in ana.ok("GET", "/metric-definitions/review?period=day")["summary"]
     finally:
         if made:
             ana.ok("DELETE", f"/metric-alerts/{made['id']}")

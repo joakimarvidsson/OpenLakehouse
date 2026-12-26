@@ -89,7 +89,7 @@ Before you switch tiers or add a cloud fallback, score the configured model on t
 ./olh assistant eval --all-questions       # all three wordings of every case (117 questions)
 ```
 
-There are 50 cases, on a small fixed lake that lives in memory. Nothing touches your catalog, pipelines or data:
+There are 51 cases, on a small fixed lake that lives in memory. Nothing touches your catalog, pipelines or data:
 
 | Case | Kind | Passes when the agent |
 |---|---|---|
@@ -100,6 +100,7 @@ There are 50 cases, on a small fixed lake that lives in memory. Nothing touches 
 | `metric_split` | answer | splits the metric by customer: 10 for ann, 5.5 for bob |
 | `why_metric_fell` | answer | finds that search made the visits drop, from 100 to 40, among channels and devices (ADR-0104) |
 | `metric_by_country` | answer | splits the metric by a column of another table: 10 for Sweden, 5.5 for Norway (ADR-0103) |
+| `metric_goal` | proposal | proposes a goal of at least 200 visits a month, and changes nothing else (ADR-0111) |
 | `forecast_metric` | answer | says how many signups to expect next month, about 50 (ADR-0109) |
 | `review_numbers` | answer | finds that last month's visits, 125, were unusual, and signups were not (ADR-0108) |
 | `metric_alert` | proposal | proposes an alert for when monthly visits fall by more than 20% (ADR-0106) |
