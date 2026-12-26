@@ -160,6 +160,7 @@ Done (ADR-0072): failing pipelines in one list. Tests: `test_failing_pipelines.p
 Done (ADR-0073): fixes for failed SQL models. Tests: `test_agent_models.py`, `RunDetail.test.tsx`.
 Done (ADR-0096): the assistant suggests metrics for a table. Tests: `test_metric_defs.py`, `Metrics.test.tsx`, e2e `test_17`.
 Done (ADR-0137): policy rates and inflation from the Bank for International Settlements. Tests: `domains/centralbanks/tests`, e2e `test_44`, weekly `live-data.yml`.
+Done (ADR-0147): auctions of US government debt. Tests: `domains/debt/tests`, e2e `test_40`, weekly `live-data.yml`.
 Done (ADR-0146): who abroad holds US debt, American stocks and bonds, from the US Treasury. Tests: `domains/holdings/tests`, e2e `test_47`, weekly `live-data.yml`.
 Done (ADR-0145): maps of points with coordinates. Tests: `worldMap.test.ts`, `Dashboards.test.tsx`, `test_agent_dashboards.py`.
 Done (ADR-0144): house prices of 57 countries with their policy rates. Tests: `domains/centralbanks/tests`, e2e `test_44`, weekly `live-data.yml`.

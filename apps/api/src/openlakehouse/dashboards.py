@@ -925,6 +925,32 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 17, "w": 12, "h": 5},
             },
+            {
+                "title": "Yield at auctions (% a year)",
+                "sql": "SELECT auction_date, term, yield_pct AS percent FROM lakehouse.gld_debt.fct_auction "
+                "WHERE security_key IN ('notes', 'bonds') AND term IN ('2-Year', '10-Year', '30-Year') "
+                "AND year(auction_date) >= $from_year ORDER BY 1, 2",
+                "chart": {"type": "line", "x": "auction_date", "y": ["percent"], "series": "term"},
+                "position": {"x": 0, "y": 22, "w": 6, "h": 5},
+            },
+            {
+                "title": "Who buys 10-year notes at auctions (%)",
+                "sql": "SELECT auction_date, indirect_share_pct AS funds_and_foreign, direct_share_pct AS direct, "
+                "dealers_share_pct AS dealers FROM lakehouse.gld_debt.fct_auction WHERE security_key = 'notes' "
+                "AND term = '10-Year' AND indirect_share_pct IS NOT NULL AND year(auction_date) >= $from_year "
+                "ORDER BY 1",
+                "chart": {"type": "line", "x": "auction_date", "y": ["funds_and_foreign", "direct", "dealers"]},
+                "position": {"x": 6, "y": 22, "w": 6, "h": 5},
+            },
+            {
+                "title": "Newest auctions",
+                "sql": "SELECT a.auction_date, d.security, a.term, round(a.sold_usd / 1e9, 1) AS billion_dollars, "
+                "a.yield_pct, a.yield_change_pct, a.bid_to_cover, a.bid_to_cover_before, a.indirect_share_pct "
+                "FROM lakehouse.gld_debt.fct_auction a JOIN lakehouse.gld_debt.dim_security d USING (security_key) "
+                "ORDER BY 1 DESC, 2, 3 LIMIT 30",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 27, "w": 12, "h": 6},
+            },
         ],
     },
     "european-economies": {

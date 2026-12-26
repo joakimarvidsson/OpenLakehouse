@@ -37,6 +37,15 @@ def test_the_interest_is_what_the_treasury_paid(users, debt):  # ADR-0131
     ) == [[2026, 1360.4, True]]
 
 
+def test_an_auction_has_its_yield_and_buyers(users, debt):  # ADR-0147
+    assert sql(
+        users["analyst"],
+        "SELECT d.security, a.term, a.yield_pct, a.bid_to_cover, a.indirect_share_pct "
+        "FROM lakehouse.gld_debt.fct_auction a JOIN lakehouse.gld_debt.dim_security d USING (security_key) "
+        "WHERE a.cusip = '912797WR4' AND a.auction_date = DATE '2026-12-24'",
+    ) == [["Bills", "4-Week", 4.237, 2.89, 67.38]]
+
+
 def test_the_ready_made_dashboard_shows_it(users, debt, suffix):
     eng = users["engineer"]
     board = eng.ok("POST", "/dashboard-templates/national-debt", json={"name": f"National debt {suffix}"})

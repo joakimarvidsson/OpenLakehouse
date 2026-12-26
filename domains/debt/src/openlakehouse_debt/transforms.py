@@ -68,6 +68,66 @@ QUALIFY row_number() OVER (PARTITION BY category, expense_group, expense_type, r
                            ORDER BY _ingested_at DESC) = 1
 """
 
+# Both services of the Treasury have the newest auctions. The one with a result counts, and then the one that was loaded
+# last. An auction without a result is still to come or was called off, as on September 11, 2001: that is no mistake.
+AUCTION_SQL = """
+WITH read AS (
+    SELECT record ->> 'cusip' AS cusip, try_cast(record ->> 'auction_date' AS DATE) AS auction_date,
+           CASE WHEN record ->> 'inflation_index_security' = 'Yes' THEN 'treasury_inflation_protected_securities'
+                WHEN record ->> 'floating_rate' = 'Yes' THEN 'floating_rate_notes'
+                WHEN record ->> 'security_type' IN ('Bill', 'Note', 'Bond')
+                THEN lower(record ->> 'security_type') || 's' END AS security_key,
+           CASE WHEN record ->> 'security_type' = 'Bill' THEN record ->> 'security_term'
+                ELSE record ->> 'original_security_term' END AS term,
+           record ->> 'reopening' = 'Yes' AS is_reopening,
+           try_cast(record ->> 'issue_date' AS DATE) AS issue_date,
+           try_cast(record ->> 'maturity_date' AS DATE) AS maturity_date,
+           try_cast(record ->> 'offering_amt' AS DOUBLE) AS offered_usd,
+           try_cast(record ->> 'total_tendered' AS DOUBLE) AS bids_usd,
+           try_cast(record ->> 'total_accepted' AS DOUBLE) AS sold_usd,
+           try_cast(record ->> 'comp_accepted' AS DOUBLE) AS competitive_usd,
+           try_cast(record ->> 'bid_to_cover_ratio' AS DOUBLE) AS bid_to_cover,
+           coalesce(try_cast(record ->> 'high_yield' AS DOUBLE),
+                    try_cast(record ->> 'high_investment_rate' AS DOUBLE)) AS yield_pct,
+           try_cast(record ->> 'high_discnt_margin' AS DOUBLE) AS margin_pct,
+           try_cast(record ->> 'indirect_bidder_accepted' AS DOUBLE) AS indirect_usd,
+           try_cast(record ->> 'direct_bidder_accepted' AS DOUBLE) AS direct_usd,
+           try_cast(record ->> 'primary_dealer_accepted' AS DOUBLE) AS dealers_usd,
+           try_cast(record ->> 'soma_accepted' AS DOUBLE) AS federal_reserve_usd,
+           record ->> 'total_accepted' AS raw_sold, record::VARCHAR AS raw, _batch_id, _ingested_at
+    FROM batch WHERE dataset = 'auction'
+    QUALIFY row_number() OVER (PARTITION BY record ->> 'cusip', record ->> 'auction_date'
+                               ORDER BY raw_sold <> 'null' DESC, _ingested_at DESC) = 1
+)
+SELECT *, CASE WHEN coalesce(cusip, 'null') = 'null' THEN 'no number'
+               WHEN auction_date IS NULL OR maturity_date IS NULL THEN 'unreadable date'
+               WHEN security_key IS NULL OR coalesce(term, 'null') = 'null' THEN 'unknown security'
+               WHEN sold_usd IS NULL OR NOT isfinite(sold_usd) THEN 'not a number'
+               WHEN sold_usd <= 0 OR sold_usd > bids_usd THEN 'impossible amount'
+               WHEN yield_pct NOT BETWEEN -5 AND 30 THEN 'impossible rate'
+               WHEN abs(indirect_usd + direct_usd + dealers_usd - competitive_usd) > 1e6
+               THEN 'the parts are not the total' END AS reason
+FROM read WHERE raw_sold <> 'null'
+"""
+
+# Next to the auction before of the same kind and length, and to the average of the six before it.
+AUCTION_FACT_SQL = """
+SELECT cusip, auction_date, security_key, term, is_reopening, issue_date, maturity_date, offered_usd, bids_usd,
+       sold_usd, bid_to_cover, round(avg(bid_to_cover) OVER (w ROWS BETWEEN 6 PRECEDING AND 1 PRECEDING), 2)
+       AS bid_to_cover_before, yield_pct, round(yield_pct - lag(yield_pct) OVER w, 3) AS yield_change_pct, margin_pct,
+       round(100 * indirect_usd / nullif(competitive_usd, 0), 2) AS indirect_share_pct,
+       round(100 * direct_usd / nullif(competitive_usd, 0), 2) AS direct_share_pct,
+       round(100 * dealers_usd / nullif(competitive_usd, 0), 2) AS dealers_share_pct, federal_reserve_usd
+FROM auctions WINDOW w AS (PARTITION BY security_key, term ORDER BY auction_date, cusip)
+"""
+
+# The Treasury sells debt every week. A longer time without an auction means that some are not loaded.
+AUCTION_GAP_SQL = """
+SELECT before, auction_date FROM (
+    SELECT auction_date, lag(auction_date) OVER (ORDER BY auction_date) AS before FROM auctions
+) WHERE auction_date - before > 21 ORDER BY 1
+"""
+
 DIM_SQL = """
 SELECT security_key, arg_max(security, month_end) AS security, arg_max(is_marketable, month_end) AS is_marketable,
        CASE WHEN NOT arg_max(is_marketable, month_end) THEN 'Not traded'

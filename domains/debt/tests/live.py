@@ -29,3 +29,8 @@ def test_all_of_the_debt_from_the_treasury(tmp_path):
         "FROM lakehouse.gld_debt.fct_interest_month"
     )
     assert first == dt.date(2010, 5, 31) and months > 195 and 0.5e12 < cost < 5e12
+    ((auctions, first, last),) = ctx.rows(
+        "SELECT count(*), min(auction_date), max(auction_date) FROM lakehouse.gld_debt.fct_auction"
+    )
+    assert auctions > 9000 and first.year == 1993
+    assert dt.datetime.now(dt.UTC).date() - last < dt.timedelta(days=14)

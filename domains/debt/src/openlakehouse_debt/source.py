@@ -1,8 +1,9 @@
 """Download what the US government owes from the Treasury's Fiscal Data service.
 
-Four tables: the debt of each working day since April 1993, the debt at the end of each month by kind of security
-since 2001, the average interest on each kind, and the interest that each month cost since May 2010. No key
-is needed. Work of the US government is free of copyright in the United States.
+Five tables: the debt of each working day since April 1993, the debt at the end of each month by kind of security
+since 2001, the average interest on each kind, the interest that each month cost since May 2010, and every auction
+of new debt. The newest auctions come from TreasuryDirect, also a service of the Treasury, because Fiscal Data can be
+weeks behind. No key is needed. Work of the US government is free of copyright in the United States.
 """
 
 from __future__ import annotations
@@ -47,6 +48,62 @@ DATASETS = {
             "fytd_expense_amt",
         ),
     ),
+    "auction": (
+        "v1/accounting/od/auctions_query",
+        (
+            "record_date",
+            "cusip",
+            "auction_date",
+            "issue_date",
+            "maturity_date",
+            "security_type",
+            "security_term",
+            "original_security_term",
+            "inflation_index_security",
+            "floating_rate",
+            "reopening",
+            "offering_amt",
+            "total_tendered",
+            "total_accepted",
+            "comp_accepted",
+            "bid_to_cover_ratio",
+            "high_investment_rate",
+            "high_yield",
+            "high_discnt_margin",
+            "indirect_bidder_accepted",
+            "direct_bidder_accepted",
+            "primary_dealer_accepted",
+            "soma_accepted",
+        ),
+    ),
+}
+# What the service sorts by. Only columns that are asked for, or it answers 404.
+ORDER = {"auction": ("record_date", "auction_date", "cusip")}
+# The same columns of an auction at TreasuryDirect.
+RECENT_DAYS = 90  # it answers with 250 auctions at most, and there are about 100 in this time
+RECENT = {
+    "record_date": "issueDate",
+    "cusip": "cusip",
+    "auction_date": "competitiveAuctionCloseDate",
+    "issue_date": "issueDate",
+    "maturity_date": "maturityDate",
+    "security_type": "securityType",
+    "security_term": "securityTerm",
+    "original_security_term": "originalSecurityTerm",
+    "reopening": "reopening",
+    "floating_rate": "floatingRate",
+    "offering_amt": "offeringAmount",
+    "total_tendered": "grandTotalParRecognized",
+    "total_accepted": "grandTotalParAwarded",
+    "comp_accepted": "subtotalCompetitiveParAwardedInsideOfOfferingAmount",
+    "bid_to_cover_ratio": "bidToCoverRatio",
+    "high_investment_rate": "investmentRate",
+    "high_yield": "highYield",
+    "high_discnt_margin": "highDiscountMargin",
+    "indirect_bidder_accepted": "indirectBiddersCompetitiveParAwarded",
+    "direct_bidder_accepted": "directBiddersCompetitiveParAwarded",
+    "primary_dealer_accepted": "primaryDealersCompetitiveParAwarded",
+    "soma_accepted": "somaNoncompetitiveParAwarded",
 }
 Row = dict[str, str]
 
@@ -76,9 +133,7 @@ def fetch(
                 query = {
                     "fields": ",".join(columns),
                     "filter": f"record_date:gte:{first[dataset]}-01-01",
-                    "sort": ",".join(
-                        c for c in columns if not c.endswith("_amt")
-                    ),  # only by columns that are asked for
+                    "sort": ",".join(ORDER.get(dataset) or [c for c in columns if not c.endswith("_amt")]),
                     "page[size]": str(PAGE),
                     "page[number]": str(page),
                 }
@@ -87,3 +142,30 @@ def fetch(
                 rows += found
                 page += 1
             yield dataset, rows
+
+
+def parse_recent(text: str) -> list[Row]:
+    """Auctions of TreasuryDirect with the names of Fiscal Data. The values stay as they are, but for an empty one,
+    which is "null", and the time after a date, which is always midnight."""
+    try:
+        rows = json.loads(text)
+        if not isinstance(rows, list):
+            raise TypeError
+        if missing := {name for r in rows for name in RECENT.values()} - {name for r in rows for name in r}:
+            raise SourceError(f"TreasuryDirect answered without {', '.join(sorted(missing))}")
+        return [
+            {
+                **{c: str(r.get(name) or "null").removesuffix("T00:00:00") for c, name in RECENT.items()},
+                "inflation_index_security": "Yes" if r["type"] == "TIPS" else "No",
+            }
+            for r in rows
+        ]
+    except (ValueError, KeyError, TypeError, AttributeError):
+        raise SourceError(f"TreasuryDirect's answer is not its list of auctions: {text[:200]!r}") from None
+
+
+def fetch_recent(url: str, transport: httpx.BaseTransport | None = None, wait_s: float = 1.0) -> list[Row]:
+    """The auctions of the last 90 days."""
+    query = {"format": "json", "days": str(RECENT_DAYS)}
+    with client(transport) as http:
+        return parse_recent(get_text(http, f"{url.rstrip('/')}/securities/auctioned", query, "TreasuryDirect", wait_s))

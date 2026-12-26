@@ -25,6 +25,20 @@ MONTH_CONTRACT = pa.DataFrameSchema(
     unique=["security_key", "month_end"],
 )
 
+AUCTION_CONTRACT = pa.DataFrameSchema(
+    {
+        "cusip": pa.Column(str, nullable=False),
+        "auction_date": pa.Column(nullable=False),
+        "security_key": pa.Column(str, pa.Check.str_matches(r"^[a-z0-9_]+$"), nullable=False),
+        "sold_usd": pa.Column(float, pa.Check.gt(0), nullable=False),
+        "bid_to_cover": pa.Column(float, pa.Check.gt(0), nullable=True),
+        "indirect_share_pct": pa.Column(float, pa.Check.in_range(0, 100), nullable=True),
+        "direct_share_pct": pa.Column(float, pa.Check.in_range(0, 100), nullable=True),
+        "dealers_share_pct": pa.Column(float, pa.Check.in_range(0, 100), nullable=True),
+    },
+    unique=["cusip", "auction_date"],
+)
+
 INTEREST_CONTRACT = pa.DataFrameSchema(
     {
         "month_end": pa.Column(nullable=False, unique=True),
