@@ -918,6 +918,8 @@ export interface ChartSpec {
   series?: string | null;
   aggregation: ChartAggregation;
   stacked?: boolean;
+  /** What a map colours (ADR-0142). Countries when it says nothing. */
+  places?: "countries" | "us_states" | null;
 }
 
 export interface WidgetPosition {

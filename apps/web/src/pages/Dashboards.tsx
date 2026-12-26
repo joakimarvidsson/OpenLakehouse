@@ -24,6 +24,7 @@ import { hasRole, useUser } from "../lib/auth";
 import { suggestChart } from "../lib/charts";
 import { fmtDate, fmtRelative } from "../lib/format";
 import { chartOf, GRAINS, splitsOf } from "../lib/metrics";
+import type { Places } from "../lib/worldMap";
 
 const CHART_TYPES: { id: ChartType; label: string }[] = [
   { id: "table", label: "Table" },
@@ -31,7 +32,7 @@ const CHART_TYPES: { id: ChartType; label: string }[] = [
   { id: "line", label: "Line" },
   { id: "area", label: "Area" },
   { id: "scatter", label: "Scatter" },
-  { id: "map", label: "Map of countries" },
+  { id: "map", label: "Map" },
   { id: "kpi", label: "KPI (single number)" },
 ];
 const AGGREGATIONS: ChartAggregation[] = ["none", "sum", "avg", "min", "max", "count"];
@@ -119,6 +120,7 @@ interface Draft {
   y: string;
   series: string;
   aggregation: ChartAggregation;
+  places: Places;
   w: number;
   h: number;
 }
@@ -139,6 +141,7 @@ const EMPTY: Draft = {
   y: "",
   series: "",
   aggregation: "none",
+  places: "countries",
   w: 6,
   h: 4,
 };
@@ -157,7 +160,7 @@ export function draftToWidget(d: Draft, nextY: number): WidgetIn {
         ? { name: d.metric, by: d.by ? [d.by] : [], grain: d.grain || null, since: d.since.trim() || null, until: d.until.trim() || null }
         : null,
     engine: d.source === "metric" ? "duckdb" : d.engine,
-    chart: { type: d.type, x: d.x || null, y, series: (d.type !== "map" && d.series) || null, aggregation: d.aggregation },
+    chart: { type: d.type, x: d.x || null, y, series: (d.type !== "map" && d.series) || null, aggregation: d.aggregation, ...(d.type === "map" ? { places: d.places } : {}) },
     position: { x: 0, y: nextY, w: d.w, h: d.type === "kpi" ? Math.min(d.h, 2) : d.h },
   };
 }
@@ -334,9 +337,18 @@ function WidgetEditor({ dashboard, onDone }: { dashboard: Dashboard; onDone: () 
             ))}
           </select>
         </label>
+        {d.type === "map" && (
+          <label className="field">
+            <span>Map of</span>
+            <select value={d.places} onChange={(e) => set("places", e.target.value as Places)} data-testid="widget-places">
+              <option value="countries">Countries</option>
+              <option value="us_states">States of the USA</option>
+            </select>
+          </label>
+        )}
         {d.type !== "table" && d.type !== "kpi" && (
           <label className="field">
-            <span>{d.type === "map" ? "Country (code or name)" : "X"}</span>
+            <span>{d.type !== "map" ? "X" : d.places === "us_states" ? "State (code or name)" : "Country (code or name)"}</span>
             <input value={d.x} onChange={(e) => set("x", e.target.value)} list="widget-cols" data-testid="widget-x" />
           </label>
         )}

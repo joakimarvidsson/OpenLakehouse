@@ -185,6 +185,8 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 ### Maps (2026-12-26, ADR-0133)
 - `world-atlas` 2.0.2 (ISC): shapes of [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/), in the public domain. `i18n-iso-countries` 7.14.0 (MIT) with
   `diacritics` 1.3.0 (MIT): only its table of ISO codes is used.
+- `us-atlas` 3.0.1 (ISC, ADR-0142): shapes of the states from the Census Bureau's [cartographic boundary files](https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html),
+  works of the US government in the public domain.
 
 ### European economies (2026-12-26, ADR-0132)
 - Eurostat, tables `prc_hicp_minr`, `une_rt_m`, `irt_lt_mcby_m` and `sts_inpr_m`. [Eurostat's terms](https://ec.europa.eu/eurostat/help/copyright-notice): free for commercial

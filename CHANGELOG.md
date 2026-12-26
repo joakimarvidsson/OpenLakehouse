@@ -9,6 +9,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Added
+- **Maps of the states of the USA** (ADR-0142). A map widget colours countries or states. The dashboards of company reports and of banks show the states on a map.
+
 ### Changed
 - **Wrong queries come back corrected** (ADR-0141). When the assistant's model asks one table for a column that another table of the query has, it gets the corrected query. When it
   filters a code on a name, such as the product code on wheat, it gets the code. Before, a small model repeated the same mistake until it gave up.

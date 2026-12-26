@@ -1,20 +1,28 @@
 // The shapes of the countries for map widgets (ADR-0133): Natural Earth (public domain) from the package world-atlas, and
-// the ISO codes that find a country. Both are loaded only when a map is shown. No ECharts import here, so vitest can test it.
+// the ISO codes that find a country. States of the USA (ADR-0142) come from the Census Bureau (public domain) in the package
+// us-atlas. All are loaded only when a map is shown. No ECharts import here, so vitest can test it.
 import type { Cell, ChartSpec } from "../api/types";
 import { aggregate, colIndex, label, toNumber, type Column } from "./charts";
 
 type Point = [number, number];
 type Ring = Point[];
 
-export interface Topology {
+interface Shape {
+  type: string;
+  arcs?: unknown;
+  id?: string;
+  properties: { name: string };
+}
+
+interface Topology<Name extends string> {
   arcs: number[][][];
   transform: { scale: number[]; translate: number[] };
-  objects: { countries: { geometries: { type: string; arcs?: unknown; id?: string; properties: { name: string } }[] } };
+  objects: Record<Name, { geometries: Shape[] }>;
 }
 
 export interface Country {
   type: "Feature";
-  properties: { name: string; title: string }; // ECharts finds a shape by its name: the ISO code of three letters
+  properties: { name: string; title: string }; // ECharts finds a shape by its name: the ISO code of three letters, or a state's of two
   geometry: { type: "MultiPolygon"; coordinates: Ring[][] };
 }
 
@@ -22,6 +30,8 @@ export interface World {
   countries: Country[];
   /** From a code of two or three letters, or an English name, in lower case, to the code of three letters. */
   find: Map<string, string>;
+  /** The corners to show whatever has a value, top left and bottom right. Without them, the map shows the part with values. */
+  fixed?: [Point, Point];
 }
 
 const ANTARCTICA = "ATA";
@@ -46,8 +56,8 @@ export function unwrap(ring: Ring): Ring {
   return back ? out.map(([x, y]): Point => [x + back, y]) : out;
 }
 
-/** Countries from the compact format TopoJSON, in which neighbours share their border and each point is a step from the last one. */
-export function buildWorld(topology: Topology, iso: string[][]): World {
+/** Reads the compact format TopoJSON, in which neighbours share their border and each point is a step from the last one. */
+function reader(topology: Topology<string>): (shape: Shape) => Ring[][] {
   const [sx, sy] = topology.transform.scale as Point;
   const [tx, ty] = topology.transform.translate as Point;
   const lines = topology.arcs.map((arc) => {
@@ -60,12 +70,15 @@ export function buildWorld(topology: Topology, iso: string[][]): World {
     });
   });
   const ring = (arcs: number[]): Ring =>
-    unwrap(
-      arcs.flatMap((a, i) => {
-        const line = a < 0 ? [...lines[~a]!].reverse() : lines[a]!; // a negative number means the line backwards
-        return i === 0 ? line : line.slice(1);
-      }),
-    );
+    arcs.flatMap((a, i) => {
+      const line = a < 0 ? [...lines[~a]!].reverse() : lines[a]!; // a negative number means the line backwards
+      return i === 0 ? line : line.slice(1);
+    });
+  return (s) => ((s.type === "Polygon" ? [s.arcs] : s.arcs) as number[][][]).map((p) => p.map(ring));
+}
+
+export function buildWorld(topology: Topology<"countries">, iso: string[][]): World {
+  const read = reader(topology);
   const byNumber = new Map(iso.map(([, three, number]) => [number, three!]));
   const find = new Map(iso.flatMap(([two, three]) => [[two!.toLowerCase(), three!] as const, [three!.toLowerCase(), three!] as const]));
   for (const [code, three] of ALSO) find.set(code, three);
@@ -74,7 +87,7 @@ export function buildWorld(topology: Topology, iso: string[][]): World {
     const title = g.properties.name;
     const code = (g.id && byNumber.get(g.id)) || (title === "Kosovo" ? "XKX" : title);
     if (code === ANTARCTICA || !g.arcs) continue;
-    const polygons = ((g.type === "Polygon" ? [g.arcs] : g.arcs) as number[][][]).map((p) => p.map(ring));
+    const polygons = read(g).map((p) => p.map(unwrap));
     const known = countries.find((c) => c.properties.name === code);
     if (known) {
       // Two reefs have the code of Australia. They are a part of it.
@@ -87,21 +100,51 @@ export function buildWorld(topology: Topology, iso: string[][]): World {
   return { countries, find };
 }
 
-let loading: Promise<World> | null = null;
+/** The two letters of each state, by the number that the Census Bureau gives it. */
+const STATES =
+  "01AL 02AK 04AZ 05AR 06CA 08CO 09CT 10DE 11DC 12FL 13GA 15HI 16ID 17IL 18IN 19IA 20KS 21KY 22LA 23ME 24MD 25MA 26MI 27MN 28MS 29MO " +
+  "30MT 31NE 32NV 33NH 34NJ 35NM 36NY 37NC 38ND 39OH 40OK 41OR 42PA 44RI 45SC 46SD 47TN 48TX 49UT 50VT 51VA 53WA 54WV 55WI 56WY";
 
-export function loadWorld(): Promise<World> {
-  loading ??= Promise.all([import("world-atlas/countries-50m.json"), import("i18n-iso-countries/codes.json")])
-    .then(([shapes, iso]) => buildWorld(shapes.default as unknown as Topology, iso.default as string[][]))
-    .catch((e: unknown) => {
-      loading = null; // the next map tries again
-      throw e;
-    });
-  return loading;
+/** States of the USA. The shapes are drawn flat already, with Alaska and Hawaii below the others, and y counts downwards. */
+export function buildStates(topology: Topology<"states">): World {
+  const read = reader(topology);
+  const byNumber = new Map(STATES.split(" ").map((s) => [s.slice(0, 2), s.slice(2)]));
+  const find = new Map<string, string>();
+  const countries = topology.objects.states.geometries.map((g): Country => {
+    const { name: title } = g.properties;
+    const name = byNumber.get(g.id ?? "") ?? title;
+    for (const says of [name, title, `US-${name}`]) find.set(says.toLowerCase(), name);
+    const coordinates = read(g).map((p) => p.map((r) => r.map(([x, y]): Point => [x, -y])));
+    return { type: "Feature", properties: { name, title }, geometry: { type: "MultiPolygon", coordinates } };
+  });
+  const fixed: [Point, Point] = [
+    [-60, -10],
+    [960, -610],
+  ];
+  return { countries, find, fixed };
+}
+
+export type Places = NonNullable<ChartSpec["places"]>;
+
+const LOAD: Record<Places, () => Promise<World>> = {
+  countries: () =>
+    Promise.all([import("world-atlas/countries-50m.json"), import("i18n-iso-countries/codes.json")]).then(([shapes, iso]) =>
+      buildWorld(shapes.default as unknown as Topology<"countries">, iso.default as string[][]),
+    ),
+  us_states: () => import("us-atlas/states-albers-10m.json").then((shapes) => buildStates(shapes.default as unknown as Topology<"states">)),
+};
+const loading: Partial<Record<Places, Promise<World>>> = {};
+
+export function loadWorld(places: Places = "countries"): Promise<World> {
+  return (loading[places] ??= LOAD[places]().catch((e: unknown) => {
+    delete loading[places]; // the next map tries again
+    throw e;
+  }));
 }
 
 export interface MapData {
   values: { name: string; title: string; value: number }[];
-  /** What the column says that is no country on the map, such as "World". */
+  /** What the column says that is no place on the map, such as "World". */
   unknown: string[];
 }
 
@@ -129,6 +172,7 @@ const area = (r: Ring) => Math.abs(r.reduce((sum, [x, y], i) => sum + x * r[(i +
 /** The part of the world to show: around the countries that have a value, each by its largest piece of land, so that an
  * island far away does not count. The whole world when that is most of it. Corners are top left and bottom right. */
 export function bounds(world: World, codes: string[]): [Point, Point] {
+  if (world.fixed) return world.fixed;
   const wanted = new Set(codes);
   const points = world.countries
     .filter((c) => wanted.has(c.properties.name))

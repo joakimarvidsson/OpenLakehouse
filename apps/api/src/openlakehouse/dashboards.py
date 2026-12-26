@@ -68,6 +68,7 @@ class ChartSpec(BaseModel):
     series: str | None = Field(None, max_length=128)
     aggregation: Aggregation = "none"
     stacked: bool = False
+    places: Literal["countries", "us_states"] | None = None  # what a map colours (ADR-0142); None: countries
 
     @field_validator("x", "series")
     @classmethod
@@ -89,7 +90,7 @@ class ChartSpec(BaseModel):
         if self.type in ("bar", "line", "area", "scatter") and (not self.x or not self.y):
             raise ValueError(f"a {self.type} chart needs an x field and at least one y field")
         if self.type == "map" and (not self.x or len(self.y) != 1):
-            raise ValueError("a map needs an x field with countries (ISO codes or names) and one y field")
+            raise ValueError("a map needs an x field with countries or US states (codes or names) and one y field")
         if self.type == "kpi" and not self.y:
             raise ValueError("a kpi needs a value field (y)")
         return self
@@ -658,8 +659,8 @@ TEMPLATES: dict[str, dict[str, Any]] = {
             {
                 "title": "Revenue by state of the head office (billion USD)",
                 "sql": f"SELECT c.state_code, round(sum(f.revenue) / 1e9) AS revenue_bn {_FILINGS} "
-                "AND c.state_code IS NOT NULL GROUP BY 1 ORDER BY 2 DESC NULLS LAST LIMIT 15",
-                "chart": {"type": "bar", "x": "state_code", "y": ["revenue_bn"]},
+                "AND c.state_code IS NOT NULL GROUP BY 1 ORDER BY 2 DESC NULLS LAST",
+                "chart": {"type": "map", "places": "us_states", "x": "state_code", "y": ["revenue_bn"]},
                 "position": {"x": 0, "y": 2, "w": 6, "h": 5},
             },
             {
@@ -1170,13 +1171,13 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "position": {"x": 0, "y": 0, "w": 3, "h": 2},
             },
             {
-                "title": "Profit of the newest quarter (billion dollars)",
+                "title": "Profit of a quarter (bn $)",
                 "sql": f"SELECT round(sum(q.net_income_usd) / 1e9, 1) AS billion {_US_BANKS} WHERE {_NEWEST_QUARTER}",
                 "chart": {"type": "kpi", "y": ["billion"]},
                 "position": {"x": 3, "y": 0, "w": 3, "h": 2},
             },
             {
-                "title": "Hidden losses, share of equity (%)",
+                "title": "Hidden losses (% of equity)",
                 "sql": "SELECT round(100 * sum(q.hidden_loss_usd) / sum(q.equity_usd), 1) AS percent "
                 f"{_US_BANKS} WHERE {_NEWEST_QUARTER}",
                 "chart": {"type": "kpi", "y": ["percent"]},
@@ -1230,10 +1231,10 @@ TEMPLATES: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Failures by state since 2008",
-                "sql": "SELECT s.state_name, count(*) AS failures FROM lakehouse.gld_us_banks.fct_bank_failure f "
+                "sql": "SELECT s.state_code, count(*) AS failures FROM lakehouse.gld_us_banks.fct_bank_failure f "
                 "JOIN lakehouse.gld_us_banks.dim_state s USING (state_code) "
-                "WHERE f.kind = 'failure' AND f.failed_on >= DATE '2008-01-01' GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 15",
-                "chart": {"type": "bar", "x": "state_name", "y": ["failures"]},
+                "WHERE f.kind = 'failure' AND f.failed_on >= DATE '2008-01-01' GROUP BY 1 ORDER BY 2 DESC, 1",
+                "chart": {"type": "map", "places": "us_states", "x": "state_code", "y": ["failures"]},
                 "position": {"x": 0, "y": 20, "w": 5, "h": 6},
             },
             {

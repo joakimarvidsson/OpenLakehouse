@@ -75,6 +75,7 @@ def test_widget_sql_select_with_declared_parameters_passes():
         {"type": "bar", "x": "d"},  # no y
         {"type": "kpi"},
         {"type": "map", "x": "a", "y": ["b", "c"]},  # one colour, one value
+        {"type": "map", "x": "a", "y": ["b"], "places": "moons"},
         {"type": "pie", "x": "a", "y": ["b"]},
         {"type": "table", "aggregation": "median"},
     ],

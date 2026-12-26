@@ -55,6 +55,33 @@ describe("the map of the world", async () => {
   });
 });
 
+describe("the map of the United States", async () => {
+  const states = await loadWorld("us_states");
+  const across = (code: string) => {
+    const points = states.countries.find((c) => c.properties.name === code)!.geometry.coordinates.flat(2);
+    return { x: points.reduce((s, p) => s + p[0], 0) / points.length, y: points.reduce((s, p) => s + p[1], 0) / points.length };
+  };
+
+  it("has the fifty states and the capital, the right way up", () => {
+    const names = states.countries.map((c) => c.properties.name);
+    expect(new Set(names).size).toBe(51);
+    expect(names.every((n) => /^[A-Z]{2}$/.test(n))).toBe(true);
+    expect(across("CA").x).toBeLessThan(across("NY").x);
+    expect(across("ND").y).toBeGreaterThan(across("TX").y);
+    const [[west, north], [east, south]] = bounds(states, ["CA"]); // always the whole country
+    for (const [x, y] of states.countries.flatMap((c) => c.geometry.coordinates.flat(2))) {
+      expect(x > west && x < east && y < north && y > south).toBe(true);
+    }
+  });
+
+  it("reads CA as California, not Canada", () => {
+    const rows = [["CA", 1], ["new york", 2], ["US-TX", 3], ["PR", 4], ["DE", 5]];
+    const d = mapData(spec, columns, rows, states);
+    expect(d.values.map((v) => [v.title, v.value])).toEqual([["California", 1], ["New York", 2], ["Texas", 3], ["Delaware", 5]]);
+    expect(d.unknown).toEqual(["PR"]);
+  });
+});
+
 describe("the colours of a map", () => {
   it("are one colour for an amount, and two around zero", () => {
     expect(scale([3, 8], false)).toMatchObject({ min: 3, max: 8 });
