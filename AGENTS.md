@@ -34,6 +34,7 @@ domains/contracts   US government contracts plugin (USAspending.gov, location di
 domains/complaints  Complaints about banks and lenders plugin (CFPB, location dimension of US states)
 domains/funding     Hedge funds and funding markets plugin (Office of Financial Research, strategies, repo, money market funds)
 domains/economies   Large economies plugin (OECD, months, quarters and forecasts, location dimension)
+domains/hazards     Storms and earthquakes plugin (NOAA, USGS, damage by county, location dimension)
 domains/countries   Countries plugin (real yearly figures of the World Bank, location dimension)
 domains/filings     Company filings plugin (real yearly and quarterly figures from the SEC, company dimension)
 domains/weather     Weather plugin (real daily measurements from NOAA, location dimension)

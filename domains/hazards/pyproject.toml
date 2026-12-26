@@ -1,0 +1,23 @@
+[project]
+name = "openlakehouse-hazards"
+version = "1.31.0"
+description = "OpenLakehouse domain plugin: large hazards by month and their forecasts, from the OECD"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+dependencies = [
+  "openlakehouse-api",
+  "httpx==0.29.0",
+]
+
+[project.entry-points."openlakehouse.pipelines"]
+hazards_medallion = "openlakehouse_hazards.pipeline:pipeline"
+
+[build-system]
+requires = ["hatchling==1.32.4"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/openlakehouse_hazards"]
+
+[tool.uv.sources]
+openlakehouse-api = { workspace = true }

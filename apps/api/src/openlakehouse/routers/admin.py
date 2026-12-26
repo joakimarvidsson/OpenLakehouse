@@ -57,6 +57,11 @@ TEMPLATES = [
         "description": "Inflation, jobs, rates and growth now, and what the OECD expects (economies_medallion).",
     },
     {
+        "name": "storms-and-earthquakes",
+        "title": "Storms and earthquakes",
+        "description": "Storms in the USA with their damage by county, and earthquakes worldwide (hazards_medallion).",
+    },
+    {
         "name": "countries",
         "title": "Countries of the world",
         "description": "Population, economy, health and energy of every country since 1960 (countries_medallion).",

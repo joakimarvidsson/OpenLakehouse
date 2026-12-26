@@ -299,6 +299,7 @@ def test_template_is_created_on_demand(client):
         "complaints",
         "hedge-funds",
         "economic-outlook",
+        "storms-and-earthquakes",
         "farm-goods",
         "food-and-prices",
         "commodities-overview",

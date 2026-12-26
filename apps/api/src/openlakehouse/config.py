@@ -124,6 +124,9 @@ class Settings(BaseSettings):
     complaints_url: str = "https://www.consumerfinance.gov/data-research/consumer-complaints/search/api/v1/"
     # Large economies and forecasts of the OECD (ADR-0159), or a mirror of its service.
     economies_url: str = "https://sdmx.oecd.org/public/rest"
+    # Storms in the USA and earthquakes worldwide (ADR-0161), or mirrors of the folder of files and of the service.
+    storms_url: str = "https://www.ncei.noaa.gov/pub/data/swdi/stormevents/csvfiles"
+    earthquakes_url: str = "https://earthquake.usgs.gov/fdsnws/event/1"
     # Hedge funds, repo and money market funds, from the US Office of Financial Research (ADR-0158), or a mirror.
     funding_url: str = "https://data.financialresearch.gov"
     # Company filings of the US Securities and Exchange Commission (ADR-0117), or a mirror of them. The SEC wants

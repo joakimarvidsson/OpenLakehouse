@@ -470,6 +470,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: storms and their damage in the USA, and earthquakes worldwide",
+        "implemented",
+        "M9",
+        "hazards_medallion: tornadoes, hurricanes, floods, hail and heat by county and month since 1996 with deaths "
+        "and damage, earthquakes from magnitude 4.5, gld_hazards.dim_place, dashboard template (ADR-0161)",
+    ),
+    _c(
+        "domains",
         "Real data: farm goods by country from the USDA",
         "implemented",
         "M9",

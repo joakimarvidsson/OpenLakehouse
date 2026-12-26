@@ -62,6 +62,9 @@ def installed(monkeypatch):
         ("What is the OECD's growth forecast for Japan?", "economies_medallion"),
         ("Where is consumer confidence falling?", "economies_medallion"),
         ("How much did industrial production change in Germany?", "economies_medallion"),
+        ("Which county had the most tornadoes?", "hazards_medallion"),
+        ("Where were the strongest earthquakes this year?", "hazards_medallion"),
+        ("How much damage did hail do in Texas?", "hazards_medallion"),
         ("How far did home prices fall after 2007?", "house_prices_medallion"),
     ],
 )

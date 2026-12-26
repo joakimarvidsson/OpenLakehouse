@@ -175,6 +175,8 @@ Domain plugins (`domains/*`) register pipelines via the `openlakehouse.pipelines
   `gld_funding.dim_strategy`, `dim_repo_market`, five facts by quarter, `fct_repo_day` and `fct_money_fund_month`).
 - `domains/economies` (ADR-0159): large economies by month and quarter, and the forecasts of the OECD's newest Economic Outlook (`brz_economies` → `slv_economies` →
   `gld_economies.dim_economy`, `fct_economy_month`, `fct_economy_quarter`, `fct_outlook_year`, `fct_newest`). `dim_economy` joins `gld_countries.dim_country`.
+- `domains/hazards` (ADR-0161): storms in the USA with deaths and damage by county and month, and earthquakes worldwide (`brz_hazards` → `slv_hazards` → `gld_hazards.dim_place`,
+  `fct_storm_month`, `fct_severe_storm`, `fct_earthquake`, `fct_twelve_months`). `dim_place` joins `gld_countries.dim_country` and `gld_us_banks.dim_state`.
 - `domains/yields` (ADR-0123, ADR-0126): daily interest rates of government bonds from the US Treasury and the ECB (`brz_yields` → `slv_yields` → `gld_yields.dim_maturity`,
   `gld_yields.fct_rate_day` and the yield curve `gld_yields.fct_curve_day`).
 - `domains/agriculture` (ADR-0122): harvests, trade and stocks of farm goods from the USDA (`brz_agriculture` with every edition → `slv_agriculture` → the star

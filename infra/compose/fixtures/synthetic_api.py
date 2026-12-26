@@ -31,6 +31,7 @@ Serves the same 250 generated records through several pagination styles plus two
   /cfpb?date_received_min=&product=     complaints about US banks and lenders in 2024 and 2025, from the CFPB (ADR-0156)
   /ofr/v1/series/dataset?dataset=repo   hedge funds, repo and money market funds, from the US OFR (ADR-0158)
   /oecd/data/<table>/<key>   large economies and their forecasts, from the OECD (ADR-0159)
+  /noaa/<file>, /usgs/query  storms in the USA and earthquakes, from NOAA and the USGS (ADR-0161)
   POST /usaspending/search/...          contracts of the US government in 2024 and 2025, from USAspending.gov (ADR-0153)
   POST /hyperliquid                     coins, open interest, candles and funding, a few written by hand (ADR-0118)
   POST /numerai, /numerai-files/v6.0/   Numerai's API and files, a few rows written by hand (ADR-0119)
@@ -40,6 +41,7 @@ Serves the same 250 generated records through several pagination styles plus two
 from __future__ import annotations
 
 import csv
+import gzip
 import io
 import json
 import re
@@ -67,6 +69,7 @@ CONTRACTS = Path(__file__).with_name("us_contracts.zip")
 CFPB = Path(__file__).with_name("cfpb_complaints.zip")
 OFR = Path(__file__).with_name("ofr_funding.zip")
 OECD = Path(__file__).with_name("oecd_economies.zip")
+HAZARDS = Path(__file__).with_name("noaa_usgs_hazards.zip")
 TIC = Path(__file__).with_name("treasury_holdings.zip")
 USDA = Path(__file__).with_name("usda_psd.zip")
 NUMERAI = Path(__file__).with_name("numerai_example.json")
@@ -262,6 +265,18 @@ class Handler(BaseHTTPRequestHandler):
         if u.path in ("/ofr/v1/series/dataset", "/ofr/hf/v1/series/dataset"):
             with zipfile.ZipFile(OFR) as z:
                 return self._send(200, z.read(f"{q['dataset']}.json"), "application/json")
+        if u.path.startswith("/noaa/"):
+            name = u.path.removeprefix("/noaa/")
+            with zipfile.ZipFile(HAZARDS) as z:
+                if not name:
+                    return self._send(200, z.read("index.html"), "text/html")
+                return self._send(200, gzip.compress(z.read(name.removesuffix(".gz"))), "application/octet-stream")
+        if u.path == "/usgs/query":
+            with zipfile.ZipFile(HAZARDS) as z:
+                name = f"{q['starttime'][:4]}.csv"
+                known = name in z.namelist()
+                text = z.read(name if known else "2025.csv").decode()
+            return self._send(200, (text if known else text.split("\n")[0]).encode(), "text/csv")
         if u.path.startswith("/oecd/data/"):
             name = next(
                 n

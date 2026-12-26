@@ -176,6 +176,14 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - Real answers from January 2025 on are in the repository for tests, unchanged (`infra/compose/fixtures/oecd_economies.zip`).
 - No new dependency: `openlakehouse-economies` uses `openlakehouse-api` and `httpx`, already in use.
 
+### Storms and earthquakes (2026-12-26, ADR-0161)
+- [Storm Events Database](https://www.ncei.noaa.gov/stormevents/) of NOAA and the [earthquake catalogue](https://earthquake.usgs.gov/fdsnws/event/1/) of the US Geological Survey: works of the US
+  government. The USGS [says](https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits) that its data is in the public domain and asks for credit. NOAA gives the files to
+  everybody without terms or a key. Every table names both.
+- Real rows of 2025 and 2026 are in the repository for tests, without the stories of the storms (`infra/compose/fixtures/noaa_usgs_hazards.zip`).
+- Not used: FEMA's disaster declarations. Its [terms](https://www.fema.gov/about/openfema/terms-conditions) count every request as consent, which a person has to give.
+- No new dependency: `openlakehouse-hazards` uses `openlakehouse-api` and `httpx`, already in use.
+
 ### Hedge funds and funding markets (2026-12-26, ADR-0158)
 - Series of the [Hedge Fund Monitor](https://www.financialresearch.gov/hedge-fund-monitor/) and the [Short-term Funding Monitor](https://www.financialresearch.gov/short-term-funding-monitor/)
   of the US Office of Financial Research, an office of the Treasury: works of the US government [without copyright; credit is requested](https://www.financialresearch.gov/legal-notices/), and every
