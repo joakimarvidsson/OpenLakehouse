@@ -1025,6 +1025,23 @@ def _not_loaded_yet(p: Principal, text: str, turn: Turn) -> str:
     return f"\n\nThe pipeline {turn.missing[0]} loads data on this, and nobody has run it yet. {who} under Pipelines."
 
 
+def _propose_load(p: Principal, question: str, text: str, turn: Turn) -> str:
+    """Told once, some small models name the pipeline and still do not call the tool. If they did no more than
+    search, we propose the run: the user approves it or not, as with any other proposal. Empty: nothing proposed."""
+    if turn.proposals or any(x["tool"] not in ("find_tables", "search_catalog") for x in turn.steps):
+        return ""
+    name = next((x for x in turn.missing if x in text and x not in question), "")
+    if not name:
+        return ""
+    _propose(p, "propose_pipeline_run", {"pipeline": name, "reason": "It loads the data that you asked about."}, turn)
+    if not turn.proposals:  # refused, for example because the user is no engineer
+        return ""
+    return (
+        f"The data for this is not loaded yet. The pipeline {name} loads it, and I propose to run it. "
+        "It starts only if you approve it. Ask me again when it has finished."
+    )
+
+
 def _query_hint(p: Principal, error: str, sql: str) -> str:
     """What a failed query should do instead. For a column asked for in the wrong place: which tables do have it. Small
     models tend to try the same query again instead of looking. Read through the catalog search, as the caller."""
@@ -1252,6 +1269,8 @@ def run(
                 continue
             if CLAIM.search(text) and not turn.proposals:
                 text += f"\n\n{NOT_CHANGED}"
+            if text and "propose_pipeline_run" in offered_tools:
+                text = _propose_load(p, question, text, turn) or text
             if text and not unattended:
                 text += _not_loaded_yet(p, text, turn)
             turn.answer = text + _sources(text, turn) if text else "I could not find an answer with the tools I have."
