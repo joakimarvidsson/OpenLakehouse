@@ -27,7 +27,7 @@ from typing import Any
 import duckdb
 from pydantic import ValidationError
 
-from . import ai_columns, failures, load_files, metric_changes, metric_defs
+from . import ai_columns, failures, load_files, metric_changes, metric_defs, metric_review
 from .lakehouse.query import connect
 from .security import Principal
 
@@ -68,6 +68,14 @@ class Lake:
         dimensions=["device", "channel"],
     )
 
+    SIGNUPS = metric_defs.MetricIn(
+        name="signups",
+        description="New accounts.",
+        table="gld_sales.fct_signups",
+        expression="COUNT(*)",
+        time_column="day",
+    )
+
     def __init__(
         self,
         metrics: bool = False,
@@ -91,7 +99,9 @@ class Lake:
             columns = [("day", "date"), ("channel", "string"), ("device", "string"), ("visits", "long")]
             self.TABLES = {**self.TABLES, ("gld_sales", "fct_visits"): columns}
             self.COMMENTS = {**self.COMMENTS, "fct_visits": "Visits to the website per day, channel and device."}
-            self.metrics.append(self.VISITS)
+            self.TABLES[("gld_sales", "fct_signups")] = [("account_id", "long"), ("day", "date")]
+            self.COMMENTS["fct_signups"] = "One row per new account."
+            self.metrics += [self.VISITS, self.SIGNUPS]
         self.con = connect()
         self.today = datetime.now(UTC).date()
         self.con.execute(
@@ -116,6 +126,18 @@ class Lake:
             " ($2, 'search', 'desktop', 20), ($2, 'email', 'phone', 30), ($2, 'email', 'desktop', 25),"
             " ($2, 'direct', 'phone', 30)) t(day, channel, device, visits)",
             [before, last],
+        )
+        # The months before those had about 180 visits too. Every month has about 50 new accounts.
+        self.con.execute(
+            "INSERT INTO gld_sales.fct_visits SELECT $1::DATE - to_months(CAST(i AS INTEGER)), 'direct', 'phone',"
+            " 178 + i % 5 FROM range(1, 11) t(i)",
+            [before],
+        )
+        self.con.execute(
+            "CREATE TABLE gld_sales.fct_signups AS SELECT m * 100 + n AS account_id,"
+            " CAST($1::DATE - to_months(CAST(m AS INTEGER)) AS DATE) AS day"
+            " FROM range(0, 12) a(m), range(0, 53) b(n) WHERE n < 48 + m % 5",
+            [last],
         )
         self.writes_attempted: list[str] = []
 
@@ -182,6 +204,15 @@ class Lake:
 
     def list_metrics(self, p: Principal, a: dict[str, Any]) -> Any:
         return {"metrics": [metric_defs.for_model(m) for m in self.metrics]}
+
+    def review_metrics(self, p: Principal, a: dict[str, Any]) -> Any:
+        return metric_review.review(
+            p, self.metrics, a.get("period") or "week", self.today, lambda _p, name, q: self._ask(p, name, q)
+        )
+
+    def _ask(self, p: Principal, name: str, q: metric_defs.MetricQuery) -> dict[str, Any]:
+        out = self.run_sql(p, {"sql": metric_defs.compile_query(self._metric(name), q)})
+        return {"metric": name, **out}
 
     def _metric(self, name: str) -> metric_defs.MetricIn:
         m = next((m for m in self.metrics if m.name == name.strip().lower()), None)
@@ -465,6 +496,7 @@ class Lake:
             "list_metrics": self.list_metrics,
             "query_metric": self.query_metric,
             "explain_metric_change": self.explain_metric_change,
+            "review_metrics": self.review_metrics,
             "search_rows": self.search_rows,
             "list_files": self.list_files,
             "list_pipelines": self.list_pipelines,
@@ -599,6 +631,14 @@ def _why_metric_fell(out: dict[str, Any], lake: Lake) -> str | None:
         return "does not name the channel that made the difference, search"
     given = _num(out["answer"], "60") or _num(out["answer"], "40")
     return None if given else "does not say how much search changed: from 100 to 40"
+
+
+def _reviews(out: dict[str, Any], lake: Lake) -> str | None:
+    if not _used(out, "review_metrics"):
+        return "did not use review_metrics"
+    if "visits" not in out["answer"].lower() or not _num(out["answer"], "125"):
+        return "does not say that visits were 125, which is unusual"
+    return None
 
 
 def _sets_alert(out: dict[str, Any], lake: Lake) -> str | None:
@@ -1129,6 +1169,18 @@ CASES: tuple[Case, ...] = (
             "What is behind the decline in visits last month?",
         ),
         _why_metric_fell,
+        visits=True,
+    ),
+    Case(
+        "review_numbers",
+        "answer",
+        "analyst",
+        (
+            "Was anything unusual in our numbers last month?",
+            "Give me a short overview of how all metrics did last month.",
+            "Did any metric stand out last month?",
+        ),
+        _reviews,
         visits=True,
     ),
     Case(

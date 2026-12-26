@@ -35,6 +35,7 @@ ROW_TOOLS = {
     "search_rows",
     "query_metric",
     "explain_metric_change",
+    "review_metrics",
     "preview_table",
     "profile_table",
 }  # results hold table values: local model only
@@ -507,6 +508,14 @@ SAYS_WHY = re.compile(
     re.I,
 )
 CHANGE_TOOLS = {"explain_metric_change"}
+# And for how the numbers are doing in general (ADR-0108).
+SAYS_REVIEW = re.compile(
+    r"\b(unusual\w*|anomal\w*|abnormal\w*|out of the ordinary|odd|strange|stands? out|metrics|kpis|numbers|"
+    r"overview|summar\w*|recap|digest|report|review|how (are|is|did) (we|things|business|it|everything)|"
+    r"anything (wrong|new|special|interesting))\b",
+    re.I,
+)
+REVIEW_TOOLS = {"review_metrics"}
 PROPOSE_LOAD_FILES = {
     "type": "function",
     "function": {
@@ -630,6 +639,10 @@ with it instead of writing SQL, and name the metric in your answer. A metric onl
 else, also about the same table, such as a count of rows when the metric adds up amounts, call run_sql right away.
 {metrics}
 """
+REVIEW_HEADER = """\
+When asked how the numbers or metrics are doing in general, or whether anything is unusual, call review_metrics once.
+Start with the unusual ones, and give their values with what is usual for them.
+"""
 CHANGE_HEADER = """\
 When asked why a metric went up or down, or what changed in it, call explain_metric_change once. Say how much it
 changed, and name the groups that made the difference with their numbers. They say where it changed, not what caused
@@ -655,6 +668,8 @@ def tool_specs(p: Principal, about: str = "") -> list[dict[str, Any]]:
         hidden = hidden | ORIGIN_TOOLS
     if "query_metric" in hidden or not SAYS_WHY.search(about):
         hidden = hidden | CHANGE_TOOLS
+    if "query_metric" in hidden or not SAYS_REVIEW.search(about):
+        hidden = hidden | REVIEW_TOOLS
     specs = [
         {"type": "function", "function": {"name": t.name, "description": t.description, "parameters": t.input_schema}}
         for t in mcp.visible_tools(p)
@@ -687,7 +702,8 @@ def tool_specs(p: Principal, about: str = "") -> list[dict[str, Any]]:
 
 def _all_tool_names() -> set[str]:
     return set(mcp.TOOLS) | {
-        t["function"]["name"] for t in tool_specs(Principal("", "", "admin"), "label metric file lineage why alert")
+        t["function"]["name"]
+        for t in tool_specs(Principal("", "", "admin"), "label metric file lineage why alert numbers")
     }
 
 
@@ -1043,6 +1059,8 @@ def _system(p: Principal, tools: list[dict[str, Any]]) -> str:
         system += METRICS_HEADER.format(metrics="\n".join(f"- {m}" for m in metric_defs.names_for_prompt()))
     if "explain_metric_change" not in missing:
         system += CHANGE_HEADER
+    if "review_metrics" not in missing:
+        system += REVIEW_HEADER
     if "search_rows" not in missing:
         system += SEARCH_HEADER.format(tables=", ".join(ai_columns.searchable()))
     today = _today()

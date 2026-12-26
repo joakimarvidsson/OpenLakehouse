@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-notebooks"
-version = "1.15.0"
+version = "1.16.0"
 description = "OpenLakehouse notebook server image contents: marimo + SDK + data libraries, and the headless notebook runner"
 license = "Apache-2.0"
 requires-python = ">=3.12"

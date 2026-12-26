@@ -112,18 +112,36 @@ def measure(p: Principal, a: AlertIn, today: date, query: Query | None = None) -
         return Measured(value, value)
     before, start, end = last_periods(today, a.period)
     if a.measure == "unusual":
-        first = _first_of_history(start, a.period)
-        q = metric_defs.MetricQuery(
-            grain=a.period, since=first.isoformat(), until=end.isoformat(), filters=a.filters, limit=100
-        )
-        out = query(p, a.metric, q)
-        found = {date.fromisoformat(str(r[0])[:10]): _number(out, i) for i, r in enumerate(out["rows"])}
+        found = history(p, a.metric, a.period, start, end, a.filters, query)
         return against_usual(found, start, a.period, a.threshold)
     value = ask(start, end)
     if a.measure == "value" or value is None:
         return Measured(value, value)
     earlier = ask(before, start)
     return Measured(value, (value - earlier) / abs(earlier) * 100 if earlier else None)
+
+
+def history(
+    p: Principal,
+    metric: str,
+    period: Period,
+    start: date,
+    end: date,
+    filters: list[metric_defs.MetricFilter],
+    query: Query | None = None,
+) -> dict[date, float | None]:
+    """The values of the period from ``start`` to ``end`` and of those that say what is usual, by their first day."""
+    from .routers import mcp
+
+    q = metric_defs.MetricQuery(
+        grain=period,
+        since=_first_of_history(start, period).isoformat(),
+        until=end.isoformat(),
+        filters=filters,
+        limit=100,
+    )
+    out = (query or mcp.query_metric)(p, metric, q)
+    return {date.fromisoformat(str(r[0])[:10]): _number(out, i) for i, r in enumerate(out["rows"]) if r[0]}
 
 
 def _first_of_history(start: date, period: str) -> date:

@@ -440,6 +440,28 @@ export interface WidgetMetric extends MetricQuery {
   name: string;
 }
 
+export type MetricReviewPeriod = Exclude<MetricGrain, "year">;
+
+/** How all metrics did in the last complete period, the unusual ones first (ADR-0108). */
+export interface MetricReviewResult {
+  period: MetricReviewPeriod;
+  since: string;
+  until: string;
+  before: string;
+  metrics: {
+    metric: string;
+    unit: string;
+    error?: string;
+    value?: number | null;
+    before?: number | null;
+    change_pct?: number | null;
+    usual?: MetricUsual | null;
+    unusual?: boolean;
+  }[];
+  without_time: string[];
+  left_out: number;
+}
+
 export interface MetricChangeQuery {
   period?: MetricGrain;
   since?: string;

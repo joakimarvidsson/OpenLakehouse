@@ -232,6 +232,10 @@ GOOD = {
         call("explain_metric_change", {"metric": "visits"}),
         {"content": "Visits fell from 180 to 125. Search lost 60 of them, and email won 5."},
     ],
+    "review_numbers": [
+        call("review_metrics", {"period": "month"}),
+        {"content": "Visits were unusual: 125, where 180 is usual. Signups were as always."},
+    ],
     "metric_alert": [
         call(
             "propose_metric_alert",

@@ -60,6 +60,8 @@ import type {
   MetricIn,
   MetricQuery,
   MetricResult,
+  MetricReviewPeriod,
+  MetricReviewResult,
   MetricSuggestions,
   AiColumnsPreview,
   RowSearch,
@@ -305,6 +307,7 @@ export const api = {
   deleteMetric: (name: string) => request<void>(`/metric-definitions/${enc(name)}`, { method: "DELETE" }),
   queryMetric: (name: string, body: MetricQuery) =>
     request<MetricResult>(`/metric-definitions/${enc(name)}/query`, { method: "POST", body }),
+  reviewMetrics: (period: MetricReviewPeriod) => request<MetricReviewResult>(`/metric-definitions/review?period=${period}`),
   explainMetric: (name: string, body: MetricChangeQuery) =>
     request<MetricChangeResult>(`/metric-definitions/${enc(name)}/explain`, { method: "POST", body }),
   metricVersions: (name: string) => request<AssetVersion[]>(`/metric-definitions/${enc(name)}/versions`),
