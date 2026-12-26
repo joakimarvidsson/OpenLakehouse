@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChartSpec } from "../api/types";
-import { bounds, loadWorld, mapData, scale } from "./worldMap";
+import { around, bounds, loadWorld, mapData, pointData, pointSize, scale } from "./worldMap";
 
 const spec: ChartSpec = { type: "map", x: "country", y: ["n"], aggregation: "none" };
 const columns = [
@@ -79,6 +79,40 @@ describe("the map of the United States", async () => {
     const d = mapData(spec, columns, rows, states);
     expect(d.values.map((v) => [v.title, v.value])).toEqual([["California", 1], ["New York", 2], ["Texas", 3], ["Delaware", 5]]);
     expect(d.unknown).toEqual(["PR"]);
+  });
+});
+
+describe("a map of points", async () => {
+  const ground = await loadWorld("points");
+  const cols = ["bank", "latitude", "longitude", "n"].map((name) => ({ name, type: name === "bank" ? "VARCHAR" : "DOUBLE" }));
+  const point: ChartSpec = { ...spec, x: "bank", places: "points" };
+
+  it("lies on countries, with states instead of one shape for the USA", () => {
+    const names = ground.countries.map((c) => c.properties.name);
+    expect(names).toEqual(expect.arrayContaining(["SWE", "CAN", "US-Texas", "US-Alaska"]));
+    expect(names).not.toContain("USA");
+    for (const c of ground.countries)
+      for (const ring of c.geometry.coordinates.flat()) expect(ring.every(([x], i) => i === 0 || Math.abs(x - ring[i - 1]![0]) < 30)).toBe(true);
+  });
+
+  it("takes each row with a place and a value, the largest first", () => {
+    const rows = [["A", 40.7, -74, 5], ["B", 34, -118.2, -9], ["C", null, 3, 1], ["D", 95, 3, 1], ["E", 30, -97, null]];
+    const d = pointData(point, cols, rows)!;
+    expect(d.points).toEqual([
+      { name: "B", value: [-118.2, 34, -9] },
+      { name: "A", value: [-74, 40.7, 5] },
+    ]);
+    expect(d.unknown).toBe(3);
+    const [[west, north], [east, south]] = around(d.points);
+    expect(west < -118.2 && east > -74 && north > 40.7 && south < 34).toBe(true);
+    expect(east - west).toBeLessThan(55);
+    expect(pointData(point, cols.slice(0, 2), rows)).toBeNull(); // no longitude
+  });
+
+  it("draws the area of a circle by the value", () => {
+    expect(pointSize(100, 100) / pointSize(25, 100)).toBeCloseTo(2);
+    expect(pointSize(0, 100)).toBe(5);
+    expect(pointSize(0, 0)).toBe(8);
   });
 });
 

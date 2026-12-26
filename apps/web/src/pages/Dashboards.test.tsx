@@ -75,6 +75,17 @@ describe("WidgetChart", () => {
     expect(screen.getByTestId("chart-not-on-map")).toHaveTextContent("Not on the map: World. The table shows all rows.");
   });
 
+  it("draws points, and asks for coordinates when the query has none", async () => {
+    const spec = { type: "map", places: "points", x: "city", aggregation: "none" } as const;
+    const columns = [{ name: "city", type: "VARCHAR" }, { name: "latitude", type: "DOUBLE" }, { name: "longitude", type: "DOUBLE" }, ...cols];
+    const rows = [["Kiruna", 67.9, 20.2, 3], ["Malmö", 55.6, 13, 5], ["Nowhere", null, null, 1]];
+    const { rerender } = render(<WidgetChart spec={{ ...spec, y: ["n"] }} columns={columns} rows={rows} />);
+    expect(await screen.findByRole("img", { name: "map of n by city" }, { timeout: 5000 })).toHaveAttribute("data-points", "2");
+    expect(screen.getByTestId("chart-not-on-map")).toHaveTextContent("1 row without a place or a value: not on the map.");
+    rerender(<WidgetChart spec={{ ...spec, y: ["n"] }} columns={[columns[0]!, columns[3]!]} rows={[["Kiruna", 3]]} />);
+    expect(await screen.findByTestId("widget-field-error")).toHaveTextContent("latitude and longitude");
+  });
+
   it("changes from a map of countries to one of the states", async () => {
     const columns = [{ name: "place", type: "VARCHAR" }, ...cols];
     const rows = [["CA", 1], ["TX", 2], ["SE", 3]];

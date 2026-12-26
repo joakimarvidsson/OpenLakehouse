@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Cell, ChartSpec } from "../api/types";
 import { barLabels, categoryData, fmtKpi, kpiValue, missingFields, scatterData, SERIES_DARK, SERIES_LIGHT, type Column } from "../lib/charts";
 import { useTheme } from "../lib/theme";
-import { bounds, loadWorld, mapData, scale, type World } from "../lib/worldMap";
+import { around, bounds, loadWorld, mapData, pointData, pointSize, scale, type World } from "../lib/worldMap";
 import { ResultTable } from "./ResultTable";
 
 echarts.use([LineChart, BarChart, ScatterChart, MapChart, GeoComponent, GridComponent, LegendComponent, TooltipComponent, VisualMapContinuousComponent, CanvasRenderer]);
@@ -106,8 +106,60 @@ function buildOption(spec: ChartSpec, columns: Column[], rows: Cell[][], dark: b
   };
 }
 
+// Far from the equator, a degree to the east is shorter than one to the north.
+const flatten = ([[, north], [, south]]: ReturnType<typeof bounds>) => Math.max(0.5, Math.cos((((north + south) / 2) * Math.PI) / 180));
+
+/** A circle at each latitude and longitude, as large as its value (ADR-0145). Red ones are below zero. */
+function pointOption(spec: ChartSpec, columns: Column[], rows: Cell[][], dark: boolean): { option: echarts.EChartsCoreOption; note: string | null } | null {
+  const d = pointData(spec, columns, rows);
+  if (!d) return null;
+  const ink = dark ? INK.dark : INK.light;
+  const colors = dark ? SERIES_DARK : SERIES_LIGHT;
+  const corners = around(d.points);
+  const largest = d.points.length ? Math.abs(d.points[0]!.value[2]) : 0;
+  const unit = echarts.format.encodeHTML(spec.y[0] ?? "");
+  return {
+    note: d.unknown ? `${d.unknown} ${d.unknown === 1 ? "row" : "rows"} without a place or a value: not on the map. The table shows all rows.` : null,
+    option: {
+      animation: false,
+      textStyle: { color: ink.text, fontFamily: "inherit" },
+      tooltip: {
+        trigger: "item",
+        backgroundColor: ink.surface,
+        borderColor: ink.axis,
+        textStyle: { color: ink.text },
+        confine: true,
+        formatter: ({ name, value }: { name: string; value?: number[] }) =>
+          value ? `${echarts.format.encodeHTML(name)}<br/>${unit}: <b>${fmtKpi(value[2]!)}</b>` : "",
+      },
+      geo: {
+        map: "points",
+        left: 0,
+        right: 0,
+        top: 0,
+        bottom: 0,
+        preserveAspect: "contain",
+        boundingCoords: corners,
+        aspectScale: flatten(corners),
+        silent: true,
+        itemStyle: { areaColor: ink.grid, borderColor: ink.surface, borderWidth: 0.5 },
+      },
+      series: [
+        {
+          type: "scatter",
+          coordinateSystem: "geo",
+          symbolSize: (v: number[]) => pointSize(v[2]!, largest),
+          itemStyle: { opacity: 0.6, borderColor: ink.surface, borderWidth: 1 },
+          emphasis: { itemStyle: { opacity: 1, borderColor: ink.text } },
+          data: d.points.map((p) => ({ ...p, itemStyle: { color: p.value[2] < 0 ? colors[7] : colors[0] } })),
+        },
+      ],
+    },
+  };
+}
+
 /** Countries or states in the colour of their value (ADR-0133, ADR-0142). Those without one stay gray. */
-function mapOption(spec: ChartSpec, columns: Column[], rows: Cell[][], dark: boolean, world: World): { option: echarts.EChartsCoreOption; unknown: string[] } {
+function mapOption(spec: ChartSpec, columns: Column[], rows: Cell[][], dark: boolean, world: World): { option: echarts.EChartsCoreOption; note: string | null } {
   const ink = dark ? INK.dark : INK.light;
   const d = mapData(spec, columns, rows, world);
   const [topLeft, bottomRight] = bounds(world, d.values.map((v) => v.name));
@@ -115,7 +167,9 @@ function mapOption(spec: ChartSpec, columns: Column[], rows: Cell[][], dark: boo
   const titles = new Map(world.countries.map((c) => [c.properties.name, c.properties.title]));
   const unit = echarts.format.encodeHTML(spec.y[0] ?? "");
   return {
-    unknown: d.unknown,
+    note: d.unknown.length
+      ? `Not on the map: ${d.unknown.slice(0, 3).join(", ")}${d.unknown.length > 3 ? ` and ${d.unknown.length - 3} more` : ""}. The table shows all rows.`
+      : null,
     option: {
       animation: false,
       textStyle: { color: ink.text, fontFamily: "inherit" },
@@ -152,8 +206,7 @@ function mapOption(spec: ChartSpec, columns: Column[], rows: Cell[][], dark: boo
           bottom: 24, // room for the legend
           preserveAspect: "contain",
           boundingCoords: [topLeft, bottomRight],
-          // Far from the equator, a degree to the east is shorter than one to the north.
-          aspectScale: world.fixed ? 1 : Math.max(0.5, Math.cos((((topLeft[1] + bottomRight[1]) / 2) * Math.PI) / 180)),
+          aspectScale: world.fixed ? 1 : flatten([topLeft, bottomRight]),
           selectedMode: false,
           itemStyle: { areaColor: ink.grid, borderColor: ink.surface, borderWidth: 0.5 },
           emphasis: { label: { show: false }, itemStyle: { areaColor: "inherit", borderColor: ink.text, borderWidth: 1.5 } },
@@ -181,7 +234,11 @@ function MapWidget({ spec, columns, rows }: { spec: ChartSpec; columns: Column[]
       here = false;
     };
   }, [places]);
-  const built = useMemo(() => (world ? mapOption(spec, columns, rows, theme === "dark", world) : null), [spec, columns, rows, theme, world]);
+  const built = useMemo(() => {
+    if (!world) return null;
+    const dark = theme === "dark";
+    return places === "points" ? (pointOption(spec, columns, rows, dark) ?? "no place") : mapOption(spec, columns, rows, dark, world);
+  }, [spec, columns, rows, theme, world, places]);
   if (failed) {
     return (
       <div className="err small" role="alert">
@@ -190,13 +247,19 @@ function MapWidget({ spec, columns, rows }: { spec: ChartSpec; columns: Column[]
     );
   }
   if (!built) return <p className="muted small">Loading the map…</p>;
+  if (built === "no place") {
+    return (
+      <div className="err small" data-testid="widget-field-error">
+        A map of points needs the columns latitude and longitude in the query.
+      </div>
+    );
+  }
   return (
     <>
       <Canvas spec={spec} option={built.option} />
-      {built.unknown.length > 0 && (
+      {built.note && (
         <p className="muted small chart-note" data-testid="chart-not-on-map">
-          Not on the map: {built.unknown.slice(0, 3).join(", ")}
-          {built.unknown.length > 3 && ` and ${built.unknown.length - 3} more`}. The table shows all rows.
+          {built.note}
         </p>
       )}
     </>

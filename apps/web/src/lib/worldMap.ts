@@ -105,6 +105,20 @@ const STATES =
   "01AL 02AK 04AZ 05AR 06CA 08CO 09CT 10DE 11DC 12FL 13GA 15HI 16ID 17IL 18IN 19IA 20KS 21KY 22LA 23ME 24MD 25MA 26MI 27MN 28MS 29MO " +
   "30MT 31NE 32NV 33NH 34NJ 35NM 36NY 37NC 38ND 39OH 40OK 41OR 42PA 44RI 45SC 46SD 47TN 48TX 49UT 50VT 51VA 53WA 54WV 55WI 56WY";
 
+/** The countries with the states of the USA in place of one shape, for a map of points (ADR-0145): in a large country, a
+ * point says little without them. */
+export function buildGround(world: World, topology: Topology<"states">): World {
+  const read = reader(topology);
+  const states = topology.objects.states.geometries.map(
+    (g): Country => ({
+      type: "Feature",
+      properties: { name: `US-${g.properties.name}`, title: g.properties.name },
+      geometry: { type: "MultiPolygon", coordinates: read(g).map((p) => p.map(unwrap)) },
+    }),
+  );
+  return { countries: [...world.countries.filter((c) => c.properties.name !== "USA"), ...states], find: world.find };
+}
+
 /** States of the USA. The shapes are drawn flat already, with Alaska and Hawaii below the others, and y counts downwards. */
 export function buildStates(topology: Topology<"states">): World {
   const read = reader(topology);
@@ -130,6 +144,10 @@ const LOAD: Record<Places, () => Promise<World>> = {
   countries: () =>
     Promise.all([import("world-atlas/countries-50m.json"), import("i18n-iso-countries/codes.json")]).then(([shapes, iso]) =>
       buildWorld(shapes.default as unknown as Topology<"countries">, iso.default as string[][]),
+    ),
+  points: () =>
+    Promise.all([loadWorld(), import("us-atlas/states-10m.json")]).then(([world, shapes]) =>
+      buildGround(world, shapes.default as unknown as Topology<"states">),
     ),
   us_states: () => import("us-atlas/states-albers-10m.json").then((shapes) => buildStates(shapes.default as unknown as Topology<"states">)),
 };
@@ -169,6 +187,40 @@ export function mapData(spec: ChartSpec, columns: Column[], rows: Cell[][], worl
 
 const area = (r: Ring) => Math.abs(r.reduce((sum, [x, y], i) => sum + x * r[(i + 1) % r.length]![1] - r[(i + 1) % r.length]![0] * y, 0) / 2);
 
+export interface PointData {
+  points: { name: string; value: [number, number, number] }[]; // east, north and what the circle says
+  /** How many rows have no place or no value. */
+  unknown: number;
+}
+
+const isLatitude = (c: Column) => /^(.*_)?lat(itude)?$/i.test(c.name);
+const isLongitude = (c: Column) => /^(.*_)?(lon|lng|longitude)$/i.test(c.name);
+
+/** One circle for each row with a latitude and a longitude, the largest first, so that small ones lie on top. */
+export function pointData(spec: ChartSpec, columns: Column[], rows: Cell[][]): PointData | null {
+  const at = [columns.findIndex(isLongitude), columns.findIndex(isLatitude)] as const;
+  if (at[0] < 0 || at[1] < 0) return null;
+  const xi = colIndex(columns, spec.x);
+  const yi = colIndex(columns, spec.y[0]);
+  const points = rows.flatMap((r) => {
+    const [east, north, value] = [toNumber(r[at[0]]), toNumber(r[at[1]]), toNumber(r[yi])];
+    if (east === null || north === null || value === null || Math.abs(east) > 180 || Math.abs(north) > 90) return [];
+    return [{ name: label(r[xi]), value: [east, north, value] as [number, number, number] }];
+  });
+  points.sort((a, b) => Math.abs(b.value[2]) - Math.abs(a.value[2]));
+  return { points, unknown: rows.length - points.length };
+}
+
+/** Across a circle, in pixels. Its area grows with the value, and the smallest can still be seen and pointed at. */
+export function pointSize(value: number, largest: number): number {
+  return largest > 0 ? Math.max(5, 30 * Math.sqrt(Math.abs(value) / largest)) : 8;
+}
+
+/** The part of the world around the points. */
+export function around(points: PointData["points"]): [Point, Point] {
+  return corners(points.map((p): Point => [p.value[0], p.value[1]]));
+}
+
 /** The part of the world to show: around the countries that have a value, each by its largest piece of land, so that an
  * island far away does not count. The whole world when that is most of it. Corners are top left and bottom right. */
 export function bounds(world: World, codes: string[]): [Point, Point] {
@@ -177,6 +229,10 @@ export function bounds(world: World, codes: string[]): [Point, Point] {
   const points = world.countries
     .filter((c) => wanted.has(c.properties.name))
     .flatMap((c) => c.geometry.coordinates.map((p) => p[0]!).reduce((a, b) => (area(b) > area(a) ? b : a)));
+  return corners(points);
+}
+
+function corners(points: Point[]): [Point, Point] {
   const whole: [Point, Point] = [
     [-180, 84],
     [190, -57],

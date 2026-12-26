@@ -173,6 +173,13 @@ def test_a_map_is_of_the_places_that_its_column_names(monkeypatch, column, chart
     assert w["chart"]["places"] == places
 
 
+def test_a_drafted_map_with_coordinates_shows_points():  # ADR-0145
+    from openlakehouse.drafts import _places
+
+    assert _places("state_code", ["state_code", "Latitude", "longitude", "n"]) == "points"
+    assert _places("city", ["city", "latitude", "n"]) == "countries"
+
+
 def test_saved_query_widgets_are_left_to_the_user(env):  # noqa: F811
     from openlakehouse.db import DashboardWidget, SavedQuery, session_scope
 
