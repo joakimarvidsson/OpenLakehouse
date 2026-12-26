@@ -11,6 +11,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [1.19.0] - 2026-12-26
 
+This is the first published release after 1.16.0. It has the changes of 1.17.0 and 1.18.0 below, which were not published on their own.
+
 ### Added
 - **Real company figures from the SEC** (ADR-0117). The new pipeline **Company filings: Bronze → Silver → Gold** loads revenue, profit, cash flow and assets of all US listed
   companies, year by year. Gold has `gld_filings.dim_company` (state, region, industry, ticker) and `gld_filings.fct_company_year` with a link to each
@@ -18,6 +20,12 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - **Crypto futures** (ADR-0118). The new pipeline **Crypto: Bronze → Silver → Gold** loads daily prices and hourly funding rates of the most traded coins from
   Hyperliquid. Gold has `gld_crypto.dim_coin` and `gld_crypto.fct_coin_day` with returns, volatility and funding. A dashboard **Crypto overview** shows it. It
   only reads public data: no key, no wallet, no orders. It needs access to `api.hyperliquid.xyz`.
+- **Who holds US futures** (ADR-0120). The new pipeline **Futures positions: Bronze → Silver → Gold** loads the weekly report of the CFTC for about 400 markets, from corn
+  and gold to interest rates and share indexes. Gold has `gld_positions.dim_market` and `gld_positions.fct_market_report` with net positions, changes and their place
+  in the last three years. A dashboard **Futures positions** shows it. It needs access to `publicreporting.cftc.gov`.
+
+### Fixed
+- The full acceptance test of a release expected the earlier version of Trino. It now reads the version from the compose file.
 
 ### Changed
 - **The Numerai pipeline loads the real tournament data** (ADR-0119): the newest 52 dates of version 6.0, downloaded by your installation, instead of generated rows. **Its first

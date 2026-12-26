@@ -159,6 +159,13 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - The ECB allows free reuse of its statistics when it is named as the source, and changes to the figures are said
   ([copyright notice](https://www.ecb.europa.eu/services/using-our-site/disclaimer/html/index.en.html)). The table comments do both.
 
+### Futures positions (2026-12-26, ADR-0120)
+- Commitments of Traders, US Commodity Futures Trading Commission. The pipeline downloads them; 416 rows are in the repository for tests
+  (`infra/compose/fixtures/cftc_positions.csv`, values unchanged).
+- Work of the US government has [no copyright in the United States](https://www.law.cornell.edu/uscode/text/17/105), and
+  [Data.gov](https://catalog.data.gov/dataset/commitments-of-traders) lists the data as public. We found no page of the CFTC that names a licence. The tables name the source.
+- `openlakehouse-positions` depends on `openlakehouse-api` and `httpx`, both already in use.
+
 ### Crypto futures (2026-12-26, ADR-0118)
 - Hyperliquid's public market data. We found no licence to copy it to others in its [documentation](https://hyperliquid.gitbook.io/hyperliquid-docs/historical-data). So
   **none of it is in the repository**: `infra/compose/fixtures/hyperliquid_example.json` is written by hand in the same format. Each installation loads its own.

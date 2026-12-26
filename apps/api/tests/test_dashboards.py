@@ -280,7 +280,13 @@ def test_template_is_created_on_demand(client):
     tc = client.as_("ana", "analyst")
     assert tc.get("/api/dashboards").json() == []
     tpl = tc.get("/api/dashboard-templates").json()
-    assert [t["name"] for t in tpl] == ["weather-overview", "companies-overview", "crypto-overview", "markets-overview"]
+    assert [t["name"] for t in tpl] == [
+        "weather-overview",
+        "companies-overview",
+        "futures-positions",
+        "crypto-overview",
+        "markets-overview",
+    ]
     d = tc.post("/api/dashboard-templates/markets-overview", json={"project": "research"}).json()
     assert d["name"] == "Markets overview" and d["template"] == "markets-overview" and len(d["widgets"]) == 7
     kinds = [w["chart"]["type"] for w in d["widgets"]]

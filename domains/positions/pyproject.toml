@@ -1,0 +1,23 @@
+[project]
+name = "openlakehouse-positions"
+version = "1.19.0"
+description = "OpenLakehouse domain plugin: weekly positions in US futures markets from the CFTC"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+dependencies = [
+  "openlakehouse-api",
+  "httpx==0.29.0",
+]
+
+[project.entry-points."openlakehouse.pipelines"]
+positions_medallion = "openlakehouse_positions.pipeline:pipeline"
+
+[build-system]
+requires = ["hatchling==1.32.4"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/openlakehouse_positions"]
+
+[tool.uv.sources]
+openlakehouse-api = { workspace = true }

@@ -42,6 +42,11 @@ TEMPLATES = [
         "description": "Yearly figures of US listed companies from their filings with the SEC (filings_medallion).",
     },
     {
+        "name": "futures-positions",
+        "title": "Futures positions",
+        "description": "Who holds US futures, from the weekly report of the CFTC (positions_medallion).",
+    },
+    {
         "name": "crypto-research",
         "title": "Crypto research",
         "description": "Daily prices and funding rates of futures on Hyperliquid, read only (crypto_medallion).",
