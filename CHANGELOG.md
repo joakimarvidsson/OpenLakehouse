@@ -9,16 +9,14 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.26.0] - 2026-12-26
+
 ### Added
 - **House prices of 57 countries** (ADR-0144). The pipeline **Central banks** also loads house prices by quarter, as they are and after inflation, from the Bank for International
   Settlements. Gold has them in `gld_central_banks.fct_country_quarter`, next to policy rates and inflation, and the dashboard **Central banks** shows them on a map. An
   installation with this pipeline gets them with its next run.
 - **Maps of points** (ADR-0145). A map widget can draw a circle for each row of a query with `latitude` and `longitude`, as large as its value. The dashboards of weather and of
   banks have one.
-
-## [1.26.0] - 2026-12-26
-
-### Added
 - **US house prices** (ADR-0143). The new pipeline **US house prices: Bronze → Silver → Gold** loads the price indexes of the Federal Housing Finance Agency for the country, every
   state and 410 cities by quarter since 1975. Gold has the location dimension `gld_house_prices.dim_place`, the changes in one and five years and the distance to the highest
   price in `fct_place_quarter`, and the months of the country in `fct_place_month`. A dashboard shows them on maps. It needs access to `www.fhfa.gov`.
