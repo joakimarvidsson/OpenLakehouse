@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-notebooks"
-version = "1.16.0"
+version = "1.17.0"
 description = "OpenLakehouse notebook server image contents: marimo + SDK + data libraries, and the headless notebook runner"
 license = "Apache-2.0"
 requires-python = ">=3.12"
@@ -9,14 +9,14 @@ requires-python = ">=3.12"
 dependencies = [
   "openlakehouse-sdk[arrow]",
   "marimo==0.25.1",
-  "altair==6.3.0",
-  "pandas==3.0.6",
+  "altair==6.4.0",
+  "pandas==3.1.2",
   "pyarrow==26.0.0",
   "duckdb==2.0.1",
-  "numpy==2.5.4",
-  "httpx==0.28.1",
-  "starlette==1.7.0",
-  "uvicorn==0.54.0",
+  "numpy==2.5.5",
+  "httpx==0.29.0",
+  "starlette==1.11.2",
+  "uvicorn==0.58.0",
 ]
 
 [project.scripts]

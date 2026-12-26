@@ -17,4 +17,5 @@ while IFS='=' read -r key value; do
     OLH_TRINO_READER_CREDENTIAL|OLH_TRINO_WRITER_CREDENTIAL|OLH_TRINO_SHARED_SECRET) export "$key=$value" ;;
   esac
 done < "$SECRETS/catalog.env"
-exec /usr/lib/trino/bin/run-trino
+export HOSTNAME="${HOSTNAME:-trino}"  # node.id reads it
+exec /usr/lib/trino/bin/launcher run --etc-dir /etc/trino

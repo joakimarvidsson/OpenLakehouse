@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-ml"
-version = "1.16.0"
+version = "1.17.0"
 description = "OpenLakehouse machine-learning lifecycle: training and batch-inference pipelines tracked in MLflow, point-in-time feature retrieval"
 license = "Apache-2.0"
 requires-python = ">=3.12"
@@ -8,16 +8,16 @@ requires-python = ">=3.12"
 # The MLflow client is mlflow-skinny (no server dependencies); the tracking server has its own image.
 dependencies = [
   "openlakehouse-api",
-  "mlflow-skinny==3.18.1",
-  "scikit-learn==1.9.1",
+  "mlflow-skinny==3.19.0",
+  "scikit-learn==1.10.0",
   # MLflow 3.17 serialises scikit-learn models with skops (no pickle) by default.
   "skops==0.16.0",
   "scipy==1.18.1",
   "lightgbm==4.7.0",
-  "xgboost-cpu==3.4.1",
+  "xgboost-cpu==3.5.0",
   "catboost==1.2.10",
-  "numpy==2.5.4",
-  "pandas==3.0.6",
+  "numpy==2.5.5",
+  "pandas==3.1.2",
   "pyarrow==26.0.0",
   # PyTorch MLP family (ADR-0040); CPU wheels from the PyTorch index on Linux/Windows (root pyproject).
   "torch==2.15.0",

@@ -449,6 +449,10 @@ Migrations are forward-only via Alembic. Third-party images are pinned in
 `infra/compose/docker-compose.yml`; bump them deliberately and run `scripts/acceptance.sh`.
 - Polaris 1.9 needs JDBC schema v6. Deployments first started on Polaris 1.8.0 (every OpenLakehouse release so far)
   already have it; check with `SELECT * FROM polaris_schema.version` in the `polaris` database (expect 6).
+- Polaris 1.10 (OpenLakehouse 1.17.0) uses the same schema v6. Tested on one database: 1.9.1, then 1.10.0, then 1.9.1 again, with the catalogs
+  made on either version readable on the other. Going back needs no migration.
+- Trino 484 has no `run-trino` script and names the S3 setting `fs.s3.enabled`. If you mount your own Trino files, set
+  `node.id=${ENV:HOSTNAME}` in `node.properties` and rename `fs.native-s3.enabled` in the catalog files.
 
 ## Remote access (ADR-0024)
 Every browser origin is HTTPS. Clients use the web TLS port (`https://<host>:8444` by default) and trust the local CA

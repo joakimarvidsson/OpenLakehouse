@@ -74,7 +74,7 @@ jobs:
         run: |
           set -euo pipefail
           docker run -d --name ollama -p 127.0.0.1:11434:11434 -e OLLAMA_CONTEXT_LENGTH=16384 \
-            -e OLLAMA_KEEP_ALIVE=24h ollama/ollama:0.40.24
+            -e OLLAMA_KEEP_ALIVE=24h ollama/ollama:0.40.26
           curl -sf --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:11434/api/version
           docker exec ollama ollama pull "$MODEL" 2>&1 | tail -1
       - name: Ask the questions
