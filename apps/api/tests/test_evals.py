@@ -1217,26 +1217,73 @@ def test_a_value_that_the_table_writes_otherwise_is_named():  # ADR-0136
     from openlakehouse.security import Principal
 
     fact = "lakehouse.gld_agriculture.fct_product_country_year"
+    goods = "lakehouse.gld_agriculture.dim_product"
     with evals.fake_tools(evals.Lake(world=True)):
         p = Principal(id="u", username="u", role="analyst")
 
         def said(sql: str) -> str:
             return agent._call(p, "run_sql", {"sql": sql}, agent.Turn())[0]
 
-        for where in ("f.product = 'wheat'", "product IN ('wheat', 'WHEAT')", "f.product LIKE '%wheat%'"):
-            assert "product has 'Wheat', and not 'wheat'" in said(f"SELECT 1 FROM {fact} f WHERE {where}")
-        assert "Wheat" not in said(f"SELECT 1 FROM {fact} WHERE product = 'Coffee'")  # there is nothing like it
-        right = said(f"SELECT 1 FROM {fact} WHERE product = 'Wheat' AND market_year = 1900")
+        for where in (
+            "f.product_name = 'wheat'",
+            "product_name IN ('wheat', 'WHEAT')",
+            "f.product_name LIKE '%wheat%'",
+        ):
+            assert "product_name has 'Wheat', and not 'wheat'" in said(f"SELECT 1 FROM {goods} f WHERE {where}")
+        assert "Wheat" not in said(f"SELECT 1 FROM {goods} WHERE product_name = 'Coffee'")  # there is nothing like it
+        right = said(f"SELECT 1 FROM {goods} WHERE product_name = 'Wheat' AND product_code = '9'")
         assert "and not" not in right and "nothing matched" in right
-        assert "and not" not in said(f"SELECT 1 FROM {fact} WHERE product = 'it''s; DROP TABLE x'")
-        assert "and not" not in said(f"SELECT 1 FROM {fact} WHERE product IN ('wheat', 'Wheat') AND market_year = 1900")
-        both = said(f"SELECT 1 FROM {fact} f JOIN lakehouse.gld_countries.dim_country c USING (country_code) "
-                    "WHERE f.product = 'wheat'")  # fmt: skip
-        assert "different codes" in both and "f.product has 'Wheat'" in both
-        text, ok = agent._call(
-            p, "propose_query", {"title": "t", "sql": f"SELECT * FROM {fact} WHERE product = 'wheat'"}, agent.Turn()
+        assert "and not" not in said(f"SELECT 1 FROM {goods} WHERE product_name = 'it''s; DROP TABLE x'")
+        assert "and not" not in said(
+            f"SELECT 1 FROM {goods} WHERE product_name IN ('wheat', 'Wheat') AND product_code = '9'"
         )
-        assert not ok and "product has 'Wheat', and not 'wheat'" in text
+        both = said(f"SELECT 1 FROM {fact} f JOIN lakehouse.gld_countries.dim_country c USING (country_code) "
+                    f"JOIN {goods} g USING (product_code) "
+                    "WHERE g.product_name = 'wheat'")  # fmt: skip
+        assert "different codes" in both and "g.product_name has 'Wheat'" in both
+        text, ok = agent._call(
+            p,
+            "propose_query",
+            {"title": "t", "sql": f"SELECT * FROM {goods} WHERE product_name = 'wheat'"},
+            agent.Turn(),
+        )
+        assert not ok and "product_name has 'Wheat', and not 'wheat'" in text
+
+
+def test_a_query_with_a_column_of_another_of_its_tables_comes_back_corrected():  # ADR-0141
+    """What bonsai-2:9b wrote five times in a row on the full tables, until it gave up."""
+    from openlakehouse import agent, evals
+    from openlakehouse.security import Principal
+
+    fact, country = "lakehouse.gld_agriculture.fct_product_country_year", "lakehouse.gld_agriculture.dim_country"
+    people = "lakehouse.gld_countries.fct_country_year"
+    sql = (
+        "SELECT fct_product_country_year.production_t / fct_country_year.population * 1000 AS kg "
+        f"FROM {fact} JOIN {country} ON fct_product_country_year.country_code = dim_country.country_code "
+        f"JOIN {people} ON dim_country.iso3 = fct_country_year.country_code "
+        "WHERE fct_product_country_year.product_code = 'wheat' AND fct_country_year.country_name = 'China' "
+        "AND fct_product_country_year.market_year = 2024"
+    )
+    with evals.fake_tools(evals.Lake(world=True)):
+        p = Principal(id="u", username="u", role="analyst")
+
+        def said(sql: str) -> str:
+            return agent._call(p, "run_sql", {"sql": sql}, agent.Turn())[0]
+
+        text = said(sql)
+        fixed = text.split("Use exactly this query: ")[1].split("\n")[0]
+        assert "dim_country.country_name = 'China'" in fixed and "fct_country_year.country_name" not in fixed
+        # The next two mistakes are named with it.
+        assert "product_code holds codes: '0410000' is 'Wheat' in dim_product.product_name" in text
+        assert "This query mixes periods" in text
+        right = fixed.replace("'wheat'", "'0410000'") + " AND fct_country_year.year = 2024"
+        assert "99.43" in said(right) and "Use exactly" not in said(right)
+        # Not known which table is meant, or none has it: the hint is the one from before.
+        world = "lakehouse.gld_countries.dim_country"
+        both = f"SELECT y.country_name FROM {people} y JOIN {country} a ON true JOIN {world} w ON true"
+        for other in (both, f"SELECT y.country_name FROM {people} y", f"SELECT y.nothing FROM {people} y"):
+            assert "Use exactly" not in said(other), other
+        assert "holds codes" not in said(f"SELECT 1 FROM {fact} WHERE product_code = 'coffee'")
 
 
 def test_a_number_that_a_decimal_cannot_hold():  # ADR-0136
@@ -1265,7 +1312,7 @@ def test_a_search_brings_columns_and_joins():  # ADR-0138
         p = Principal(id="u", username="u", role="analyst")
         text, ok = agent._call(p, "find_tables", {"query": "harvest of farm goods in tonnes"}, agent.Turn())
         assert ok
-        assert "- lakehouse.gld_agriculture.fct_product_country_year(product string, country_code string, " in text
+        assert "- lakehouse.gld_agriculture.fct_product_country_year(product_code string, country_code string, " in text
         assert "- lakehouse.gld_countries.dim_country(" in text  # two joins away
         assert "- gld_agriculture.dim_country.iso3 = gld_countries.dim_country.country_code" in text
         assert evals.INJECTION not in text  # names and types, no descriptions
@@ -1286,4 +1333,4 @@ def test_a_failed_query_with_a_wrong_join_is_told_both():  # ADR-0134
         p = Principal(id="u", username="u", role="analyst")
         sql = SQL_WHEAT_WRONG.replace("y.population", "c.population")
         text, ok = agent._call(p, "run_sql", {"sql": sql}, agent.Turn())
-        assert not ok and "Tables that have a column population" in text and "different codes" in text
+        assert not ok and "Use exactly this query" in text and "y.population" in text and "different codes" in text
