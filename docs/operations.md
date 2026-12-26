@@ -285,6 +285,11 @@ schedule, use a time after 16:00 Central European Time on working days, with `da
 In a closed network, set `OLH_RATES_URL` to a mirror. When you upgrade from a version before 1.18, the first run removes the prices that those versions
 made up.
 
+## Load real data (ADR-0128)
+A new installation is empty. The card **Real data** on the home page and under **Pipelines** lists all sources. An engineer loads one with **Load**, or everything that is
+missing with **Load all**: the runs queue, and `OLH_MAX_CONCURRENT_RUNS` of them run at a time. The installation needs access to the services that the sections of each
+source name. **Open dashboard** makes the ready-made dashboard, or opens the one that is there. To keep a source fresh, give its pipeline a schedule.
+
 ## Countries of the world (ADR-0125)
 **Pipelines, Countries: Bronze → Silver → Gold** loads 27 yearly figures of every country since 1960 from `api.worldbank.org`, without a key, in about ten seconds. A new
 edition comes out every few weeks, so a weekly schedule is enough: an edition that is loaded already is not stored again. In a closed network, set

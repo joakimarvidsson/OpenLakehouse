@@ -208,6 +208,8 @@ Step 89 (ADR-0125): `countries_medallion` loads 27 yearly figures of every count
 Step 90 (ADR-0126): `yields_medallion` also loads the euro area since 2004 from the ECB (125,455 rates on 2026-12-26). `domains/yields/tests` (17), e2e `test_38`.
 Step 91 (ADR-0127): `debt_medallion` loads the US national debt (8,461 days since 1993, 17 kinds of securities on 2026-12-26). `domains/debt/tests` (15), e2e
 `test_40`, weekly `live-data.yml`.
+Step 92 (ADR-0128): the card **Real data** lists the eleven sources with their state and loads them. `test_loadable.py`, `RealData.test.tsx`, e2e `test_40`,
+browser `test_real_data.py`.
 
 Release 1.8.0 published 2026-12-26 (tag `v1.8.0`, release run 51869150403).
 Release 1.7.0 published 2026-12-25 (tag `v1.7.0`, release run 51852646896).

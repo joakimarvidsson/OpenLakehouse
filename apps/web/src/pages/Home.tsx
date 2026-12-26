@@ -9,6 +9,7 @@ import { ServiceList } from "../components/Health";
 import { Icon } from "../components/Icon";
 import { QualityIssues } from "../components/QualityIssues";
 import { ScheduledAnswers } from "../components/ScheduledAnswers";
+import { RealData } from "../components/RealData";
 import { ResourceMeters } from "../components/Resources";
 import { isActiveRun, RunsTable } from "../components/Runs";
 import { Card, EmptyState, LayerBadge, PageHeader, QueryView, StatusChip } from "../components/ui";
@@ -39,6 +40,7 @@ export default function HomePage() {
       <PageHeader title={`Welcome, ${user.display_name || user.username}`} subtitle="Platform overview" />
       <div className="grid-home">
         <HomeAsk />
+        <RealData untilLoaded />
         <Card
           title="Platform health"
           testId="home-health"

@@ -539,6 +539,7 @@ _FARM = (
 TEMPLATES: dict[str, dict[str, Any]] = {
     "weather-overview": {
         "title": "Weather overview",
+        "pipeline": "weather_medallion",
         "description": "Temperature and rain of US cities by region and place, from real NOAA measurements (needs the "
         "weather_medallion pipeline).",
         "parameters": [
@@ -598,6 +599,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
     },
     "companies-overview": {
         "title": "Companies overview",
+        "pipeline": "filings_medallion",
         "description": "Revenue, profit and growth of US listed companies by state and industry, from their filings "
         "with the SEC (needs the filings_medallion pipeline).",
         "parameters": [
@@ -658,6 +660,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
     },
     "countries": {
         "title": "Countries of the world",
+        "pipeline": "countries_medallion",
         "description": "Population, economy and health by country, from the World Bank "
         "(needs the countries_medallion pipeline).",
         "parameters": [
@@ -729,6 +732,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
     },
     "interest-rates": {
         "title": "Interest rates",
+        "pipeline": "yields_medallion",
         "description": "What government bonds pay in the US and the euro area, from the US Treasury and the European "
         "Central Bank (needs the yields_medallion pipeline).",
         "parameters": [
@@ -799,6 +803,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
     },
     "national-debt": {
         "title": "US national debt",
+        "pipeline": "debt_medallion",
         "description": "What the US government owes and pays for it, from the US Treasury (needs the debt_medallion "
         "pipeline).",
         "parameters": [
@@ -860,6 +865,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
     },
     "farm-goods": {
         "title": "Farm goods of the world",
+        "pipeline": "agriculture_medallion",
         "description": "Who grows, sells and stores what, from the US Department of Agriculture "
         "(needs the agriculture_medallion pipeline).",
         "parameters": [
@@ -916,6 +922,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
     },
     "commodities-overview": {
         "title": "Commodity prices",
+        "pipeline": "commodities_medallion",
         "description": "Monthly prices of raw materials from the World Bank "
         "(needs the commodities_medallion pipeline).",
         "parameters": [
@@ -964,6 +971,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
     },
     "futures-positions": {
         "title": "Futures positions",
+        "pipeline": "positions_medallion",
         "description": "Where funds and other traders without a business in the goods bet on a rise or a fall, from "
         "the weekly report of the CFTC (needs the positions_medallion pipeline).",
         "parameters": [
@@ -1014,6 +1022,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
     },
     "crypto-overview": {
         "title": "Crypto overview",
+        "pipeline": "crypto_medallion",
         "description": "Prices, volatility and funding rates of perpetual futures on Hyperliquid (needs the "
         "crypto_medallion pipeline).",
         "parameters": [
@@ -1066,6 +1075,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
     },
     "markets-overview": {
         "title": "Markets overview",
+        "pipeline": "markets_medallion",
         "description": "How the euro moved against other currencies, from the real daily rates of the European Central "
         "Bank: changes, daily returns and volatility (needs the markets_medallion pipeline).",
         "parameters": [
