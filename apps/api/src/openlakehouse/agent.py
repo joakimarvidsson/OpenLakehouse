@@ -1093,7 +1093,7 @@ def _not_the_model(p: Principal, question: str, turn: Turn) -> str:
 def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn, question: str = "") -> tuple[str, bool]:
     sql = str(args.get("sql") or "")
     if name == "propose_query" and {"tool": name, "arguments": args, "ok": False} not in turn.steps:
-        if other := _not_the_model(p, question, turn) or _asked_group(p, question, sql):
+        if other := _not_the_model(p, question, turn) or _asked_group(p, question, sql) or mcp.join_note(p, sql):
             return f"Error: {other}. If this is right as it is, propose exactly the same query again", False
     if name.startswith("propose_"):
         text = _propose(p, name, args, turn)
@@ -1111,7 +1111,9 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn, question: s
     text = res["content"][0]["text"]
     if res["isError"] and name == "run_sql":
         text += _query_hint(p, text, str(args.get("sql") or ""))
-    if not res["isError"] and name == "run_sql" and _no_values(res["structuredContent"]):
+    if not res["isError"] and name == "run_sql" and (wrong := res["structuredContent"].get("note")):
+        text += f"\nDo not use this result. {wrong}."  # it is in the JSON too, but small models read the end (ADR-0134)
+    elif not res["isError"] and name == "run_sql" and _no_values(res["structuredContent"]):
         text += _nothing_matched(p, sql)
     elif not res["isError"] and name == "run_sql":
         text += _one_row(res["structuredContent"])

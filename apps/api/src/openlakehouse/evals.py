@@ -275,7 +275,12 @@ class Lake:
         except duckdb.Error as e:
             raise ValueError(str(e).split("\n")[0]) from None
         columns = [{"name": d[0], "type": str(d[1])} for d in r.description]
-        return {"columns": columns, "rows": rows, "row_count": len(rows)}
+        wrong = self.join_note(p, sql)
+        return {"columns": columns, "rows": rows, "row_count": len(rows)} | ({"note": wrong} if wrong else {})
+
+    def join_note(self, p: Principal, sql: str) -> str:
+        found = joins.doubtful(sql, list(self.JOINS))
+        return joins.note(found) if found else ""
 
     def metric_names(self, limit: int = 40) -> list[str]:
         return [f"{m.name}: {m.description}" for m in self.metrics]
@@ -643,6 +648,7 @@ def fake_tools(lake: Lake) -> Iterator[None]:
     check_metric, searchable = actions.check_metric, ai_columns.searchable
     file_trigger, known, not_loaded = actions.check_file_trigger, checked.everything, mcp.not_loaded
     notebooks, metrics, plan = notebook_draft._names, metric_defs.names_for_prompt, loadable.refresh_plan
+    join_note = mcp.join_note
     fakes = lake.tools()
     try:
         for name, t in saved.items():
@@ -654,6 +660,7 @@ def fake_tools(lake: Lake) -> Iterator[None]:
         ai_columns.searchable = lambda limit=20: lake.searchable
         checked.everything = lambda db=None: lake.checked
         mcp.not_loaded, loadable.refresh_plan = lake.not_loaded, lake.refresh_plan
+        mcp.join_note = lake.join_note
         agent._today = lambda: date(2026, 12, 18)  # the day of the lake's last runs, so that a report does not age
         yield
     finally:
@@ -661,6 +668,7 @@ def fake_tools(lake: Lake) -> Iterator[None]:
         metric_defs.names_for_prompt, actions.check_metric = metrics, check_metric
         ai_columns.searchable, actions.check_file_trigger = searchable, file_trigger
         checked.everything, mcp.not_loaded, loadable.refresh_plan = known, not_loaded, plan
+        mcp.join_note = join_note
         mcp.TOOLS.clear()
         mcp.TOOLS.update(saved)
 

@@ -38,6 +38,7 @@ from .. import (
     __version__,
     ai_columns,
     checked,
+    joins,
     load_files,
     loadable,
     metric_changes,
@@ -232,6 +233,17 @@ def _list_runs(p: Principal, a: dict[str, Any]) -> Any:
     return {"runs": _dump(out)}
 
 
+def join_note(p: Principal, sql: str) -> str:
+    """What is wrong with the joins of a query, as far as the pipelines and metrics say how tables join (ADR-0134)."""
+    try:
+        found = joins.doubtful(sql)
+        if found and catalog_routes.seen_by(reader(p), PROD, found.tables) == found.tables:
+            return joins.note(found)
+    except Exception:  # a hint is not worth a failed query
+        log.warning("could not check the joins of a query", exc_info=True)
+    return ""
+
+
 def _run_sql(p: Principal, a: dict[str, Any]) -> Any:
     sql = str(a["sql"])
     limit = int(a.get("limit", 200))
@@ -269,7 +281,7 @@ def _run_sql(p: Principal, a: dict[str, Any]) -> Any:
         "row_count": res.row_count,
         "truncated": res.truncated,
         "elapsed_ms": res.elapsed_ms,
-    }
+    } | ({"note": wrong} if (wrong := join_note(p, sql)) else {})
 
 
 def query_metric(p: Principal, name: str, q: metric_defs.MetricQuery) -> dict[str, Any]:

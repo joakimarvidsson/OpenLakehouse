@@ -18,6 +18,9 @@ from names that look alike, such as `country_code`, which is a code of two lette
 - **A ready-made dashboard shows what it is for**: **Harvests, prices and people** joins farm goods of the USDA with prices and people of the World Bank.
 - **Only tables that exist and that the user may see are named.**
 - **The end-to-end tests join every pair** on real rows: the key has to be there once in the dimension, and inside one source every row has to find its dimension.
+- **A query that joins over different codes is told so.** `run_sql` compares the columns that a query joins on with the known joins. If they contradict them, the result has a
+  `note` with the right joins, and the assistant is told not to use it. A proposed query goes back once. Columns that no join names, such as a year, are left alone. The first
+  local model that was asked joined a code of two letters to one of three, found nothing, and said that there is no such data.
 - **Two evaluation cases** ask for the wheat harvest per inhabitant, on real figures of the USDA and the World Bank. They have a trap: `CH` is China for the USDA and
   Switzerland for the World Bank, so only the declared join gives the right 99.4 kg.
 

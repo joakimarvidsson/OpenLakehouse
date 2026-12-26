@@ -15,6 +15,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - **How tables join** (ADR-0134). The page of a table lists the tables that it joins to and the columns, such as farm goods with the countries of the world and with their
   prices, and opens a query with both. The assistant and connected apps get the same with `describe_table`, and the SQL assistant with its tables. A pipeline plugin names its
   joins in `joins`; the lookups of metrics count too. New: `GET /catalog/tables/{ns}/{table}/joins`.
+- **Wrong joins are noticed** (ADR-0134). When an assistant or a connected app joins two tables over columns that hold different codes, `run_sql` says so in `note`, with the
+  joins that are right.
 - **Electricity of the world** (ADR-0135). The new pipeline **Electricity of the world: Bronze → Silver → Gold** loads what about 210 countries make their electricity from, by
   year since 1985 and by month for about 90 of them, from Ember: solar, wind, nuclear, coal and more, imports, the clean share and greenhouse gases. Gold has the location
   dimension `gld_electricity.dim_country`, `gld_electricity.dim_source`, and facts by source and by country. A dashboard **Electricity of the world** shows them, with a map. It

@@ -1114,7 +1114,9 @@ def test_a_proposed_query_that_finds_nothing_is_sent_back_once():
     from openlakehouse.security import Principal
 
     orders, customers = "lakehouse.gld_sales.fct_orders o", "lakehouse.gld_sales.dim_customers c"
-    wrong = f"SELECT c.country, sum(amount) FROM {orders} JOIN {customers} ON o.customer = c.country GROUP BY 1"
+    wrong = (
+        f"SELECT c.country, sum(amount) FROM {orders} JOIN {customers} USING (customer) WHERE amount > 99 GROUP BY 1"
+    )
     args = {"title": "Per country", "sql": wrong}
     turn = agent.Turn()
     with evals.fake_tools(evals.Lake()):
@@ -1123,8 +1125,11 @@ def test_a_proposed_query_that_finds_nothing_is_sent_back_once():
         assert not ok and "returns no rows" in text and turn.proposals == []
         turn.steps.append({"tool": "propose_query", "arguments": args, "ok": False})
         assert agent._call(p, "propose_query", args, turn)[1] and len(turn.proposals) == 1  # it is meant that way
-        good = {**args, "sql": wrong.replace("= c.country", "= c.customer")}
+        good = {**args, "sql": wrong.replace("> 99", "> 9")}
         assert agent._call(p, "propose_query", good, turn)[1] and len(turn.proposals) == 2
+        other = {**args, "sql": wrong.replace("USING (customer)", "ON o.customer = c.country")}
+        text, ok = agent._call(p, "propose_query", other, turn)
+        assert not ok and "gld_sales.fct_orders.customer = gld_sales.dim_customers.customer" in text  # ADR-0134
 
 
 def test_a_wrong_mix_of_proposals_fails_the_case_and_not_the_run():
@@ -1179,3 +1184,20 @@ def test_the_two_sources_only_fit_the_declared_way():  # ADR-0134
     )
     without = evals.Lake()
     assert [n["name"] for n in without.list_namespaces(p, {})["namespaces"]] == ["gld_sales"]
+
+
+def test_a_join_over_different_codes_goes_back(model):  # ADR-0134
+    from openlakehouse import evals
+
+    case = next(c for c in evals.CASES if c.id == "two_sources")
+    model.script.extend([call("run_sql", {"sql": SQL_WHEAT_WRONG}), *GOOD["two_sources"][1:]])
+    assert evals.run_case(case).passed
+    told = [m["content"] for m in model.requests[1]["messages"] if m["role"] == "tool"][-1]
+    assert "Do not use this result" in told
+    assert "gld_agriculture.dim_country.iso3 = gld_countries.dim_country.country_code" in told
+    model.requests.clear()  # a query for the user goes back too, once
+    wrong = {"sql": SQL_WHEAT_WRONG, "name": "Wheat", "summary": "s"}
+    model.script.extend([call("propose_query", wrong), *GOOD["two_sources"][1:]])
+    evals.run_case(case)
+    told = [m["content"] for m in model.requests[1]["messages"] if m["role"] == "tool"][-1]
+    assert told.startswith("Error: This join is probably wrong")

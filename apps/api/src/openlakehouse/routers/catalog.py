@@ -370,14 +370,20 @@ class TableJoin(BaseModel):
 def joins_of(p, env: str, ident: str) -> list[dict[str, Any]]:
     """The joins of a table with tables that exist and that the caller can see (ADR-0134)."""
     found = joins.of(ident)
+    there = seen_by(p, env, {j["table"] for j in found})
+    return [j for j in found if j["table"] in there]
+
+
+def seen_by(p, env: str, idents: set[str]) -> set[str]:
+    """Those of some tables that exist and that the caller can see."""
     cat = principal_catalog(p, env, "read")
     there: set[str] = set()
-    for ns in sorted({j["table"].split(".")[0] for j in found}):
+    for ns in sorted({i.split(".")[0] for i in idents}):
         try:
             there |= {".".join(t) for t in visible_tables(cat, ns)}
         except NoSuchNamespaceError:  # a pipeline that nobody has run
             continue
-    return [j for j in found if j["table"] in there]
+    return idents & there
 
 
 @router.get("/tables/{ns}/{table}/joins", response_model=list[TableJoin])
