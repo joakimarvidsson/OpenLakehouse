@@ -9,6 +9,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.33.0] - 2026-12-26
+
 ### Added
 - **What the currencies of the world are worth** (ADR-0164). The new pipeline loads what a US dollar costs in 147 currencies, by month, and how the money of 63 countries does against that of all their
   trading partners, also after inflation, so that you see which are cheap or expensive for their own history. From the Bank for International Settlements, without a key and without a new address: it
