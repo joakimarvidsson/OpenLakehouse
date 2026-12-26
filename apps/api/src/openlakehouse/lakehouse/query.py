@@ -40,6 +40,23 @@ log = logging.getLogger(__name__)
 
 CATALOG_ALIAS = "lakehouse"
 
+# DuckDB 2.0 changed what some SQL means. Saved models, dashboards and tests keep their results within version 1.x of
+# OpenLakehouse (ADR-0089): x // 0 and x % 0 are NULL, `~` matches the whole text, and `x -> x + 1` is still a lambda.
+AS_BEFORE = {
+    "error_on_division_by_zero": "false",
+    "regex_match_operator_semantics": "full",
+    "lambda_syntax": "enable_single_arrow",
+}
+
+
+def connect(config: dict[str, Any] | None = None) -> duckdb.DuckDBPyConnection:
+    """An in-memory DuckDB in which SQL written by users means what it did when they wrote it."""
+    con = duckdb.connect(":memory:", config=config or {})
+    for name, value in AS_BEFORE.items():
+        con.execute(f"SET {name} = '{value}'")
+    return con
+
+
 ST = duckdb.StatementType
 READ_TYPES = {ST.SELECT, ST.EXPLAIN}
 WRITE_TYPES = (
@@ -85,10 +102,20 @@ def classify(sql: str) -> list[duckdb.StatementType]:
     return [s.type for s in stmts]
 
 
+# Table functions that change the engine from within a SELECT. The locked configuration stops most of them already.
+_ENGINE_FUNCTION = re.compile(
+    r"\b(\w*_external_resource(_type)?|\w+_grammar_extension|(enable|disable)_(logging|profiling)|truncate_duckdb_logs)"
+    r"\"?\s*\(",
+    re.I,
+)
+
+
 def check_allowed(sql: str, access: Access) -> str:
     types = classify(sql)
     if len(types) != 1:
         raise SqlRejected("Submit one statement at a time")
+    if m := _ENGINE_FUNCTION.search(sql):
+        raise SqlRejected(f"The function {m[1]} is not permitted through the SQL service")
     t = types[0]
     if t in READ_TYPES:
         return t.name.lower()
@@ -204,7 +231,7 @@ class _Engine:
         }
         if s.duckdb_extension_dir:
             config["extension_directory"] = str(s.duckdb_extension_dir)
-        con = duckdb.connect(":memory:", config=config)
+        con = connect(config)
         for ext in ("httpfs", "avro", "iceberg"):
             con.execute(f"LOAD {ext}")
         con.execute(
@@ -411,7 +438,7 @@ class QueryService:
             raise SqlRejected("Only SELECT statements can be exported")
         cur = self._for(access, environment, principal).cursor()
         try:
-            return cur.execute(f"SELECT * FROM ({sql}) LIMIT {int(max_rows)}").to_arrow_table()
+            return cur.sql(f"SELECT * FROM ({sql}) LIMIT {int(max_rows)}").to_arrow_table()
         finally:
             cur.close()
 

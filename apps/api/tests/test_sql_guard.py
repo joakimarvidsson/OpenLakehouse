@@ -1,6 +1,6 @@
 import duckdb
 import pytest
-from openlakehouse.lakehouse.query import QueryService, SqlRejected, _jsonable, check_allowed
+from openlakehouse.lakehouse.query import QueryService, SqlRejected, _jsonable, check_allowed, connect
 
 
 @pytest.mark.parametrize(
@@ -74,6 +74,26 @@ def test_non_lakehouse_writes_rejected_for_writers(sql):
 def test_engine_state_statements_always_rejected(sql, access):
     with pytest.raises(SqlRejected):
         check_allowed(sql, access)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT * FROM register_external_resource('t', 'n', MAP {'a': 'b'})",
+        "SELECT * FROM \"Destroy_External_Resource\" ('glob', 'x')",
+        "SELECT * FROM enable_logging('HTTP')",
+        "WITH a AS (SELECT * FROM truncate_duckdb_logs()) SELECT 1",
+    ],
+)
+def test_functions_that_change_the_engine_are_rejected(sql):
+    for access in ("read", "write"):
+        with pytest.raises(SqlRejected, match="is not permitted"):
+            check_allowed(sql, access)
+
+
+def test_sql_means_what_it_did_before_duckdb_2():
+    sql = "SELECT 1 // 0, 5 % 0, list_transform([1], x -> x + 1), 'abc' ~ 'b', 'abc' ~ 'a.c'"
+    assert connect().execute(sql).fetchone() == (None, None, [2], False, True)
 
 
 def test_multiple_statements_rejected():

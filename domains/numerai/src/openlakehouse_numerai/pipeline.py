@@ -161,10 +161,10 @@ def refine_silver(ctx: StepContext) -> StepOutcome:
 
     con = duckdb.connect()
     con.register("batch", batch)
-    classified = con.execute(classify_sql(names)).to_arrow_table()
+    classified = con.sql(classify_sql(names)).to_arrow_table()
     con.register("classified", classified)
     bad = classified.filter(pc.is_valid(classified["_reject_reason"]))
-    good = con.execute(silver_sql(names)).to_arrow_table()
+    good = con.sql(silver_sql(names)).to_arrow_table()
     dup_count = classified.num_rows - bad.num_rows - good.num_rows
     reject_rate = bad.num_rows / classified.num_rows
     ctx.quality(SILVER, "reject rate below 5%", reject_rate < 0.05, f"{reject_rate:.3%}", "< 5%")
@@ -198,7 +198,7 @@ def build_features(ctx: StepContext) -> StepOutcome:
     silver_rows = ctx.sql(f"SELECT * FROM lakehouse.{SILVER}")
     con = duckdb.connect()
     con.register("silver", silver_rows)
-    features = con.execute(features_sql(names)).to_arrow_table()
+    features = con.sql(features_sql(names)).to_arrow_table()
     if not ctx.quality(
         FEATURES,
         "one feature row per silver row",

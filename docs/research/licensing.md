@@ -47,8 +47,8 @@ project. The platform talks to MySQL through PyMySQL (MIT).
 
 ### Full profile: Dagster and Marquez (2026-10-11, ADR-0017)
 Checked from installed package metadata (PyPI) and the image labels/repositories:
-- `dagster`, `dagster-graphql`, `dagster-webserver`, `dagster-pipes`, `dagster-shared` 1.13.26 and
-  `dagster-postgres` 0.29.26: Apache-2.0. Part of the API image (workspace member
+- `dagster`, `dagster-graphql`, `dagster-webserver`, `dagster-pipes`, `dagster-shared` 1.13.35 and
+  `dagster-postgres` 0.29.35: Apache-2.0. Part of the API image (workspace member
   `packages/orchestration-dagster`); only the full profile runs them.
 - Marquez API and web images `marquezproject/marquez{,-web}:0.51.1`: Apache-2.0 (unmodified images,
   configuration mounted at runtime).
