@@ -9,6 +9,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-26
+
 ### Added
 - Coding agents that you connected can work on a whole project (ADR-0090): they read its SQL models, dashboards and notebooks as files with
   `get_project_files` and request changes to several at once with `request_project_changes`. You approve the diffs.
