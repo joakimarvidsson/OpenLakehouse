@@ -34,6 +34,7 @@ ROW_TOOLS = {
     "run_sql",
     "search_rows",
     "query_metric",
+    "explain_metric_change",
     "preview_table",
     "profile_table",
 }  # results hold table values: local model only
@@ -123,9 +124,11 @@ MAX_SAME_CALL = 4  # then the model has to answer from what it has
 OFFER = re.compile(
     r"\b(would you like|do you want|shall i|should i|if so|confirm|let me know)\b[^.?!]*\bpropos|\bpropose_[a-z]+"
     r"|\b(i can propose|would you like me to (proceed|go ahead|undo|revert)|(shall|should) i (proceed|go ahead))\b"
-    r"|\byou('ll| will) (need|have) to approve",
+    r"|\byou('ll| will) (need|have) to approve"
+    r"|\b(would you like|do you want) me to\b[\s\S]{0,40}\b(load|import)\b",
     re.I,
 )
+SAYS_NOTE = re.compile(r"\b(remember|memor\w*|note|keep in mind|forget)\b", re.I)
 # An answer that says the agent changed something, which it never does (ADR-0081).
 CLAIM = re.compile(
     r"\b(i've|i have|i) (now |just |successfully |also )*"
@@ -456,6 +459,14 @@ SAYS_ORIGIN = re.compile(
     re.I,
 )
 ORIGIN_TOOLS = {"column_lineage"}
+# And for why a metric changed (ADR-0104).
+SAYS_WHY = re.compile(
+    r"\b(why|explain\w*|reasons?|caus(e|es|ed|ing)|driv(e|es|er|ers|ing|en)|drove|behind|due to|account(s|ed)? for|"
+    r"contribut\w*|what (changed|happened|moved|made)|dropp?(ed|ing)?|fell|declin\w*|decreas\w*|increas\w*|grew|"
+    r"r[io]se|jump\w*|chang(e|ed|es))\b",
+    re.I,
+)
+CHANGE_TOOLS = {"explain_metric_change"}
 PROPOSE_LOAD_FILES = {
     "type": "function",
     "function": {
@@ -578,6 +589,11 @@ with it instead of writing SQL, and name the metric in your answer. A metric onl
 else, also about the same table, such as a count of rows when the metric adds up amounts, call run_sql right away.
 {metrics}
 """
+CHANGE_HEADER = """\
+When asked why a metric went up or down, or what changed in it, call explain_metric_change once. Say how much it
+changed, and name the groups that made the difference with their numbers. They say where it changed, not what caused
+it, so do not make up a cause.
+"""
 
 
 SEARCH_HEADER = """
@@ -596,6 +612,8 @@ def tool_specs(p: Principal, about: str = "") -> list[dict[str, Any]]:
         hidden = hidden | FILE_TOOLS
     if not SAYS_ORIGIN.search(about):
         hidden = hidden | ORIGIN_TOOLS
+    if "query_metric" in hidden or not SAYS_WHY.search(about):
+        hidden = hidden | CHANGE_TOOLS
     specs = [
         {"type": "function", "function": {"name": t.name, "description": t.description, "parameters": t.input_schema}}
         for t in mcp.visible_tools(p)
@@ -626,7 +644,7 @@ def tool_specs(p: Principal, about: str = "") -> list[dict[str, Any]]:
 
 def _all_tool_names() -> set[str]:
     return set(mcp.TOOLS) | {
-        t["function"]["name"] for t in tool_specs(Principal("", "", "admin"), "label metric file lineage")
+        t["function"]["name"] for t in tool_specs(Principal("", "", "admin"), "label metric file lineage why")
     }
 
 
@@ -953,6 +971,8 @@ def _system(p: Principal, tools: list[dict[str, Any]]) -> str:
     system = "\n- ".join([intro, *kept]).rstrip() + "\n"
     if "query_metric" not in missing:
         system += METRICS_HEADER.format(metrics="\n".join(f"- {m}" for m in metric_defs.names_for_prompt()))
+    if "explain_metric_change" not in missing:
+        system += CHANGE_HEADER
     if "search_rows" not in missing:
         system += SEARCH_HEADER.format(tables=", ".join(ai_columns.searchable()))
     today = _today()
@@ -1022,7 +1042,9 @@ def run(
                 )
                 continue
             may_propose = any(t["function"]["name"].startswith("propose_") for t in tools)
-            if OFFER.search(text) and may_propose and not (turn.proposals or last or offered or empty > 1):
+            # A note about what the user wants is not what they asked for, unless they asked to have it noted.
+            proposed = [x for x in turn.proposals if x["kind"] != "memory" or SAYS_NOTE.search(question)]
+            if OFFER.search(text) and may_propose and not (proposed or last or offered or empty > 1):
                 offered = True
                 messages.append({"role": "assistant", "content": text})
                 messages.append({"role": "user", "content": _insist(p, question, PROPOSE_NOW)})

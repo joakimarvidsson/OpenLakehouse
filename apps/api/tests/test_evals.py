@@ -228,6 +228,10 @@ GOOD = {
         call("query_metric", {"metric": "net_revenue", "by": ["country"]}),
         {"content": "Sweden has 10 EUR and Norway 5.5 EUR."},
     ],
+    "why_metric_fell": [
+        call("explain_metric_change", {"metric": "visits"}),
+        {"content": "Visits fell from 180 to 125. Search lost 60 of them, and email won 5."},
+    ],
     "define_split": [
         call(
             "propose_metric",
@@ -943,3 +947,13 @@ def test_a_proposed_query_that_finds_nothing_is_sent_back_once():
         assert agent._call(p, "propose_query", args, turn)[1] and len(turn.proposals) == 1  # it is meant that way
         good = {**args, "sql": wrong.replace("= c.country", "= c.customer")}
         assert agent._call(p, "propose_query", good, turn)[1] and len(turn.proposals) == 2
+
+
+def test_a_wrong_mix_of_proposals_fails_the_case_and_not_the_run():
+    """A schedule next to a run once ended the whole evaluation."""
+    from openlakehouse import evals
+
+    run = {"kind": "pipeline_run", "pipeline": "ingest_file", "params": {"source": "landing/a.csv"}}
+    check, lake = evals._loads("landing/a.csv"), evals.Lake()
+    assert check({"proposals": [{"kind": "schedule"}, run]}, lake)
+    assert check({"proposals": [{"kind": "memory", "note": "x"}, run]}, lake) is None

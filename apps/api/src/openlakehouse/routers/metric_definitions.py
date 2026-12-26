@@ -16,6 +16,7 @@ from .. import versions
 from ..config import PROD
 from ..db import Dashboard, DashboardResult, DashboardWidget, MetricDef, get_db, utcnow
 from ..lakehouse.query import SqlRejected
+from ..metric_changes import ChangeQuery
 from ..security import Analyst, Engineer, Principal, Viewer, audit
 from . import catalog as catalog_routes
 from . import mcp
@@ -197,6 +198,19 @@ def restore_metric(name: str, version_id: str, p: Engineer, db: DB) -> dict[str,
     _commit(db, name)
     audit("metric.restore", "allowed", p.username, name, f"version {version_id}")
     return _out(db, row)
+
+
+@router.post("/{name}/explain")
+def explain_metric(name: str, body: ChangeQuery, p: Analyst) -> dict[str, Any]:
+    """Which groups made a metric change from one period to another (ADR-0104). Runs with the caller's own access."""
+    try:
+        return mcp.explain_metric(p, name, body)
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from None
+    except TimeoutError as e:
+        raise HTTPException(408, str(e)) from None
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
 
 
 @router.post("/{name}/query")

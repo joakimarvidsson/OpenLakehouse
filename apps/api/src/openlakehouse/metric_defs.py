@@ -27,6 +27,7 @@ NAME = re.compile(r"[a-z][a-z0-9_]{0,62}")
 GRAINS = ("day", "week", "month", "quarter", "year")
 FIELDS = ("name", "description", "table", "expression", "filter", "time_column", "dimensions", "lookups", "unit")
 FACTS, KEY = "facts", "key__"  # names in a query with lookups
+SPAN, ROWS = "span__", "rows__"  # columns of a query that compares periods
 COMPARE: dict[str, type[exp.Expr]] = {
     "=": exp.EQ,
     "!=": exp.NEQ,
@@ -254,9 +255,12 @@ def _date(text: str, what: str) -> exp.Expr:
     return exp.Literal.string(value.isoformat())
 
 
-def compile_query(m: MetricIn, q: MetricQuery, params: Collection[str] = ()) -> str:
+def compile_query(
+    m: MetricIn, q: MetricQuery, params: Collection[str] = (), spans: Sequence[tuple[str, str]] = ()
+) -> str:
     """The SQL for a stored metric: one row per time step and combination of dimensions. A value that is ``$`` and one
-    of ``params`` becomes that parameter, to be bound when the query runs."""
+    of ``params`` becomes that parameter, to be bound when the query runs. With ``spans``, periods from a day up to
+    another, there is a row for each of them too: ``SPAN`` is its place in the list, and ``ROWS`` counts its rows."""
 
     def bound(v: Any) -> exp.Expr | None:
         return exp.Parameter(this=exp.var(v[1:])) if isinstance(v, str) and v[:1] == "$" and v[1:] in params else None
@@ -296,9 +300,22 @@ def compile_query(m: MetricIn, q: MetricQuery, params: Collection[str] = ()) -> 
         step = exp.Anonymous(this="date_trunc", expressions=[exp.Literal.string(q.grain), time.copy()])
         groups.append((q.grain, step))
     groups += [(d, column(d)) for d in dict.fromkeys(dimension(b) for b in q.by)]
-    shown = [exp.alias_(e, name, quoted=True) for name, e in groups]
-    out = _from(m.table, lookups, *shown, exp.alias_(stored(m.expression), m.name, quoted=True))
     where: list[exp.Expr] = [stored(m.filter)] if m.filter else []
+    values = [exp.alias_(stored(m.expression), m.name, quoted=True)]
+    if spans:
+        inside = [
+            exp.and_(
+                exp.GTE(this=time.copy(), expression=_date(a, "since")),
+                exp.LT(this=time.copy(), expression=_date(b, "until")),
+            )
+            for a, b in spans
+        ]
+        case = exp.Case(ifs=[exp.If(this=c.copy(), true=exp.Literal.number(i)) for i, c in enumerate(inside)])
+        groups.append((SPAN, case))
+        values.append(exp.alias_(exp.Count(this=exp.Star()), ROWS, quoted=True))
+        where.append(exp.paren(exp.or_(*inside)))
+    shown = [exp.alias_(e, name, quoted=True) for name, e in groups]
+    out = _from(m.table, lookups, *shown, *values)
     if q.since:
         where.append(exp.GTE(this=time.copy(), expression=_day(q.since, "since")))
     if q.until:

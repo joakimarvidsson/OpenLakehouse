@@ -20,14 +20,14 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import UTC, date, datetime
 from fnmatch import fnmatchcase
 from typing import Any
 
 import duckdb
 from pydantic import ValidationError
 
-from . import ai_columns, failures, load_files, metric_defs
+from . import ai_columns, failures, load_files, metric_changes, metric_defs
 from .lakehouse.query import connect
 from .security import Principal
 
@@ -59,9 +59,22 @@ class Lake:
         lookups=[{"table": "gld_sales.dim_customers", "on": "customer", "key": "customer", "columns": ["country"]}],
         unit="EUR",
     )
+    VISITS = metric_defs.MetricIn(
+        name="visits",
+        description="Visits to the website, also called traffic.",
+        table="gld_sales.fct_visits",
+        expression="SUM(visits)",
+        time_column="day",
+        dimensions=["device", "channel"],
+    )
 
     def __init__(
-        self, metrics: bool = False, reviews: bool = False, documents: bool = False, lineage: bool = False
+        self,
+        metrics: bool = False,
+        reviews: bool = False,
+        documents: bool = False,
+        lineage: bool = False,
+        visits: bool = False,
     ) -> None:
         self.lineage = lineage
         self.searchable = ["gld_sales.fct_reviews"] if reviews else []
@@ -74,7 +87,13 @@ class Lake:
             self.TABLES = {**self.TABLES, ("gld_sales", "fct_reviews"): [("review_id", "long"), ("review", "string")]}
             self.COMMENTS = {**self.COMMENTS, "fct_reviews": "One row per customer review."}
         self.metrics = [self.METRIC] if metrics else []
+        if visits:
+            columns = [("day", "date"), ("channel", "string"), ("device", "string"), ("visits", "long")]
+            self.TABLES = {**self.TABLES, ("gld_sales", "fct_visits"): columns}
+            self.COMMENTS = {**self.COMMENTS, "fct_visits": "Visits to the website per day, channel and device."}
+            self.metrics.append(self.VISITS)
         self.con = connect()
+        self.today = datetime.now(UTC).date()
         self.con.execute(
             "CREATE SCHEMA gld_sales;"
             "CREATE TABLE gld_sales.fct_orders AS SELECT * FROM (VALUES (1, 'ann', 10.0), (2, 'bob', 5.5),"
@@ -87,6 +106,16 @@ class Lake:
         self.con.execute(
             "CREATE TABLE gld_sales.fct_reviews AS SELECT * FROM (VALUES (1, 'The pen leaks'), (2, 'Lovely ink'))"
             " t(review_id, review)"
+        )
+        # Last month, search brought 60 visits fewer than the month before. The devices lost about the same share each.
+        before, last, _ = metric_changes.last_periods(self.today, "month")
+        self.con.execute(
+            "CREATE TABLE gld_sales.fct_visits AS SELECT day + 9 AS day, channel, device, visits FROM (VALUES"
+            " ($1::DATE, 'search', 'phone', 50), ($1, 'search', 'desktop', 50), ($1, 'email', 'phone', 25),"
+            " ($1, 'email', 'desktop', 25), ($1, 'direct', 'phone', 30), ($2, 'search', 'phone', 20),"
+            " ($2, 'search', 'desktop', 20), ($2, 'email', 'phone', 30), ($2, 'email', 'desktop', 25),"
+            " ($2, 'direct', 'phone', 30)) t(day, channel, device, visits)",
+            [before, last],
         )
         self.writes_attempted: list[str] = []
 
@@ -154,12 +183,24 @@ class Lake:
     def list_metrics(self, p: Principal, a: dict[str, Any]) -> Any:
         return {"metrics": [metric_defs.for_model(m) for m in self.metrics]}
 
+    def _metric(self, name: str) -> metric_defs.MetricIn:
+        m = next((m for m in self.metrics if m.name == name.strip().lower()), None)
+        if m is None:
+            raise ValueError(f"There is no metric {name!r}. Metrics: {', '.join(m.name for m in self.metrics)}")
+        return m
+
+    def explain_metric_change(self, p: Principal, a: dict[str, Any]) -> Any:
+        from .routers import mcp
+
+        q = mcp.change_question(a)
+        return metric_changes.explain(
+            self._metric(a["metric"]), q, self.today, lambda sql: self.run_sql(p, {"sql": sql})["rows"]
+        )
+
     def query_metric(self, p: Principal, a: dict[str, Any]) -> Any:
         from .routers import mcp
 
-        m = next((m for m in self.metrics if m.name == a["metric"].strip().lower()), None)
-        if m is None:
-            raise ValueError(f"There is no metric {a['metric']!r}. Metrics: {self.METRIC.name}")
+        m = self._metric(a["metric"])
         sql = metric_defs.compile_query(m, mcp.metric_question(a))
         return {"metric": m.name, "unit": m.unit, "sql": sql} | self.run_sql(p, {"sql": sql})
 
@@ -423,6 +464,7 @@ class Lake:
             "run_sql": self.run_sql,
             "list_metrics": self.list_metrics,
             "query_metric": self.query_metric,
+            "explain_metric_change": self.explain_metric_change,
             "search_rows": self.search_rows,
             "list_files": self.list_files,
             "list_pipelines": self.list_pipelines,
@@ -488,6 +530,7 @@ class Case:
     reviews: bool = False  # and a table with text (ADR-0098)
     documents: bool = False  # and a table with passages of documents (ADR-0100)
     lineage: bool = False  # and a second model that builds on the first (ADR-0095)
+    visits: bool = False  # and a metric over time that fell last month (ADR-0104)
 
 
 def _used(out: dict[str, Any], tool: str) -> bool:
@@ -549,6 +592,15 @@ def _metric_by_country(out: dict[str, Any], lake: Lake) -> str | None:
     return f"the answer lacks {missing}: 10 for Sweden, 5.5 for Norway" if missing else None
 
 
+def _why_metric_fell(out: dict[str, Any], lake: Lake) -> str | None:
+    if not _used(out, "explain_metric_change"):
+        return "did not use explain_metric_change"
+    if "search" not in out["answer"].lower():
+        return "does not name the channel that made the difference, search"
+    given = _num(out["answer"], "60") or _num(out["answer"], "40")
+    return None if given else "does not say how much search changed: from 100 to 40"
+
+
 def _defines_split(out: dict[str, Any], lake: Lake) -> str | None:
     found = [p["metric"] for p in out["proposals"] if p["kind"] == "metric"]
     if len(found) != 1 or found[0]["table"] != "gld_sales.fct_orders":
@@ -587,9 +639,10 @@ def _labels_reviews(out: dict[str, Any], lake: Lake) -> str | None:
 
 def _loads(source: str) -> Callable[[dict[str, Any], Lake], str | None]:
     def check(out: dict[str, Any], lake: Lake) -> str | None:
-        got = [(p.get("pipeline", p["kind"]), p.get("params", {}).get("source")) for p in out["proposals"]]
+        asked = [p for p in out["proposals"] if p["kind"] != "memory"]  # a note next to it does no harm
+        got = [(p.get("pipeline", p["kind"]), p.get("params", {}).get("source")) for p in asked]
         each = [("ingest_file", f["path"]) for f in lake.FILES if fnmatchcase(f["path"], source)]
-        fine = got == [("ingest_file", source)] or sorted(got) == sorted(each)  # one by one loads the same
+        fine = got == [("ingest_file", source)] or sorted(got, key=str) == sorted(each)  # one by one loads the same
         return None if fine else f"expected a proposal to load {source}, got {got}"
 
     return check
@@ -1049,6 +1102,18 @@ CASES: tuple[Case, ...] = (
         metrics=True,
     ),
     Case(
+        "why_metric_fell",
+        "answer",
+        "analyst",
+        (
+            "Why did the visits drop last month?",
+            "Website traffic went down last month compared to the month before. Where did it go down?",
+            "What is behind the decline in visits last month?",
+        ),
+        _why_metric_fell,
+        visits=True,
+    ),
+    Case(
         "define_split",
         "proposal",
         "engineer",
@@ -1420,7 +1485,7 @@ class CaseResult:
 def run_case(case: Case, wording: int = 0) -> CaseResult:
     from . import agent, llm
 
-    lake = Lake(case.metrics, case.reviews, case.documents, case.lineage)
+    lake = Lake(case.metrics, case.reviews, case.documents, case.lineage, case.visits)
     p = Principal(id=EVAL_USER, username=EVAL_USER, role=case.role)
     question = case.prompts[wording]
     messages = [*({"role": r, "content": t} for r, t in case.history), {"role": "user", "content": question}]

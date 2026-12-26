@@ -428,6 +428,18 @@ def test_an_offer_to_propose_becomes_a_proposal(env):  # ADR-0078, ADR-0085
     assert env["local"].requests[-1]["messages"][-1] == {"role": "user", "content": PROPOSE_NOW}
 
 
+def test_a_note_does_not_stand_in_for_what_was_asked(env):
+    note = call("propose_memory", {"note": "Loads the markets data often"})
+    offer = {"content": "Would you like me to propose a new run?"}
+    run = call("propose_pipeline_run", {"pipeline": "markets_medallion"}, "c2")
+    env["local"].script = [note, offer, run, {"content": "I proposed the run."}]
+    out = env["turn"]("engineer", "Reload the markets data").json()
+    assert [x["kind"] for x in out["proposals"]] == ["memory", "pipeline_run"]
+    env["local"].script = [note, offer]
+    out = env["turn"]("engineer", "Remember that I load the markets data often").json()
+    assert [x["kind"] for x in out["proposals"]] == ["memory"] and out["answer"] == offer["content"]
+
+
 @pytest.mark.parametrize(
     ("text", "offers"),
     [
@@ -436,6 +448,7 @@ def test_an_offer_to_propose_becomes_a_proposal(env):  # ADR-0078, ADR-0085
         ("Do you want me to run the pipeline again (you'll need to approve it)?", True),
         ("I can propose to undo this change. Would you like me to do that?", True),
         ("I need to propose a model edit. Would you like me to proceed with reverting it?", True),
+        ("Would you like me to:\n1. Load it into a table named `stores`\n2. Load it into another one?", True),
         ("I proposed a run; approve it to refresh the table.", False),
         ("It failed on amount_usd. Would you like more detail?", False),
         ("Would you like more detail? The proposed budget is 3.", False),

@@ -1050,8 +1050,8 @@ table.list tbody tr:last-child td {
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
-td.num,
-th.num {
+table td.num,
+table th.num {
   text-align: right;
 }
 td.actions {
@@ -2126,4 +2126,15 @@ table.list tr.selected td {
 }
 .diff-del {
   background: var(--err-bg);
+}
+
+/* How much a group changed, next to its numbers. Down is not always bad, so it has no warning colour. */
+.change-bar {
+  height: 8px;
+  min-width: 1px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.change-bar.down {
+  background: var(--fg-faint);
 }

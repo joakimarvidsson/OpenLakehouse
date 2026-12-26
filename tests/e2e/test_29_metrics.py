@@ -57,6 +57,20 @@ def test_split_by_a_column_of_another_table(users, metric, suffix):  # ADR-0103
         eng.post("/sql/execute", json={"sql": f"DROP TABLE IF EXISTS lakehouse.{table}"})
 
 
+def test_which_groups_made_a_metric_change(users, metric, suffix):  # ADR-0104
+    eng, ana, name = users["engineer"], users["analyst"], f"why_{suffix}"
+    eng.ok("POST", "/metric-definitions", json={**metric, "name": name})
+    try:
+        asked = {"since": "2026-02-01", "until": "2026-03-01"}
+        out = ana.ok("POST", f"/metric-definitions/{name}/explain", json=asked)
+        assert (out["before"]["value"], out["after"]["value"], out["change"]) == (10, 25, 15)
+        rows = {r["value"]: r["change"] for r in out["dimensions"][0]["rows"]}
+        assert out["adds_up"] and rows == {"SE": 10, "NO": 5}
+        assert users["viewer"].post(f"/metric-definitions/{name}/explain", json=asked).status_code == 403
+    finally:
+        eng.delete(f"/metric-definitions/{name}")
+
+
 def test_define_ask_change_and_go_back(users, metric):
     eng, ana, url = users["engineer"], users["analyst"], f"/metric-definitions/{metric['name']}"
     assert ana.post("/metric-definitions", json=metric).status_code == 403

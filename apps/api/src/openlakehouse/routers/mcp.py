@@ -23,6 +23,7 @@ import logging
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from typing import Any
 
 import duckdb
@@ -33,7 +34,7 @@ from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import ValidationError
 from sqlalchemy import select
 
-from .. import __version__, ai_columns, load_files, metric_defs, oauth
+from .. import __version__, ai_columns, load_files, metric_changes, metric_defs, oauth
 from ..config import PROD, get_settings
 from ..db import MetricDef, QueryHistory, RunLog, session_scope
 from ..drafts import WIDGETS_SCHEMA
@@ -264,8 +265,43 @@ def metric_question(a: dict[str, Any]) -> metric_defs.MetricQuery:
         raise ValueError(f"{'.'.join(str(x) for x in first['loc'])}: {first['msg']}") from None
 
 
+_METRIC_FILTERS = {
+    "type": "array",
+    "maxItems": 20,
+    "items": {
+        "type": "object",
+        "properties": {
+            "column": {"type": "string"},
+            "op": {"type": "string", "enum": [*metric_defs.COMPARE, "in"]},
+            "value": {},
+        },
+        "required": ["column", "value"],
+    },
+}
+
+
 def _query_metric(p: Principal, a: dict[str, Any]) -> Any:
     return query_metric(p, a["metric"], metric_question(a))
+
+
+def explain_metric(p: Principal, name: str, q: metric_changes.ChangeQuery) -> dict[str, Any]:
+    with session_scope() as db:
+        m = metric_defs.definition(metric_defs.by_name(db, name))
+    today = datetime.now(UTC).date()
+    return metric_changes.explain(m, q, today, lambda sql: _run_sql(p, {"sql": sql})["rows"])
+
+
+def change_question(a: dict[str, Any]) -> metric_changes.ChangeQuery:
+    """The question in an explain_metric_change call. ValueError when it does not fit."""
+    try:
+        return metric_changes.ChangeQuery.model_validate({k: v for k, v in a.items() if k != "metric"})
+    except ValidationError as e:
+        first = e.errors()[0]
+        raise ValueError(f"{'.'.join(str(x) for x in first['loc'])}: {first['msg']}") from None
+
+
+def _explain_metric(p: Principal, a: dict[str, Any]) -> Any:
+    return explain_metric(p, a["metric"], change_question(a))
 
 
 def _list_metrics(p: Principal, a: dict[str, Any]) -> Any:
@@ -892,24 +928,37 @@ TOOLS: dict[str, Tool] = {
                     "grain": {"type": "string", "enum": list(metric_defs.GRAINS), "description": "Time step"},
                     "since": {"type": "string", "description": "First day, YYYY-MM-DD"},
                     "until": {"type": "string", "description": "Day after the last, YYYY-MM-DD"},
-                    "filters": {
-                        "type": "array",
-                        "maxItems": 20,
-                        "items": {
-                            "type": "object",
-                            "properties": {
-                                "column": {"type": "string"},
-                                "op": {"type": "string", "enum": [*metric_defs.COMPARE, "in"]},
-                                "value": {},
-                            },
-                            "required": ["column", "value"],
-                        },
-                    },
+                    "filters": _METRIC_FILTERS,
                     "limit": {"type": "integer", "minimum": 1, "maximum": 1000},
                 },
                 ["metric"],
             ),
             _query_metric,
+        ),
+        Tool(
+            "explain_metric_change",
+            "Find out why a metric changed",
+            "Compares a period of a defined metric with the one before or a year earlier, and finds the groups in its "
+            "dimensions that made the difference. Without dates: the last complete month. Start from the summary.",
+            "analyst",
+            _obj(
+                {
+                    "metric": {"type": "string", "minLength": 1, "maxLength": 63},
+                    "period": {"type": "string", "enum": list(metric_changes.PERIODS), "description": "The last one"},
+                    "since": {"type": "string", "description": "First day of the period to explain, YYYY-MM-DD"},
+                    "until": {"type": "string", "description": "Day after its last, YYYY-MM-DD"},
+                    "compare": {"type": "string", "enum": ["before", "year_before"]},
+                    "by": {
+                        "type": "array",
+                        "maxItems": metric_changes.MAX_SPLITS,
+                        "items": {"type": "string"},
+                        "description": "Only these dimensions; leave out for all",
+                    },
+                    "filters": _METRIC_FILTERS,
+                },
+                ["metric"],
+            ),
+            _explain_metric,
         ),
         Tool(
             "column_lineage",

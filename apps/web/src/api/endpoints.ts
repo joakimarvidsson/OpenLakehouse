@@ -55,6 +55,8 @@ import type {
   Metric,
   MetricAlert,
   MetricAlertIn,
+  MetricChangeQuery,
+  MetricChangeResult,
   MetricIn,
   MetricQuery,
   MetricResult,
@@ -303,6 +305,8 @@ export const api = {
   deleteMetric: (name: string) => request<void>(`/metric-definitions/${enc(name)}`, { method: "DELETE" }),
   queryMetric: (name: string, body: MetricQuery) =>
     request<MetricResult>(`/metric-definitions/${enc(name)}/query`, { method: "POST", body }),
+  explainMetric: (name: string, body: MetricChangeQuery) =>
+    request<MetricChangeResult>(`/metric-definitions/${enc(name)}/explain`, { method: "POST", body }),
   metricVersions: (name: string) => request<AssetVersion[]>(`/metric-definitions/${enc(name)}/versions`),
   restoreMetric: (name: string, version: string) =>
     request<Metric>(`/metric-definitions/${enc(name)}/versions/${enc(version)}/restore`, { method: "POST" }),

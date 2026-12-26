@@ -86,6 +86,13 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "sql",
+        "Why a metric changed",
+        "implemented",
+        "M9",
+        "Two periods compared in each dimension, to find the groups that made the difference (ADR-0104)",
+    ),
+    _c(
+        "sql",
         "Alerts on metrics",
         "implemented",
         "M9",
