@@ -222,7 +222,7 @@ Step 98 (ADR-0134): pipelines and metrics name their joins. `test_joins.py`, `Ta
 Step 102 (ADR-0138): a table search of the assistant brings columns and joins. `test_evals.py`.
 Step 103 (ADR-0139): a query that mixes the rows of every year is noticed. `test_joins.py`, `test_evals.py`.
 Step 104 (ADR-0140): `us_banks_medallion` loads 27,845 banks, 241,765 bank quarters and 4,120 failures from the FDIC (2026-12-26). `domains/banks/tests` (14), e2e `test_45`, weekly `live-data.yml`.
-Step 110 (ADR-0146): `foreign_holdings_medallion` loads who abroad holds American securities (@@ rows on 2026-12-26). `domains/holdings/tests` (14), e2e `test_47`, weekly `live-data.yml`.
+Step 110 (ADR-0146): `foreign_holdings_medallion` loads who abroad holds American securities (285,934 values on 2026-12-26). `domains/holdings/tests` (14), e2e `test_47`, weekly `live-data.yml`.
 Step 109 (ADR-0145): maps of points. `worldMap.test.ts` (11), `Dashboards.test.tsx`, `test_agent_dashboards.py`.
 Step 108 (ADR-0144): `central_banks_medallion` also loads house prices of 57 countries (36,012 rows on 2026-12-26). `domains/centralbanks/tests` (16), e2e `test_44`.
 Step 107 (ADR-0143): `house_prices_medallion` loads US house prices of the FHFA (187,213 rows on 2026-12-26). `domains/housing/tests` (15), e2e `test_46`, weekly `live-data.yml`.
