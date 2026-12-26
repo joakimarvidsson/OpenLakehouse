@@ -362,6 +362,42 @@ PROPOSE_QUESTION = {
         },
     },
 }
+# Likewise for being told about a metric (ADR-0106), once one is defined.
+SAYS_ALERT = re.compile(
+    r"\b(alerts?|alarms?|notif\w*|warn\w*|monitor\w*|watch\w*|keep an eye|heads[- ]up|"
+    r"(tell|inform|ping|let) (me|us)( know)? (when|whenever|if|once|as soon))\b",
+    re.I,
+)
+PROPOSE_ALERT = {
+    "type": "function",
+    "function": {
+        "name": "propose_metric_alert",
+        "description": "Propose an alert: the platform checks a defined metric on a schedule and shows the user when "
+        "it passes a limit. For being told when a number is too high or too low. The user must confirm it.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "metric": {"type": "string", "maxLength": 63},
+                "measure": {
+                    "type": "string",
+                    "enum": ["value", "change_pct"],
+                    "description": "The value, or its change in % from the period before (needs a period)",
+                },
+                "period": {
+                    "type": "string",
+                    "enum": list(metric_defs.GRAINS),
+                    "description": "The last complete one, such as week for weekly visits; all data if left out",
+                },
+                "op": {"type": "string", "enum": ["above", "below"]},
+                "threshold": {"type": "number", "description": "The limit; -10 with below for a fall of over 10%"},
+                "filters": mcp.METRIC_FILTERS,
+                "cron": {"type": "string", "maxLength": 128, "description": "When to look; every day at 7 if left out"},
+                "timezone": {"type": "string", "maxLength": 64, "description": "Only if the user names one"},
+            },
+            "required": ["metric", "op", "threshold"],
+        },
+    },
+}
 PROPOSE_MODEL_TESTS = {
     "type": "function",
     "function": {
@@ -624,6 +660,8 @@ def tool_specs(p: Principal, about: str = "") -> list[dict[str, Any]]:
     specs.append(PROPOSE_MEMORY)
     specs.append(PROPOSE_QUESTION)
     if p.has_role("analyst"):
+        if "query_metric" not in hidden and SAYS_ALERT.search(about):
+            specs.append(PROPOSE_ALERT)
         specs.append(PROPOSE_DASHBOARD)
         specs.append(PROPOSE_WIDGET)
     if p.has_role("engineer"):
@@ -645,7 +683,7 @@ def tool_specs(p: Principal, about: str = "") -> list[dict[str, Any]]:
 
 def _all_tool_names() -> set[str]:
     return set(mcp.TOOLS) | {
-        t["function"]["name"] for t in tool_specs(Principal("", "", "admin"), "label metric file lineage why")
+        t["function"]["name"] for t in tool_specs(Principal("", "", "admin"), "label metric file lineage why alert")
     }
 
 
@@ -673,6 +711,13 @@ def _propose(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> str:
     if name == "propose_question_schedule":
         ok = "Proposed. It is asked on that schedule only if the user confirms it."
         return _draft(turn, "question_schedule", lambda: drafts.check_question(p, args), ok)
+    if name == "propose_metric_alert" and p.has_role("analyst"):
+        ok = "Proposed. The alert is set only if the user confirms it."
+        text = _draft(turn, "metric_alert", lambda: drafts.check_alert(p, args), ok)
+        if text == ok and (now := turn.proposals[-1])["compared"] is not None:
+            text += f" Now it is {now['compared']:.1f}{'%' if now['alert']['measure'] == 'change_pct' else ''}"
+            text += ", past the limit, so it would show at once: tell the user." if now["reached"] else "."
+        return text
     if name == "propose_pipeline_run" and p.has_role("engineer"):
         pipeline = str(args.get("pipeline") or "")
         known = {x["name"] for x in mcp.call_tool(p, {"name": "list_pipelines"})["structuredContent"]["pipelines"]}

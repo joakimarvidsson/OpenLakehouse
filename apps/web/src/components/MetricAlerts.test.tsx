@@ -57,7 +57,7 @@ describe("alerts in words", () => {
   it("says what is watched", () => {
     expect(describeAlert(ALERT)).toBe("revenue of the last month is below 30 EUR");
     const change = { ...ALERT, measure: "change_pct" as const, threshold: -10, filters: [{ column: "country", op: "=", value: "NO" }] };
-    expect(describeAlert(change)).toBe("revenue of the last month where country = NO changed by less than -10% from the month before");
+    expect(describeAlert(change)).toBe("revenue of the last month where country = NO fell by more than 10% from the month before");
   });
 
   it("says what was found", () => {

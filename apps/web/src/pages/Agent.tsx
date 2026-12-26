@@ -6,6 +6,7 @@ import type { AgentMessage, AgentProposal, AgentStep, AgentTurn, ChartSpec, Conv
 import { BuildNow } from "../components/BuildNow";
 import AddFiles from "../components/AddFiles";
 import { AppRequests, describeTest } from "../components/AppRequests";
+import { describeAlert } from "../components/MetricAlerts";
 import { MetricChange } from "../components/MetricChange";
 import { ModelChange, SqlDiff } from "../components/ModelChange";
 import { browserTimezone, ScheduledQuestions, when } from "../components/ScheduledQuestions";
@@ -339,6 +340,33 @@ function QuestionScheduleProposal({ p }: { p: Extract<AgentProposal, { kind: "qu
   );
 }
 
+function MetricAlertProposal({ p, allowed }: { p: Extract<AgentProposal, { kind: "metric_alert" }>; allowed: boolean }) {
+  const timezone = p.alert.timezone ?? browserTimezone();
+  const now = p.alert.measure === "change_pct" ? p.compared : p.value;
+  const said = now === null ? "" : `${now.toLocaleString(undefined, { maximumFractionDigits: 2 })}${p.alert.measure === "change_pct" ? "%" : ""}`;
+  return (
+    <ConfirmProposal
+      title="Set an alert"
+      action="Set alert"
+      busy="Setting"
+      done={
+        <>
+          Set. It will show on the home page and in the menu: <Link to={`/metrics?metric=${encodeURIComponent(p.alert.metric)}`}>see your alerts</Link>.
+        </>
+      }
+      failed="Could not set the alert"
+      allowed={allowed}
+      apply={() => api.createMetricAlert({ ...p.alert, timezone })}
+      refresh={["metric-alerts"]}
+    >
+      <p className="small">
+        When {describeAlert({ ...p.alert, unit: "" })}. Checked {when({ cron: p.alert.cron, timezone })}.
+      </p>
+      <p className="muted small">{said ? `Now it is ${said}${p.reached ? ", so it shows at once" : ""}.` : "There is nothing to compare yet."}</p>
+    </ConfirmProposal>
+  );
+}
+
 function ModelTestsProposal({ p, allowed }: { p: Extract<AgentProposal, { kind: "model_tests" }>; allowed: boolean }) {
   return (
     <ConfirmProposal
@@ -458,6 +486,7 @@ function Proposal({ p, canRun, canDraft }: { p: AgentProposal; canRun: boolean; 
   if (p.kind === "notebook") return <NotebookProposal p={p} allowed={canRun} />;
   if (p.kind === "schedule") return <ScheduleProposal p={p} allowed={canRun} />;
   if (p.kind === "question_schedule") return <QuestionScheduleProposal p={p} />;
+  if (p.kind === "metric_alert") return <MetricAlertProposal p={p} allowed={canDraft} />;
   if (p.kind === "model_tests") return <ModelTestsProposal p={p} allowed={canRun} />;
   if (p.kind === "metric") return <MetricProposal p={p} allowed={canRun} />;
   if (p.kind === "table_docs") return <TableDocsProposal p={p} allowed={canRun} />;

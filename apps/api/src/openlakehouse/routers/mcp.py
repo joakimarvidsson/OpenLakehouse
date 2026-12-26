@@ -265,7 +265,7 @@ def metric_question(a: dict[str, Any]) -> metric_defs.MetricQuery:
         raise ValueError(f"{'.'.join(str(x) for x in first['loc'])}: {first['msg']}") from None
 
 
-_METRIC_FILTERS = {
+METRIC_FILTERS = {
     "type": "array",
     "maxItems": 20,
     "items": {
@@ -928,7 +928,7 @@ TOOLS: dict[str, Tool] = {
                     "grain": {"type": "string", "enum": list(metric_defs.GRAINS), "description": "Time step"},
                     "since": {"type": "string", "description": "First day, YYYY-MM-DD"},
                     "until": {"type": "string", "description": "Day after the last, YYYY-MM-DD"},
-                    "filters": _METRIC_FILTERS,
+                    "filters": METRIC_FILTERS,
                     "limit": {"type": "integer", "minimum": 1, "maximum": 1000},
                 },
                 ["metric"],
@@ -954,7 +954,7 @@ TOOLS: dict[str, Tool] = {
                         "items": {"type": "string"},
                         "description": "Only these dimensions; leave out for all",
                     },
-                    "filters": _METRIC_FILTERS,
+                    "filters": METRIC_FILTERS,
                 },
                 ["metric"],
             ),

@@ -232,6 +232,13 @@ GOOD = {
         call("explain_metric_change", {"metric": "visits"}),
         {"content": "Visits fell from 180 to 125. Search lost 60 of them, and email won 5."},
     ],
+    "metric_alert": [
+        call(
+            "propose_metric_alert",
+            {"metric": "visits", "measure": "change_pct", "period": "month", "op": "below", "threshold": -20},
+        ),
+        {"content": "I proposed the alert. Visits already fell by 30.6%, so it shows at once."},
+    ],
     "define_split": [
         call(
             "propose_metric",

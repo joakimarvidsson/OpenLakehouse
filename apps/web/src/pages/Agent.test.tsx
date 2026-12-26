@@ -21,6 +21,16 @@ function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 }
 
+const ALERT = {
+  metric: "visits",
+  measure: "change_pct",
+  period: "month",
+  op: "below",
+  threshold: -20,
+  filters: [],
+  cron: "0 7 * * *",
+  timezone: "Europe/Oslo",
+};
 const STATUS = { configured: true, model: "bonsai-2:9b", endpoint_host: "ollama", executes_sql: false, sends: "your question" };
 const TURN = {
   answer: "ann has the highest total, 14.5.",
@@ -444,6 +454,13 @@ describe("Assistant (workspace agent)", () => {
       button: "Create metric",
       request: ["POST", "/api/metric-definitions"],
       body: { name: "aov", table: "gld_sales.fct_orders", expression: "AVG(amount)" },
+    },
+    {
+      proposal: { kind: "metric_alert", alert: ALERT, value: 125, compared: -30.55, reached: true },
+      shown: "When visits of the last month fell by more than 20% from the month before. Checked Every day at 07:00 (Europe/Oslo).",
+      button: "Set alert",
+      request: ["POST", "/api/metric-alerts"],
+      body: ALERT,
     },
     {
       proposal: { kind: "question_schedule", question: "Failing checks?", cron: "0 7 * * 1-5", timezone: "Europe/Oslo" },
