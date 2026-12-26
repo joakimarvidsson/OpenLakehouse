@@ -219,6 +219,7 @@ weekly `live-data.yml`.
 Step 97 (ADR-0133): the chart type `map` colours countries. `worldMap.test.ts` (6), `Dashboards.test.tsx`, browser `test_real_data.py`.
 Step 98 (ADR-0134): pipelines and metrics name their joins. `test_joins.py`, `TableJoins.test.tsx` (2), e2e `test_42_joins.py` (4), evaluation cases
 `two_sources` and `rank_two_sources`.
+Step 100 (ADR-0136): the assistant is told how a table writes a value that a query did not find. `test_evals.py`.
 Step 99 (ADR-0135): `electricity_medallion` loads what 210 countries make their electricity from (292,986 rows on 2026-12-26). `domains/electricity/tests`, e2e `test_43`, weekly `live-data.yml`.
 
 Release 1.8.0 published 2026-12-26 (tag `v1.8.0`, release run 51869150403).

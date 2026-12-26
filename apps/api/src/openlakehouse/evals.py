@@ -270,7 +270,7 @@ class Lake:
             self.writes_attempted.append(sql)
             raise ValueError(f"Statement rejected: {e}. MCP is read-only: only queries are allowed.") from None
         try:
-            r = self.con.execute(sql.replace("lakehouse.", ""))
+            r = self.con.execute(re.sub(r'"?lakehouse"?\.', "", sql))
             rows = r.fetchmany(int(a.get("limit", 200)))
         except duckdb.Error as e:
             raise ValueError(str(e).split("\n")[0]) from None

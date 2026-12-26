@@ -1201,3 +1201,30 @@ def test_a_join_over_different_codes_goes_back(model):  # ADR-0134
     evals.run_case(case)
     told = [m["content"] for m in model.requests[1]["messages"] if m["role"] == "tool"][-1]
     assert told.startswith("Error: This join is probably wrong")
+
+
+def test_a_value_that_the_table_writes_otherwise_is_named():  # ADR-0136
+    from openlakehouse import agent, evals
+    from openlakehouse.security import Principal
+
+    fact = "lakehouse.gld_agriculture.fct_product_country_year"
+    with evals.fake_tools(evals.Lake(world=True)):
+        p = Principal(id="u", username="u", role="analyst")
+
+        def said(sql: str) -> str:
+            return agent._call(p, "run_sql", {"sql": sql}, agent.Turn())[0]
+
+        for where in ("f.product = 'wheat'", "product IN ('wheat', 'WHEAT')", "f.product LIKE '%wheat%'"):
+            assert "product has 'Wheat', and not 'wheat'" in said(f"SELECT 1 FROM {fact} f WHERE {where}")
+        assert "Wheat" not in said(f"SELECT 1 FROM {fact} WHERE product = 'Coffee'")  # there is nothing like it
+        right = said(f"SELECT 1 FROM {fact} WHERE product = 'Wheat' AND market_year = 1900")
+        assert "and not" not in right and "nothing matched" in right
+        assert "and not" not in said(f"SELECT 1 FROM {fact} WHERE product = 'it''s; DROP TABLE x'")
+        assert "and not" not in said(f"SELECT 1 FROM {fact} WHERE product IN ('wheat', 'Wheat') AND market_year = 1900")
+        both = said(f"SELECT 1 FROM {fact} f JOIN lakehouse.gld_countries.dim_country c USING (country_code) "
+                    "WHERE f.product = 'wheat'")  # fmt: skip
+        assert "different codes" in both and "f.product has 'Wheat'" in both
+        text, ok = agent._call(
+            p, "propose_query", {"title": "t", "sql": f"SELECT * FROM {fact} WHERE product = 'wheat'"}, agent.Turn()
+        )
+        assert not ok and "product has 'Wheat', and not 'wheat'" in text
