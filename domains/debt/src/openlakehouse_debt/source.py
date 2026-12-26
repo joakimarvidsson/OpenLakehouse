@@ -1,8 +1,8 @@
 """Download what the US government owes from the Treasury's Fiscal Data service.
 
-Three tables: the debt of each working day since April 1993, the debt at the end of each month by kind of security
-since 2001, and the average interest that the government pays on each kind. No key is needed. Work of the US government
-is free of copyright in the United States.
+Four tables: the debt of each working day since April 1993, the debt at the end of each month by kind of security
+since 2001, the average interest on each kind, and the interest that each month cost since May 2010. No key
+is needed. Work of the US government is free of copyright in the United States.
 """
 
 from __future__ import annotations
@@ -36,6 +36,17 @@ DATASETS = {
         "v2/accounting/od/avg_interest_rates",
         ("record_date", "security_type_desc", "security_desc", "avg_interest_rate_amt"),
     ),
+    "interest": (
+        "v2/accounting/od/interest_expense",
+        (
+            "record_date",
+            "expense_catg_desc",
+            "expense_group_desc",
+            "expense_type_desc",
+            "month_expense_amt",
+            "fytd_expense_amt",
+        ),
+    ),
 }
 Row = dict[str, str]
 
@@ -54,9 +65,9 @@ def parse(text: str, dataset: str) -> tuple[list[Row], int]:
 
 
 def fetch(
-    url: str, first: int, transport: httpx.BaseTransport | None = None, wait_s: float = 1.0
+    url: str, first: dict[str, int], transport: httpx.BaseTransport | None = None, wait_s: float = 1.0
 ) -> Iterator[tuple[str, list[Row]]]:
-    """Each table from January of the year ``first`` until now."""
+    """Each table from January of its year in ``first`` until now."""
     with client(transport) as http:
         for dataset, (path, columns) in DATASETS.items():
             rows: list[Row] = []
@@ -64,7 +75,7 @@ def fetch(
             while page <= pages:
                 query = {
                     "fields": ",".join(columns),
-                    "filter": f"record_date:gte:{first}-01-01",
+                    "filter": f"record_date:gte:{first[dataset]}-01-01",
                     "sort": ",".join(
                         c for c in columns if not c.endswith("_amt")
                     ),  # only by columns that are asked for

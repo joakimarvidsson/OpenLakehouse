@@ -213,6 +213,7 @@ browser `test_real_data.py`.
 Step 93 (ADR-0129): each source names the schedule that keeps it up to date; one click, or the assistant, makes it. `test_loadable.py`,
 `RealData.test.tsx`, e2e `test_40`.
 Step 94 (ADR-0130): `filings_medallion` also loads quarters (107,967 figures of 2024 and 2025 on 2026-12-26). `domains/filings/tests` (19), e2e `test_33`.
+Step 95 (ADR-0131): `debt_medallion` also loads the interest of each month (199 months on 2026-12-26). `domains/debt/tests` (19), e2e `test_40`, weekly `live-data.yml`.
 
 Release 1.8.0 published 2026-12-26 (tag `v1.8.0`, release run 51869150403).
 Release 1.7.0 published 2026-12-25 (tag `v1.7.0`, release run 51852646896).

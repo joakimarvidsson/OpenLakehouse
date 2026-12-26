@@ -29,6 +29,14 @@ def test_the_debt_joins_to_its_securities(users, debt):
     ) == [[40833934536082.87, 6.41]]
 
 
+def test_the_interest_is_what_the_treasury_paid(users, debt):  # ADR-0131
+    assert sql(
+        users["analyst"],
+        "SELECT fiscal_year, round(interest_12m_usd / 1e9, 1), interest_12m_usd = fiscal_year_to_date_usd "
+        "FROM lakehouse.gld_debt.fct_interest_month WHERE month_end = DATE '2026-09-30'",
+    ) == [[2026, 1360.4, True]]
+
+
 def test_the_ready_made_dashboard_shows_it(users, debt, suffix):
     eng = users["engineer"]
     board = eng.ok("POST", "/dashboard-templates/national-debt", json={"name": f"National debt {suffix}"})
@@ -36,6 +44,7 @@ def test_the_ready_made_dashboard_shows_it(users, debt, suffix):
     assert {r["status"] for r in results.values()} == {"ok"}, results
     ids = {w["title"]: w["id"] for w in board["widgets"]}
     assert results[ids["Debt (trillion dollars)"]]["rows"] == [[40.83]]
+    assert results[ids["What the interest of twelve months cost (billion dollars)"]]["rows"][-3][1] == 1360.4
 
 
 def test_wrong_parameters_are_refused_before_a_run(users):

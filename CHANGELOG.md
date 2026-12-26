@@ -16,6 +16,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   research and development, and earnings per share, in `gld_filings.fct_company_quarter`. Most companies do not report their last quarter by itself, so it is calculated
   from the year and marked with `is_calculated`. The dashboard **Companies overview** has a chart with the quarters of one company; dashboards that you made before stay as
   they are. A run takes about a minute longer. The parameter `quarters: false` leaves the quarters out.
+- **What the interest on the US national debt costs** (ADR-0131). The pipeline **US national debt: Bronze → Silver → Gold** also loads the interest of each month since May
+  2010, in `gld_debt.fct_interest_month`, with the sum of twelve months, and the dashboard **US national debt** has a chart of it. An installation that already has the debt
+  gets all of it on the next run.
 
 ## [1.21.0] - 2026-12-26
 

@@ -24,3 +24,8 @@ def test_all_of_the_debt_from_the_treasury(tmp_path):
     assert ctx.rows("SELECT total_usd FROM lakehouse.gld_debt.fct_debt_day WHERE record_date = '1993-04-01'") == [
         (4225873987843.44,)
     ]
+    ((first, months, cost),) = ctx.rows(
+        "SELECT min(month_end), count(*), arg_max(interest_12m_usd, month_end) "
+        "FROM lakehouse.gld_debt.fct_interest_month"
+    )
+    assert first == dt.date(2010, 5, 31) and months > 195 and 0.5e12 < cost < 5e12

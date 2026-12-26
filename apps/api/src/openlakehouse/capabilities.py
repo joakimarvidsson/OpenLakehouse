@@ -353,7 +353,8 @@ CAPABILITIES: list[dict[str, Any]] = [
         "implemented",
         "M9",
         "debt_medallion: the debt by day since 1993 and by security since 2001 from the US Treasury, "
-        "gld_debt.dim_security, fct_debt_day and fct_security_month with interest, dashboard template (ADR-0127)",
+        "gld_debt.dim_security, fct_debt_day, fct_security_month and fct_interest_month, dashboard template "
+        "(ADR-0127, ADR-0131)",
     ),
     _c(
         "domains",
