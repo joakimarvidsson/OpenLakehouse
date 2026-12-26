@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-europe"
-version = "1.23.0"
+version = "1.24.0"
 description = "OpenLakehouse domain plugin: monthly figures of European economies from Eurostat"
 license = "Apache-2.0"
 requires-python = ">=3.12"
