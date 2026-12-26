@@ -42,6 +42,8 @@ def installed(monkeypatch):
         ("How fast does wind power grow in India?", "electricity_medallion"),
         ("Which central bank raised its rate last?", "central_banks_medallion"),
         ("Is the real interest rate of Japan below zero?", "central_banks_medallion"),
+        ("Which bank failures cost the most?", "us_banks_medallion"),
+        ("Which American banks have many uninsured deposits?", "us_banks_medallion"),
     ],
 )
 def test_a_question_finds_the_pipeline_that_has_the_data(installed, question, pipeline):

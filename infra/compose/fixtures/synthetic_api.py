@@ -20,6 +20,7 @@ Serves the same 250 generated records through several pagination styles plus two
   /eurostat/prc_hicp_minr   monthly figures of European economies since 2023 (ADR-0132)
   /ember/release_generation_yearly_global.csv   electricity of 10 countries and groups, from Ember (ADR-0135)
   /bis/WS_CBPOL_csv_flat.zip   policy rates and consumer prices of 12 countries, from the BIS (ADR-0137)
+  /fdic/institutions, /fdic/financials, /fdic/failures   some 60 US banks since 2015, from the FDIC (ADR-0140)
   /ecb-yields/B.U2.EUR.4F.G_N_A.SV_C_YM.PY_10Y  the ECB's euro area yield curves, 2024 to 2026 (ADR-0126)
   /usda/psd_alldata_csv.zip             real balances of 5 farm goods in 8 countries, from the USDA (ADR-0122)
   POST /hyperliquid                     coins, candles and funding rates, a few written by hand (ADR-0118)
@@ -51,6 +52,7 @@ DEBT = Path(__file__).with_name("us_debt.zip")
 EUROSTAT = Path(__file__).with_name("eurostat_europe.zip")
 EMBER = Path(__file__).with_name("ember_electricity.zip")
 BIS = Path(__file__).with_name("bis_statistics.zip")
+FDIC = Path(__file__).with_name("fdic_banks.zip")
 USDA = Path(__file__).with_name("usda_psd.zip")
 NUMERAI = Path(__file__).with_name("numerai_example.json")
 HYPERLIQUID = Path(__file__).with_name("hyperliquid_example.json")
@@ -71,6 +73,18 @@ def record(i: int) -> dict:
 
 
 RECORDS = [record(i) for i in range(1, N + 1)]
+
+
+def fdic_answer(data: dict, q: dict[str, str]) -> dict:
+    """Rows of one quarter, or all, or only the newest, a page at a time, as the FDIC answers."""
+    rows = data["rows"]
+    if quarter := re.search(r"REPDTE:(\d{8})", q.get("filters", "")):
+        rows = [r for r in rows if r["REPDTE"] == quarter[1]]
+    if q.get("sort_by") == "REPDTE":
+        rows = sorted(rows, key=lambda r: r["REPDTE"], reverse=True)
+    start, size = int(q.get("offset", 0)), int(q["limit"])
+    meta = {"total": len(rows), "index": {"name": data["edition"]}}
+    return {"meta": meta, "data": [{"data": r, "score": 0} for r in rows[start : start + size]]}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -184,6 +198,9 @@ class Handler(BaseHTTPRequestHandler):
         if u.path.startswith("/bis/"):
             with zipfile.ZipFile(BIS) as z:
                 return self._send(200, z.read(u.path.rsplit("/", 1)[1]), "application/zip")
+        if u.path.startswith("/fdic/"):
+            with zipfile.ZipFile(FDIC) as z:
+                return self._json(fdic_answer(json.loads(z.read(f"{u.path.rsplit('/', 1)[1]}.json")), q))
         if u.path.startswith("/ecb-yields/"):
             *_, bonds, _, wanted = u.path.split(".")
             with zipfile.ZipFile(ECB_YIELDS) as z:

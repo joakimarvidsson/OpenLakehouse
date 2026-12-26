@@ -555,6 +555,8 @@ _BANK = (
     "FROM lakehouse.gld_central_banks.fct_country_month f "
     "JOIN lakehouse.gld_central_banks.dim_country c USING (country_code) WHERE c.country_name = $country"
 )
+_US_BANKS = "FROM lakehouse.gld_us_banks.fct_bank_quarter q JOIN lakehouse.gld_us_banks.dim_bank b USING (bank_id)"
+_NEWEST_QUARTER = "q.quarter_end = (SELECT max(quarter_end) FROM lakehouse.gld_us_banks.fct_bank_quarter)"
 
 TEMPLATES: dict[str, dict[str, Any]] = {
     "weather-overview": {
@@ -1144,6 +1146,103 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "WHERE f.month >= current_date - INTERVAL 1 YEAR GROUP BY 1 ORDER BY 4 DESC NULLS LAST",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 21, "w": 12, "h": 6},
+            },
+        ],
+    },
+    "us-banks": {
+        "title": "Banks of the United States",
+        "pipeline": "us_banks_medallion",
+        "description": "Deposits, hidden losses and failures of American banks, from the Federal Deposit Insurance "
+        "Corporation (needs the us_banks_medallion pipeline).",
+        "parameters": [
+            {
+                "name": "bank",
+                "type": "string",
+                "label": "Bank, by its full name",
+                "default": "Silicon Valley Bank",
+            },
+        ],
+        "widgets": [
+            {
+                "title": "Insured banks",
+                "sql": f"SELECT count(*) AS banks {_US_BANKS} WHERE {_NEWEST_QUARTER}",
+                "chart": {"type": "kpi", "y": ["banks"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Profit of the newest quarter (billion dollars)",
+                "sql": f"SELECT round(sum(q.net_income_usd) / 1e9, 1) AS billion {_US_BANKS} WHERE {_NEWEST_QUARTER}",
+                "chart": {"type": "kpi", "y": ["billion"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Hidden losses, share of equity (%)",
+                "sql": "SELECT round(100 * sum(q.hidden_loss_usd) / sum(q.equity_usd), 1) AS percent "
+                f"{_US_BANKS} WHERE {_NEWEST_QUARTER}",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Failures in the last 12 months",
+                "sql": "SELECT count(*) AS failures FROM lakehouse.gld_us_banks.fct_bank_failure "
+                "WHERE kind = 'failure' AND failed_on > current_date - INTERVAL 1 YEAR",
+                "chart": {"type": "kpi", "y": ["failures"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Hidden losses of all banks (billion dollars)",
+                "sql": "SELECT q.quarter_end, round(sum(q.hidden_loss_usd) / 1e9, 1) AS billion_dollars "
+                f"{_US_BANKS} GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "line", "x": "quarter_end", "y": ["billion_dollars"]},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "Bank failures by year",
+                "sql": "SELECT y.year, count(f.failure_id) AS failures "
+                "FROM (SELECT unnest(range(1934, year(current_date) + 1)) AS year) y "
+                "LEFT JOIN lakehouse.gld_us_banks.fct_bank_failure f ON year(f.failed_on) = y.year "
+                "AND f.kind = 'failure' GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "bar", "x": "year", "y": ["failures"]},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "Deposits of the chosen bank (billion dollars)",
+                "sql": "SELECT q.quarter_end, round(q.domestic_deposits_usd / 1e9, 2) AS deposits, "
+                f"round(q.uninsured_deposits_usd / 1e9, 2) AS not_insured {_US_BANKS} "
+                "WHERE b.bank_name = $bank ORDER BY 1",
+                "chart": {"type": "line", "x": "quarter_end", "y": ["deposits", "not_insured"]},
+                "position": {"x": 0, "y": 8, "w": 6, "h": 6},
+            },
+            {
+                "title": "Hidden losses of the chosen bank (% of equity)",
+                "sql": f"SELECT q.quarter_end, q.hidden_loss_pct_of_equity AS percent {_US_BANKS} "
+                "WHERE b.bank_name = $bank ORDER BY 1",
+                "chart": {"type": "line", "x": "quarter_end", "y": ["percent"]},
+                "position": {"x": 6, "y": 8, "w": 6, "h": 6},
+            },
+            {
+                "title": "Large banks with the most deposits that are not insured",
+                "sql": "SELECT b.bank_name, b.city, b.state_code, round(q.assets_usd / 1e9, 1) AS assets_bn, "
+                f"q.uninsured_pct, q.hidden_loss_pct_of_equity, q.equity_pct, q.bad_loans_pct {_US_BANKS} "
+                f"WHERE {_NEWEST_QUARTER} AND q.assets_usd > 1e10 ORDER BY q.uninsured_pct DESC NULLS LAST LIMIT 50",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 14, "w": 12, "h": 6},
+            },
+            {
+                "title": "Failures by state since 2008",
+                "sql": "SELECT s.state_name, count(*) AS failures FROM lakehouse.gld_us_banks.fct_bank_failure f "
+                "JOIN lakehouse.gld_us_banks.dim_state s USING (state_code) "
+                "WHERE f.kind = 'failure' AND f.failed_on >= DATE '2008-01-01' GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 15",
+                "chart": {"type": "bar", "x": "state_name", "y": ["failures"]},
+                "position": {"x": 0, "y": 20, "w": 5, "h": 6},
+            },
+            {
+                "title": "Newest failures",
+                "sql": "SELECT f.failed_on, f.bank_name, f.city, f.state_code, round(f.assets_usd / 1e6) AS assets_m, "
+                "round(f.loss_usd / 1e6) AS loss_m, f.acquirer FROM lakehouse.gld_us_banks.fct_bank_failure f "
+                "WHERE f.kind = 'failure' ORDER BY 1 DESC, 2 LIMIT 25",
+                "chart": {"type": "table"},
+                "position": {"x": 5, "y": 20, "w": 7, "h": 6},
             },
         ],
     },

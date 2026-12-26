@@ -159,6 +159,8 @@ Domain plugins (`domains/*`) register pipelines via the `openlakehouse.pipelines
   `gld_electricity.dim_source`, `gld_electricity.fct_source_year`, `fct_source_month`, `fct_country_year` and `fct_country_month`).
 - `domains/centralbanks` (ADR-0137): policy rates and inflation from the Bank for International Settlements (`brz_central_banks` → `slv_central_banks` →
   `gld_central_banks.dim_country`, `gld_central_banks.fct_rate_change` and `fct_country_month`).
+- `domains/banks` (ADR-0140): banks of the United States and their failures from the FDIC (`brz_us_banks` → `slv_us_banks` → `gld_us_banks.dim_bank`, `dim_state`,
+  `gld_us_banks.fct_bank_quarter` and `fct_bank_failure`).
 - `domains/yields` (ADR-0123, ADR-0126): daily interest rates of government bonds from the US Treasury and the ECB (`brz_yields` → `slv_yields` → `gld_yields.dim_maturity`,
   `gld_yields.fct_rate_day` and the yield curve `gld_yields.fct_curve_day`).
 - `domains/agriculture` (ADR-0122): harvests, trade and stocks of farm goods from the USDA (`brz_agriculture` with every edition → `slv_agriculture` → the star
