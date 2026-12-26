@@ -234,11 +234,14 @@ def _list_runs(p: Principal, a: dict[str, Any]) -> Any:
 
 
 def join_note(p: Principal, sql: str) -> str:
-    """What is wrong with the joins of a query, as far as the pipelines and metrics say how tables join (ADR-0134)."""
+    """What is wrong with the joins of a query: columns with different codes, as far as the pipelines and metrics say
+    how tables join (ADR-0134), or the rows of every year at once (ADR-0139)."""
     try:
         found = joins.doubtful(sql)
         if found and catalog_routes.seen_by(reader(p), PROD, found.tables) == found.tables:
             return joins.note(found)
+        if mixed := joins.mixed_periods(sql, lambda t: catalog_routes.column_names(reader(p), PROD, t)):
+            return joins.mixed_note(mixed)
     except Exception:  # a hint is not worth a failed query
         log.warning("could not check the joins of a query", exc_info=True)
     return ""

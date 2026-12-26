@@ -210,7 +210,8 @@ class Lake:
             "CREATE TABLE gld_countries.dim_country AS SELECT * FROM (VALUES ('CHN', 'China', 'CN'),"
             " ('CHE', 'Switzerland', 'CH'), ('IND', 'India', 'IN'), ('UKR', 'Ukraine', 'UA'))"
             " t(country_code, country_name, iso2);"
-            "CREATE TABLE gld_countries.fct_country_year AS SELECT * FROM (VALUES ('CHN', 2024, 1408975000.0),"
+            "CREATE TABLE gld_countries.fct_country_year AS SELECT * FROM (VALUES ('CHN', 1960, 667070000.0),"
+            " ('IND', 1960, 435990338.0), ('UKR', 1960, 42662149.0), ('CHN', 2024, 1408975000.0),"
             " ('CHE', 2024, 9006644.0), ('IND', 2024, 1450935791.0), ('UKR', 2024, 37860221.0))"
             " t(country_code, year, population);"
         )
@@ -293,7 +294,10 @@ class Lake:
 
     def join_note(self, p: Principal, sql: str) -> str:
         found = joins.doubtful(sql, list(self.JOINS))
-        return joins.note(found) if found else ""
+        if found:
+            return joins.note(found)
+        mixed = joins.mixed_periods(sql, lambda t: [c for c, _ in self.TABLES.get(tuple(t.split(".", 1)), [])])
+        return joins.mixed_note(mixed) if mixed else ""
 
     def metric_names(self, limit: int = 40) -> list[str]:
         return [f"{m.name}: {m.description}" for m in self.metrics]

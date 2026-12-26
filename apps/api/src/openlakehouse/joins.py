@@ -8,8 +8,9 @@ joins of a table on its page, and assistants with its columns, so nobody has to 
 from __future__ import annotations
 
 import logging
+import re
 from collections import deque
-from collections.abc import Collection, Iterable, Iterator
+from collections.abc import Callable, Collection, Iterable, Iterator
 from dataclasses import dataclass
 from typing import Any
 
@@ -149,4 +150,57 @@ def note(d: Doubtful) -> str:
     return (
         f"This join is probably wrong: {d.left} and {d.right} hold different codes, so rows are missing or belong to "
         f"something else. The right joins between these tables are: {way}. Correct the query and run it again"
+    )
+
+
+# Names of columns that say which year, month or day a row is of: market_year, month_end, changed_on.
+PERIOD = re.compile(r"(?:^|_)(?:year|quarter|month|week|day|date|hour|month_end|period_start|on)$")
+
+
+@dataclass(frozen=True)
+class Mixed:
+    """A query joins tables that have a row for each period, and does not say which period of one of them it wants."""
+
+    table: str
+    column: str
+    other: str
+    other_column: str
+
+
+def mixed_periods(sql: str, columns: Callable[[str], Collection[str]]) -> Mixed | None:
+    """The first table of a query whose rows of every year, or month, are joined to each row of another table
+    (ADR-0139). ``columns`` gives the column names of a table, and nothing for one that is not known. A period that the
+    query names anywhere is left alone, so that it can also be compared, sorted on or shown."""
+    try:
+        scopes = traverse_scope(sqlglot.parse_one(sql, read="duckdb"))
+    except sqlglot.errors.SqlglotError:
+        return None
+    for scope in scopes:
+        tables = {a.lower(): f"{t.db}.{t.name}".lower() for a, t in scope.sources.items() if isinstance(t, exp.Table)}
+        joined = scope.expression.args.get("joins") or []
+        if len(tables) < 2 or any(j.method for j in joined):  # a NATURAL join takes every column that both have
+            continue
+        periods = {
+            alias: [c for c in columns(t) if PERIOD.search(c.lower())]
+            for alias, t in tables.items()
+            if not t.split(".")[1].startswith("dim_")
+        }
+        periods = {alias: found for alias, found in periods.items() if found}
+        if len(periods) < 2:
+            continue
+        named = {(c.table.lower(), c.name.lower()) for c in scope.expression.find_all(exp.Column)}
+        named |= {("", c.name.lower()) for j in joined for c in j.args.get("using") or []}
+        for alias, found in periods.items():
+            if not any((a, c.lower()) in named for a in (alias, "") for c in found):
+                other = next(a for a in periods if a != alias)
+                return Mixed(tables[alias], found[0], tables[other], periods[other][0])
+    return None
+
+
+def mixed_note(m: Mixed) -> str:
+    """What to say about it to an assistant."""
+    return (
+        f"This query mixes periods: {m.table} has a row for each {m.column}, and the query does not say which one, so "
+        f"the rows of every {m.column} are joined. Add {m.table}.{m.column} = {m.other}.{m.other_column} to the join, "
+        "or a condition for the period that was asked for, and run it again"
     )

@@ -108,7 +108,7 @@ async with httpx.AsyncClient(headers={"Authorization": "Bearer olh_…"}, verify
 | `model_history` | engineer | Changes to one SQL model, with its SQL before each change (ADR-0084) |
 | `profile_table` | analyst | Column statistics (nulls, distinct, min, max, mean) |
 | `preview_table` | analyst | First rows of a table |
-| `run_sql` | analyst | One read-only DuckDB statement (`lakehouse.<ns>.<table>`). `note` says when a join compares different codes (ADR-0134) |
+| `run_sql` | analyst | One read-only DuckDB statement (`lakehouse.<ns>.<table>`). `note` says when a join compares different codes (ADR-0134) or joins the rows of every year (ADR-0139) |
 
 `tools/list` shows only the tools the token's role may call.
 

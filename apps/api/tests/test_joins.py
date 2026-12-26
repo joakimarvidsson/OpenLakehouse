@@ -148,3 +148,61 @@ def test_metrics_and_dashboards_of_the_platform_join_the_right_way(installed, co
                 checked += " join " in w["sql"].lower()
                 assert joins.doubtful(w["sql"].replace("$", "")) is None, w["title"]
     assert checked > 20
+
+
+COLUMNS = {
+    "gld_agriculture.fct_product_country_year": ["country_code", "market_year", "production_t"],
+    "gld_countries.fct_country_year": ["country_code", "year", "population"],
+    "gld_agriculture.dim_country": ["country_code", "iso3", "newest_year"],
+}
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        f"SELECT 1 FROM {FARM} f JOIN {PEOPLE} y ON y.year = f.market_year",
+        f"SELECT 1 FROM {FARM} f JOIN {PEOPLE} y ON true WHERE year = 2024 AND market_year = 2024",  # without an alias
+        f"SELECT f.market_year, y.year FROM {FARM} f, {PEOPLE} y",  # shown, so nobody takes one for another
+        f"SELECT 1 FROM {PEOPLE} a JOIN {PEOPLE} b USING (country_code, year)",
+        f"SELECT 1 FROM {PEOPLE} a NATURAL JOIN {PEOPLE} b",
+        f"SELECT 1 FROM {FARM} f JOIN {FARM_COUNTRY} c USING (country_code)",  # one table with periods
+        f"SELECT 1 FROM {FARM} f JOIN gld_shop.orders o ON o.country = f.country_code",  # nothing known of the other
+        f"SELECT (SELECT max(population) FROM {PEOPLE}) FROM {FARM} f",  # one number, not a join
+        f"SELECT 1 FROM {FARM} f WHERE market_year = 2024 AND EXISTS (SELECT 1 FROM {PEOPLE} y WHERE y.year = 2024)",
+        "SELECT 1",
+        "SELEC nonsense FROM",
+    ],
+)
+def test_queries_that_say_which_period_they_want_are_left_alone(sql):
+    assert joins.mixed_periods(sql, lambda t: COLUMNS.get(t, [])) is None
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        # What a small model wrote for "wheat per inhabitant in 2024": it took the population of 1960.
+        f"SELECT f.production_t, y.population FROM {FARM} f JOIN {FARM_COUNTRY} d ON f.country_code = d.country_code "
+        f"JOIN {PEOPLE} y ON d.iso3 = y.country_code WHERE f.market_year = 2024 LIMIT 1",
+        f"WITH x AS (SELECT 1 FROM {FARM} f, {PEOPLE} y WHERE market_year = 2024) SELECT * FROM x",
+    ],
+)
+def test_a_join_of_every_year_is_noticed(sql):
+    found = joins.mixed_periods(sql, lambda t: COLUMNS.get(t, []))
+    assert (found.table, found.column) == ("gld_countries.fct_country_year", "year")
+    want = "gld_countries.fct_country_year.year = gld_agriculture.fct_product_country_year.market_year"
+    assert want in joins.mixed_note(found)
+
+
+def test_periods_are_checked_as_the_user(installed, control_db, monkeypatch):
+    from openlakehouse.routers import mcp
+    from openlakehouse.security import Principal
+
+    p = Principal(id="u", username="u", role="analyst")
+    monkeypatch.setattr(mcp, "reader", lambda p: p)
+    sql = f"SELECT 1 FROM {FARM} f JOIN {FARM_COUNTRY} d USING (country_code) JOIN {PEOPLE} y "
+    sql += "ON d.iso3 = y.country_code WHERE f.market_year = 2024"
+    monkeypatch.setattr(mcp.catalog_routes, "column_names", lambda p, env, t: COLUMNS[t])
+    assert "mixes periods" in mcp.join_note(p, sql)
+    monkeypatch.undo()
+    monkeypatch.setattr(mcp.catalog_routes, "seen_by", lambda p, env, idents: set())
+    assert mcp.catalog_routes.column_names(p, "prod", "gld_countries.fct_country_year") == []

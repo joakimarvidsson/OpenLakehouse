@@ -386,6 +386,14 @@ def seen_by(p, env: str, idents: set[str]) -> set[str]:
     return idents & there
 
 
+def column_names(p, env: str, ident: str) -> list[str]:
+    """The columns of a table; none when it does not exist or the caller cannot see it."""
+    if ident not in seen_by(p, env, {ident}):
+        return []
+    ns, table = ident.split(".", 1)
+    return [f.name for f in _load(ns, table, p, env).schema().fields]
+
+
 @router.get("/tables/{ns}/{table}/joins", response_model=list[TableJoin])
 def table_joins(ns: str, table: str, p: Viewer, env: Env) -> list[dict[str, Any]]:
     """Which columns join this table to others, as the pipelines and metrics say (ADR-0134)."""

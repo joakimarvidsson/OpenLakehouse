@@ -928,7 +928,8 @@ def _with_columns(p: Principal, found: list[dict[str, Any]], question: str = "")
     lines, joined, more, people = [], [], [], ""
     if PER_PERSON.search(question):
         for name in _tables_with(p, "population")[:1]:
-            people = f"\nFor a value per person, divide it by the column population of {name}."
+            people = f"\nFor a value per person, divide it by the column population of {name}, "
+            people += "of the same year, in the query itself. One tonne is 1000 kg."
             ns, table = name.removeprefix("lakehouse.").split(".", 1)
             if (ns, table) not in wanted:
                 wanted.insert(1, (ns, table))
