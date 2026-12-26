@@ -23,3 +23,7 @@ def test_last_year_from_the_sec(tmp_path):
     )
     print(companies, states, revenue, tickers, ctx.checks)
     assert companies > 4000 and states >= 50 and 5e11 < revenue < 2e12 and tickers >= 3
+    ((events, companies, newest),) = ctx.rows(
+        "SELECT count(*), count(DISTINCT company_id), max(filed_on) FROM lakehouse.gld_filings.fct_company_event"
+    )
+    assert events > 200 and companies == 5 and dt.date.today() - newest < dt.timedelta(days=100)

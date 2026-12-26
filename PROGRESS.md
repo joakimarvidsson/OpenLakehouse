@@ -222,6 +222,7 @@ Step 98 (ADR-0134): pipelines and metrics name their joins. `test_joins.py`, `Ta
 Step 102 (ADR-0138): a table search of the assistant brings columns and joins. `test_evals.py`.
 Step 103 (ADR-0139): a query that mixes the rows of every year is noticed. `test_joins.py`, `test_evals.py`.
 Step 104 (ADR-0140): `us_banks_medallion` loads 27,845 banks, 241,765 bank quarters and 4,120 failures from the FDIC (2026-12-26). `domains/banks/tests` (14), e2e `test_45`, weekly `live-data.yml`.
+Step 112 (ADR-0148): `filings_medallion` also loads filings and events of companies. `domains/filings/tests` (27), e2e `test_33`.
 Step 111 (ADR-0147): `debt_medallion` also loads the auctions of US debt (9,106 on 2026-12-26). `domains/debt/tests` (31), e2e `test_40`, weekly `live-data.yml`.
 Step 110 (ADR-0146): `foreign_holdings_medallion` loads who abroad holds American securities (285,934 values on 2026-12-26). `domains/holdings/tests` (14), e2e `test_47`, weekly `live-data.yml`.
 Step 109 (ADR-0145): maps of points. `worldMap.test.ts` (11), `Dashboards.test.tsx`, `test_agent_dashboards.py`.

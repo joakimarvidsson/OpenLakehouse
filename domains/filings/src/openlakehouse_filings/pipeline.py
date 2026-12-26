@@ -1,18 +1,24 @@
 """Filings medallion pipeline: yearly and quarterly figures of US listed companies, SEC → Bronze → Silver → Gold
-(ADR-0117, ADR-0130).
+(ADR-0117, ADR-0130, ADR-0148).
 
 Tables (all Iceberg, catalog-managed by Polaris):
 
 * ``brz_filings.figures_raw``       figures as delivered, as text, with ingestion metadata (append-only)
 * ``brz_filings.quarter_figures_raw``       figures of three months as delivered (append-only)
 * ``brz_filings.companies_raw``     details of companies as delivered, as JSON (append-only)
+* ``brz_filings.filings_raw``       what the largest companies filed, one row for each filing (append-only)
 * ``slv_filings.company_figures``   typed figures, one row for each company, figure and period
 * ``slv_filings.company_quarter_figures``   the same for figures of three months
 * ``slv_filings.companies``         name, ticker, industry and address of the largest companies
+* ``slv_filings.filings``           each filing of the largest companies, with its date and form
 * ``slv_filings.figure_rejects``    figures that were set aside, with the reason
+* ``slv_filings.filing_rejects``    filings that were set aside, with the reason
 * ``gld_filings.dim_company``       every company, with its state and region
 * ``gld_filings.fct_company_year``  the year of each company; joins to the dimension on ``company_id``
 * ``gld_filings.fct_company_quarter``       the quarters of each company; joins in the same way
+* ``gld_filings.fct_company_filing``        each filing; joins in the same way
+* ``gld_filings.dim_event``         what can happen to a company, such as a new manager or a bankruptcy
+* ``gld_filings.fct_company_event`` what happened to each company and when; joins on ``company_id`` and ``item_code``
 
 Companies correct earlier years in later filings. The SEC answers with the newest figure, so a run loads its years again
 and replaces them. Quarters have tables of their own, so that an earlier version, which does not know them, still works
@@ -48,19 +54,37 @@ from pyiceberg.transforms import IdentityTransform
 from pyiceberg.types import BooleanType, DateType, DoubleType, IntegerType, NestedField, StringType, TimestamptzType
 
 from . import source
-from .rules import COMPANY_CONTRACT, FACT_CONTRACT, QUARTER_CONTRACT, SILVER_CONTRACT
-from .transforms import COMPANIES_SQL, DIM_SQL, FACT_SQL, FIGURES_SQL, LARGEST_SQL, QUARTERS_SQL
+from .events import EVENTS
+from .rules import COMPANY_CONTRACT, EVENT_CONTRACT, FACT_CONTRACT, FILING_CONTRACT, QUARTER_CONTRACT, SILVER_CONTRACT
+from .transforms import (
+    COMPANIES_SQL,
+    DIM_EVENT_SQL,
+    DIM_SQL,
+    EVENT_FACT_SQL,
+    FACT_SQL,
+    FIGURES_SQL,
+    FILING_FACT_SQL,
+    FILINGS_SQL,
+    LARGEST_SQL,
+    QUARTERS_SQL,
+)
 
 BRONZE = "brz_filings.figures_raw"
 BRONZE_QUARTERS = "brz_filings.quarter_figures_raw"
 BRONZE_COMPANIES = "brz_filings.companies_raw"
+BRONZE_FILINGS = "brz_filings.filings_raw"
 SILVER = "slv_filings.company_figures"
 SILVER_QUARTERS = "slv_filings.company_quarter_figures"
 COMPANIES = "slv_filings.companies"
+FILINGS = "slv_filings.filings"
+FILING_REJECTS = "slv_filings.filing_rejects"
 REJECTS = "slv_filings.figure_rejects"
 DIM_COMPANY = "gld_filings.dim_company"
 FACT = "gld_filings.fct_company_year"
 FACT_QUARTER = "gld_filings.fct_company_quarter"
+FACT_FILING = "gld_filings.fct_company_filing"
+DIM_EVENT = "gld_filings.dim_event"
+FACT_EVENT = "gld_filings.fct_company_event"
 SOURCE = "https://data.sec.gov/api/xbrl/frames"
 SOURCE_COMPANIES = "https://data.sec.gov/submissions"
 CREDIT = "Source: US Securities and Exchange Commission, EDGAR"
@@ -97,6 +121,45 @@ BRONZE_COMPANIES_SCHEMA = _schema(
         ("cik", StringType(), "Number of the company at the SEC, ten digits"),
         ("company", StringType(), "Details as delivered, JSON, without the list of filings"),
         ("_source", StringType(), CREDIT),
+        *_META,
+    ]
+)
+BRONZE_FILINGS_SCHEMA = _schema(
+    [
+        ("cik", StringType(), "Number of the company at the SEC, ten digits"),
+        *((c, StringType(), "As delivered") for c in source.FILING),
+        ("_source", StringType(), CREDIT),
+        *_META,
+    ]
+)
+_FILING_KEY: list[Column] = [
+    ("company_id", StringType(), "Which company: joins to dim_company"),
+    ("accession", StringType(), "Number of the filing at the SEC"),
+]
+_FILED: list[Column] = [
+    ("filed_on", DateType(), "Day on which the SEC got it"),
+    ("reported_on", DateType(), "Day of the event, or the last day of the period that it is about"),
+]
+_LINK: Column = ("filing_url", StringType(), "The document at the SEC")
+FILINGS_SCHEMA = _schema(
+    [
+        *_FILING_KEY,
+        ("form", StringType(), "Form of the SEC, such as 10-K or 8-K"),
+        *_FILED,
+        ("items", StringType(), "Numbers of the events in a report of events, as delivered"),
+        ("description", StringType(), "Description as delivered"),
+        _LINK,
+        *_META,
+    ],
+    key=2,
+)
+FILING_REJECTS_SCHEMA = _schema(
+    [
+        ("company_id", StringType(), "Company"),
+        ("accession", StringType(), "Number as delivered"),
+        ("form", StringType(), "Form as delivered"),
+        ("filing_date", StringType(), "Date as delivered"),
+        ("reason", StringType(), "Why it was set aside"),
         *_META,
     ]
 )
@@ -167,6 +230,11 @@ DIM_SCHEMA = _schema(
         ("filer_category", StringType(), "Size class at the SEC"),
         ("first_year", IntegerType(), "First calendar year with yearly figures"),
         ("last_year", IntegerType(), "Last calendar year with yearly figures"),
+        (
+            "filings_since",
+            DateType(),
+            "First day in fct_company_filing and fct_company_event. Only for companies whose filings were loaded",
+        ),
     ],
     key=1,
 )
@@ -206,6 +274,43 @@ QUARTER_SCHEMA = _schema(
         ("revenue_growth_1y", DoubleType(), "Change of the revenue to the same quarter a year before, 0.1 = 10%"),
         ("is_calculated", BooleanType(), "At least one figure is the year without its other three quarters"),
         ("filing_url", StringType(), "The filing that the figures are from"),
+    ],
+    key=3,
+)
+
+FILING_SCHEMA = _schema(
+    [
+        *_FILING_KEY,
+        ("form", StringType(), "Form of the SEC, such as 10-K (year), 10-Q (quarter), 8-K (event) or 4 (insider)"),
+        (
+            "kind",
+            StringType(),
+            "Annual report, Quarterly report, Event, Holdings and trades of insiders, Planned sale by an insider, "
+            "Shareholder meeting, Large shareholder, Offer of securities or Other",
+        ),
+        ("is_correction", BooleanType(), "Corrects an earlier filing"),
+        *_FILED,
+        ("description", StringType(), "Description as the company wrote it"),
+        _LINK,
+    ],
+    key=2,
+)
+DIM_EVENT_SCHEMA = _schema(
+    [
+        ("item_code", StringType(), "Number of the event at the SEC, such as 5.02. fct_company_event joins to it"),
+        ("event", StringType(), "What happened"),
+        ("kind", StringType(), "Trouble, Results, Business, Money, Governance, News, Attachment or Other"),
+        ("is_warning", BooleanType(), "Nearly always bad news, such as a bankruptcy or a write-off"),
+    ],
+    key=1,
+)
+EVENT_SCHEMA = _schema(
+    [
+        *_FILING_KEY,
+        ("item_code", StringType(), "What happened: joins to dim_event"),
+        *_FILED,
+        ("is_correction", BooleanType(), "Corrects an earlier report"),
+        _LINK,
     ],
     key=3,
 )
@@ -371,6 +476,81 @@ def load_companies(ctx: StepContext) -> StepOutcome:
     return StepOutcome(rows_in=len(rows), rows_out=known.num_rows, message=f"{len(rows)} new, {known.num_rows} known")
 
 
+def ingest_filings(ctx: StepContext) -> StepOutcome:
+    """The list of filings is a request for each company, so only the largest get it, but in every run."""
+    if not ctx.params["filings"]:
+        return StepOutcome(rows_in=0, rows_out=0, message="left out")
+    s = get_settings()
+    raw = ensure_table(
+        ctx.catalog,
+        BRONZE_FILINGS,
+        BRONZE_FILINGS_SCHEMA,
+        properties={"comment": f"Filings of companies as delivered. {CREDIT}"},
+    )
+    con = duckdb.connect()
+    con.register("figures", ctx.sql(f"SELECT company_id, concept, amount FROM {_t(SILVER)}"))
+    largest = [r[0] for r in con.execute(LARGEST_SQL.format(n=int(ctx.params["details"]))).fetchall()]
+    ctx.log(f"Asking the SEC for the filings of {len(largest)} companies")
+    schema = pa.schema([(c, pa.string()) for c in ("cik", *source.FILING)])
+    parts = [
+        pa.Table.from_pylist(rows, schema=schema) for rows in source.fetch_filings(s.sec_url, s.sec_contact, largest)
+    ]
+    ctx.quality(
+        BRONZE_FILINGS,
+        "every company has filings",
+        len(parts) == len(largest),
+        len(parts),
+        len(largest),
+        warn_only=True,
+    )
+    con.register("delivered", pa.concat_tables(parts) if parts else schema.empty_table())
+    con.register("known", ctx.sql(f"SELECT cik, accession FROM {_t(BRONZE_FILINGS)}"))
+    # A filing never changes: a correction is a filing of its own.
+    new = con.sql(
+        "SELECT * FROM delivered d WHERE NOT EXISTS (FROM known k WHERE k.cik = d.cik AND k.accession = d.accession)"
+    ).to_arrow_table()
+    if new.num_rows:
+        raw.append(conform(_with_meta(ctx, new, SOURCE_COMPANIES), raw), snapshot_properties={"olh.run_id": ctx.run_id})
+    ctx.lineage([SOURCE_COMPANIES], [BRONZE_FILINGS])
+    n = sum(p.num_rows for p in parts)
+    return StepOutcome(rows_in=n, rows_out=new.num_rows, message=f"{new.num_rows} new of {n} filings")
+
+
+def refine_filings(ctx: StepContext) -> StepOutcome:
+    ensure_table(ctx.catalog, BRONZE_FILINGS, BRONZE_FILINGS_SCHEMA)  # without filings there is nothing in it
+    silver = ensure_table(
+        ctx.catalog,
+        FILINGS,
+        FILINGS_SCHEMA,
+        properties={"comment": f"Checked filings of the largest companies. {CREDIT}"},
+    )
+    rejects = ensure_table(
+        ctx.catalog, FILING_REJECTS, FILING_REJECTS_SCHEMA, properties={"comment": "Filings that were set aside"}
+    )
+    con = duckdb.connect()
+    con.register("filings_raw", ctx.sql(f"SELECT * FROM {_t(BRONZE_FILINGS)}"))
+    con.execute(f"CREATE TABLE sorted AS {FILINGS_SQL}")
+    good = con.sql(
+        "SELECT * EXCLUDE (reason, filing_date) FROM sorted WHERE reason IS NULL ORDER BY company_id, filed_on"
+    ).to_arrow_table()
+    bad = con.sql(
+        "SELECT company_id, accession, form, filing_date, reason, _batch_id, _ingested_at FROM sorted "
+        "WHERE reason IS NOT NULL ORDER BY 1, 2"
+    ).to_arrow_table()
+    total = good.num_rows + bad.num_rows
+    few = bad.num_rows <= 0.05 * total
+    if not ctx.quality(FILINGS, "less than 5% of the filings set aside", few, bad.num_rows, f"of {total}"):
+        raise DataQualityError(f"{bad.num_rows} of {total} filings broke a rule, so the source may have changed")
+    if good.num_rows:
+        validate(ctx, FILINGS, FILING_CONTRACT, good)
+    for table, data in ((rejects, bad), (silver, good)):
+        table.overwrite(conform(data, table), snapshot_properties={"olh.run_id": ctx.run_id})
+    ctx.lineage([BRONZE_FILINGS], [FILINGS, FILING_REJECTS])
+    return StepOutcome(
+        rows_in=total, rows_out=good.num_rows, message=f"{good.num_rows} filings, {bad.num_rows} set aside"
+    )
+
+
 def build_gold(ctx: StepContext) -> StepOutcome:
     ensure_namespace(
         ctx.catalog, "gld_filings", {"comment": f"Gold: yearly and quarterly figures by company. {CREDIT}"}
@@ -401,7 +581,33 @@ def build_gold(ctx: StepContext) -> StepOutcome:
             f"quarter by itself, so it is mostly the year without the other three: see is_calculated. {CREDIT}"
         },
     )
+    filing, dim_event, event = (
+        ensure_table(ctx.catalog, ident, schema, properties={"comment": f"{what}. {CREDIT}"})
+        for ident, schema, what in (
+            (
+                FACT_FILING,
+                FILING_SCHEMA,
+                "What the largest companies filed with the SEC, one row for each. Join dim_company on company_id: "
+                "its filings_since says how far back each company goes, so compare counts only after that day",
+            ),
+            (DIM_EVENT, DIM_EVENT_SCHEMA, "What can happen to a company, in plain words"),
+            (
+                FACT_EVENT,
+                EVENT_SCHEMA,
+                "What happened to the largest companies, as they told the SEC on form 8-K: one row for each event in a "
+                "filing. Join dim_event on item_code and dim_company on company_id",
+            ),
+        )
+    )
     con = duckdb.connect()
+    con.register("filings", ctx.sql(f"SELECT * FROM {_t(FILINGS)}"))
+    con.register(
+        "known_events",
+        pa.Table.from_pylist(
+            [{"item_code": c, "event": e, "kind": k, "is_warning": w} for c, (e, k, w) in EVENTS.items()]
+        ),
+    )
+    con.execute(f"CREATE TABLE events AS {EVENT_FACT_SQL}")
     con.register("figures", ctx.sql(f"SELECT * FROM {_t(SILVER)}"))
     con.register("quarter_figures", ctx.sql(f"SELECT * FROM {_t(SILVER_QUARTERS)}"))
     con.register("companies", ctx.sql(f"SELECT * FROM {_t(COMPANIES)}"))
@@ -418,10 +624,12 @@ def build_gold(ctx: StepContext) -> StepOutcome:
     ).fetchall()[0][0]
     lost = con.execute("SELECT count(*) FROM facts ANTI JOIN dim USING (company_id)").fetchall()[0][0]
     lost_quarters = con.execute("SELECT count(*) FROM quarters ANTI JOIN dim USING (company_id)").fetchall()[0][0]
+    lost_filings = con.execute("SELECT count(*) FROM filings ANTI JOIN dim USING (company_id)").fetchall()[0][0]
     checks = [
         ctx.quality(FACT, "one row for each company and year", facts.num_rows == n > 0, facts.num_rows, n),
         ctx.quality(FACT, "every company_id is in dim_company", lost == 0, lost, 0),
         ctx.quality(FACT_QUARTER, "every company_id is in dim_company", lost_quarters == 0, lost_quarters, 0),
+        ctx.quality(FACT_FILING, "every company_id is in dim_company", lost_filings == 0, lost_filings, 0),
     ]
     if not all(checks):
         raise DataQualityError("the facts and the companies do not fit together")
@@ -431,17 +639,27 @@ def build_gold(ctx: StepContext) -> StepOutcome:
     quarters = con.sql("SELECT * FROM quarters ORDER BY calendar_year, calendar_quarter, company_id").to_arrow_table()
     if quarters.num_rows:
         validate(ctx, FACT_QUARTER, QUARTER_CONTRACT, quarters)
+    filings = con.sql(f"{FILING_FACT_SQL} ORDER BY company_id, filed_on, accession").to_arrow_table()
+    kinds = con.sql(f"{DIM_EVENT_SQL} ORDER BY 1").to_arrow_table()
+    events = con.sql("SELECT * FROM events ORDER BY company_id, filed_on, accession, item_code").to_arrow_table()
+    if filings.num_rows:
+        validate(ctx, FACT_FILING, FILING_CONTRACT, filings)
+    if events.num_rows:
+        validate(ctx, FACT_EVENT, EVENT_CONTRACT, events)
     # Only after every check: a run that fails leaves Gold as it was. The dimension goes first, so that no fact is
     # without its company in between.
     dim.overwrite(conform(companies, dim), snapshot_properties={"olh.run_id": ctx.run_id})
     fact.overwrite(conform(facts, fact), snapshot_properties={"olh.run_id": ctx.run_id})
     quarter.overwrite(conform(quarters, quarter), snapshot_properties={"olh.run_id": ctx.run_id})
-    ctx.lineage([SILVER, SILVER_QUARTERS, COMPANIES], [DIM_COMPANY, FACT, FACT_QUARTER])
+    for tbl, data in ((dim_event, kinds), (filing, filings), (event, events)):
+        tbl.overwrite(conform(data, tbl), snapshot_properties={"olh.run_id": ctx.run_id})
+    ctx.lineage([SILVER, SILVER_QUARTERS, COMPANIES, FILINGS], [DIM_COMPANY, FACT, FACT_QUARTER])
+    ctx.lineage([FILINGS], [FACT_FILING, DIM_EVENT, FACT_EVENT])
     return StepOutcome(
         rows_in=n,
         rows_out=facts.num_rows,
         snapshot_id=ctx.catalog.load_table(FACT).current_snapshot().snapshot_id,
-        message=f"{companies.num_rows} companies, {quarters.num_rows} quarters",
+        message=f"{companies.num_rows} companies, {quarters.num_rows} quarters, {events.num_rows} events",
     )
 
 
@@ -449,14 +667,18 @@ pipeline = Pipeline(
     name="filings_medallion",
     title="Company filings: Bronze → Silver → Gold",
     description="Loads the yearly and quarterly figures of all US listed companies from their filings with the SEC "
-    "(revenue, profit, cash flow, assets), and builds a company dimension with state and industry and two fact tables "
-    "in Gold. The SEC wants to know who asks: set OLH_SEC_CONTACT first.",
+    "(revenue, profit, cash flow, assets), and what the largest of them told it, such as a new manager, a "
+    "cyber attack or a bankruptcy. Builds a company dimension with state and industry, and facts of years, quarters, "
+    "filings and events in Gold. The SEC wants to know who asks: set OLH_SEC_CONTACT first.",
     domain="filings",
     example="Which ten listed companies have the highest net income?",
     refresh=Refresh("0 5 * * 0", params={"end_year": None}),
     joins=(
         Join(FACT, DIM_COMPANY, "company_id"),
         Join(FACT_QUARTER, DIM_COMPANY, "company_id"),
+        Join(FACT_FILING, DIM_COMPANY, "company_id"),
+        Join(FACT_EVENT, DIM_COMPANY, "company_id"),
+        Join(FACT_EVENT, DIM_EVENT, "item_code"),
     ),
     topics=(
         "the sec",
@@ -473,12 +695,27 @@ pipeline = Pipeline(
         "us company",
         "net income",
         "free cash flow",
+        "8 k",
+        "form 4",
+        "chief executive left",
+        "new ceo",
+        "bankruptcy",
+        "cyber attack",
+        "cybersecurity incident",
+        "write off",
+        "change of auditor",
     ),
     params=[
         Param("years", "integer", 3, "How many years to load, up to the last one"),
         Param("end_year", "integer", None, "Last year to load. Empty: this year"),
-        Param("details", "integer", 300, "How many of the largest companies get ticker, industry and city"),
+        Param(
+            "details",
+            "integer",
+            300,
+            "How many of the largest companies get ticker, industry, city, filings and events",
+        ),
         Param("quarters", "boolean", True, "Also load the figures of each quarter"),
+        Param("filings", "boolean", True, "Also load what the largest companies filed, with their events"),
     ],
     steps=[
         Step("ingest_figures", "Download the figures and append them", ingest_figures, [SOURCE], [BRONZE]),
@@ -499,11 +736,25 @@ pipeline = Pipeline(
             [BRONZE_COMPANIES, COMPANIES],
         ),
         Step(
+            "ingest_filings",
+            "Download the list of filings of the largest companies and append new ones",
+            ingest_filings,
+            [SOURCE_COMPANIES, SILVER],
+            [BRONZE_FILINGS],
+        ),
+        Step(
+            "refine_filings",
+            "Check each filing, set bad ones aside",
+            refine_filings,
+            [BRONZE_FILINGS],
+            [FILINGS, FILING_REJECTS],
+        ),
+        Step(
             "build_gold",
-            "Build the company dimension, and the facts of years and quarters",
+            "Build the company dimension, and the facts of years, quarters, filings and events",
             build_gold,
-            [SILVER, SILVER_QUARTERS, COMPANIES],
-            [DIM_COMPANY, FACT, FACT_QUARTER],
+            [SILVER, SILVER_QUARTERS, COMPANIES, FILINGS],
+            [DIM_COMPANY, FACT, FACT_QUARTER, FACT_FILING, DIM_EVENT, FACT_EVENT],
         ),
     ],
     validate=_check,

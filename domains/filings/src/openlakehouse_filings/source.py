@@ -125,3 +125,37 @@ def fetch_companies(
                 known = _json(text, "cik")
                 yield {"cik": cik, "company": json.dumps({k: v for k, v in known.items() if k != "filings"})}
             time.sleep(pause_s)
+
+
+# Our name of each column of the list of filings, and the SEC's.
+FILING = {
+    "accession": "accessionNumber",
+    "form": "form",
+    "filing_date": "filingDate",
+    "report_date": "reportDate",
+    "items": "items",
+    "document": "primaryDocument",
+    "description": "primaryDocDescription",
+}
+
+
+def fetch_filings(
+    url: str,
+    contact: str | None,
+    ciks: list[str],
+    transport: httpx.BaseTransport | None = None,
+    wait_s: float = 1.0,
+    pause_s: float = PAUSE_S,
+) -> Iterator[list[dict[str, str | None]]]:
+    """What each company filed: the last 1000 filings, or those of the last year if there are more."""
+    with client(transport, headers(contact)) as http:
+        for cik in ciks:
+            text = get_text(http, f"{url.rstrip('/')}/submissions/CIK{cik}.json", {}, WHAT, wait_s, missing="")
+            if text:
+                try:
+                    recent = _json(text, "filings")["filings"]["recent"]
+                    rows = list(zip(*(recent[name] for name in FILING.values()), strict=True))
+                except (KeyError, TypeError, ValueError):
+                    raise SourceError(f"{WHAT} has another list of filings than this pipeline knows") from None
+                yield [{"cik": cik, **dict(zip(FILING, map(_text, r), strict=True))} for r in rows]
+            time.sleep(pause_s)

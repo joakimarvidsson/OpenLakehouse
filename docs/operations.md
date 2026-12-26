@@ -385,7 +385,8 @@ OLH_SEC_CONTACT="Example Ltd data@example.com"
 ```
 
 Then start **Pipelines, Company filings: Bronze → Silver → Gold**. It loads the yearly and quarterly figures of all US listed companies for three years from `data.sec.gov`. The
-first run takes about three minutes, because it also asks for ticker, industry and city of the 300 largest companies, one by one. For history, give `years` up to 20 (from
+first run takes about five minutes, because it also asks for ticker, industry, city and filings of the 300 largest companies, one by one. Later runs ask again only for the
+filings (ADR-0148), which takes about two minutes; `filings: false` leaves them out. `gld_filings.fct_company_event` says what happened to a company, in plain words. For history, give `years` up to 20 (from
 2009 on). A weekly schedule is enough. In a closed network, set `OLH_SEC_URL` to a mirror. Figures that were set aside are in
 `slv_filings.figure_rejects`, with the reason. In `gld_filings.fct_company_quarter`, `is_calculated` marks quarters that no filing has by themselves: they are the
 year without its other three quarters (ADR-0130). `quarters: false` leaves the quarters out. To start again, delete the tables of `brz_filings`, `slv_filings` and `gld_filings`.

@@ -250,7 +250,7 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - `openlakehouse-crypto` depends on `openlakehouse-api` and `httpx`, both already in use.
 
 ### Company filings (2026-12-26, ADR-0117)
-- EDGAR, US Securities and Exchange Commission. The pipeline downloads the figures; those of 13 companies are in the repository for tests
+- EDGAR, US Securities and Exchange Commission. The pipeline downloads the figures; those of 13 companies, and the list of their filings (ADR-0148), are in the repository for tests
   (`infra/compose/fixtures/sec_filings.json`).
 - The SEC says that public filing content is [free to access and reuse](https://www.sec.gov/about/webmaster-frequently-asked-questions). It asks programs for a user
   agent with a name and an e-mail address, and for at most 10 requests a second. The pipeline waits 0.2 seconds after each request.

@@ -44,6 +44,15 @@ def test_quarters_join_to_the_same_companies(users, filings):  # ADR-0130
     ) == [[1, 95.4, False], [2, 94.0, False], [3, 102.5, True]]
 
 
+def test_what_happened_joins_to_the_company_and_the_event(users, filings):  # ADR-0148
+    assert sql(
+        users["analyst"],
+        "SELECT ticker, CAST(filed_on AS VARCHAR) FROM lakehouse.gld_filings.fct_company_event "
+        f"JOIN lakehouse.gld_filings.dim_event USING (item_code) JOIN {DIM} USING (company_id) "
+        "WHERE event = 'Serious cybersecurity incident' AND NOT is_correction ORDER BY 1",
+    ) == [["MSFT", "2024-01-19"], ["UNH", "2024-02-22"]]
+
+
 def test_the_ready_made_dashboard_shows_it(users, filings, suffix):
     eng = users["engineer"]
     board = eng.ok("POST", "/dashboard-templates/companies-overview", json={"name": f"Companies {suffix}"})

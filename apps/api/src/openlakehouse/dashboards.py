@@ -498,6 +498,10 @@ _WEATHER = (
     "WHERE w.observed_on BETWEEN $start_date AND $end_date AND ($region = '' OR l.region = $region)"
 )
 
+_EVENTS = (
+    "FROM lakehouse.gld_filings.fct_company_event e JOIN lakehouse.gld_filings.dim_event d USING (item_code) "
+    "JOIN lakehouse.gld_filings.dim_company c USING (company_id)"
+)
 _FILINGS = (
     "FROM lakehouse.gld_filings.fct_company_year f JOIN lakehouse.gld_filings.dim_company c USING (company_id) "
     "WHERE f.calendar_year = $year AND ($state = '' OR c.state_code = $state)"
@@ -704,6 +708,29 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "USING (company_id) WHERE c.ticker = upper($ticker) ORDER BY 1",
                 "chart": {"type": "bar", "x": "quarter", "y": ["revenue_bn", "net_income_bn"]},
                 "position": {"x": 0, "y": 13, "w": 12, "h": 5},
+            },
+            {
+                "title": "Bad news of the last twelve months",
+                "sql": f"SELECT e.filed_on, c.name, d.event, c.industry, c.state {_EVENTS} WHERE d.is_warning "
+                "AND NOT e.is_correction AND e.filed_on > current_date - INTERVAL 12 MONTH "
+                "ORDER BY 1 DESC, 2, 3 LIMIT 100",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 18, "w": 6, "h": 6},
+            },
+            {
+                "title": "What happened to one company",
+                "sql": f"SELECT e.filed_on, d.event, d.kind, e.filing_url {_EVENTS} WHERE c.ticker = upper($ticker) "
+                "AND d.kind <> 'Attachment' ORDER BY 1 DESC, 2 LIMIT 100",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 18, "w": 6, "h": 6},
+            },
+            {
+                "title": "Large companies whose directors or top managers changed, by month",
+                "sql": "SELECT last_day(e.filed_on) AS month_end, count(DISTINCT e.company_id) AS companies "
+                f"{_EVENTS} WHERE e.item_code = '5.02' AND e.filed_on >= date_trunc('month', current_date) - "
+                "INTERVAL 12 MONTH GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "bar", "x": "month_end", "y": ["companies"]},
+                "position": {"x": 0, "y": 24, "w": 12, "h": 5},
             },
         ],
     },
