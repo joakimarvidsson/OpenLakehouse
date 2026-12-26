@@ -17,6 +17,7 @@ from ..config import PROD
 from ..db import Dashboard, DashboardResult, DashboardWidget, MetricDef, get_db, utcnow
 from ..lakehouse.query import SqlRejected
 from ..metric_changes import ChangeQuery
+from ..metric_review import Period
 from ..security import Analyst, Engineer, Principal, Viewer, audit
 from . import catalog as catalog_routes
 from . import mcp
@@ -130,6 +131,13 @@ def create_metric(body: md.MetricIn, p: Engineer, db: DB) -> dict[str, Any]:
     _commit(db, m.name)
     audit("metric.create", "allowed", p.username, m.name, m.expression[:500])
     return _out(db, row)
+
+
+@router.get("/review")
+def review_metrics(p: Analyst, period: Period = "week") -> dict[str, Any]:
+    """How all metrics did in the last complete period, the unusual ones first (ADR-0108). Runs with the caller's own
+    access."""
+    return mcp.review_metrics(p, period)
 
 
 @router.get("/deleted")

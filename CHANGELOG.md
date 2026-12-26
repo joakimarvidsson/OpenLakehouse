@@ -9,6 +9,13 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.16.0] - 2026-12-26
+
+### Added
+- **Review all metrics at once** (ADR-0108). Ask the assistant "is anything unusual this week?", or use **How the numbers are doing** on the Metrics
+  page. Every metric is compared with its own history, and the unusual ones come first. It also works in a scheduled question, such as a summary every
+  Monday. Connected apps have the tool `review_metrics`.
+
 ## [1.15.0] - 2026-12-26
 
 ### Added

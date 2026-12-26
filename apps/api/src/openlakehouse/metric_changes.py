@@ -234,17 +234,17 @@ def _dates(span: Span) -> str:
     return f"{span[0]} to {span[1] - timedelta(days=1)}"
 
 
-def _n(v: float | None) -> str:
+def number(v: float | None) -> str:
     if v is None:
         return "no value"
     return (f"{v:.2f}" if abs(v) >= 1 else f"{v:.4f}").rstrip("0").rstrip(".") if v else "0"
 
 
-def _signed(change: float | None, pct: float | None) -> str:
+def signed(change: float | None, pct: float | None) -> str:
     if change is None:
         return "cannot be compared"
-    share = "" if pct is None else f", {'+' if pct > 0 else ''}{_n(pct)}%"
-    return f"{'+' if change > 0 else ''}{_n(change)}{share}"
+    share = "" if pct is None else f", {'+' if pct > 0 else ''}{number(pct)}%"
+    return f"{'+' if change > 0 else ''}{number(change)}{share}"
 
 
 def summary(out: dict[str, Any]) -> str:
@@ -256,17 +256,17 @@ def summary(out: dict[str, Any]) -> str:
         return _dates((date.fromisoformat(x["since"]), date.fromisoformat(x["until"])))
 
     lines = [
-        f"{out['metric']} was {_n(a['value'])}{unit} from {dates(a)}, and {_n(b['value'])}{unit} from {dates(b)} "
-        f"({_signed(out['change'], out['change_pct'])})."
+        f"{out['metric']} was {number(a['value'])}{unit} from {dates(a)}, and {number(b['value'])}{unit} "
+        f"from {dates(b)} ({signed(out['change'], out['change_pct'])})."
     ]
     for d in out["dimensions"][:3]:
         groups = [
-            f"{'(none)' if g['value'] is None else g['value']} from {_n(g['before'])} to {_n(g['after'])} "
-            f"({_signed(g['change'], g['change_pct'])})"
+            f"{'(none)' if g['value'] is None else g['value']} from {number(g['before'])} to {number(g['after'])} "
+            f"({signed(g['change'], g['change_pct'])})"
             for g in d["rows"]
         ]
         others = (
-            f"; the other {d['groups'] - len(d['rows'])} groups together {_signed(d['others'], None)}"
+            f"; the other {d['groups'] - len(d['rows'])} groups together {signed(d['others'], None)}"
             if "others" in d
             else ""
         )

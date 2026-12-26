@@ -34,7 +34,7 @@ from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import ValidationError
 from sqlalchemy import select
 
-from .. import __version__, ai_columns, load_files, metric_changes, metric_defs, oauth
+from .. import __version__, ai_columns, load_files, metric_changes, metric_defs, metric_review, oauth
 from ..config import PROD, get_settings
 from ..db import MetricDef, QueryHistory, RunLog, session_scope
 from ..drafts import WIDGETS_SCHEMA
@@ -302,6 +302,16 @@ def change_question(a: dict[str, Any]) -> metric_changes.ChangeQuery:
 
 def _explain_metric(p: Principal, a: dict[str, Any]) -> Any:
     return explain_metric(p, a["metric"], change_question(a))
+
+
+def review_metrics(p: Principal, period: metric_review.Period = "week") -> dict[str, Any]:
+    with session_scope() as db:
+        found = [metric_defs.definition(r) for r in db.scalars(select(MetricDef).order_by(MetricDef.name))]
+    return metric_review.review(p, found, period, datetime.now(UTC).date())
+
+
+def _review_metrics(p: Principal, a: dict[str, Any]) -> Any:
+    return review_metrics(p, a.get("period") or "week")
 
 
 def _list_metrics(p: Principal, a: dict[str, Any]) -> Any:
@@ -934,6 +944,23 @@ TOOLS: dict[str, Tool] = {
                 ["metric"],
             ),
             _query_metric,
+        ),
+        Tool(
+            "review_metrics",
+            "Review all metrics",
+            "How every defined metric did in the last complete day, week, month or quarter: its value, its change, and "
+            "whether that is unusual for its own history. Unusual ones come first. Start from the summary.",
+            "analyst",
+            _obj(
+                {
+                    "period": {
+                        "type": "string",
+                        "enum": ["day", "week", "month", "quarter"],
+                        "description": "Default week",
+                    }
+                }
+            ),
+            _review_metrics,
         ),
         Tool(
             "explain_metric_change",

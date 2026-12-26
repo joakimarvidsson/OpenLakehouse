@@ -169,6 +169,8 @@ Step 70 (ADR-0106): set an alert by asking (`propose_metric_alert`, `drafts.chec
 `Agent.test.tsx`, `test_evals.py` (one new case).
 Step 71 (ADR-0107): alerts for unusual values (`metric_alerts.against_usual`, migration `b9d2f4a6c8e1`).
 `test_metric_alerts.py`, `MetricAlerts.test.tsx`, `test_evals.py` (one new case), e2e `test_29`.
+Step 72 (ADR-0108): review of all metrics (`metric_review.py`, tool `review_metrics`). `test_metric_review.py`,
+`MetricReview.test.tsx`, `test_evals.py` (one new case), e2e `test_29`.
 
 Release 1.8.0 published 2026-12-26 (tag `v1.8.0`, release run 51869150403).
 Release 1.7.0 published 2026-12-25 (tag `v1.7.0`, release run 51852646896).
