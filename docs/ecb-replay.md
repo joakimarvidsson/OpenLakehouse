@@ -24,3 +24,8 @@ The replay checks all 1,815 available five-session returns against the correspon
 Silver rates with absolute tolerance 1e-12. It also requires null labels for the final
 five observations of each currency at both cutoffs. Two identical SQL runs can agree
 even when their formula is wrong, so this check uses Python arithmetic independently.
+
+The source check reads the recorded CSV independently of the application parser.
+For each observation, the pair, date, quote currency and numeric rate must match Silver.
+This catches a uniform scale error that leaves percentage returns unchanged. The bundled
+sample has a numeric rate on every row. This check is specific to that sample.

@@ -10,6 +10,7 @@ demo = runpy.run_path(str(Path(__file__).resolve().parents[3] / "scripts/ecb_rep
 
 def test_recorded_replay():
     result = demo["replay"]()
+    assert result["source_rates_verified"] == 1890
     assert result["currency_pairs"] == 15
     assert result["delivered_rows"] == 3780
     assert result["unique_observations"] == 1890
@@ -39,4 +40,16 @@ def test_repeated_label_error_preserving_null_counts_fails(monkeypatch):
     assert wrong != sql
     monkeypatch.setitem(replay.__globals__, "FEATURES_SQL", wrong)
     with pytest.raises(ValueError, match="forward return"):
+        replay()
+
+
+def test_uniform_rate_scaling_fails_even_when_returns_match(monkeypatch):
+    import pytest
+
+    replay = demo["replay"]
+    sql = demo["GOOD_SQL"]
+    wrong = sql.replace("CAST(value AS DOUBLE) AS close", "2 * CAST(value AS DOUBLE) AS close")
+    assert wrong != sql
+    monkeypatch.setitem(replay.__globals__, "GOOD_SQL", wrong)
+    with pytest.raises(ValueError, match="source rates"):
         replay()

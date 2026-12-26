@@ -1,7 +1,9 @@
 """Check duplicate delivery and time boundaries on recorded European Central Bank rates."""
 
+import csv
 import datetime as dt
 import hashlib
+import io
 import json
 import math
 from itertools import groupby
@@ -56,7 +58,18 @@ def verify_returns(silver, gold):
 
 def replay():
     raw = SOURCE.read_bytes()
-    records = parse(raw.decode("utf-8"))
+    text = raw.decode("utf-8")
+    records = parse(text)
+    # Build an independent baseline before the application parser or SQL transforms.
+    expected = sorted(
+        (
+            row["CURRENCY_DENOM"] + row["CURRENCY"],
+            dt.date.fromisoformat(row["TIME_PERIOD"]),
+            row["CURRENCY"],
+            float(row["OBS_VALUE"]),
+        )
+        for row in csv.DictReader(io.StringIO(text))
+    )
     if not records:
         raise ValueError("Empty ECB fixture")
     with duckdb.connect(config={"threads": 1}) as db:
@@ -76,6 +89,10 @@ def replay():
             for i in (1, 2)
         ]
         silver = refine(first)
+        columns = ["symbol", "trade_date", "currency", "close"]
+        observed = list(zip(*(silver[name].to_pylist() for name in columns), strict=True))
+        if observed != expected:
+            raise ValueError("Silver differs from recorded ECB source rates")
         repeated = refine(second[::-1] + first)
         keys = ["symbol", "trade_date"]
         if len(silver) != len(first) or not silver.select(keys + ["close"]).equals(repeated.select(keys + ["close"])):
@@ -99,6 +116,7 @@ def replay():
         "source": "European Central Bank, euro foreign exchange reference rates",
         "fixture_sha256": hashlib.sha256(raw).hexdigest(),
         "currency_pairs": len(pc.unique(silver["symbol"])),
+        "source_rates_verified": len(expected),
         "delivered_rows": len(first) + len(second),
         "unique_observations": len(silver),
         "gold_replay_equal": True,
