@@ -367,6 +367,12 @@ export interface MetricQuery {
   until?: string | null;
 }
 
+export interface MetricSuggestions {
+  metrics: MetricIn[];
+  rejected: { name: string; reason: string }[];
+  model: string;
+}
+
 /** A limit on a metric that is checked on a schedule (ADR-0097). Only its owner sees it. */
 export interface MetricAlertIn {
   metric: string;

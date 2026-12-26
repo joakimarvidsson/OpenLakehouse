@@ -100,6 +100,21 @@ describe("MetricForm", () => {
     });
   });
 
+  it("fills the form with a suggestion", async () => {
+    const draft = { ...METRIC, name: "orders", expression: "COUNT(*)", description: "Number of orders" };
+    const calls = stub(() => json({ metrics: [draft], rejected: [], model: "tiny:1b" }));
+    wrap(<MetricForm onSaved={vi.fn()} onCancel={vi.fn()} />);
+    const user = userEvent.setup();
+    expect(screen.getByTestId("metric-suggest")).toBeDisabled();
+    await user.type(screen.getByTestId("metric-table"), "gld_sales.orders");
+    await waitFor(() => expect(screen.getByTestId("metric-suggest")).toBeEnabled());
+    await user.click(screen.getByTestId("metric-suggest"));
+    await user.click(await screen.findByRole("button", { name: "Use orders" }));
+    expect(calls[0]).toMatchObject({ url: "/api/assistant/metrics", body: { table: "gld_sales.orders" } });
+    expect(screen.getByTestId("metric-expression")).toHaveValue("COUNT(*)");
+    expect(screen.getByLabelText("country")).toBeChecked();
+  });
+
   it("changes a metric under its own name", async () => {
     const calls = stub(() => json(METRIC));
     wrap(<MetricForm metric={METRIC} onSaved={vi.fn()} onCancel={vi.fn()} />);

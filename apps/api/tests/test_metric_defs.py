@@ -341,3 +341,38 @@ def test_a_connected_app_asks_for_a_metric_and_then_for_a_change(apps, monkeypat
     assert "was changed since the request" in approve(late)["result"]["error"]
     (m,) = client.get("/api/metric-definitions", headers=auth).json()
     assert m["dimensions"] == ["symbol"] and m["unit"] == ""
+
+
+# ------------------------------------------------------------------ drafted by the model
+
+
+def test_drafts_are_checked_and_made_from_metadata_only(lake):
+    import json
+
+    assert _post(lake, **REVENUE).status_code == 201
+    drafts = [
+        {"name": "orders", "expression": "count(*)", "time_column": "DAY", "dimensions": ["country", "nope"]},
+        {"name": "average_order", "expression": "avg(amount)", "time_column": "country", "unit": "EUR"},
+        {"name": "sales", "expression": "sum(amount)", "filter": "status = 'paid'"},  # revenue under another name
+        {"name": "revenue", "expression": "max(amount)"},  # a name that is taken
+        {"name": "broken", "expression": "amount"},
+        {"name": "Bad Name", "expression": "count(*)"},
+        "nonsense",
+    ]
+    lake["local"].script = [{"content": "```json\n" + json.dumps({"metrics": drafts}) + "\n```"}]
+    r = lake["req"]("POST", "/assistant/metrics", "engineer", json={"table": "gld_sales.orders"})
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert [(m["name"], m["time_column"], m["dimensions"]) for m in out["metrics"]] == [
+        ("orders", "day", ["country"]),
+        ("average_order", None, []),
+    ]
+    assert [x["name"] for x in out["rejected"]] == ["broken", "Bad Name", "nonsense"]
+    assert "aggregate" in out["rejected"][0]["reason"] and out["writes"] is False
+    prompt = json.dumps(lake["local"].requests[-1]["messages"])
+    assert "- amount double" in prompt and "- revenue: SUM" in prompt and "99" not in prompt
+    assert [m["name"] for m in lake["req"]("GET", "/metric-definitions", "viewer").json()] == ["revenue"]
+    assert lake["req"]("POST", "/assistant/metrics", "analyst", json={"table": "gld_sales.orders"}).status_code == 403
+    lake["local"].script = [{"content": "I would suggest revenue."}]
+    r = lake["req"]("POST", "/assistant/metrics", "engineer", json={"table": "gld_sales.orders"})
+    assert r.status_code == 502 and "list of metrics" in r.json()["detail"]

@@ -16,6 +16,8 @@ open models also make most of their mistakes when they write SQL.
 - Definitions and questions are parsed with `sqlglot` and written again from the parsed form. Subqueries, window functions, functions that read
   files and columns that do not exist are refused. Values in filters are always literals.
 - A definition is saved only when the engine accepts it against the table as it is now.
+- **Suggest metrics** has the model draft metrics from the columns of a table and their descriptions, never rows. Drafts that the engine refuses are
+  left out. One fills in the form, and a person creates it.
 - Connected apps can file a request for a new metric or a change (`request_metric`). The person sees the difference and which dashboards show the
   metric. A request is refused when somebody changed the metric in the meantime.
 - The assistant is told the names and descriptions, and gets the two tools, only once a metric exists. A workspace without metrics keeps its

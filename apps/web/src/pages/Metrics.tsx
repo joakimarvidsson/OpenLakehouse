@@ -25,6 +25,7 @@ export function MetricForm({ metric, onSaved, onCancel }: { metric?: Metric; onS
   if (m.time_column && !times.includes(m.time_column)) times.push(m.time_column);
   // A column that is gone stays listed, so that it can be unticked.
   const splits = [...new Set([...columns.map((c) => c.name), ...m.dimensions])];
+  const suggest = useMutation({ mutationFn: () => api.suggestMetrics(m.table.trim().toLowerCase()) });
   const save = useMutation({
     mutationFn: () => {
       const { name, description, table, expression, filter, time_column, dimensions, unit } = m;
@@ -68,6 +69,48 @@ export function MetricForm({ metric, onSaved, onCancel }: { metric?: Metric; onS
           <input value={m.unit} onChange={(e) => set({ unit: e.target.value })} placeholder="EUR" data-testid="metric-unit" />
         </label>
       </div>
+      {!metric && (
+        <div className="stack">
+          <div className="row-wrap">
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={suggest.isPending || columns.length === 0}
+              onClick={() => suggest.mutate()}
+              title="Drafts metrics from the table's columns and their descriptions. No table rows are sent."
+              data-testid="metric-suggest"
+            >
+              <Icon name="chat" /> {suggest.isPending ? "Drafting metrics…" : "Suggest metrics"}
+            </button>
+            {suggest.isError && (
+              <span className="err small" role="alert">
+                {errorMessage(suggest.error)}
+              </span>
+            )}
+            {suggest.data?.metrics.length === 0 && <span className="muted small">No new metrics suggested by {suggest.data.model}.</span>}
+          </div>
+          {suggest.data && suggest.data.metrics.length > 0 && (
+            <ul className="query-list" data-testid="metric-suggestions">
+              {suggest.data.metrics.map((s) => (
+                <li key={s.name}>
+                  <span>
+                    <strong>{s.name}</strong> {s.description}
+                  </span>
+                  <span className="query-meta">
+                    <code>
+                      {s.expression}
+                      {s.filter && ` where ${s.filter}`}
+                    </code>
+                    <button type="button" className="btn btn-sm" onClick={() => setM(s)} aria-label={`Use ${s.name}`}>
+                      Use
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
       <label className="field">
         <span>What it means, in the words people use for it</span>
         <input

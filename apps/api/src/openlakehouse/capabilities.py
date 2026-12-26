@@ -82,7 +82,7 @@ CAPABILITIES: list[dict[str, Any]] = [
         "Metrics defined once, for people, dashboards, the assistant and connected apps",
         "implemented",
         "M9",
-        "One aggregate over one table, asked for by dimension, time step and period (ADR-0096)",
+        "One aggregate over one table, asked for by dimension, time step and period; drafted from metadata (ADR-0096)",
     ),
     _c(
         "sql",

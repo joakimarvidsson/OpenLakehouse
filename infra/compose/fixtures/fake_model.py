@@ -85,6 +85,9 @@ def answer(messages: list[dict]) -> str:
         first = cols.removeprefix("Output columns: ").split(",")[0].strip()
         tests = [{"type": "not_null", "column": first}, {"type": "min_rows", "min_rows": 1}, {"type": "bogus"}]
         return json.dumps({"tests": tests})
+    if system.startswith("You define business metrics"):
+        rows = {"name": "e2e_drafted_rows", "description": "Number of rows", "expression": "count(*)"}
+        return json.dumps({"metrics": [rows, {"name": "e2e_drafted_wrong", "expression": "sum(no_such_column)"}]})
     if system.startswith("You document tables"):
         user = next((m["content"] for m in messages if m["role"] == "user"), "")
         names = [line[2:].split(" ", 1)[0] for line in user.splitlines() if line.startswith("- ")]
