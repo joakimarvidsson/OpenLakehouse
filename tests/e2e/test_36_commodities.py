@@ -26,8 +26,9 @@ def test_prices_join_to_a_commodity(users, commodities):
     joined = f"{FACT} JOIN {DIM} USING (commodity)"
     q = f"SELECT commodity_group, count(DISTINCT commodity), count(*) FROM {joined} GROUP BY 1 ORDER BY 1"
     assert sql(a, q) == [
-        ["Energy", 1, 227],
-        ["Grains", 2, 449],
+        ["Beverages", 1, 227],
+        ["Energy", 2, 454],
+        ["Grains", 3, 676],
         ["Metals and minerals", 1, 227],
         ["Precious metals", 1, 227],
     ]
@@ -53,4 +54,4 @@ def test_the_ready_made_dashboard_shows_it(users, commodities, suffix):
     results = eng.ok("POST", f"/dashboards/{board['id']}/refresh", json={})["results"]
     assert {r["status"] for r in results.values()} == {"ok"}, results
     ids = {w["title"]: w["id"] for w in board["widgets"]}
-    assert results[ids["Commodities"]]["rows"] == [[5]] and results[ids["Newest month"]]["rows"] == [["2026-11"]]
+    assert results[ids["Commodities"]]["rows"] == [[8]] and results[ids["Newest month"]]["rows"] == [["2026-11"]]

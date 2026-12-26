@@ -13,7 +13,7 @@ Serves the same 250 generated records through several pagination styles plus two
                                         real figures of 13 companies, recorded in sec_filings.json (ADR-0117)
   /cftc?$where=... between '' and ''     real positions in 4 futures markets, recorded in cftc_positions.csv (ADR-0120)
   /worldbank, /worldbank/CMO-Historical-Data-Monthly.xlsx
-                                        real prices of 5 commodities, recorded in world_bank_prices.xlsx (ADR-0121)
+                                        real prices of 8 commodities, recorded in world_bank_prices.xlsx (ADR-0121)
   /wdi/country, /wdi/indicator/<code>   real figures of 12 countries since 2015, from the World Bank (ADR-0125)
   /treasury/<year>/all                  the US Treasury's own tables of daily rates, 2024 to 2026 (ADR-0123)
   /debt/v2/accounting/od/debt_to_penny?filter=record_date:gte:   what the US owes, 2024 to 2026 (ADR-0127)
