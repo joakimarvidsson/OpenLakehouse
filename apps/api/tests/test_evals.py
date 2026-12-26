@@ -952,7 +952,6 @@ def test_an_answer_that_gives_up_on_data_that_can_be_loaded_goes_back_once(model
     silent = [gave_up, {"content": "An engineer can load it."}]
     for role, asked, script, back in (
         ("engineer", question, [search, named, load, {"content": "Please approve."}], "Call propose_pipeline_run"),
-        ("engineer", question, [search, named, named], "Call propose_pipeline_run"),  # once, not for ever
         ("analyst", question, [gave_up, {"content": "An engineer can load it."}], "an engineer can load it"),
         ("analyst", question, [gave_up, gave_up], "an engineer can load it"),
         ("analyst", question, [search, gave_up], None),
@@ -967,6 +966,37 @@ def test_an_answer_that_gives_up_on_data_that_can_be_loaded_goes_back_once(model
         told = [m["content"] for m in model.requests[-1]["messages"] if m["role"] == "user"][1:]
         assert len(told) == bool(back) and (not back or back in told[0]), (role, script, told)
         assert len(turn.proposals) == (load in script)
+
+
+def test_a_run_that_the_model_only_talks_about_is_proposed(model):  # ADR-0124
+    """What bonsai-2:9b did even after it was told: it named the pipeline and did not call the tool."""
+    from openlakehouse import agent, evals
+    from openlakehouse.security import Principal
+
+    question = "What does a US government bond of 10 years pay?"
+    gave_up = {"content": "I have no financial data."}
+    talks = {"content": "yields_medallion is not loaded yet, and I cannot run it without your approval."}
+    search = call("find_tables", {"query": "government bonds"})
+    for role, asked, script, proposed in (
+        ("engineer", question, [gave_up, talks], True),
+        ("engineer", question, [search, talks, talks], True),
+        ("engineer", question, [gave_up, gave_up], False),  # it may well be about something else
+        (
+            "engineer",
+            "Which government bond is in yields_medallion?",
+            [gave_up, talks],
+            False,
+        ),  # asks about the pipeline
+        ("engineer", question, [search, call("list_pipelines", {}), talks, talks], False),
+        ("analyst", question, [gave_up, talks], False),
+    ):
+        model.script.extend(script)
+        with evals.fake_tools(evals.Lake(unloaded=True)):
+            turn = agent.run(Principal("1", "u", role), [{"role": "user", "content": asked}])
+        case = (role, asked, script)
+        assert [x["pipeline"] for x in turn.proposals] == ["yields_medallion"] * proposed, case
+        assert ("only if you approve it" in turn.answer) == proposed, case
+        assert not model.script, case
 
 
 def test_a_query_instead_of_a_change_to_a_model_goes_back(model):  # ADR-0083

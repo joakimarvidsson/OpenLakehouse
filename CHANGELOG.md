@@ -25,6 +25,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - **Maps on dashboards** (ADR-0133). The chart type **Map of countries** colours each country by a value. It finds countries by their ISO code or their English name, and no
   map service is asked. New dashboards **Countries of the world** and **European economies** have one. Before you go back to an earlier version, change such widgets to bars.
 
+### Changed
+- The assistant also proposes to load missing data when the model only names the pipeline and does not call the tool (ADR-0124). It starts only if you approve it.
+
 ### Fixed
 - A dashboard that somebody opened before its data was loaded said for up to 20 minutes that the table does not exist, also after the pipeline had made it. The same could
   happen in the SQL editor and to a pipeline. An unknown name is now looked up a second time with a new connection.
