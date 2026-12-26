@@ -9,14 +9,6 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
-### Added
-- **US counties** (ADR-0162). The new pipeline loads the people, the income, the output and the house prices of every county and state since 1969, and since 2021 how many were born, died and moved. With
-  a location dimension of counties, to which the storms and their damage join. Without a key. With a dashboard and a project template. It needs access to `apps.bea.gov`, `www2.census.gov` and
-  `www.fhfa.gov`.
-
-### Changed
-- A query that joins two tables over different codes is told the two columns that fit, without a table in between (ADR-0134). Small models correct it at once instead of repeating it.
-
 ## [1.32.0] - 2026-12-26
 
 ### Added
@@ -24,6 +16,12 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   county and month, and the earthquakes of magnitude 4.5 and more worldwide. With a location dimension of counties, states, sea areas and countries. Without a key. With a dashboard and a project
   template. It needs access to `www.ncei.noaa.gov` and `earthquake.usgs.gov`.
 - **What is new, every weekday morning** (ADR-0160). A button on the home page has the assistant sum up what is new in the data at 07:00 from Monday to Friday.
+- **US counties** (ADR-0162). The new pipeline loads the people, the income, the output and the house prices of every county and state since 1969, and since 2021 how many were born, died and moved. With
+  a location dimension of counties, to which the storms and their damage join. Without a key. With a dashboard and a project template. It needs access to `apps.bea.gov`, `www2.census.gov` and
+  `www.fhfa.gov`.
+
+### Changed
+- A query that joins two tables over different codes is told the two columns that fit, without a table in between (ADR-0134). Small models correct it at once instead of repeating it.
 
 ### Fixed
 - The assistant notices a query that sets a figure for twelve months against one for a single month, and names the column with the change since a year before (ADR-0157).
