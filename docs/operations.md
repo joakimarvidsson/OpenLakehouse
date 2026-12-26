@@ -349,6 +349,12 @@ fit together" means that the Treasury's tables contradict each other: run it aga
 no longer delivers" names an indicator that is gone: Gold keeps the last good load. The dashboard template is **Large economies and their forecasts**. To start again, delete the tables of
 `brz_economies`, `slv_economies` and `gld_economies`.
 
+## Storms and earthquakes (ADR-0161)
+**Pipelines, Storms, their damage and earthquakes: Bronze → Silver → Gold** fetches one file of storms a year from `www.ncei.noaa.gov` (340 MB for all years since 1996) and one answer a year from
+`earthquake.usgs.gov`, without a key. The first run takes a few minutes and about 1.5 GB of memory. Later runs fetch only the years that NOAA has corrected, and the last two years of earthquakes. To
+load less, set `start_year`. In a closed network, set `OLH_STORMS_URL` to a mirror of the folder and `OLH_EARTHQUAKES_URL` to a mirror of the service. "The storms of 2026 are from 3 states only" says
+that a file is not complete: Gold keeps the last good load. The dashboard template is **Storms and earthquakes**. To start again, delete the tables of `brz_hazards`, `slv_hazards` and `gld_hazards`.
+
 ## Hedge funds and funding markets (ADR-0158)
 **Pipelines, Hedge funds and funding markets: Bronze → Silver → Gold** loads every series from `data.financialresearch.gov`, without a key, in under a minute. Hedge funds are by quarter and come
 about ten weeks after its end, repo by trading day, money market funds by month. Repo numbers are preliminary for about a quarter (`is_final`). In a closed network, set `OLH_FUNDING_URL` to a

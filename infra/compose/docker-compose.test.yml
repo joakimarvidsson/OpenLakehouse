@@ -31,6 +31,7 @@ services:
       - ./fixtures/cfpb_complaints.zip:/app/cfpb_complaints.zip:ro
       - ./fixtures/ofr_funding.zip:/app/ofr_funding.zip:ro
       - ./fixtures/oecd_economies.zip:/app/oecd_economies.zip:ro
+      - ./fixtures/noaa_usgs_hazards.zip:/app/noaa_usgs_hazards.zip:ro
       - ./fixtures/usda_psd.zip:/app/usda_psd.zip:ro
       - ./fixtures/hyperliquid_example.json:/app/hyperliquid_example.json:ro
       - ./fixtures/numerai_example.json:/app/numerai_example.json:ro

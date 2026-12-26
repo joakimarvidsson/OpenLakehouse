@@ -524,6 +524,13 @@ _FUNDS_NOW = "(SELECT max(quarter_end) FROM lakehouse.gld_funding.fct_strategy_q
 _ALL_FUNDS = (
     f"FROM lakehouse.gld_funding.fct_strategy_quarter WHERE strategy_key = 'all' AND quarter_end = {_FUNDS_NOW}"
 )
+_HAZARDS_NOW = (
+    "FROM lakehouse.gld_hazards.fct_twelve_months WHERE tornadoes_12m IS NOT NULL ORDER BY month_end DESC LIMIT 1"
+)
+_STORMS_UNTIL = "(SELECT max(month_end) FROM lakehouse.gld_hazards.fct_storm_month)"
+_TEN_YEARS_OF_STORMS = (
+    f"FROM lakehouse.gld_hazards.fct_storm_month WHERE month_end > {_STORMS_UNTIL} - INTERVAL 10 YEAR"
+)
 _ECONOMY_NOW = (
     "FROM lakehouse.gld_economies.fct_newest n JOIN lakehouse.gld_economies.dim_economy e USING (economy_code) "
     "WHERE n.indicator ="
@@ -2025,6 +2032,98 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 f"WHERE o.year = {_NEXT_YEAR} AND o.gdp_growth_pct IS NOT NULL ORDER BY e.kind DESC, e.economy",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 21, "w": 12, "h": 7},
+            },
+        ],
+    },
+    "storms-and-earthquakes": {
+        "title": "Storms and earthquakes",
+        "pipeline": "hazards_medallion",
+        "description": "Storms in the USA with their deaths and damage since 1996, and earthquakes worldwide (needs "
+        "the hazards_medallion pipeline).",
+        "parameters": [],
+        "widgets": [
+            {
+                "title": "Deaths, 12 months",
+                "sql": f"SELECT storm_deaths_12m AS deaths {_HAZARDS_NOW}",
+                "chart": {"type": "kpi", "y": ["deaths"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Damage, 12 months (bn $)",
+                "sql": f"SELECT round(storm_damage_12m_usd / 1e9, 1) AS billion {_HAZARDS_NOW}",
+                "chart": {"type": "kpi", "y": ["billion"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Tornadoes, 12 months",
+                "sql": f"SELECT tornadoes_12m AS tornadoes {_HAZARDS_NOW}",
+                "chart": {"type": "kpi", "y": ["tornadoes"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Newest month of storms",
+                "sql": f"SELECT strftime(month_end, '%b %Y') AS month {_HAZARDS_NOW}",
+                "chart": {"type": "kpi", "y": ["month"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Damage by state in the last ten years (billion USD)",
+                "sql": f"SELECT state_code, round(sum(damage_usd) / 1e9, 1) AS billion {_TEN_YEARS_OF_STORMS} "
+                "AND state_code > '99' GROUP BY 1 ORDER BY 2 DESC NULLS LAST",  # numbers are sea areas
+                "chart": {"type": "map", "places": "us_states", "x": "state_code", "y": ["billion"]},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "Strong earthquakes in the last twelve months (magnitude)",
+                "sql": "SELECT e.place || ', ' || e.day AS earthquake, e.latitude, e.longitude, e.magnitude "
+                "FROM lakehouse.gld_hazards.fct_earthquake e WHERE e.magnitude >= 6 "
+                "AND e.day > (SELECT max(day) FROM lakehouse.gld_hazards.fct_earthquake) - INTERVAL 1 YEAR ORDER BY 4",
+                "chart": {"type": "map", "places": "points", "x": "earthquake", "y": ["magnitude"]},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "Damage in twelve months (billion USD of that time)",
+                "sql": "SELECT month_end, round(storm_damage_12m_usd / 1e9, 1) AS billion "
+                "FROM lakehouse.gld_hazards.fct_twelve_months WHERE storm_damage_12m_usd IS NOT NULL ORDER BY 1",
+                "chart": {"type": "line", "x": "month_end", "y": ["billion"]},
+                "position": {"x": 0, "y": 9, "w": 6, "h": 5},
+            },
+            {
+                "title": "Tornadoes in twelve months",
+                "sql": "SELECT month_end, tornadoes_12m AS tornadoes FROM lakehouse.gld_hazards.fct_twelve_months "
+                "WHERE tornadoes_12m IS NOT NULL ORDER BY 1",
+                "chart": {"type": "line", "x": "month_end", "y": ["tornadoes"]},
+                "position": {"x": 6, "y": 9, "w": 6, "h": 5},
+            },
+            {
+                "title": "What kills most (deaths in the last ten years)",
+                "sql": f"SELECT kind, sum(deaths) AS deaths {_TEN_YEARS_OF_STORMS} GROUP BY 1 ORDER BY 2 DESC",
+                "chart": {"type": "bar", "x": "kind", "y": ["deaths"]},
+                "position": {"x": 0, "y": 14, "w": 6, "h": 5},
+            },
+            {
+                "title": "What costs most (billion USD in the last ten years)",
+                "sql": f"SELECT kind, round(sum(damage_usd) / 1e9, 1) AS billion {_TEN_YEARS_OF_STORMS} "
+                "GROUP BY 1 ORDER BY 2 DESC NULLS LAST",
+                "chart": {"type": "bar", "x": "kind", "y": ["billion"]},
+                "position": {"x": 6, "y": 14, "w": 6, "h": 5},
+            },
+            {
+                "title": "The deadliest storms since 1996",
+                "sql": "SELECT min(s.day) AS began, sum(s.deaths) AS deaths, "
+                "round(sum(s.damage_usd) / 1e6) AS million_dollars, mode(s.kind) AS kind, "
+                "arg_max(d.place, s.deaths) AS worst_place FROM lakehouse.gld_hazards.fct_severe_storm s "
+                "JOIN lakehouse.gld_hazards.dim_place d USING (place_code) GROUP BY s.episode_id "
+                "ORDER BY 2 DESC LIMIT 15",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 19, "w": 6, "h": 6},
+            },
+            {
+                "title": "The strongest earthquakes since 1996",
+                "sql": "SELECT day, magnitude, depth_km, place FROM lakehouse.gld_hazards.fct_earthquake "
+                "ORDER BY magnitude DESC, day DESC LIMIT 15",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 19, "w": 6, "h": 6},
             },
         ],
     },
