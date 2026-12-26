@@ -128,7 +128,9 @@ def table_usage(
                     {"kind": "dashboard", "name": d.name, "id": d.id, "project": d.project, "widget": w.title}
                     | {"columns": cols}
                 )
-    for m in db.scalars(select(MetricDef).where(MetricDef.table_name == ident).order_by(MetricDef.name)):
+    for m in db.scalars(select(MetricDef).order_by(MetricDef.name)):
+        if ident not in {m.table_name, *(x["table"] for x in m.lookups)}:
+            continue
         reads, cols = columns_used(metric_defs.everything(m), ident, columns)
         if reads:
             out.append({"kind": "metric", "name": m.name, "columns": cols})

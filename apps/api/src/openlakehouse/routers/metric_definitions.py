@@ -64,16 +64,28 @@ def _get(db: Session, name: str) -> MetricDef:
 
 def checked(body: md.MetricIn, p: Principal) -> md.MetricIn:
     """Check a definition against the table as it is now, and have the engine read it."""
-    ns, _, table = body.table.strip().lower().partition(".")
-    ident = catalog_routes._ident(ns, table)
+    cat = catalog_routes.principal_catalog(p, PROD)
+
+    def table_of(name: str, other: bool = False) -> tuple[str, md.Columns]:
+        ns, _, table = name.strip().lower().removeprefix("lakehouse.").partition(".")
+        ident = catalog_routes._ident(ns, table)
+        try:
+            fields = cat.load_table(ident).schema().fields
+        except (NoSuchTableError, NoSuchNamespaceError, ForbiddenError):
+            raise HTTPException(422, f"Table {ident} not found") from None
+        return ident, md.Columns({f.name.lower(): (f.name, str(f.field_type)) for f in fields}, ident, other)
+
+    ident, columns = table_of(body.table)
+    named = [table_of(x.table, True) for x in body.lookups]
+    lookups = [x.model_copy(update={"table": t}) for x, (t, _) in zip(body.lookups, named, strict=True)]
     try:
-        fields = catalog_routes.principal_catalog(p, PROD).load_table(ident).schema().fields
-    except (NoSuchTableError, NoSuchNamespaceError, ForbiddenError):
-        raise HTTPException(422, f"Table {ident} not found") from None
-    columns = md.Columns({f.name.lower(): (f.name, str(f.field_type)) for f in fields})
-    try:
-        out, probe = md.check(body.model_copy(update={"table": ident}), columns)
+        out, probe = md.check(body.model_copy(update={"table": ident, "lookups": lookups}), columns, dict(named))
         mcp.query_service().execute(probe, "read", 1, principal=p)
+        for x in out.lookups:
+            if mcp.query_service().execute(md.repeated_key(x), "read", 1, principal=p).rows:
+                raise md.MetricError(
+                    f"{x.key} is not unique in {x.table}. A lookup needs one row per key; group it in a SQL model first"
+                )
     except (md.MetricError, SqlRejected) as e:
         raise HTTPException(422, str(e)) from None
     except duckdb.Error as e:
@@ -86,7 +98,7 @@ def checked(body: md.MetricIn, p: Principal) -> md.MetricIn:
 
 def _set(row: MetricDef, m: md.MetricIn) -> None:
     for k in md.FIELDS:
-        setattr(row, "table_name" if k == "table" else k, getattr(m, k))
+        setattr(row, "table_name" if k == "table" else k, m.model_dump()[k])
 
 
 def _commit(db: Session, name: str) -> None:

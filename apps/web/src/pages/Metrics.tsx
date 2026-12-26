@@ -7,11 +7,12 @@ import type { Metric, MetricGrain, MetricIn, MetricQuery, MetricResult } from ".
 import { WidgetChart } from "../components/Chart";
 import { Deleted, History } from "../components/History";
 import { MetricAlerts } from "../components/MetricAlerts";
+import { MetricLookups } from "../components/MetricLookups";
 import { Icon } from "../components/Icon";
 import { Card, EmptyState, KeyValues, PageHeader, QueryView } from "../components/ui";
 import { hasRole, useUser } from "../lib/auth";
 import { fmtCell } from "../lib/format";
-import { chartOf, GRAINS } from "../lib/metrics";
+import { chartOf, GRAINS, splitsOf } from "../lib/metrics";
 
 const EMPTY: MetricIn = { name: "", description: "", table: "", expression: "", filter: "", time_column: null, dimensions: [], unit: "" };
 
@@ -30,7 +31,8 @@ export function MetricForm({
   const schema = useQuery({ queryKey: ["sql-schema", "prod"], queryFn: () => api.sqlSchema() });
   const set = (change: Partial<MetricIn>) => setM((old) => ({ ...old, ...change }));
   const tables = schema.data?.tables ?? [];
-  const columns = tables.find((t) => `${t.namespace}.${t.table}` === m.table.trim().toLowerCase())?.columns ?? [];
+  const columnsOf = (name: string) => tables.find((t) => `${t.namespace}.${t.table}` === name.trim().toLowerCase())?.columns ?? [];
+  const columns = columnsOf(m.table);
   const times = columns.filter((c) => /^(date|timestamp)/i.test(c.type)).map((c) => c.name);
   if (m.time_column && !times.includes(m.time_column)) times.push(m.time_column);
   // A column that is gone stays listed, so that it can be unticked.
@@ -38,8 +40,8 @@ export function MetricForm({
   const suggest = useMutation({ mutationFn: () => api.suggestMetrics(m.table.trim().toLowerCase()) });
   const save = useMutation({
     mutationFn: () => {
-      const { name, description, table, expression, filter, time_column, dimensions, unit } = m;
-      const body = { name: name.trim(), description, table: table.trim(), expression, filter, time_column, dimensions, unit };
+      const { name, description, table, expression, filter, time_column, dimensions, lookups = [], unit } = m;
+      const body = { name: name.trim(), description, table: table.trim(), expression, filter, time_column, dimensions, lookups, unit };
       return metric ? api.updateMetric(body) : api.createMetric(body);
     },
     onSuccess: onSaved,
@@ -64,7 +66,7 @@ export function MetricForm({
           <input
             value={m.table}
             list="metric-tables"
-            onChange={(e) => set({ table: e.target.value, time_column: null, dimensions: [] })}
+            onChange={(e) => set({ table: e.target.value, time_column: null, dimensions: [], lookups: [] })}
             placeholder="gld_sales.orders"
             data-testid="metric-table"
           />
@@ -177,6 +179,7 @@ export function MetricForm({
           ))}
         </div>
       </fieldset>
+      <MetricLookups value={m.lookups ?? []} own={columns} columnsOf={columnsOf} onChange={(lookups) => set({ lookups })} />
       {save.isError && (
         <div className="err" role="alert" data-testid="metric-error">
           {errorMessage(save.error)}
@@ -321,12 +324,12 @@ export function MetricExplorer({ metric }: { metric: Metric }) {
               </label>
             </>
           )}
-          {metric.dimensions.length > 0 && (
+          {splitsOf(metric).length > 0 && (
             <label className="field">
               <span>Split by</span>
               <select value={by} onChange={(e) => setBy(e.target.value)} data-testid="metric-by">
                 <option value="">Nothing</option>
-                {metric.dimensions.map((d) => (
+                {splitsOf(metric).map((d) => (
                   <option key={d}>{d}</option>
                 ))}
               </select>
@@ -411,7 +414,8 @@ function Definition({ metric, onGone }: { metric: Metric; onGone: () => void }) 
                   </Link>,
                 ],
                 ["Time column", metric.time_column ?? "None"],
-                ["Split by", metric.dimensions.join(", ") || "Nothing"],
+                ["Split by", splitsOf(metric).join(", ") || "Nothing"],
+                ...(metric.lookups ?? []).map((x): [string, React.ReactNode] => [`From ${x.table}`, `${x.columns.join(", ")} (by ${x.on})`]),
                 ...(metric.dashboards.length
                   ? [
                       [

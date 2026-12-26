@@ -34,6 +34,29 @@ def metric(users, suffix):
     sql(f"DROP SCHEMA IF EXISTS lakehouse.{ns}")
 
 
+def test_split_by_a_column_of_another_table(users, metric, suffix):  # ADR-0103
+    eng, ana, ns = users["engineer"], users["analyst"], metric["table"].split(".")[0]
+    name, table = f"by_region_{suffix}", f"{ns}.countries"
+    rows = "(VALUES ('SE', 'North'), ('DE', 'Central'))"
+    eng.ok(
+        "POST", "/sql/execute", json={"sql": f"CREATE TABLE lakehouse.{table} AS SELECT * FROM {rows} t(code, region)"}
+    )
+    lookup = {"table": table, "on": "country", "key": "code", "columns": ["region"]}
+    try:
+        eng.ok("POST", "/metric-definitions", json={**metric, "name": name, "lookups": [lookup]})
+        out = ana.ok("POST", f"/metric-definitions/{name}/query", json={"by": ["region"]})
+        assert out["rows"] == [["North", 30.0], [None, 5.0]]  # no order is lost or counted twice
+        used = ana.ok("GET", f"/catalog/tables/{ns}/countries/usage?column=region")["used_by"]
+        assert [u["name"] for u in used] == [name]
+        eng.ok("POST", "/sql/execute", json={"sql": f"INSERT INTO lakehouse.{table} VALUES ('SE', 'North')"})
+        assert ana.ok("POST", f"/metric-definitions/{name}/query", json={"by": ["region"]})["rows"] == out["rows"]
+        r = eng.post("/metric-definitions", json={**metric, "name": f"{name}_2", "lookups": [lookup]})
+        assert r.status_code == 422 and "not unique" in r.json()["detail"]
+    finally:
+        eng.delete(f"/metric-definitions/{name}")
+        eng.post("/sql/execute", json={"sql": f"DROP TABLE IF EXISTS lakehouse.{table}"})
+
+
 def test_define_ask_change_and_go_back(users, metric):
     eng, ana, url = users["engineer"], users["analyst"], f"/metric-definitions/{metric['name']}"
     assert ana.post("/metric-definitions", json=metric).status_code == 403

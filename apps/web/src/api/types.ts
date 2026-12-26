@@ -337,6 +337,15 @@ export interface TableUse {
   table?: string;
 }
 
+/** Another table with one row per key, whose columns a metric can be split by (ADR-0103). */
+export interface MetricLookup {
+  table: string;
+  /** The column of the metric's own table that holds the key. */
+  on: string;
+  key: string;
+  columns: string[];
+}
+
 /** An aggregate over one table that people and assistants ask for by name (ADR-0096). */
 export interface MetricIn {
   name: string;
@@ -346,6 +355,7 @@ export interface MetricIn {
   filter: string;
   time_column: string | null;
   dimensions: string[];
+  lookups?: MetricLookup[];
   unit: string;
 }
 

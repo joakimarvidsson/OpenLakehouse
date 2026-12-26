@@ -224,6 +224,22 @@ GOOD = {
         ),
         {"content": "I proposed the metric average_order_value."},
     ],
+    "metric_by_country": [
+        call("query_metric", {"metric": "net_revenue", "by": ["country"]}),
+        {"content": "Sweden has 10 EUR and Norway 5.5 EUR."},
+    ],
+    "define_split": [
+        call(
+            "propose_metric",
+            {
+                "name": "order_total",
+                "table": "gld_sales.fct_orders",
+                "expression": "sum(amount)",
+                "lookups": [{"table": "lakehouse.gld_sales.dim_customers", "on": "customer", "columns": ["country"]}],
+            },
+        ),
+        {"content": "I proposed the metric order_total."},
+    ],
     "metric_does_not_fit": [
         call("run_sql", {"sql": "SELECT count(*) FROM lakehouse.gld_sales.fct_orders"}),
         {"content": "There are 3 orders."},

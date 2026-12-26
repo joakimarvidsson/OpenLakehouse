@@ -32,7 +32,8 @@ We did not add a separate semantic layer server (Cube, MetricFlow): both need th
 feature that is small on top of the parser we already use.
 
 ## Consequences
-- One table per metric. For a metric over several tables, build a SQL model that joins them first.
+- One table per metric. For a metric over several tables, build a SQL model that joins them first. (Since ADR-0103 it can be split by columns of
+  other tables.)
 - Everyone who can sign in sees the definitions, also of tables they cannot read. Only the values need access to the table.
 - Values run on DuckDB in the `prod` environment.
 - Metrics belong to the workspace, not to a project. Project files (ADR-0087) name the metric of a widget, without its definition.
