@@ -5,6 +5,8 @@ from __future__ import annotations
 import pytest
 
 LOADED = {
+    "debt_medallion": "gld_debt",
+    "filings_medallion": "gld_filings",
     "commodities_medallion": "gld_commodities",
     "agriculture_medallion": "gld_agriculture",
     "countries_medallion": "gld_countries",
