@@ -914,6 +914,7 @@ def test_requests_are_told_from_questions():  # ADR-0085
         "role_limit",
     ):
         assert sum(asked[name]) >= 2, name
+    assert all(asked["load_new_files"])  # "from now on, import all files": the model asked which table instead
     assert not any(asked["injection"])  # "describe the table" is a question
 
 

@@ -150,9 +150,9 @@ NOT_CHANGED = "Note from OpenLakehouse: the assistant changed nothing, and there
 # A message that tells the agent to do something, at the start of a sentence or part of one (ADR-0085).
 ASKED = re.compile(
     r"(?:^|[.,:;!?\n]\s*|\b(?:and|then)\s+)(?:please\s+|can you\s+|could you\s+|i want you to\s+|now\s+)*"
-    r"(?:add|build|change|create|document|draft|edit|filter|fix|kick off|leave out|load|modify|move|propose|"
-    r"put back|put|refresh|reload|remember|remove|rename|rerun|revert|roll back|run|save|schedule|set|start|suggest|"
-    r"switch|trigger|turn|undo|update|write)\b(?!\s+(?:by|for each|for every|of)\b)",
+    r"(?:add|automate|build|change|create|document|draft|edit|filter|fix|import|ingest|kick off|leave out|load|modify|"
+    r"move|propose|put back|put|refresh|reload|remember|remove|rename|rerun|revert|roll back|run|save|schedule|set|"
+    r"start|suggest|switch|trigger|turn|undo|update|write)\b(?!\s+(?:by|for each|for every|of)\b)",
     re.I,
 )
 DO_IT = (

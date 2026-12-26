@@ -19,6 +19,7 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ### Fixed
 - "Tell me when visits fall by more than 20%" leads to an alert. The small local model sometimes showed the numbers of the last months and stopped there.
+- "From now on, import all files that arrive here" leads to a schedule, not to a question about which table to use.
 
 ## [1.16.0] - 2026-12-26
 
