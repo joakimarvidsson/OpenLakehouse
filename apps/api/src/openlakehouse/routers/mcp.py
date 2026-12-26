@@ -267,6 +267,20 @@ def _get_run(p: Principal, a: dict[str, Any]) -> Any:
     return {"run": run, "logs": logs}
 
 
+def _models_to_build(row: Any) -> dict[str, Any] | None:
+    """The run that builds the models an approved request changed, and what depends on them (ADR-0092)."""
+    if row.status != "approved":
+        return None
+    if row.kind == "project_files":
+        project, models = row.result["project"], row.result.get("models") or []
+    elif row.kind in ("sql_model", "model_edit"):
+        project, models = row.payload["project"], [row.payload["name"]]
+    else:
+        return None
+    select = " ".join(f"+{m}" for m in models)
+    return {"pipeline": "sql_models", "params": {"project": project, "select": select}} if models else None
+
+
 def _request_view(row: Any) -> dict[str, Any]:
     from .. import actions
 
@@ -275,6 +289,12 @@ def _request_view(row: Any) -> dict[str, Any]:
         out["payload"] = {
             **{k: v for k, v in out["payload"].items() if k != "base"},
             "files": sorted(row.payload["files"]),
+        }
+    built = _models_to_build(row)
+    if built:
+        out["next"] = {
+            "note": "The tables are not built yet, unless the user did it: see list_runs, or request this run",
+            **built,
         }
     out["approve_in"] = "the OpenLakehouse workspace, Assistant page (Requests from connected apps)"
     return out

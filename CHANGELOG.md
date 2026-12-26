@@ -13,6 +13,7 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - Coding agents that you connected can work on a whole project (ADR-0090): they read its SQL models, dashboards and notebooks as files with
   `get_project_files` and request changes to several at once with `request_project_changes`. You approve the diffs.
 - The assistant drafts notebooks (ADR-0091): text, a query and a chart per step, which you create with one click and continue in the editor.
+- **Build now** after you accept a change to SQL models builds those models and what depends on them (ADR-0092). A build can name several models.
 - The menu shows how many requests from connected apps wait for you.
 
 ### Changed

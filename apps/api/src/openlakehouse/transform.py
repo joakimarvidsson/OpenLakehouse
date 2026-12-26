@@ -284,11 +284,16 @@ class PlannedModel:
     compiled_incremental: str | None = None
 
 
+def selected(select: str) -> list[tuple[str, bool]]:
+    """The names in a ``select``, and whether each one means the models downstream of it."""
+    return [(validate_name(x.removeprefix("+")), x.startswith("+")) for x in select.split()]
+
+
 def plan(models: Iterable[ModelDef], select: str | None = None) -> list[PlannedModel]:
     """Compile every model and order them topologically (ties broken by name, so the order is stable).
 
     ``select``: build only the named model and everything upstream of it (empty or None = all models).
-    ``+name`` selects the model and everything *downstream* of it instead.
+    ``+name`` selects the model and everything *downstream* of it instead. Several are separated by spaces.
     """
     models = list(models)
     if len(models) > MAX_MODELS:
@@ -330,18 +335,19 @@ def plan(models: Iterable[ModelDef], select: str | None = None) -> list[PlannedM
         cyclic = sorted(n for n in deps if n not in order)
         raise ModelError(f"models form a cycle: {', '.join(cyclic)}")
 
-    if select:
-        downstream = select.startswith("+")
-        root = validate_name(select[1:] if downstream else select)
-        if root not in by_name:
-            raise ModelError(f"no model named {root!r}")
-        edges = children if downstream else deps
-        keep, stack = {root}, [root]
-        while stack:
-            for nxt in edges[stack.pop()]:
-                if nxt not in keep:
-                    keep.add(nxt)
-                    stack.append(nxt)
+    if chosen := selected(select or ""):
+        keep: set[str] = set()
+        for name, downstream in chosen:
+            if name not in by_name:
+                raise ModelError(f"no model named {name!r}")
+            edges = children if downstream else deps
+            found, stack = {name}, [name]
+            while stack:
+                for nxt in edges[stack.pop()]:
+                    if nxt not in found:
+                        found.add(nxt)
+                        stack.append(nxt)
+            keep |= found
         order = [n for n in order if n in keep]
 
     out: list[PlannedModel] = []
@@ -600,9 +606,7 @@ def build(ctx: StepContext, loader: Loader | None = None) -> StepOutcome:
 def _validate(params: dict[str, Any]) -> None:
     if not str(params.get("project") or "").strip():
         raise ValueError("parameter 'project' is required")
-    sel = params.get("select")
-    if sel:
-        validate_name(sel[1:] if sel.startswith("+") else sel)
+    selected(params.get("select") or "")
 
 
 pipeline = Pipeline(
@@ -613,7 +617,13 @@ pipeline = Pipeline(
     domain="platform",
     params=[
         Param("project", "string", "", "Workspace project whose models are built (name or id)"),
-        Param("select", "string", "", "Build one model and its upstream models ('+name': it and its downstream)"),
+        Param(
+            "select",
+            "string",
+            "",
+            "Build one model and its upstream models ('+name': it and its "
+            "downstream). Several: separate them with spaces",
+        ),
         Param("dry_run", "boolean", False, "Run the SQL and the data tests without writing tables"),
         Param("full_refresh", "boolean", False, "Rebuild incremental models from scratch instead of adding to them"),
     ],

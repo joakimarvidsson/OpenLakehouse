@@ -136,4 +136,5 @@ def apply(payload: dict[str, Any], p: Principal, db: Session) -> dict[str, Any]:
     body = routes.ImportIn(files={**now["files"], **payload["files"]}, dry_run=False, expected_state=now["state"])
     done = routes.import_files(payload["project"], body, p, db)
     changed = [c for c in done["changes"] if c["action"] in ("create", "update")]
-    return {"project": done["project"], "changed": len(changed)}
+    models = [c["name"] for c in changed if c["kind"] == "model"]
+    return {"project": done["project"], "changed": len(changed), "models": models}

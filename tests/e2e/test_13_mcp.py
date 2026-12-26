@@ -381,6 +381,12 @@ def test_write_tools_only_request_and_the_user_approves(users):
         assert {k: after[k] for k in ("models/days.sql", "models/top.sql", "notebooks/look.py")} == {
             k: new[k] for k in ("models/days.sql", "models/top.sql", "notebooks/look.py")
         }
+        # ADR-0092: the agent learns which run builds the change, and it builds both models in order.
+        todo = m.call("get_request", request_id=done["id"])["structuredContent"]["next"]
+        assert todo["params"]["select"] == "+days +top", todo
+        run = eng.ok("POST", f"/projects/{project}/models/build", json={"select": todo["params"]["select"]})
+        assert eng.wait_run(run["id"])["status"] == "succeeded"
+        assert eng.ok("GET", f"/catalog/tables/mdl_{project}/top")["name"] == "top"
         (made,) = [d for d in eng.ok("GET", "/dashboards") if d["project"] == project]
         eng.ok("DELETE", f"/dashboards/{made['id']}")
         eng.ok("DELETE", f"/projects/{project}/models/top")

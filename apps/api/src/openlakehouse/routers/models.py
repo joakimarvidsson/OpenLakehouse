@@ -56,7 +56,7 @@ class ModelPatch(BaseModel):
 
 
 class BuildIn(BaseModel):
-    select: str = Field("", max_length=64)
+    select: str = Field("", max_length=8000)
     dry_run: bool = False
     full_refresh: bool = False
 

@@ -108,7 +108,13 @@ def test_a_set_of_changes_is_saved_together_after_approval(env, engine, notebook
         ("notebook", "daily", "update"),
     }
     done = approve(env, req)
-    assert done["status"] == "approved" and done["result"] == {"project": "markets", "changed": 3}, done
+    assert done["status"] == "approved" and done["result"] == {
+        "project": "markets",
+        "changed": 3,
+        "models": ["top_close"],
+    }, done
+    told = tool(env, tok, "get_request", request_id=req["id"])["result"]["structuredContent"]["next"]
+    assert (told["pipeline"], told["params"]) == ("sql_models", {"project": "markets", "select": "+top_close"})
     after = ok(read(env, tok))["files"]
     assert after["models/top_close.sql"] == TOP and "dashboards/prices/dashboard.json" in after
     assert notebooks == {"daily": "import marimo as mo\n"}

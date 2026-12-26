@@ -6,6 +6,7 @@ import { api } from "../api/endpoints";
 import type { ActionRequest } from "../api/types";
 import { hasRole, useUser } from "../lib/auth";
 import { fmtRelative } from "../lib/format";
+import { BuildNow } from "./BuildNow";
 import { ProjectChange, type ProjectChangePayload } from "./ProjectChange";
 import { ModelChange } from "./ModelChange";
 import { Card } from "./ui";
@@ -142,11 +143,13 @@ export function AppRequests() {
               </>
             ) : last.status === "approved" && (last.kind === "sql_model" || last.kind === "model_edit") ? (
               <>
-                {last.kind === "sql_model" ? "Created." : "Changed. The next build uses it."} <Link to="/transforms">Open Transforms</Link>
+                {last.kind === "sql_model" ? "Created." : "Changed."} <Link to="/transforms">Open Transforms</Link>{" "}
+                <BuildNow key={last.id} project={String(last.payload.project)} models={[String(last.payload.name)]} />
               </>
             ) : last.status === "approved" && last.kind === "project_files" ? (
               <>
-                Saved. What was replaced is in the history of each model, dashboard and notebook. <Link to="/transforms">Open Transforms</Link>
+                Saved. What was replaced is in the history of each model, dashboard and notebook. <Link to="/transforms">Open Transforms</Link>{" "}
+                <BuildNow key={last.id} project={String(last.payload.project)} models={(last.result?.models as string[] | undefined) ?? []} />
               </>
             ) : last.status === "approved" ? (
               "Done."

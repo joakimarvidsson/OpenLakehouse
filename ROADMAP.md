@@ -158,6 +158,7 @@ Done (ADR-0070): scheduled answers on the home page, and schedules the assistant
 Done (ADR-0071): failed runs explained without asking. Tests: `test_failures.py`, `RunDetail.test.tsx`, e2e `test_04`.
 Done (ADR-0072): failing pipelines in one list. Tests: `test_failing_pipelines.py`, `FailingPipelines.test.tsx`.
 Done (ADR-0073): fixes for failed SQL models. Tests: `test_agent_models.py`, `RunDetail.test.tsx`.
+Done (ADR-0092): build what a change touched. Tests: `test_transform.py`, `test_project_changes.py`, `Agent.test.tsx`, e2e `test_13`.
 Done (ADR-0091): the assistant drafts notebooks. Tests: `test_agent_notebooks.py`, `test_evals.py`, `Agent.test.tsx`.
 Done (ADR-0090): connected coding agents work on a project as files. Tests: `test_project_changes.py`, `AppRequests.test.tsx`, e2e `test_13`.
 Done (ADR-0089): DuckDB 2.0. Tests: `test_sql_guard.py`, the whole suite.

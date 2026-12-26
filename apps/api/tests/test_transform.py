@@ -45,8 +45,11 @@ def test_select_upstream_and_downstream():
     ]
     assert [p.model.name for p in tf.plan(models, "b")] == ["a", "b"]
     assert [p.model.name for p in tf.plan(models, "+b")] == ["b", "c"]
+    assert [p.model.name for p in tf.plan(models, "+d +c")] == ["c", "d"]
+    assert [p.model.name for p in tf.plan(models, "a +c")] == ["a", "c"]
+    assert len(tf.plan(models, " ")) == 4
     with pytest.raises(tf.ModelError, match="no model named"):
-        tf.plan(models, "zzz")
+        tf.plan(models, "a zzz")
 
 
 @pytest.mark.parametrize(

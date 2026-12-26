@@ -221,6 +221,10 @@ describe("Assistant (workspace agent)", () => {
           posts.push({ url, body: JSON.parse(String(init.body)) });
           return json({ name: "customer_revenue" }, 201);
         }
+        if (url === "/api/projects/sales/models/build") {
+          posts.push({ url, body: JSON.parse(String(init?.body)) });
+          return json({ id: "run1" }, 202);
+        }
         return json([]);
       }),
     );
@@ -235,6 +239,9 @@ describe("Assistant (workspace agent)", () => {
     expect(posts).toEqual([
       { url: "/api/projects/sales/models", body: { name: "customer_revenue", sql: "SELECT 1", description: "Revenue" } },
     ]);
+    await user.click(screen.getByTestId("build-now"));
+    expect(await screen.findByTestId("build-now-run")).toHaveAttribute("href", "/pipelines/runs/run1");
+    expect(posts[1]).toEqual({ url: "/api/projects/sales/models/build", body: { select: "+customer_revenue" } });
   });
 
   it("shows a proposed model change as a diff and applies it only on the SQL it was drafted from", async () => {

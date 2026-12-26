@@ -125,7 +125,7 @@ describe("Requests from connected apps", () => {
       vi.fn(async (_url: string, init?: RequestInit) => {
         if (init?.method !== "POST") return json(pending);
         pending = [];
-        return json({ ...PROJECT, status: "approved", result: { project: "geo", changed: 2 } });
+        return json({ ...PROJECT, status: "approved", result: { project: "geo", changed: 2, models: ["by_nation"] } });
       }),
     );
     renderIt();
@@ -139,6 +139,7 @@ describe("Requests from connected apps", () => {
     expect(screen.getByText("import marimo")).toBeInTheDocument();
     await userEvent.click(screen.getByTestId("app-request-approve-r8"));
     expect(await screen.findByTestId("app-request-result")).toHaveTextContent("Saved. What was replaced is in the history");
+    expect(screen.getByTestId("build-now")).toHaveAttribute("title", "Builds by_nation and the models that depend on it");
   });
 
   it("shows a change to a SQL model as a diff with what it breaks", async () => {
