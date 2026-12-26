@@ -1,0 +1,29 @@
+# 0134. How the tables fit together
+
+- Status: Accepted
+- Date: 2026-12-26
+- Builds on: ADR-0013 (pipeline plugins), ADR-0045 (workspace agent), ADR-0103 (lookups of metrics), ADR-0125 (countries as a location dimension)
+
+## Context
+Twelve pipelines build star schemas from real data, and some of them share their dimensions: farm goods, European economies and the figures of the World Bank are about the
+same countries, and a harvest has a price. Only the comments of single columns said so. Whoever wanted to compare two sources had to read them all, and a model had to guess
+from names that look alike, such as `country_code`, which is a code of two letters in one table and of three in another.
+
+## Decision
+- **A pipeline names its joins** in a new optional field of the plugin contract: `Join(table, to, column, to_column)`. The other table may belong to another pipeline.
+- **The lookups of metrics are joins too.** That is how the platform knows the joins of tables that people made themselves.
+- **People see them** on the page of a table, under **Joins with**, in both directions. **Query both** opens a query with the join in the SQL editor.
+- **Assistants get them with the columns.** `describe_table` returns `joins`, also to connected apps. The SQL assistant gets the dimensions of the tables that it was given, and
+  the conditions to join them on.
+- **Only tables that exist and that the user may see are named.**
+- **The end-to-end tests join every pair** on real rows: the key has to be there once in the dimension, and inside one source every row has to find its dimension.
+
+## Alternatives
+- Guess joins from names and values: it costs a scan of each pair, and finds many that mean nothing, such as two columns `year`.
+- Foreign keys in the catalog: Iceberg has none.
+- Tell the model in its instructions: longer instructions for every question, and out of date with the next pipeline.
+
+## Consequences
+- A join has one column on each side. Tables that share only a day or a month are not listed.
+- Tables made by SQL models have joins only if a metric names them.
+- **Rollback:** revert the change. Nothing is stored.

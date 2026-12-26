@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import re
 from datetime import datetime, timedelta
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 import duckdb
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -18,7 +18,7 @@ from pyiceberg.exceptions import (
 from sqlalchemy import delete, desc, func, select
 from sqlalchemy.orm import Session
 
-from .. import table_columns
+from .. import joins, table_columns
 from ..column_lineage import Lineage
 from ..config import PROD, get_settings
 from ..db import (
@@ -358,6 +358,33 @@ def _load(ns: str, table: str, p, env: str = PROD) -> Any:
 @router.get("/tables/{ns}/{table}")
 def get_table(ns: str, table: str, p: Viewer, env: Env) -> dict[str, Any]:
     return {**table_detail(_load(ns, table, p, env)), "environment": env}
+
+
+class TableJoin(BaseModel):
+    column: str = Field(description="Column of this table")
+    table: str = Field(description="The other table, as schema.table")
+    table_column: str = Field(description="Its column that has the same value")
+    matches: Literal["one", "many"] = Field(description="How many rows of the other table one row of this one can find")
+
+
+def joins_of(p, env: str, ident: str) -> list[dict[str, Any]]:
+    """The joins of a table with tables that exist and that the caller can see (ADR-0134)."""
+    found = joins.of(ident)
+    cat = principal_catalog(p, env, "read")
+    there: set[str] = set()
+    for ns in sorted({j["table"].split(".")[0] for j in found}):
+        try:
+            there |= {".".join(t) for t in visible_tables(cat, ns)}
+        except NoSuchNamespaceError:  # a pipeline that nobody has run
+            continue
+    return [j for j in found if j["table"] in there]
+
+
+@router.get("/tables/{ns}/{table}/joins", response_model=list[TableJoin])
+def table_joins(ns: str, table: str, p: Viewer, env: Env) -> list[dict[str, Any]]:
+    """Which columns join this table to others, as the pipelines and metrics say (ADR-0134)."""
+    _load(ns, table, p, env)  # 404, or 403
+    return joins_of(p, env, _ident(ns, table))
 
 
 class DocsIn(BaseModel):

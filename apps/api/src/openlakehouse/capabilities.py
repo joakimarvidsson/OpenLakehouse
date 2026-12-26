@@ -63,6 +63,13 @@ CAPABILITIES: list[dict[str, Any]] = [
     _c("explorer", "Catalog browser, schema, preview, profile, snapshots", "implemented", "M1"),
     _c(
         "explorer",
+        "How tables join",
+        "implemented",
+        "M3",
+        "Named by pipelines and by the lookups of metrics, shown on each table and given to assistants (ADR-0134)",
+    ),
+    _c(
+        "explorer",
         "Table lineage (pipeline-recorded) and OpenLineage events",
         "partial",
         "M2",

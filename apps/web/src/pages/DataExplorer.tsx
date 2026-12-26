@@ -12,6 +12,7 @@ import { FlowGraph } from "../components/FlowGraph";
 import { Icon } from "../components/Icon";
 import { ResultTable } from "../components/ResultTable";
 import { RowSearch } from "../components/RowSearch";
+import { TableJoins } from "../components/TableJoins";
 import { TableMetrics } from "../components/TableMetrics";
 import { TableUses } from "../components/TableUses";
 import {
@@ -951,6 +952,7 @@ function TableView({ ns, table }: { ns: string; table: string }) {
         {tab === "overview" && (
           <div className="stack">
             <OverviewTab t={t} />
+            <TableJoins ns={t.namespace} table={t.name} env={env} />
             {env === PROD && <TableMetrics ns={t.namespace} table={t.name} />}
           </div>
         )}

@@ -23,7 +23,7 @@ import duckdb
 import pyarrow as pa
 from openlakehouse.config import get_settings
 from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_table
-from openlakehouse.pipelines.base import DataQualityError, Pipeline, Refresh, Step, StepContext, StepOutcome
+from openlakehouse.pipelines.base import DataQualityError, Join, Pipeline, Refresh, Step, StepContext, StepOutcome
 from openlakehouse.quality import validate
 from pyiceberg.schema import Schema
 from pyiceberg.types import BooleanType, DoubleType, LongType, NestedField, StringType, TimestamptzType
@@ -305,6 +305,11 @@ pipeline = Pipeline(
     domain="countries",
     example="Which ten countries have the highest life expectancy?",
     refresh=Refresh("20 7 * * 1"),
+    joins=(
+        Join(FACT, DIM_COUNTRY, "country_code"),
+        Join(FACT, DIM_INDICATOR, "indicator_code"),
+        Join(PROFILE, DIM_COUNTRY, "country_code"),
+    ),
     topics=(
         "gdp",
         "gross domestic product",

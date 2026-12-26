@@ -20,7 +20,7 @@ import duckdb
 import pyarrow as pa
 from openlakehouse.config import get_settings
 from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_table
-from openlakehouse.pipelines.base import DataQualityError, Pipeline, Refresh, Step, StepContext, StepOutcome
+from openlakehouse.pipelines.base import DataQualityError, Join, Pipeline, Refresh, Step, StepContext, StepOutcome
 from openlakehouse.quality import validate
 from pyiceberg.schema import Schema
 from pyiceberg.types import (
@@ -317,6 +317,12 @@ pipeline = Pipeline(
     domain="europe",
     example="Which EU countries have the highest inflation now?",
     refresh=Refresh("40 11 * * 1-5"),
+    joins=(
+        Join(FACT, DIM_COUNTRY, "country_code"),
+        Join(FACT, DIM_INDICATOR, "indicator"),
+        Join(WIDE, DIM_COUNTRY, "country_code"),
+        Join(DIM_COUNTRY, "gld_countries.dim_country", "country_code"),
+    ),
     topics=(
         "eurostat",
         "european economy",

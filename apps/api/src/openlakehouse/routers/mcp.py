@@ -157,7 +157,13 @@ def _list_tables(p: Principal, a: dict[str, Any]) -> Any:
 
 
 def _describe_table(p: Principal, a: dict[str, Any]) -> Any:
-    return catalog_routes.get_table(a["namespace"], a["table"], reader(p), PROD)
+    table = catalog_routes.get_table(a["namespace"], a["table"], reader(p), PROD)
+    try:
+        found = catalog_routes.joins_of(reader(p), PROD, f"{a['namespace']}.{a['table']}")
+    except Exception:  # a hint is not worth a failed answer
+        log.warning("could not look for joins", exc_info=True)
+        found = []
+    return ({"joins": found} if found else {}) | table  # first, because a long answer is cut
 
 
 def not_loaded(query: str) -> dict[str, Any]:
@@ -916,8 +922,8 @@ TOOLS: dict[str, Tool] = {
         Tool(
             "describe_table",
             "Describe a table",
-            "Schema (columns, types, docs), partitioning, properties, current snapshot and snapshot history of a "
-            "table.",
+            "Schema (columns, types, docs), how to join it to other tables, partitioning, properties, current "
+            "snapshot and snapshot history of a table.",
             "viewer",
             _obj({"namespace": _IDENT, "table": _IDENT}, ["namespace", "table"]),
             _describe_table,
