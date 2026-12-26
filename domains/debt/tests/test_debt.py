@@ -299,6 +299,17 @@ def test_an_auction_is_compared_with_those_before_of_its_kind_and_term(run):
     assert rows[7][3] == pytest.approx(sum(r[2] for r in rows[1:7]) / 6, abs=0.006)
 
 
+def test_a_test_of_the_emergency_system_is_marked_and_compared_with_nothing(run):
+    rows = run().rows(
+        "SELECT auction_date, term, sold_usd, dealers_share_pct, bid_to_cover_before "
+        "FROM lakehouse.gld_debt.fct_auction WHERE is_test ORDER BY 1"
+    )
+    assert [(str(d), t, round(s / 1e6), p, b) for d, t, s, p, b in rows] == [
+        ("2024-12-05", "4-Day", 25, 100.0, None),
+        ("2025-12-04", "2-Day", 25, 100.0, None),
+    ]
+
+
 def test_both_services_have_the_same_auctions(run):
     """The Treasury runs both, and an auction that both have must not count twice."""
     ctx = run()

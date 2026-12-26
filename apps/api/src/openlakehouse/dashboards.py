@@ -926,19 +926,20 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "position": {"x": 0, "y": 17, "w": 12, "h": 5},
             },
             {
-                "title": "Yield at auctions (% a year)",
-                "sql": "SELECT auction_date, term, yield_pct AS percent FROM lakehouse.gld_debt.fct_auction "
+                "title": "Yield at auctions, average of a quarter (% a year)",
+                "sql": "SELECT last_day(date_trunc('quarter', auction_date) + INTERVAL 2 MONTH) AS quarter_end, term, "
+                "round(avg(yield_pct), 3) AS percent FROM lakehouse.gld_debt.fct_auction "
                 "WHERE security_key IN ('notes', 'bonds') AND term IN ('2-Year', '10-Year', '30-Year') "
-                "AND year(auction_date) >= $from_year ORDER BY 1, 2",
-                "chart": {"type": "line", "x": "auction_date", "y": ["percent"], "series": "term"},
+                "AND NOT is_test AND year(auction_date) >= $from_year GROUP BY 1, 2 ORDER BY 1, 2",
+                "chart": {"type": "line", "x": "quarter_end", "y": ["percent"], "series": "term"},
                 "position": {"x": 0, "y": 22, "w": 6, "h": 5},
             },
             {
                 "title": "Who buys 10-year notes at auctions (%)",
                 "sql": "SELECT auction_date, indirect_share_pct AS funds_and_foreign, direct_share_pct AS direct, "
                 "dealers_share_pct AS dealers FROM lakehouse.gld_debt.fct_auction WHERE security_key = 'notes' "
-                "AND term = '10-Year' AND indirect_share_pct IS NOT NULL AND year(auction_date) >= $from_year "
-                "ORDER BY 1",
+                "AND term = '10-Year' AND NOT is_test AND indirect_share_pct IS NOT NULL "
+                "AND year(auction_date) >= $from_year ORDER BY 1",
                 "chart": {"type": "line", "x": "auction_date", "y": ["funds_and_foreign", "direct", "dealers"]},
                 "position": {"x": 6, "y": 22, "w": 6, "h": 5},
             },
