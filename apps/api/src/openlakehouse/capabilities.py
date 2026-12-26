@@ -96,7 +96,7 @@ CAPABILITIES: list[dict[str, Any]] = [
         "Alerts on metrics",
         "implemented",
         "M9",
-        "A limit on a value or its change, checked on a schedule and shown in the workspace, never sent (ADR-0097)",
+        "A limit on a value or its change, checked on a schedule and shown with what moved it (ADR-0097, 0105)",
     ),
     _c(
         "assistant",

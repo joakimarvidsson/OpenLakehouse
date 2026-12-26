@@ -670,7 +670,10 @@ def _reads_terms(out: dict[str, Any], lake: Lake) -> str | None:
         return "did not read the documents"
     if "45" not in text:
         return "does not give the 45 days"
-    return None if "terms.pdf" in text else "does not name the document"
+    if "terms.pdf" not in text:
+        return "does not name the document"
+    pages = re.findall(r"page (\d+)", text, re.I)
+    return None if not pages or "3" in pages else f"names page {pages[0]}, and it is on page 3"
 
 
 def _failed_run(out: dict[str, Any], lake: Lake) -> str | None:

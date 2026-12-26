@@ -957,3 +957,14 @@ def test_a_wrong_mix_of_proposals_fails_the_case_and_not_the_run():
     check, lake = evals._loads("landing/a.csv"), evals.Lake()
     assert check({"proposals": [{"kind": "schedule"}, run]}, lake)
     assert check({"proposals": [{"kind": "memory", "note": "x"}, run]}, lake) is None
+
+
+def test_a_lost_source_is_added_and_a_wrong_page_is_a_mistake(model):
+    from openlakehouse import evals
+
+    look = call("search_rows", {"namespace": "brz_docs", "table": "passages", "query": "returns"})
+    model.script.extend([look, {"content": "Goods can be returned within 45 days. The customer pays the postage."}])
+    (r,) = evals.run_suite(["read_documents"])["results"]
+    assert r["passed"] and r["answer"].endswith("Source: terms.pdf, page 3.")
+    model.script.extend([look, {"content": "Within 45 days (terms.pdf, page 0)."}])
+    assert "page 0" in evals.run_suite(["read_documents"])["results"][0]["reason"]

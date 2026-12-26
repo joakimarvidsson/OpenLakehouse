@@ -159,6 +159,7 @@ Done (ADR-0071): failed runs explained without asking. Tests: `test_failures.py`
 Done (ADR-0072): failing pipelines in one list. Tests: `test_failing_pipelines.py`, `FailingPipelines.test.tsx`.
 Done (ADR-0073): fixes for failed SQL models. Tests: `test_agent_models.py`, `RunDetail.test.tsx`.
 Done (ADR-0096): the assistant suggests metrics for a table. Tests: `test_metric_defs.py`, `Metrics.test.tsx`, e2e `test_17`.
+Done (ADR-0105): alerts say which groups made the difference. Tests: `test_metric_alerts.py`, `MetricAlerts.test.tsx`, e2e `test_29`.
 Done (ADR-0104): which groups made a metric change. Tests: `test_metric_changes.py`, `MetricWhy.test.tsx`, e2e `test_29`.
 Done (ADR-0103): metrics split by columns of other tables. Tests: `test_metric_defs.py`, `Metrics.test.tsx`, e2e `test_29`.
 Done (ADR-0102): files loaded by asking the assistant. Tests: `test_load_files.py`, `Agent.test.tsx`, e2e `test_31`.

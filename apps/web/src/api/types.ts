@@ -420,6 +420,8 @@ export interface MetricAlert extends MetricAlertIn {
   value: number | null;
   /** What the limit was compared with: the value, or its change in percent. */
   compared: number | null;
+  /** The groups that made the difference since the period before, when it reached its limit (ADR-0105). */
+  why?: { by: string; change: number; change_pct: number | null; rows: MetricGroupChange[] } | null;
   error: string | null;
 }
 

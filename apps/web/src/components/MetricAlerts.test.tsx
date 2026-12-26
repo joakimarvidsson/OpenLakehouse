@@ -77,6 +77,16 @@ describe("HomeAlerts", () => {
     expect(decodeURIComponent(ask)).toContain("/assistant?q=The metric revenue reached a limit I set: revenue of the last month is below 30 EUR");
   });
 
+  it("says which groups made the difference", async () => {
+    const rows = [
+      { value: "SE", before: 100, after: 40, change: -60, change_pct: -60 },
+      { value: null, before: null, after: 5, change: 5, change_pct: null },
+    ];
+    stub([{ ...ALERT, period: "month", state: "alert", why: { by: "country", change: -55, change_pct: -55, rows } }]);
+    wrap(<HomeAlerts />);
+    expect(await screen.findByText("Since the month before, by country: SE -60 (-60%), none +5")).toBeInTheDocument();
+  });
+
   it("is not there without any", async () => {
     stub([{ ...ALERT, state: "ok" }]);
     const { container } = wrap(<HomeAlerts />);

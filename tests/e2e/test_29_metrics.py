@@ -71,6 +71,26 @@ def test_which_groups_made_a_metric_change(users, metric, suffix):  # ADR-0104
         eng.delete(f"/metric-definitions/{name}")
 
 
+def test_an_alert_says_which_groups_made_the_difference(users, metric, suffix):  # ADR-0105
+    eng, ana, name = users["engineer"], users["analyst"], f"recent_{suffix}"
+    table = f"{metric['table'].split('.')[0]}.recent"
+    rows = "(VALUES (2, 'SE', 100), (2, 'NO', 50), (1, 'SE', 40), (1, 'NO', 55)) t(ago, country, amount)"
+    days = f"SELECT CAST(now() AT TIME ZONE 'UTC' AS DATE) - ago AS day, country, amount FROM {rows}"
+    eng.ok("POST", "/sql/execute", json={"sql": f"CREATE TABLE lakehouse.{table} AS {days}"})
+    alert = {"metric": name, "measure": "change_pct", "period": "day", "op": "below", "threshold": -10}
+    made = None
+    try:
+        eng.ok("POST", "/metric-definitions", json={**metric, "name": name, "table": table, "filter": ""})
+        made = ana.ok("POST", "/metric-alerts", json=alert)
+        assert (made["state"], made["value"], made["why"]["by"]) == ("alert", 95, "country")
+        assert [(r["value"], r["change"]) for r in made["why"]["rows"]] == [("SE", -60), ("NO", 5)]
+    finally:
+        if made:
+            ana.ok("DELETE", f"/metric-alerts/{made['id']}")
+        eng.delete(f"/metric-definitions/{name}")
+        eng.post("/sql/execute", json={"sql": f"DROP TABLE IF EXISTS lakehouse.{table}"})
+
+
 def test_define_ask_change_and_go_back(users, metric):
     eng, ana, url = users["engineer"], users["analyst"], f"/metric-definitions/{metric['name']}"
     assert ana.post("/metric-definitions", json=metric).status_code == 403
