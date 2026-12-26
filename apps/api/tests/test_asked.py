@@ -112,3 +112,34 @@ def test_figures_of_a_whole_year_are_not_added_up(sql, column):
 )
 def test_figures_of_one_month_can_be_added_up(sql):
     assert missed("How much is it?", sql) == ""
+
+
+BUDGET = "lakehouse.gld_budget.fct_budget_month"
+BUDGET_COLUMNS = ["month_end", "line_key", "amount_usd", "last_12m_usd", "change_1y_usd"]
+
+
+def budget(sql: str, columns: list[str]) -> str:
+    return asked.missed("How much more was it?", sql, lambda ns, t: [{"name": c, "type": "double"} for c in columns])
+
+
+def test_twelve_months_are_not_set_against_one():
+    """bonsai-2:9b took amount_usd, one month, for the twelve months before: 130 billion dollars less, not 93."""
+    sql = f"SELECT (last_12m_usd - amount_usd) / last_12m_usd * 100 FROM {BUDGET}"
+    text = budget(sql, BUDGET_COLUMNS)
+    assert "last_12m_usd covers 12m and each row of amount_usd one period" in text
+    assert text.endswith("change_1y_usd is the change of last_12m_usd since a year before: use that")
+    assert budget(sql, BUDGET_COLUMNS[:-1]).endswith("Compare last_12m_usd with last_12m_usd of an earlier row")
+    assert "covers 12m" in budget(f"SELECT b.amount_usd - b.last_12m_usd FROM {BUDGET} b", BUDGET_COLUMNS)
+
+
+@pytest.mark.parametrize(
+    "what",
+    [
+        "a.last_12m_usd - b.last_12m_usd",
+        "a.last_12m_usd - a.change_1y_usd",  # the year before
+        "a.amount_usd / a.last_12m_usd",  # the share of this month
+        "max(a.last_12m_usd) - sum(b.amount_usd)",  # the months are added up
+    ],
+)
+def test_what_covers_the_same_time_can_be_compared(what):
+    assert budget(f"SELECT {what} FROM {BUDGET} a JOIN {BUDGET} b USING (line_key)", BUDGET_COLUMNS) == ""

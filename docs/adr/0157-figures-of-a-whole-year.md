@@ -14,6 +14,8 @@ A fifth check in the assistant, for every model, whatever the question says. A q
 it wants. Such a column has a name like `change_1y_usd`, `last_12m_usd` or `so_far_usd`, or a description with "never add". The note has the condition for the newest period.
 
 There is no note when the query names one period, shows the periods or groups by them. "From December on" is not one period. In doubt there is no note, as in ADR-0151.
+- The same check finds a minus between a figure for twelve months and one for a single period, such as `last_12m_usd - amount_usd`: the small model took the month for the year before. The note names
+  the column that has the change since a year before.
 
 ## Alternatives
 - Refuse such a query: the sum over countries in one month is right, and a rule can miss how a query says that.
