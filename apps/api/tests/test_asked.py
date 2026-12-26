@@ -13,6 +13,8 @@ TABLES = {
         {"name": "held_usd", "type": "double", "doc": "What it holds"},
         {"name": "bought_usd", "type": "double", "doc": "Bought minus sold, below zero when it sold more"},
         {"name": "held_change_1y_usd", "type": "double", "doc": "Change in a year"},
+        {"name": "deposits_usd", "type": "double", "doc": "At the end of the month. Never add months"},
+        {"name": "fiscal_year", "type": "int", "doc": "Ends in September"},
     ],
     "dim_country": [
         {"name": "country_code", "type": "string", "doc": ""},
@@ -74,3 +76,39 @@ def test_the_order_can_be_a_number_or_the_figure_itself():
     for by in ("2", "sum(bought_usd)", "b"):
         sql = f"SELECT country_code, sum(bought_usd) AS b FROM {FACT} GROUP BY 1 ORDER BY {by} DESC"
         assert "put the lowest first" in missed("Who sold the most?", sql)
+
+
+NEWEST = f"(SELECT max(month_end) FROM {FACT})"
+
+
+@pytest.mark.parametrize(
+    "sql, column",
+    [
+        # The answer of bonsai-2:9b about customs duties: 1.3 trillion dollars more, instead of 90 billion less.
+        (f"SELECT sum(held_change_1y_usd) FROM {FACT} WHERE month_end >= '2025-12-01'", "held_change_1y_usd"),
+        (f"SELECT country_code, sum(deposits_usd) FROM {FACT} GROUP BY 1", "deposits_usd"),
+        (f"SELECT sum(deposits_usd) FROM {FACT} WHERE fiscal_year = 2026", "deposits_usd"),
+        (f"SELECT max(month_end), sum(deposits_usd) FROM {FACT}", "deposits_usd"),
+        (f"SELECT sum(deposits_usd) FROM {FACT} WHERE month_end > {NEWEST} - INTERVAL 1 YEAR", "deposits_usd"),
+    ],
+)
+def test_figures_of_a_whole_year_are_not_added_up(sql, column):
+    text = missed("How much is it, and is that more than a year before?", sql)
+    assert (
+        text.startswith(f"{column} must not be added up") and f"month_end = (SELECT max(month_end) FROM {FACT})" in text
+    )
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        f"SELECT sum(deposits_usd) FROM {FACT} WHERE month_end = {NEWEST}",
+        f"SELECT sum(deposits_usd) FROM {FACT} WHERE month_end >= {NEWEST}",
+        f"SELECT sum(deposits_usd) FROM {FACT} WHERE month_end IN (DATE '2026-11-30')",
+        f"SELECT month_end, sum(held_change_1y_usd) FROM {FACT} GROUP BY 1",
+        f"SELECT sum(bought_usd) FROM {FACT}",
+        f"SELECT max(deposits_usd) FROM {FACT}",
+    ],
+)
+def test_figures_of_one_month_can_be_added_up(sql):
+    assert missed("How much is it?", sql) == ""

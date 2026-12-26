@@ -1,6 +1,7 @@
 """Whether a query answers what was asked (ADR-0151): the last year and not all of them, and those who sold the most and
 not those who bought the most. Small models get both wrong, and the result looks right. Only what the question says in
-so many words is checked, and the answer is a note for the model: the query may be right after all."""
+so many words is checked, and the answer is a note for the model: the query may be right after all. Figures that cover a
+whole year in each row, and are added up over the months, are found without the question (ADR-0157)."""
 
 from __future__ import annotations
 
@@ -24,6 +25,10 @@ LESS = re.compile(
     r"\b(sold|sells?|selling|sellers?|lost|loses?|losing|fell|falls?|fallen|dropped|shrank|declined)\b", re.I
 )
 MOST = re.compile(r"\b(most|biggest|largest|strongest|top)\b", re.I)
+# Each row has the figure of a whole year, or of the year so far.
+_ROLLING = re.compile(r"(^|_)(change_\d+y|last_\d+[wmy]|so_far|to_date|ytd)(_|$)", re.I)
+_NEVER_ADD = re.compile(r"\bnever add\b", re.I)
+_RANGE = (exp.GT, exp.GTE, exp.LT, exp.LTE, exp.Between)
 BELOW_ZERO = re.compile(r"\b(below zero|negative)\b", re.I)
 
 
@@ -75,9 +80,42 @@ def _direction(question: str, tree: exp.Expression, tables: dict[str, list[Colum
     return ""
 
 
+def _one_period(c: exp.Column) -> bool:
+    """Whether the query names, shows or groups by this period, and does not only say from when on."""
+    if c.find_ancestor(exp.Order, exp.Max, exp.Min):
+        return False
+    limit = c.find_ancestor(*_RANGE)
+    # From the newest one on is one period, too.
+    return limit is None or bool(limit.find(exp.Subquery) and not limit.find(exp.Interval))
+
+
+def _added_up(tree: exp.Expression, tables: dict[str, list[Column]]) -> str:
+    for total in tree.find_all(exp.Sum):
+        added = {c.name.lower() for c in total.find_all(exp.Column)}
+        for name, columns in tables.items():
+            rolling = [
+                c["name"]
+                for c in columns
+                if c["name"].lower() in added
+                and (_ROLLING.search(c["name"]) or _NEVER_ADD.search(str(c.get("doc") or "")))
+            ]
+            periods = [c["name"] for c in columns if _is_date(c) and _WITH_PERIOD.search(c["name"])]
+            if not (rolling and periods):
+                continue
+            used = [c for c in tree.find_all(exp.Column) if c.name.lower() in {p.lower() for p in periods}]
+            if any(_one_period(c) for c in used):
+                continue
+            return (
+                f"{rolling[0]} must not be added up over time, and this query adds the rows of every {periods[0]}. "
+                f"Take the newest one: {periods[0]} = (SELECT max({periods[0]}) FROM {name})"
+            )
+    return ""
+
+
 def missed(question: str, sql: str, describe: Describe) -> str:
     """What the query does otherwise than the question says. Empty: nothing that we can tell."""
-    if not PERIOD.search(question) and not (LESS.search(question) and MOST.search(question)):
+    words = PERIOD.search(question) or (LESS.search(question) and MOST.search(question))
+    if not words and "sum" not in sql.lower():
         return ""
     try:
         tree = sqlglot.parse_one(sql, read="duckdb")
@@ -85,4 +123,6 @@ def missed(question: str, sql: str, describe: Describe) -> str:
         return ""
     used = {f"lakehouse.{t.db}.{t.name}": (t.db, t.name) for t in tree.find_all(exp.Table) if t.db}
     tables = {name: describe(*t) for name, t in list(used.items())[:4]}
+    if added := _added_up(tree, tables):  # its condition is the period, too
+        return added
     return "; ".join(x for x in (_period(question, tree, tables), _direction(question, tree, tables)) if x)
