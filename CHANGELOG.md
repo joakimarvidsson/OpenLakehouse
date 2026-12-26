@@ -16,6 +16,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   such as population, economic output, inflation and life expectancy. Gold has the location dimension `gld_countries.dim_country` (ISO codes, region, income group, capital,
   coordinates), `gld_countries.dim_indicator`, `gld_countries.fct_country_indicator` and `gld_countries.fct_country_year`. A dashboard **Countries of the world** shows it.
   It needs access to `api.worldbank.org`.
+- **The US national debt** (ADR-0127). The new pipeline **US national debt: Bronze → Silver → Gold** loads what the US government owes from the US Treasury. Gold has
+  `gld_debt.fct_debt_day` for each working day since 1993, `gld_debt.fct_security_month` by kind of security since 2001 with its interest, and `gld_debt.dim_security`.
+  A dashboard **US national debt** shows it. It needs access to `api.fiscaldata.treasury.gov`.
 - **Interest rates of the euro area** (ADR-0126). The pipeline **Interest rates: Bronze → Silver → Gold** also loads what euro area governments pay since 2004 from the
   European Central Bank. `gld_yields.fct_curve_day` has the rates next to those of the US and the distance between them, and the dashboard **Interest rates** shows both.
   It needs access to `data-api.ecb.europa.eu`. The parameter `euro_area: false` leaves it out.

@@ -32,6 +32,7 @@ def installed(monkeypatch):
         ("How much did it rain in Seattle? Compare the temperatures.", "weather_medallion"),
         ("Are treasury yields rising?", "yields_medallion"),
         ("How much more do euro area bonds pay than last year?", "yields_medallion"),
+        ("How high is the US national debt?", "debt_medallion"),
         ("Which country has the highest GDP per person?", "countries_medallion"),
         ("Compare the life expectancy in Japan and Sweden", "countries_medallion"),
         ("What do bond yields say about the economy?", "yields_medallion"),

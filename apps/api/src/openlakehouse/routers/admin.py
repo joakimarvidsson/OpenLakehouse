@@ -52,6 +52,11 @@ TEMPLATES = [
         "description": "What US government bonds pay, the yield curve and expected inflation (yields_medallion).",
     },
     {
+        "name": "national-debt",
+        "title": "US national debt",
+        "description": "What the US government owes by day and by kind of security, and its interest (debt_medallion).",
+    },
+    {
         "name": "farm-goods",
         "title": "Farm goods",
         "description": "Harvests, trade and stocks by country from the US Department of Agriculture "

@@ -526,6 +526,10 @@ _CURVE = (
     "FROM lakehouse.gld_yields.fct_curve_day WHERE rate_date > "
     "(SELECT max(rate_date) FROM lakehouse.gld_yields.fct_curve_day) - $days"
 )
+_DEBT = (
+    "FROM lakehouse.gld_debt.fct_security_month f JOIN lakehouse.gld_debt.dim_security d USING (security_key) "
+    "WHERE year(f.month_end) >= $from_year"
+)
 _FARM = (
     "FROM lakehouse.gld_agriculture.fct_product_country_year f "
     "JOIN lakehouse.gld_agriculture.dim_product p USING (product_code) "
@@ -790,6 +794,67 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "FROM lakehouse.gld_yields.fct_curve_day GROUP BY 1 HAVING count_if(is_inverted) > 0 ORDER BY 1",
                 "chart": {"type": "bar", "x": "year", "y": ["days"]},
                 "position": {"x": 0, "y": 17, "w": 12, "h": 4},
+            },
+        ],
+    },
+    "national-debt": {
+        "title": "US national debt",
+        "description": "What the US government owes and pays for it, from the US Treasury (needs the debt_medallion "
+        "pipeline).",
+        "parameters": [
+            {"name": "from_year", "type": "integer", "label": "From year", "default": 2001},
+        ],
+        "widgets": [
+            {
+                "title": "Debt (trillion dollars)",
+                "sql": "SELECT round(arg_max(total_usd, record_date) / 1e12, 2) AS trillion_dollars "
+                "FROM lakehouse.gld_debt.fct_debt_day",
+                "chart": {"type": "kpi", "y": ["trillion_dollars"]},
+                "position": {"x": 0, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Grown in a year (%)",
+                "sql": "SELECT arg_max(change_1y_pct, record_date) AS percent FROM lakehouse.gld_debt.fct_debt_day",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 4, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Interest a year (billion dollars)",
+                "sql": "SELECT round(sum(interest_a_year_usd) / 1e9) AS billion_dollars "
+                "FROM lakehouse.gld_debt.fct_security_month WHERE month_end = "
+                "(SELECT max(month_end) FROM lakehouse.gld_debt.fct_security_month)",
+                "chart": {"type": "kpi", "y": ["billion_dollars"]},
+                "position": {"x": 8, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Debt by kind (trillion dollars)",
+                "sql": f"SELECT f.month_end, d.kind, round(sum(f.total_usd) / 1e12, 3) AS trillion_dollars {_DEBT} "
+                "GROUP BY 1, 2 ORDER BY 1, 2",
+                "chart": {"type": "line", "x": "month_end", "y": ["trillion_dollars"], "series": "kind"},
+                "position": {"x": 0, "y": 2, "w": 12, "h": 5},
+            },
+            {
+                "title": "Average interest on the debt (% a year)",
+                "sql": "SELECT f.month_end, round(100 * sum(f.interest_a_year_usd) / sum(f.total_usd), 2) AS percent "
+                f"{_DEBT} AND f.avg_rate_pct IS NOT NULL GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "line", "x": "month_end", "y": ["percent"]},
+                "position": {"x": 0, "y": 7, "w": 6, "h": 5},
+            },
+            {
+                "title": "Interest in a year at the rates of each month (billion dollars)",
+                "sql": f"SELECT f.month_end, round(sum(f.interest_a_year_usd) / 1e9) AS billion_dollars {_DEBT} "
+                "GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "line", "x": "month_end", "y": ["billion_dollars"]},
+                "position": {"x": 6, "y": 7, "w": 6, "h": 5},
+            },
+            {
+                "title": "Securities now",
+                "sql": "SELECT d.security, d.kind, round(f.total_usd / 1e9) AS billion_dollars, f.share_pct, "
+                "f.avg_rate_pct, f.change_1y_pct "
+                f"{_DEBT} AND f.month_end = (SELECT max(month_end) FROM lakehouse.gld_debt.fct_security_month) "
+                "ORDER BY f.total_usd DESC",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 12, "w": 12, "h": 5},
             },
         ],
     },

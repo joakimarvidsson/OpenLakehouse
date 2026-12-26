@@ -291,6 +291,12 @@ edition comes out every few weeks, so a weekly schedule is enough: an edition th
 `OLH_WORLD_BANK_URL` to a mirror of the interface. Impossible values that were set aside are in `slv_countries.rejects`. To join other data, use the ISO code
 `country_code`, or `iso2` for codes of two letters, and leave out rows with `is_group` in sums.
 
+## US national debt (ADR-0127)
+**Pipelines, US national debt: Bronze → Silver → Gold** loads what the US government owes from `api.fiscaldata.treasury.gov`, without a key, in a few seconds. The first run
+loads everything since 1993, later runs the last two years. The debt of a day comes on the next working day, and the kinds of securities in the first days of a month, so a
+daily schedule fits. In a closed network, set `OLH_DEBT_URL` to a mirror of the interface. Rows that were set aside are in `slv_debt.rejects`. A run that stops with "do not
+fit together" means that the Treasury's two tables contradict each other: run it again a day later.
+
 ## Interest rates (ADR-0123, ADR-0126)
 **Pipelines, Interest rates: Bronze → Silver → Gold** loads the US Treasury's daily rates from `home.treasury.gov`, without a key, in a few seconds. The first run loads
 everything since 1990, later runs the last two years. New rates come in the evening of a working day in the US, so a daily schedule at 23:00 UTC fits. In a closed
