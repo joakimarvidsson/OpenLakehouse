@@ -370,6 +370,14 @@ def _request_column_changes(p: Principal, a: dict[str, Any]) -> Any:
         return _request_view(row)
 
 
+def _request_metric(p: Principal, a: dict[str, Any]) -> Any:
+    from .. import actions
+
+    with session_scope() as db:
+        payload = actions.check_metric(p, {k: v for k, v in a.items() if k != "reason"}, db)
+        return _request_view(actions.create(p, "metric", payload, str(a["reason"]), db))
+
+
 def _request_schedule(p: Principal, a: dict[str, Any]) -> Any:
     from .. import actions
 
@@ -576,6 +584,35 @@ WRITE_TOOLS: tuple[Tool, ...] = (
             ["namespace", "table", "changes", "reason"],
         ),
         _request_column_changes,
+        write=True,
+    ),
+    Tool(
+        "request_metric",
+        "Request a metric",
+        "Ask the user to define a metric, or to change the one with this name: an aggregate over one table that people "
+        "and agents then ask for with query_metric. Call list_metrics first. For a change, give only what changes. The "
+        "definition is checked against the table; nothing is saved until the user approves.",
+        "engineer",
+        _obj(
+            {
+                "name": {"type": "string", "minLength": 1, "maxLength": 63, "description": "e.g. net_revenue"},
+                "description": {"type": "string", "maxLength": 1000, "description": "Meaning, and its other names"},
+                "table": {"type": "string", "maxLength": 130, "description": "namespace.table"},
+                "expression": {"type": "string", "maxLength": 2000, "description": "Aggregate, e.g. sum(amount)"},
+                "filter": {"type": "string", "maxLength": 2000, "description": "SQL condition for the rows that count"},
+                "time_column": {"type": "string", "maxLength": 255},
+                "dimensions": {
+                    "type": "array",
+                    "maxItems": 50,
+                    "items": {"type": "string"},
+                    "description": "Columns to split and filter by",
+                },
+                "unit": {"type": "string", "maxLength": 32},
+                "reason": _REASON,
+            },
+            ["name", "reason"],
+        ),
+        _request_metric,
         write=True,
     ),
     Tool(

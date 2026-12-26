@@ -24,7 +24,7 @@ router = APIRouter(prefix="/metric-definitions", tags=["metric definitions"])
 DB = Annotated[Session, Depends(get_db)]
 
 
-def _boards(db: Session) -> dict[str, dict[str, dict[str, str]]]:
+def boards(db: Session) -> dict[str, dict[str, dict[str, str]]]:
     """The dashboards that show each metric, by metric name and dashboard id."""
     out: dict[str, dict[str, dict[str, str]]] = {}
     shown = select(DashboardWidget.metric, Dashboard.id, Dashboard.name).join(Dashboard).order_by(Dashboard.name)
@@ -41,13 +41,13 @@ def _forget_results(db: Session, name: str) -> None:
 
 
 def _out(db: Session, row: MetricDef) -> dict[str, Any]:
-    return _shown(row, _boards(db))
+    return _shown(row, boards(db))
 
 
-def _shown(row: MetricDef, boards: dict[str, dict[str, dict[str, str]]]) -> dict[str, Any]:
+def _shown(row: MetricDef, on: dict[str, dict[str, dict[str, str]]]) -> dict[str, Any]:
     return {
         **md.content(row),
-        "dashboards": list(boards.get(row.name, {}).values()),
+        "dashboards": list(on.get(row.name, {}).values()),
         "created_by": row.created_by,
         "created_at": row.created_at,
         "updated_by": row.updated_by,
@@ -62,7 +62,7 @@ def _get(db: Session, name: str) -> MetricDef:
         raise HTTPException(404, str(e)) from None
 
 
-def _checked(body: md.MetricIn, p: Principal) -> md.MetricIn:
+def checked(body: md.MetricIn, p: Principal) -> md.MetricIn:
     """Check a definition against the table as it is now, and have the engine read it."""
     ns, _, table = body.table.strip().lower().partition(".")
     ident = catalog_routes._ident(ns, table)
@@ -104,13 +104,13 @@ def _keep(db: Session, row: MetricDef, action: str, by: str) -> None:
 
 @router.get("")
 def list_metrics(p: Viewer, db: DB) -> list[dict[str, Any]]:
-    boards = _boards(db)
-    return [_shown(r, boards) for r in db.scalars(select(MetricDef).order_by(MetricDef.name))]
+    shown = boards(db)
+    return [_shown(r, shown) for r in db.scalars(select(MetricDef).order_by(MetricDef.name))]
 
 
 @router.post("", status_code=201)
 def create_metric(body: md.MetricIn, p: Engineer, db: DB) -> dict[str, Any]:
-    m = _checked(body, p)
+    m = checked(body, p)
     row = MetricDef(created_by=p.username)
     _set(row, m)
     db.add(row)
@@ -132,7 +132,7 @@ def update_metric(name: str, body: md.MetricIn, p: Engineer, db: DB) -> dict[str
     row = _get(db, name)
     if body.name != row.name:
         raise HTTPException(422, "A metric keeps its name. Create a new one instead")
-    m = _checked(body, p)
+    m = checked(body, p)
     if m.model_dump() == md.content(row):
         return _out(db, row)
     _keep(db, row, "update", p.username)
@@ -170,7 +170,7 @@ def restore_metric(name: str, version_id: str, p: Engineer, db: DB) -> dict[str,
     v = versions.get(db, "metric", name, version_id)
     if v is None:
         raise HTTPException(404, "Version not found")
-    m = _checked(md.MetricIn(**v.content), p)
+    m = checked(md.MetricIn(**v.content), p)
     row = db.scalar(select(MetricDef).where(MetricDef.name == name))
     if row is None:
         row = MetricDef(created_by=p.username)

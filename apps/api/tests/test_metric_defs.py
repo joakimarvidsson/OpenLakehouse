@@ -7,6 +7,8 @@ import pyarrow as pa
 import pytest
 from openlakehouse import metric_defs as md
 from openlakehouse.lakehouse.query import QueryService
+from test_actions import connect, tool
+from test_actions import env as apps  # noqa: F401 - a connected app
 from test_agent import call as says
 from test_agent import env as agent  # noqa: F401 - the assistant with a scripted model
 
@@ -297,3 +299,45 @@ def test_a_metric_widget_in_the_project_files(lake):
     assert put({**files, path: split})[1]["changes"][0]["changes"] == ["widget 'Revenue' changed"]
     status, out = put({**files, path: split.replace('"name": "revenue"', '"name": "nope"')})
     assert status == 422 and "There is no metric" in out["detail"]
+
+
+# ------------------------------------------------------------------ asked for by connected apps
+
+
+def test_a_connected_app_asks_for_a_metric_and_then_for_a_change(apps, monkeypatch):  # noqa: F811
+    from openlakehouse.routers import mcp
+
+    con = duckdb.connect(":memory:")
+    con.execute("ATTACH ':memory:' AS lakehouse; CREATE SCHEMA lakehouse.gld_markets")
+    con.execute("CREATE TABLE lakehouse.gld_markets.daily_close AS SELECT 'AAA' AS symbol, 10.5 AS close_usd")
+    svc = QueryService()
+    monkeypatch.setattr(svc, "_engine", lambda access, environment="prod": _Engine(con))
+    monkeypatch.setattr(mcp, "query_service", lambda: svc)
+    client, auth = apps["client"], {"Authorization": f"Bearer {apps['sessions']['ana']}"}
+    tok = connect(apps)
+
+    def ask(**a):
+        return tool(apps, tok, "request_metric", name="avg_close", reason="asked often", **a)["result"]
+
+    def approve(out):
+        return client.post(f"/api/actions/{out['structuredContent']['id']}/approve", headers=auth).json()
+
+    where = {"table": "gld_markets.daily_close", "expression": "avg(close_usd)"}
+    for bad, why in (({}, "table"), ({**where, "expression": "close_usd"}, "aggregate")):
+        out = ask(**bad)
+        assert out["isError"] and why in out["content"][0]["text"], out
+    first, twin = ask(**where), ask(**where)
+    assert client.get("/api/metric-definitions", headers=auth).json() == []  # nothing before the person approves
+    assert approve(first)["result"] == {"metric": "avg_close"}
+    assert "already a metric" in approve(twin)["result"]["error"]
+
+    out = ask(**where)
+    assert out["isError"] and "already is defined like this" in out["content"][0]["text"]
+    change, late = ask(dimensions=["symbol"]), ask(unit="USD")
+    listed = client.get("/api/actions?status=pending", headers=auth).json()
+    payload = next(r["payload"] for r in listed if r["id"] == change["structuredContent"]["id"])
+    assert payload["before"]["dimensions"] == [] and payload["metric"]["expression"] == payload["before"]["expression"]
+    assert approve(change)["status"] == "approved"
+    assert "was changed since the request" in approve(late)["result"]["error"]
+    (m,) = client.get("/api/metric-definitions", headers=auth).json()
+    assert m["dimensions"] == ["symbol"] and m["unit"] == ""

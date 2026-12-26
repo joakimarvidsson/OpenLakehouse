@@ -3,11 +3,12 @@ import { useState, type ComponentProps } from "react";
 import { Link } from "react-router";
 import { errorMessage } from "../api/client";
 import { api } from "../api/endpoints";
-import type { ActionRequest, ColumnChange, ColumnEffect } from "../api/types";
+import type { ActionRequest, ColumnChange, ColumnEffect, MetricIn } from "../api/types";
 import { hasRole, useUser } from "../lib/auth";
 import { fmtRelative } from "../lib/format";
 import { BuildNow } from "./BuildNow";
 import { ColumnEffectList } from "./ColumnChanges";
+import { MetricChange } from "./MetricChange";
 import { ProjectChange, type ProjectChangePayload } from "./ProjectChange";
 import { ModelChange } from "./ModelChange";
 import { Card } from "./ui";
@@ -32,6 +33,7 @@ export function describeRequest(r: ActionRequest): string {
     const n = (r.payload as unknown as ProjectChangePayload).changes.length;
     return `Make ${n} change${n === 1 ? "" : "s"} to project ${String(r.payload.project)}`;
   }
+  if (r.kind === "metric") return `${r.payload.before ? "Change" : "Define"} metric ${(r.payload.metric as MetricIn).name}`;
   if (r.kind === "table_columns") return `Change the columns of ${String(r.payload.namespace)}.${String(r.payload.table)}`;
   if (r.kind === "dashboard") {
     const n = ((r.payload.widgets as unknown[] | undefined) ?? []).length;
@@ -85,6 +87,7 @@ function Details({ r }: { r: ActionRequest }) {
   if (r.kind === "project_files") return <ProjectChange p={r.payload as unknown as ProjectChangePayload} />;
   if (r.kind === "table_columns")
     return <ColumnEffectList changes={r.payload.changes as ColumnChange[]} effect={r.payload as unknown as ColumnEffect} />;
+  if (r.kind === "metric") return <MetricChange p={r.payload as unknown as ComponentProps<typeof MetricChange>["p"]} />;
   if (r.kind === "dashboard") {
     const widgets = (r.payload.widgets as { title: string; sql: string; chart: { type: string } }[] | undefined) ?? [];
     return (
@@ -159,6 +162,10 @@ export function AppRequests() {
               <>
                 Changed. <Link to={`/data/${String(last.payload.namespace)}/${String(last.payload.table)}?tab=schema`}>Open the table</Link>, where you
                 can also go back.
+              </>
+            ) : last.status === "approved" && last.kind === "metric" ? (
+              <>
+                Done. <Link to={`/metrics?metric=${encodeURIComponent(String(last.result?.metric))}`}>See its values</Link>
               </>
             ) : last.status === "approved" ? (
               "Done."

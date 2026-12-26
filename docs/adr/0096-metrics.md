@@ -16,6 +16,8 @@ open models also make most of their mistakes when they write SQL.
 - Definitions and questions are parsed with `sqlglot` and written again from the parsed form. Subqueries, window functions, functions that read
   files and columns that do not exist are refused. Values in filters are always literals.
 - A definition is saved only when the engine accepts it against the table as it is now.
+- Connected apps can file a request for a new metric or a change (`request_metric`). The person sees the difference and which dashboards show the
+  metric. A request is refused when somebody changed the metric in the meantime.
 - The assistant is told the names and descriptions, and gets the two tools, only once a metric exists. A workspace without metrics keeps its
   shorter prompt. Three evaluation cases check that it uses a metric that fits, and does not use one that does not.
 - A dashboard widget can show a metric in place of SQL. It keeps the name and what is asked of it, so it follows the definition: a change
