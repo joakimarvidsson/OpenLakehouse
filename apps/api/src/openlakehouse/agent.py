@@ -864,6 +864,23 @@ def _queries_in_answer(p: Principal, text: str, turn: Turn, said: list[str]) -> 
         turn.proposals.append({"kind": "query", **draft})
 
 
+def _with_catalog(sql: str) -> str:
+    """The query with ``lakehouse.`` before each table that is written as ``schema.table`` (ADR-0148). There is no other
+    catalog, and small models leave the word out and then repeat the query that failed. The rest stays as written."""
+    try:
+        tree = sqlglot.parse_one(sql, read="duckdb")
+    except sqlglot.errors.SqlglotError:
+        return sql
+    tables = list(tree.find_all(exp.Table))
+    known = {"lakehouse", "information_schema", "pg_catalog", "main", *(t.alias_or_name.lower() for t in tables)}
+    starts = {
+        t.args["db"].meta.get("start") for t in tables if t.db and not t.catalog and t.db.lower() not in known
+    } - {None}
+    for at in sorted(starts, reverse=True):
+        sql = f"{sql[:at]}lakehouse.{sql[at:]}"
+    return sql
+
+
 def _with_alias(sql: str, table: str) -> str | None:
     """The query with ``table.column`` written as ``alias.column``, when the table is there once and has an alias."""
     try:
@@ -1265,7 +1282,9 @@ def _not_the_model(p: Principal, question: str, turn: Turn) -> str:
 
 
 def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn, question: str = "") -> tuple[str, bool]:
-    sql = str(args.get("sql") or "")
+    if sql := str(args.get("sql") or ""):
+        sql = _with_catalog(sql)
+        args["sql"] = sql  # in place: the steps show what ran
     if name == "propose_query" and {"tool": name, "arguments": args, "ok": False} not in turn.steps:
         if other := _not_the_model(p, question, turn) or _asked_group(p, question, sql) or mcp.join_note(p, sql):
             return f"Error: {other}. If this is right as it is, propose exactly the same query again", False
