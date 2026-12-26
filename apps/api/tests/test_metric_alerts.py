@@ -182,6 +182,24 @@ def test_the_assistant_proposes_an_alert_that_can_be_set(alerts, lake, monkeypat
     assert not offered("analyst", "What is the revenue?")
 
 
+def test_numbers_do_not_stand_in_for_an_alert(alerts, lake):  # noqa: F811, ADR-0106
+    """Asked to be told when a metric falls, a small model looked up the last months and stopped there."""
+    from openlakehouse.agent import ALERT_NOW
+    from test_agent import call as says
+
+    look = says("query_metric", {"metric": "revenue", "grain": "month", "op": "below", "threshold": 0.8})
+    alert = {"metric": "revenue", "measure": "change_pct", "period": "month", "op": "below", "threshold": -20}
+    answer = {"content": "Revenue rose last month."}
+    lake["local"].script = [look, answer, says("propose_metric_alert", alert, "c2"), {"content": "I proposed it."}]
+    out = lake["turn"]("analyst", "Tell me when revenue falls by more than 20% in a month").json()
+    assert [x["kind"] for x in out["proposals"]] == ["metric_alert"] and out["answer"] == "I proposed it."
+    sent = [m["content"] for m in lake["local"].requests[-1]["messages"]]
+    assert ALERT_NOW in sent and any("call propose_metric_alert" in str(m) for m in sent[:4])
+    lake["local"].script = [answer, answer]  # about the past: asked once only
+    out = lake["turn"]("analyst", "Tell me when revenue was highest").json()
+    assert out["answer"] == answer["content"] and out["proposals"] == [] and not lake["local"].script
+
+
 @pytest.mark.parametrize(
     ("args", "why"),
     [
