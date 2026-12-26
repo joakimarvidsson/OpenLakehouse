@@ -31,5 +31,5 @@ def test_the_ready_made_dashboard_shows_them(users, counties, suffix):
     results = eng.ok("POST", f"/dashboards/{board['id']}/refresh", json={})["results"]
     assert {r["status"] for r in results.values()} == {"ok"}, results
     ids = {w["title"]: w["id"] for w in board["widgets"]}
-    assert results[ids["Newest year"]]["rows"] == [["2025"]]
+    assert results[ids["Newest count of people"]]["rows"] == [["Jul 2025"]]
     assert len(results[ids["Income per person by state (USD)"]]["rows"]) == 51
