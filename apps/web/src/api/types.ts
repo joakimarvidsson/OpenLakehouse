@@ -1146,7 +1146,9 @@ export type AgentProposal =
       cron: string;
       timezone: string;
       params: Record<string, unknown>;
-      next_run_at: string;
+      next_run_at: string | null;
+      /** Runs once per new file that matches, instead of at a time (ADR-0102). */
+      watch_path?: string;
     }
   /** Without a time zone the user did not name one: use the browser's. */
   | { kind: "question_schedule"; question: string; cron: string; timezone: string | null }

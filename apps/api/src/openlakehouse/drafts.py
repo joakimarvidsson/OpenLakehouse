@@ -337,25 +337,31 @@ def check_dashboard_widget(p: Principal, args: dict[str, Any]) -> dict[str, Any]
     return {**out, "widget_id": old["id"], **w, "position": None, "base": base}
 
 
-def check_schedule(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
-    """A new cron schedule (ADR-0065), checked the way ``POST /schedules`` will."""
+def free_schedule_name(name: str) -> str:
+    """The name, or the name with the first number that no schedule has yet."""
     from itertools import count
 
     from sqlalchemy import select
 
-    from . import actions
     from .db import Schedule, session_scope
+
+    with session_scope() as db:
+        taken = set(db.scalars(select(Schedule.name)))
+    return next(n for n in (name if i == 1 else f"{name} {i}" for i in count(1)) if n not in taken)
+
+
+def check_schedule(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
+    """A new cron schedule (ADR-0065), checked the way ``POST /schedules`` will."""
+    from . import actions
+    from .db import session_scope
 
     pipeline = str(args.get("pipeline") or "")
     if pipeline not in {x["name"] for x in _tool(p, "list_pipelines", {})["pipelines"]}:
         raise ValueError(f"unknown pipeline {pipeline!r}; call list_pipelines")
     params = args.get("params") if isinstance(args.get("params"), dict) else {}
     name, cron = _line(args.get("name"), 128), _line(args.get("cron"), 128)
+    name = name or free_schedule_name(pipeline)  # models often leave it out, and people rarely say one
     with session_scope() as db:
-        if not name:  # models often leave it out, and people rarely say one
-            taken = set(db.scalars(select(Schedule.name)))
-            names = (pipeline if n == 1 else f"{pipeline} {n}" for n in count(1))
-            name = next(n for n in names if n not in taken)
         return actions.check_schedule(name, pipeline, cron, str(args.get("timezone") or "UTC"), params, db)
 
 

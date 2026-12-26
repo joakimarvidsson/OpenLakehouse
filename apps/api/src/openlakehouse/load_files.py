@@ -64,8 +64,9 @@ def _match(path: str, paths: list[str]) -> tuple[str, list[str]]:
 def _name(source: str, found: list[str]) -> str:
     """A table name for one file, or for several: what their names begin with, or else their folder."""
     stems = [f.rsplit("/", 1)[-1].rsplit(".", 1)[0] for f in found]
-    same = re.sub(r"[\W\d_]+$", "", commonprefix(stems)) if len(stems) > 1 else stems[0]
-    return _snake(same if len(same) > 2 or len(stems) == 1 else ([*source.split("/")[1:-1]] or ["files"])[-1])
+    one = len(stems) == 1 and "*" not in stems[0]
+    same = stems[0] if one else re.sub(r"[\W\d_]+$", "", commonprefix(stems).split("*")[0])
+    return _snake(same if one or len(same) > 2 else ([*source.split("/")[1:-1]] or ["files"])[-1])
 
 
 def _target(table: str, source: str, found: list[str], fmt: str) -> tuple[str, str]:
@@ -81,36 +82,63 @@ def _target(table: str, source: str, found: list[str], fmt: str) -> tuple[str, s
     return ns, name
 
 
-def check(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
-    """A run of the pipeline ``ingest_file``, as a proposal to start it."""
+def _later(path: str, source: str, found: list[str]) -> str:
+    """The pattern that new files must match: of the folder and the ending of the files that are there now, or as given
+    when there are none yet."""
+    if "*" in source and "." in source.rpartition("/")[2]:
+        return source
+    if found:
+        endings = {f.rpartition(".")[2] for f in found}
+        return source.rpartition("/")[0] + "/*" + (f".{endings.pop()}" if len(endings) == 1 else "")
+    raise ValueError(f"no file matches {path!r} yet; give a pattern with an ending, such as landing/sales/*.csv")
+
+
+def check(p: Principal, args: dict[str, Any]) -> list[dict[str, Any]]:
+    """Proposals to load files: a run of ``ingest_file`` for the files that are there, and with ``new_files_too`` a file
+    trigger for those that arrive later (ADR-0031)."""
     from . import actions, drafts, llm
 
+    path, always = str(args.get("path") or ""), args.get("new_files_too") is True
     paths = sorted(f["path"] for f in drafts._tool(p, "list_files", {"limit": MAX_LISTED})["files"])
-    source, found = _match(str(args.get("path") or ""), paths)
-    formats = sorted({_format(f) or "" for f in found})
+    try:
+        source, found = _match(path, paths)
+    except ValueError:
+        if not always or not _format(path):
+            raise
+        source, found = path.strip().strip("/"), []
+        source = source if source.startswith(f"{PREFIX}/") else f"{PREFIX}/{source}"
+    formats = sorted({_format(f) or "" for f in found or [source]})
     if len(formats) > 1:
         endings = sorted({f"{source.rpartition('/')[0]}/*.{f.rpartition('.')[2]}" for f in found})
         raise ValueError(f"these files have different formats; load them one format at a time: {', '.join(endings)}")
     fmt = formats[0]
-    ns, table = _target(str(args.get("table") or ""), source, found, fmt)
+    ns, table = _target(str(args.get("table") or ""), source, found or [source], fmt)
     mode = str(args.get("mode") or "append")
     if mode not in MODES:
         raise ValueError(f"mode must be one of {list(MODES)}")
-    params: dict[str, Any] = {"source": source, "target_namespace": ns, "target_table": table, "mode": mode}
+    params: dict[str, Any] = {"target_namespace": ns, "target_table": table, "mode": mode}
     if "*" in source:
         params["format"] = fmt  # the ending is not in the pattern
     searchable = fmt == "document" and llm.embedding_configured()
     if searchable:
         params["searchable"] = True
-    actions.check_params("ingest_file", params)
-    try:
-        drafts._tool(p, "describe_table", {"namespace": ns, "table": table})
-        into = f"the table {ns}.{table}, " + ("in place of its rows" if mode == "replace" else "added to its rows")
-    except ValueError:
-        into = f"a new table {ns}.{table}"
-    names = ", ".join(f.rsplit("/", 1)[-1] for f in found[:NAMED])
-    more = f" and {len(found) - NAMED} more" if len(found) > NAMED else ""
-    reason = f"Load {len(found)} file{'s' if len(found) > 1 else ''} ({names}{more}) into {into}."
-    if searchable:
-        reason += " The passages can then be searched by meaning."
-    return {"pipeline": "ingest_file", "params": params, "reason": reason}
+    out = []
+    if found:
+        run = {"source": source, **params}
+        actions.check_params("ingest_file", run)
+        try:
+            drafts._tool(p, "describe_table", {"namespace": ns, "table": table})
+            into = f"the table {ns}.{table}, " + ("in place of its rows" if mode == "replace" else "added to its rows")
+        except ValueError:
+            into = f"a new table {ns}.{table}"
+        names = ", ".join(f.rsplit("/", 1)[-1] for f in found[:NAMED])
+        more = f" and {len(found) - NAMED} more" if len(found) > NAMED else ""
+        reason = f"Load {len(found)} file{'s' if len(found) > 1 else ''} ({names}{more}) into {into}."
+        if searchable:
+            reason += " The passages can then be searched by meaning."
+        out.append({"kind": "pipeline_run", "pipeline": "ingest_file", "params": run, "reason": reason})
+    if always:
+        watch = _later(path, source, found)
+        name = drafts.free_schedule_name(f"Load {table}")
+        out.append({"kind": "schedule", **actions.check_file_trigger(name, "ingest_file", watch, params)})
+    return out

@@ -286,10 +286,10 @@ function NotebookProposal({ p, allowed }: { p: Extract<AgentProposal, { kind: "n
 }
 
 function ScheduleProposal({ p, allowed }: { p: Extract<AgentProposal, { kind: "schedule" }>; allowed: boolean }) {
-  const { name, pipeline, cron, timezone, params } = p;
+  const { name, pipeline, cron, timezone, params, watch_path } = p;
   return (
     <ConfirmProposal
-      title={`Schedule pipeline ${pipeline}`}
+      title={watch_path ? "Load each new file" : `Schedule pipeline ${pipeline}`}
       action="Create schedule"
       busy="Creating"
       done={
@@ -299,11 +299,20 @@ function ScheduleProposal({ p, allowed }: { p: Extract<AgentProposal, { kind: "s
       }
       failed="Could not create the schedule"
       allowed={allowed}
-      apply={() => api.createSchedule({ name, pipeline, cron, timezone, params })}
+      apply={() => api.createSchedule(watch_path ? { name, pipeline, watch_path, params } : { name, pipeline, cron, timezone, params })}
       refresh={["schedules"]}
     >
       <p className="small">
-        “{name}”: <code>{cron}</code> ({timezone}). First run: {new Date(p.next_run_at).toLocaleString()}.
+        “{name}”:{" "}
+        {watch_path ? (
+          <>
+            runs {pipeline} for each file that is uploaded later as <code>{watch_path}</code>. Files that are there now do not count.
+          </>
+        ) : (
+          <>
+            <code>{cron}</code> ({timezone}).{p.next_run_at && ` First run: ${new Date(p.next_run_at).toLocaleString()}.`}
+          </>
+        )}
       </p>
       {Object.keys(params).length > 0 && <pre className="code small">{JSON.stringify(params, null, 2)}</pre>}
     </ConfirmProposal>

@@ -14,6 +14,8 @@ it could only guess the parameters of `ingest_file`.
 - `propose_load_files` takes a file, a folder or a pattern, and if the person named one, a table. The platform works out the rest: the format,
   a Bronze table named after the files, and whether documents are made searchable. The proposal says how many files go into which table, and
   whether that table is new, gets more rows, or has its rows replaced.
+- When the person also wants files that arrive later, it proposes a file trigger (ADR-0031) for that folder and ending as well. A trigger does
+  not count the files that are there when it is made, so the run for those is a proposal of its own.
 - The proposal is an ordinary run of `ingest_file`. It passes the same checks and starts only when the person starts it.
 - Both tools are offered only when the conversation speaks of files, to keep the instructions short for small models.
 - Engineers get **Add files** in the chat. It uploads to a new folder under `landing/uploads/`, so that no earlier file is replaced, and

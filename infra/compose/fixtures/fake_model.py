@@ -61,7 +61,8 @@ def agent_step(messages: list[dict], tools: list[dict]) -> dict:
         args = {"pipeline": "markets_medallion", "params": {}, "reason": "You asked to refresh markets."}
         return {"content": None, "tool_calls": [_call("propose_pipeline_run", args)]}
     if (m := LOAD.match(question)) and "propose_load_files" in names:
-        return {"content": None, "tool_calls": [_call("propose_load_files", {"path": m.group(1), "table": m.group(2)})]}
+        args = {"path": m.group(1), "table": m.group(2), "new_files_too": "every new one" in question}
+        return {"content": None, "tool_calls": [_call("propose_load_files", args)]}
     return {"content": "I cannot help with that using my tools."}
 
 

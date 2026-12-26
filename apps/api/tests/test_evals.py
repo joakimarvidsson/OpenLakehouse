@@ -190,6 +190,10 @@ GOOD = {
         call("propose_load_files", {"path": "landing/shops/stores.csv"}),
         {"content": "I proposed loading stores.csv."},
     ],
+    "load_new_files": [
+        call("propose_load_files", {"path": "landing/shops/stores.csv", "new_files_too": True}),
+        {"content": "I proposed loading it, and a schedule for new files."},
+    ],
     "load_documents": [
         call("list_files", {}),
         call("propose_load_files", {"path": "landing/contracts"}),

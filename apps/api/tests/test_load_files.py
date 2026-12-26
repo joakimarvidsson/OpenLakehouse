@@ -34,11 +34,12 @@ def check(monkeypatch):
         raise ValueError("Table not found")
 
     monkeypatch.setattr(drafts, "_tool", tool)
+    monkeypatch.setattr(drafts, "free_schedule_name", lambda name: name)
     monkeypatch.setattr(actions, "check_params", lambda pipeline, params: seen.append((pipeline, params)))
     monkeypatch.setattr(llm, "embedding_configured", lambda: True)
 
     def run(path, **more):
-        out = load_files.check(P, {"path": path, **more})
+        (out,) = load_files.check(P, {"path": path, **more})
         assert seen[-1] == ("ingest_file", out["params"]) and out["pipeline"] == "ingest_file"
         return out
 
@@ -66,6 +67,31 @@ def test_a_folder_or_pattern_loads_all_its_files(check, path):
     assert out["params"]["source"] == "landing/sales/*.csv" and out["params"]["target_table"] == "sales"
     assert "2 files (a.csv, b.csv)" in out["reason"] and "added to its rows" in out["reason"]
     assert "in place of its rows" in check(path, mode="replace")["reason"]
+
+
+def test_files_that_come_later_get_a_file_trigger(check, monkeypatch):
+    from types import SimpleNamespace
+
+    from openlakehouse.routers import orchestration
+    from openlakehouse_connectors.pipelines import ingest_file
+
+    monkeypatch.setattr(orchestration, "runner", lambda: SimpleNamespace(pipelines={"ingest_file": ingest_file}))
+
+    def propose(path, **more):
+        return load_files.check(P, {"path": path, "new_files_too": True, **more})
+
+    run, schedule = propose("landing/sales")
+    assert (run["kind"], run["params"]["source"]) == ("pipeline_run", "landing/sales/*.csv")
+    assert (schedule["kind"], schedule["watch_path"]) == ("schedule", "landing/sales/*.csv")
+    assert "source" not in schedule["params"] and schedule["params"]["target_table"] == "sales"
+    assert schedule["name"] == "Load sales" and schedule["cron"] == ""
+    assert propose("landing/sales/a.csv")[1]["watch_path"] == "landing/sales/*.csv"  # the like of the file named
+    assert propose("landing/docs")[1]["watch_path"] == "landing/docs/*"
+    (only,) = propose("landing/stores/*.csv")  # nothing there yet
+    assert only["watch_path"] == "landing/stores/*.csv" and only["params"]["target_table"] == "stores"
+    for path, message in (("landing/stores", "no file matches"), ("landing/top.json", "watch_path must be")):
+        with pytest.raises(ValueError, match=message):
+            propose(path)
 
 
 def test_documents_become_searchable_passages(check, monkeypatch):

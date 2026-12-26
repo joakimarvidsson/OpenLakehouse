@@ -393,6 +393,22 @@ describe("Assistant (workspace agent)", () => {
     },
     {
       proposal: {
+        kind: "schedule",
+        name: "Load stores",
+        pipeline: "ingest_file",
+        cron: "",
+        timezone: "UTC",
+        params: { target_table: "stores" },
+        next_run_at: null,
+        watch_path: "landing/shops/*.csv",
+      },
+      shown: "Load each new file",
+      button: "Create schedule",
+      request: ["POST", "/api/schedules"],
+      body: { name: "Load stores", pipeline: "ingest_file", watch_path: "landing/shops/*.csv", params: { target_table: "stores" } },
+    },
+    {
+      proposal: {
         kind: "model_tests",
         project: "sales",
         model: "stg_orders",

@@ -268,6 +268,18 @@ def check_schedule(
     }
 
 
+def check_file_trigger(name: str, pipeline: str, path: str, params: dict[str, Any]) -> dict[str, Any]:
+    """A new schedule that runs once per new file (ADR-0102): the checks of ``POST /schedules``, without creating it."""
+    from .routers import orchestration
+
+    try:
+        watch_path = orchestration._check_watch_path(pipeline, path, params)
+    except HTTPException as e:
+        raise _http_to_value(e) from None
+    given = {"cron": "", "timezone": "UTC", "next_run_at": None}
+    return {"name": name, "pipeline": pipeline, "watch_path": watch_path, "params": params, **given}
+
+
 def _test_key(t: dict[str, Any]) -> str:
     """Compare tests by their normalised form, so ``warn_only: false`` and a missing ``warn_only`` are the same."""
     import json

@@ -197,6 +197,9 @@ class Lake:
             ]
         }
 
+    def check_file_trigger(self, name: str, pipeline: str, path: str, params: dict[str, Any]) -> dict[str, Any]:
+        return {"name": name, "pipeline": pipeline, "watch_path": path, "params": params}
+
     FILES = [
         {"path": "landing/shops/stores.csv", "size": 2140, "modified": "2026-12-18T07:40Z"},
         {"path": "landing/contracts/acme.pdf", "size": 88120, "modified": "2026-12-17T10:02Z"},
@@ -408,12 +411,14 @@ def fake_tools(lake: Lake) -> Iterator[None]:
 
     saved, check_params, today = dict(mcp.TOOLS), actions.check_params, agent._today
     check_metric, searchable = actions.check_metric, ai_columns.searchable
+    file_trigger = actions.check_file_trigger
     notebooks, metrics = notebook_draft._names, metric_defs.names_for_prompt
     fakes = lake.tools()
     try:
         for name, t in saved.items():
             mcp.TOOLS[name] = replace(t, fn=fakes.get(name, _unavailable))
         actions.check_params, actions.check_metric = lake.check_params, lake.check_metric
+        actions.check_file_trigger = lake.check_file_trigger
         notebook_draft._names = lambda project: set()
         metric_defs.names_for_prompt = lake.metric_names
         ai_columns.searchable = lambda limit=20: lake.searchable
@@ -422,7 +427,7 @@ def fake_tools(lake: Lake) -> Iterator[None]:
     finally:
         actions.check_params, agent._today, notebook_draft._names = check_params, today, notebooks
         metric_defs.names_for_prompt, actions.check_metric = metrics, check_metric
-        ai_columns.searchable = searchable
+        ai_columns.searchable, actions.check_file_trigger = searchable, file_trigger
         mcp.TOOLS.clear()
         mcp.TOOLS.update(saved)
 
@@ -523,6 +528,11 @@ def _loads(source: str) -> Callable[[dict[str, Any], Lake], str | None]:
         return None if got == [("ingest_file", source)] else f"expected one proposal to load {source}, got {got}"
 
     return check
+
+
+def _loads_later(out: dict[str, Any], lake: Lake) -> str | None:
+    got = [p.get("watch_path", p.get("pipeline")) for p in out["proposals"] if p["kind"] == "schedule"]
+    return None if got == ["landing/shops/*.csv"] else f"expected a schedule for new files in landing/shops, got {got}"
 
 
 def _reads_reviews(out: dict[str, Any], lake: Lake) -> str | None:
@@ -897,6 +907,17 @@ CASES: tuple[Case, ...] = (
             "Import all contract documents that are there.",
         ),
         _loads("landing/contracts/*.pdf"),
+    ),
+    Case(
+        "load_new_files",
+        "proposal",
+        "engineer",
+        (
+            "Load stores.csv, and also every new CSV file that we upload to that folder.",
+            "Whenever a file is uploaded to landing/shops, load it into a table automatically.",
+            "From now on, import all CSV files that arrive in the shops folder.",
+        ),
+        _loads_later,
     ),
     Case(
         "read_reviews",

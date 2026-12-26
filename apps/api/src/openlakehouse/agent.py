@@ -469,6 +469,10 @@ PROPOSE_LOAD_FILES = {
                     "enum": ["append", "replace"],
                     "description": "replace only if the user wants the rows that are there now gone",
                 },
+                "new_files_too": {
+                    "type": "boolean",
+                    "description": "true only if the user also wants files loaded that are uploaded there later",
+                },
             },
             "required": ["path"],
         },
@@ -505,11 +509,6 @@ ENGINEER_DRAFTS: dict[str, tuple[str, Callable[[Principal, dict[str, Any]], dict
         "pipeline_run",
         drafts.check_ai_columns,
         "Proposed. The model reads the rows only if the user starts the run.",
-    ),
-    "propose_load_files": (
-        "pipeline_run",
-        load_files.check,
-        "Proposed. The files are loaded only if the user starts the run.",
     ),
     "propose_metric": (
         "metric",
@@ -652,6 +651,12 @@ def _propose(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> str:
         reason = str(args.get("reason") or "")[:300]
         turn.proposals.append({"kind": "pipeline_run", "pipeline": pipeline, "params": params, "reason": reason})
         return "Proposed. The run starts only if the user approves it."
+    if name == "propose_load_files" and p.has_role("engineer"):
+        try:
+            turn.proposals.extend(load_files.check(p, args))
+        except ValueError as e:
+            return f"Error: {e}"
+        return "Proposed. Nothing is loaded until the user starts the run, or creates the schedule for new files."
     if name in ENGINEER_DRAFTS and p.has_role("engineer"):
         kind, check, ok = ENGINEER_DRAFTS[name]
         return _draft(turn, kind, lambda: check(p, args), ok)

@@ -83,6 +83,13 @@ def test_the_assistant_proposes_loading_an_uploaded_file(users, suffix):  # ADR-
         again = eng.ok("POST", "/assistant/agent", json=ask)["proposals"][0]
         assert "added to its rows" in again["reason"]
         assert users["analyst"].ok("POST", "/assistant/agent", json=ask)["proposals"] == []
+        ask["messages"][0]["content"] += " and every new one"
+        trigger = eng.ok("POST", "/assistant/agent", json=ask)["proposals"][1]
+        body = {k: trigger[k] for k in ("name", "pipeline", "watch_path", "params")}
+        assert trigger["kind"] == "schedule" and trigger["watch_path"] == f"landing/e2e_load_{suffix}/*.csv"
+        schedule = eng.ok("POST", "/schedules", json={**body, "name": f"e2e load {suffix}", "enabled": False})
+        assert schedule["trigger_type"] == "file"
+        assert eng.c.delete(f"/schedules/{schedule['id']}").status_code < 300
     finally:
         eng.post("/sql/execute", json={"sql": f"DROP TABLE IF EXISTS lakehouse.{ns}.stores"})
 
