@@ -137,6 +137,22 @@ def test_claim_is_atomic_and_refuses_non_queued_runs(runner, control_db):
     assert _run(control_db, cancelled)[0].status == "cancelled"
 
 
+def test_a_check_with_a_long_name_fits_into_its_column(runner, control_db):
+    from openlakehouse.db import QualityResult, RunLog, session_scope
+
+    allowed = "isin(allowed_values=" + ", ".join(f"code {i}" for i in range(60)) + ")"
+    step = Step("one", "", lambda ctx: (ctx.quality("slv_x.t", allowed, True), StepOutcome())[1])
+    runner.pipelines["stub_good"] = Pipeline("stub_good", "", "", "test", [step])
+    run_id = _create(runner, "stub_good")
+    assert runner.execution.execute(run_id) == "succeeded"
+    with session_scope() as db:
+        (check,) = db.scalars(select(QualityResult.check).where(QualityResult.run_id == run_id))
+        logged = " ".join(db.scalars(select(RunLog.message).where(RunLog.run_id == run_id)))
+    # SQLite takes any length, PostgreSQL refuses more than the column has.
+    assert len(check) == QualityResult.__table__.c.check.type.length and check.endswith("…")
+    assert allowed in logged
+
+
 def test_unknown_pipeline_fails_cleanly(runner, control_db):
     run_id = _create(runner, "stub_good")
     runner.execution.pipelines = {}

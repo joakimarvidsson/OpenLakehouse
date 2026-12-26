@@ -97,12 +97,14 @@ class StepContext:
         self, table: str, check: str, passed: bool, observed: Any = None, expected: Any = None, warn_only: bool = False
     ) -> bool:
         status = "passed" if passed else ("warning" if warn_only else "failed")
+        limit = QualityResult.__table__.c.check.type.length
         with session_scope() as db:
             db.add(
                 QualityResult(
                     run_id=self.run_id,
                     table_ident=scoped_ident(self.environment, table),
-                    check=check,
+                    # A contract with a long list of allowed values has a long name. The log has all of it.
+                    check=check if len(check) <= limit else check[: limit - 1] + "…",
                     status=status,
                     observed=None if observed is None else str(observed),
                     expected=None if expected is None else str(expected),
