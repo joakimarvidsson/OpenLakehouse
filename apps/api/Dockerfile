@@ -18,6 +18,7 @@ COPY domains/filings/pyproject.toml domains/filings/pyproject.toml
 COPY domains/crypto/pyproject.toml domains/crypto/pyproject.toml
 COPY domains/positions/pyproject.toml domains/positions/pyproject.toml
 COPY domains/commodities/pyproject.toml domains/commodities/pyproject.toml
+COPY domains/agriculture/pyproject.toml domains/agriculture/pyproject.toml
 COPY packages/sdk-python/pyproject.toml packages/sdk-python/pyproject.toml
 COPY packages/connectors/pyproject.toml packages/connectors/pyproject.toml
 COPY packages/orchestration-dagster/pyproject.toml packages/orchestration-dagster/pyproject.toml
@@ -31,6 +32,7 @@ COPY domains/filings/src domains/filings/src
 COPY domains/crypto/src domains/crypto/src
 COPY domains/positions/src domains/positions/src
 COPY domains/commodities/src domains/commodities/src
+COPY domains/agriculture/src domains/agriculture/src
 COPY packages/sdk-python/src packages/sdk-python/src
 COPY packages/connectors/src packages/connectors/src
 COPY packages/orchestration-dagster/src packages/orchestration-dagster/src
@@ -42,6 +44,7 @@ RUN uv sync --frozen --no-dev --no-editable --package openlakehouse-api --packag
       --package openlakehouse-crypto \
       --package openlakehouse-positions \
       --package openlakehouse-commodities \
+      --package openlakehouse-agriculture \
       --package openlakehouse-sdk --package openlakehouse-connectors --package openlakehouse-orchestration-dagster \
       --package openlakehouse-ml \
  && ! /opt/venv/bin/python -c "import marimo" 2>/dev/null

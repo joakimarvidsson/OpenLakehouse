@@ -63,6 +63,7 @@ OLH_RATES_URL=http://synthetic-api:8000/ecb
 OLH_NUMERAI_URL=http://synthetic-api:8000/numerai
 OLH_CFTC_URL=http://synthetic-api:8000/cftc
 OLH_COMMODITIES_URL=http://synthetic-api:8000/worldbank
+OLH_USDA_PSD_URL=http://synthetic-api:8000/usda/psd_alldata_csv.zip
 OLH_HYPERLIQUID_URL=http://synthetic-api:8000/hyperliquid
 OLH_SEC_URL=http://synthetic-api:8000/sec
 OLH_SEC_CONTACT="Acceptance run test@example.com"

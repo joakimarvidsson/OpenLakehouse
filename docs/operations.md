@@ -285,6 +285,12 @@ schedule, use a time after 16:00 Central European Time on working days, with `da
 In a closed network, set `OLH_RATES_URL` to a mirror. When you upgrade from a version before 1.18, the first run removes the prices that those versions
 made up.
 
+## Farm goods (ADR-0122)
+**Pipelines, Farm goods: Bronze → Silver → Gold** loads the USDA's file from `apps.fas.usda.gov`, without a key, in a few seconds. A new edition comes out around the
+10th of a month, so a weekly schedule is enough: an edition that is loaded already is not stored again. The file starts in 1960; give `from_year` for more than the
+years since 2000. In a closed network, set `OLH_USDA_PSD_URL` to a copy of the zipped file. Balances that were set aside are in `slv_agriculture.rejects`. The
+newest market years are forecasts.
+
 ## Commodity prices (ADR-0121)
 **Pipelines, Commodity prices: Bronze → Silver → Gold** loads the World Bank's workbook with monthly prices since 1960 from `thedocs.worldbank.org`, without a key, in a few
 seconds. A new edition comes out in the first days of a month, so a weekly schedule is enough: an edition that is loaded already is not stored again. In a

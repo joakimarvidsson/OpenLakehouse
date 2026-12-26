@@ -42,6 +42,12 @@ TEMPLATES = [
         "description": "Yearly figures of US listed companies from their filings with the SEC (filings_medallion).",
     },
     {
+        "name": "farm-goods",
+        "title": "Farm goods",
+        "description": "Harvests, trade and stocks by country from the US Department of Agriculture "
+        "(agriculture_medallion).",
+    },
+    {
         "name": "commodity-prices",
         "title": "Commodity prices",
         "description": "Monthly prices of raw materials since 1960 from the World Bank (commodities_medallion).",
