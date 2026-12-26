@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import re
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -94,9 +95,15 @@ def _tokens(text: str) -> set[str]:
     return out
 
 
-def rank_tables(question: str, tables: list[tuple[str, str]], pinned: list[str], k: int) -> list[tuple[str, str]]:
-    """Pick up to ``k`` (namespace, table) pairs for the prompt: pinned ones first, then by name overlap with the
-    question (Gold before Silver before Bronze on ties). Deterministic."""
+def rank_tables(
+    question: str,
+    tables: list[tuple[str, str]],
+    pinned: list[str],
+    k: int,
+    columns: dict[tuple[str, str], list[tuple[str, str]]] | None = None,
+) -> list[tuple[str, str]]:
+    """Pick up to ``k`` (namespace, table) pairs for the prompt: pinned ones first, then by how many words of the
+    question are in the name, or for less in the ``columns`` (Gold before Silver before Bronze on ties)."""
     q = _tokens(question)
     available = set(tables)
     chosen = [t for t in (tuple(x.split(".", 1)) for x in pinned) if t in available]
@@ -104,7 +111,8 @@ def rank_tables(question: str, tables: list[tuple[str, str]], pinned: list[str],
     def score(t: tuple[str, str]) -> tuple[float, str, str]:
         ns, name = t
         words = _tokens(name.replace("_", " ")) | _tokens(ns.replace("_", " "))
-        s = len(q & words) + _LAYER_BOOST.get(ns[:3], 0.0)
+        inside = _tokens(" ".join(c for c, _ in (columns or {}).get(t, [])).replace("_", " "))
+        s = len(q & words) + 0.6 * len((q & inside) - words) + _LAYER_BOOST.get(ns[:3], 0.0)
         return (-s, ns, name)
 
     rest = sorted((t for t in tables if t not in chosen), key=score)
@@ -132,8 +140,21 @@ def load_columns(namespace: str, table: str) -> list[tuple[str, str]]:
 
 
 def gather_context(question: str, pinned: list[str], k: int) -> list[TableContext]:
-    picked = rank_tables(question, list_all_tables(), pinned, k)
-    return [TableContext(ns, name, load_columns(ns, name)) for ns, name in picked]
+    tables = list_all_tables()
+    columns = _columns_of(tables) if len(tables) > k else {}  # else every table goes in, and there is nothing to rank
+    picked = rank_tables(question, tables, pinned, k, columns)
+    return [TableContext(ns, name, columns.get((ns, name)) or load_columns(ns, name)) for ns, name in picked]
+
+
+def _columns_of(tables: list[tuple[str, str]]) -> dict[tuple[str, str], list[tuple[str, str]]]:
+    def load(t: tuple[str, str]) -> list[tuple[str, str]]:
+        try:
+            return load_columns(*t)
+        except Exception:  # noqa: BLE001 - one unreadable table must not stop the answer
+            return []
+
+    with ThreadPoolExecutor(8) as pool:
+        return dict(zip(tables, pool.map(load, tables), strict=True))
 
 
 # ---- prompts ----------------------------------------------------------------------------------------------------
