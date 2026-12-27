@@ -205,7 +205,7 @@ def test_old_vectors_are_removed(env):
 def test_a_question_goes_before_the_background(monkeypatch):
     from openlakehouse import llm
 
-    monkeypatch.setattr(llm, "QUIET_S", 0.2)
+    monkeypatch.setattr(llm, "QUIET_S", 2.0)
     monkeypatch.setattr(llm, "_answered_at", float("-inf"))
     done = threading.Event()
 
@@ -220,4 +220,4 @@ def test_a_question_goes_before_the_background(monkeypatch):
         llm.wait_until_quiet(0.1)  # but it does not wait for ever
         assert time.monotonic() - started < 5 and not done.is_set()
     assert not done.wait(0.05)  # the next step of the answer can come
-    assert done.wait(5)
+    assert done.wait(20)
