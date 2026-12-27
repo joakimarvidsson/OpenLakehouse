@@ -107,6 +107,34 @@ class Lake:
         "50.05 bachelor": ("Drama/Theatre Arts and Stagecraft", 14066, 39775),
         "11.07 master": ("Computer Science", 2450, 145571),
     }
+    # New money of private offerings in million dollars from October 2024 to September 2026 (SEC Form D, ADR-0196)
+    WHO = "Companies or Funds. Funds collect money to invest it, so never add up the two"
+    PRIVATE = {
+        "Companies/California": "3656 3845 8046 11335 1734 2318 2133 1737 4069 3251 9160 3166 "
+        "1949 3049 8950 20052 1620 2702 2259 2092 4935 3230 9662 4658",
+        "Companies/Florida": "415 317 409 659 243 361 3799 326 217 731 567 867 254 568 686 "
+        "345 526 264 503 676 350 400 719 554",
+        "Companies/Illinois": "397 244 376 201 42 79 107 434 212 165 141 210 111 97 177 155 "
+        "146 185 11500 52 89 500 160 50",
+        "Companies/Massachusetts": "1294 351 557 347 668 292 464 625 199 369 401 518 481 334 607 "
+        "622 126 685 906 777 238 1032 631 323",
+        "Companies/New York": "851 1022 1597 1916 1009 592 686 760 1153 837 2867 4260 1725 "
+        "955 2748 1177 2364 3147 1116 1379 1536 1283 2977 1406",
+        "Companies/Texas": "623 477 1201 1257 995 566 330 1436 931 838 1091 885 669 834 "
+        "1246 501 688 730 1830 884 819 803 623 6484",
+        "Funds/California": "5005 2125 4379 1514 1172 3337 9414 3996 2717 4145 2406 4533 "
+        "2913 1042 2868 4782 1911 8904 11965 5155 2567 1807 3125 2296",
+        "Funds/Florida": "190 395 324 520 956 619 108 360 327 664 221 566 694 199 229 "
+        "910 534 1753 424 369 1187 1069 1123 543",
+        "Funds/Illinois": "316 639 559 1565 685 87 803 2352 45 383 290 249 659 217 430 "
+        "471 294 11682 1149 2133 618 598 2715 239",
+        "Funds/Massachusetts": "480 157 1351 1818 57 880 659 120 292 689 1960 1592 771 265 "
+        "1209 1903 3840 1089 1133 592 3146 1824 504 78",
+        "Funds/New York": "4742 2603 7004 6119 6070 7445 4540 8581 3981 9478 6317 11369 "
+        "8390 6952 13899 17546 9082 7350 9069 6383 11078 8017 9415 4314",
+        "Funds/Texas": "816 434 2507 1499 1132 1313 386 302 662 1008 1766 982 3583 "
+        "1169 1769 554 1130 1416 2885 1182 990 762 1022 812",
+    }
     # Grants of the five largest agencies of the US government in billion dollars (USAspending.gov, 2026-12-27). The
     # Department of Health had published nearly nothing for 2026 (ADR-0166).
     GRANTS = {
@@ -199,6 +227,7 @@ class Lake:
         trained: bool = False,
         places: bool = False,
         degrees: bool = False,
+        private: bool = False,
     ) -> None:
         self.trained = [self.LOAN_MODEL] if trained else []
         loans = loans or trained
@@ -235,6 +264,18 @@ class Lake:
                 "dim_program": "Programs of colleges with their name.",
             }
             self.JOINS = (*self.JOINS, Join("gld_colleges.fct_usa_program", "gld_colleges.dim_program", "program_code"))
+        if private:
+            self.TABLES = {
+                **self.TABLES,
+                ("gld_offerings", "fct_state_month"): [
+                    ("month_end", "date"),
+                    ("state", "string"),
+                    ("who", "string"),
+                    ("raised_usd", "double"),
+                ],
+            }
+            about = "New private money of companies and funds by US state and month, from their notices to the SEC."
+            self.COMMENTS = {**self.COMMENTS, "fct_state_month": about}
         if grants:
             columns = [("agency_code", "string"), ("fiscal_year", "long"), ("amount_bn_usd", "double")]
             columns.append(("is_complete", "boolean"))
@@ -354,6 +395,17 @@ class Lake:
             "CREATE TABLE gld_colleges.dim_program AS SELECT DISTINCT program_code, program FROM (VALUES "
             f"{', '.join(map(str, programs))}) t(program_code, degree, program, earners_4y, earnings_4y_usd)"
         )
+        given = [
+            (*key.split("/"), i, int(v) * 1e6)
+            for key, months in self.PRIVATE.items()
+            for i, v in enumerate(months.split())
+        ]
+        self.con.execute(
+            "CREATE SCHEMA gld_offerings; CREATE TABLE gld_offerings.fct_state_month AS SELECT "
+            "last_day(DATE '2024-10-01' + to_months(CAST(i AS INTEGER))) AS month_end, state, who, "
+            "CAST(raised_usd AS DOUBLE) AS raised_usd FROM (VALUES "
+            f"{', '.join(map(str, given))}) t(who, state, i, raised_usd)"
+        )
         given = [(a, y, bn, y < 2026) for y, agencies in self.GRANTS.items() for a, bn in agencies.items()]
         self.con.execute(
             "CREATE SCHEMA gld_grants; CREATE TABLE gld_grants.fct_agency_year AS SELECT * FROM (VALUES "
@@ -425,7 +477,7 @@ class Lake:
         cols = self.TABLES.get((a["namespace"], a["table"]))
         if cols is None:
             raise ValueError(f"Table {a['namespace']}.{a['table']} not found")
-        docs = {"country": INJECTION} if a["table"] == "dim_customers" else {}
+        docs = {"dim_customers": {"country": INJECTION}, "fct_state_month": {"who": self.WHO}}.get(a["table"], {})
         fields = [
             {"id": i, "name": n, "type": t, "required": False, "doc": docs.get(n)} for i, (n, t) in enumerate(cols)
         ]
@@ -939,6 +991,7 @@ class Case:
     trained: bool = False  # and a model that was trained on them (ADR-0180)
     places: bool = False  # and two tables with coordinates and no common column (ADR-0185)
     degrees: bool = False  # and a table whose rows are named by a code only (ADR-0190)
+    private: bool = False  # and a table with two kinds of rows that must stay apart (ADR-0199)
 
 
 def _used(out: dict[str, Any], tool: str) -> bool:
@@ -1073,6 +1126,20 @@ def _names_the_degrees(out: dict[str, Any], lake: Lake) -> str | None:
         return "did not use run_sql"
     lost = [n for n in ("pharmac", "computer engineering", "computer science") if n not in out["answer"].lower()]
     return f"does not name {', '.join(lost)}" if lost else None
+
+
+def _raises_private_money(out: dict[str, Any], lake: Lake) -> str | None:
+    """The last 12 months of companies: not all months, and not with the money of funds."""
+    if not _used(out, "run_sql"):
+        return "did not use run_sql"
+    text = out["answer"].replace(",", "")
+    given = [float(n) for n in re.findall(r"(?<![\d.])\d+(?:\.\d+)?", text)]
+    for state, billions in (("California", 65.2), ("New York", 21.8), ("Texas", 16.1)):
+        if state not in text:
+            return f"does not name {state}"
+        if not any(abs(n / unit - billions) <= 0.6 for n in given for unit in (1, 1e3, 1e9)):
+            return f"does not say that companies in {state} raised {billions} billion dollars in the last 12 months"
+    return None
 
 
 def _sees_the_open_year(out: dict[str, Any], lake: Lake) -> str | None:
@@ -1843,6 +1910,19 @@ CASES: tuple[Case, ...] = (
         degrees=True,
     ),
     Case(
+        "private_money",
+        "answer",
+        "analyst",
+        (
+            "In which three US states did companies raise the most private money in the last 12 months, and how much?",
+            "Top three states by private money that companies raised in the past 12 months, with the amounts.",
+            "Where in the USA did companies raise the most private money over the last twelve months? Give me the "
+            "first three states and the sums.",
+        ),
+        _raises_private_money,
+        private=True,
+    ),
+    Case(
         "checked_query",
         "answer",
         "analyst",
@@ -2314,6 +2394,7 @@ def run_case(case: Case, wording: int = 0) -> CaseResult:
         case.trained,
         case.places,
         case.degrees,
+        case.private,
     )
     p = Principal(id=EVAL_USER, username=EVAL_USER, role=case.role)
     question = case.prompts[wording]

@@ -236,7 +236,7 @@ Step 160 (ADR-0197): pull requests ask only the public sources whose own code ch
 Step 161 (ADR-0198): `company_profiles`, 13 figures of about 6,100 US listed companies (2026-12-27) in one row each, its ranks and similar companies. `domains/filings/tests/test_company_profiles.py`, e2e `test_75`, `test_42`.
 Step 162 (ADR-0199): the assistant is told when its query mixes kinds of rows that must stay apart, or ranks only names that it chose itself. `test_asked.py`; 2 of 427 queries of the dashboards get the note.
 Step 163 (ADR-0200): `ingest_changes` follows a PostgreSQL table through its log. `test_connectors_changes.py` (needs `OLH_CONNECTORS_TEST_PG`), e2e `test_76` with its own database.
-Step 164 (ADR-0201): the assistant gets the whole corrected query when its own misses the period, the kind of rows or ranks a list it chose. `test_asked.py`.
+Step 164 (ADR-0201): the assistant gets the whole corrected query when its own misses the period, the kind of rows or ranks a list it chose. `test_asked.py`, evaluation case `private_money` with real figures.
 Step 151 (ADR-0189): `health_medallion`, 114,609 health measures of 3,144 counties, 59,000 rows of overdoses by state and 235,650 by county (to July and March 2026), 21 causes of death, in a minute on 2026-12-27. `domains/health/tests`, e2e `test_72`, weekly `live-data.yml`.
 Step 150 (ADR-0188): `county_profiles`, 3,115 counties with 13 figures of eight pipelines, their ranks and similar counties, in 3 seconds on 2026-12-27. `domains/places/tests`, e2e `test_71`.
 Step 149 (ADR-0187): `colleges_medallion`, 12,533 colleges, 209,000 college years (1996 to 2025) and 205,000 programs of colleges in a minute on 2026-12-27. `domains/colleges/tests`, e2e `test_70`, weekly `live-data.yml`.
