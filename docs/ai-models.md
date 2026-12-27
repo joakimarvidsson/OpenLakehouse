@@ -25,10 +25,11 @@ endpoint; `./olh assistant pull` downloads it too. `OLH_ASSISTANT_EMBEDDING_MODE
 one to two minutes a page without a GPU. `OLH_ASSISTANT_OCR_MODEL` picks another model on the same server (empty: off, the default).
 
 Newer models checked on 2026-12-22 that are not a tier, but work as `./olh assistant enable <tag>`. We have run our
-evaluation only on `mimo-v2.6:9b`, and the vendors' scores are not comparable with each other:
+evaluation only on `ornith-1.5:9b` and `mimo-v2.6:9b`, and the vendors' scores are not comparable with each other:
 
 | Ollama tag | Download | Licence | Why it is not a tier (yet) |
 |---|---|---|---|
+| `ornith-1.5:9b` | 6.6 GB | MIT | as good as the small tier on all 58 cases that we had on 2026-12-26 (55 passed, like `bonsai-2:9b`) and twice as fast there (median 295 s a case, against 575 s). It needs twice the memory: take it when the machine has 16 GB free |
 | `flint-1.1:40b-a2b` | 24 GB | Apache-2.0 | about 2.5B active, so likely faster than the medium tier on CPU; needs more memory |
 | `muse-glimmer-1.5:30b` | 19 GB | Apache-2.0 | the page lists no active-parameter count; probably dense, so meant for a GPU with 24 GB |
 | `mimo-v2.6:9b` | 6.6 GB | MIT | tuned for agents; twice the size of the small tier and no better on 8 of our cases (6 of 8 passed, like `bonsai-2:9b`) |
@@ -166,5 +167,6 @@ RAM, so only models of the small tier fit.
 Reference run: `bonsai-2:9b` (small tier) passed all 7 original cases on a 4-core CPU with no GPU, in about 15 minutes
 (90 to 160 s per case). On 2026-12-22 it passed 27 of 29 cases on
 GitHub's runners (one run, up to 1,161 s per case; the two failures led to ADR-0076). On 2026-12-25 it passed 89 of 93
-questions with all three wordings (77 of 90 before ADR-0078). The medium and large tiers have not been
+questions with all three wordings (77 of 90 before ADR-0078). On 2026-12-26 it passed 55 of 58
+cases; `load_documents`, `metric_does_not_fit` and `undo_edit` failed. The medium and large tiers have not been
 scored yet. `PROGRESS.md` records the latest result for each tier.
