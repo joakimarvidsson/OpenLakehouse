@@ -49,6 +49,16 @@ NAMED_DEGREES = (
     "JOIN lakehouse.gld_colleges.dim_program p USING (program_code) WHERE f.degree = 'bachelor' ORDER BY 2 DESC LIMIT 3"
 )
 THREE_DEGREES = "Pharmaceutical sciences (116,539), computer engineering (109,015), computer science (107,009)."
+PRIVATE_WRONG = (
+    "SELECT state, SUM(raised_usd) AS raised FROM lakehouse.gld_offerings.fct_state_month WHERE state IN "
+    "('California', 'Texas', 'New York', 'Florida', 'Illinois') GROUP BY state ORDER BY raised DESC LIMIT 3"
+)
+PRIVATE_RIGHT = (
+    "SELECT state, SUM(raised_usd) AS raised FROM lakehouse.gld_offerings.fct_state_month WHERE who = 'Companies' AND "
+    "month_end > (SELECT MAX(month_end) FROM lakehouse.gld_offerings.fct_state_month) - INTERVAL 12 MONTH "
+    "GROUP BY state ORDER BY raised DESC LIMIT 3"
+)
+THREE_STATES = "California $65.2 billion, New York $21.8 billion and Texas $16.1 billion."
 GUAM = {"amount_usd": 50_000, "state_code": "GU", "jobs": 3}
 GUAM_CHANCE = evals.Lake(trained=True).ask_model(None, {"model": "loans_that_fail", "case": GUAM})["answer"]
 GOOD = {
@@ -331,6 +341,11 @@ GOOD = {
         call("run_sql", {"sql": BEST_DEGREES}),
         call("run_sql", {"sql": NAMED_DEGREES}),
         {"content": THREE_DEGREES},
+    ],
+    "private_money": [
+        call("run_sql", {"sql": PRIVATE_WRONG}),
+        call("run_sql", {"sql": PRIVATE_RIGHT}),
+        {"content": THREE_STATES},
     ],
     "checked_query": [
         call("run_sql", {"sql": Lake.ACTIVE.sql}),
@@ -1438,6 +1453,23 @@ def test_rows_that_do_not_say_what_they_are_about_are_pointed_out(model):  # ADR
     model.script.extend([call("run_sql", {"sql": NAMED_DEGREES}), {"content": THREE_DEGREES}])
     assert evals.run_suite(["best_degrees"])["results"][0]["passed"]
     assert "several rows" not in str(model.requests[-1]["messages"])
+
+
+def test_the_whole_corrected_query_gives_the_right_states(model):  # ADR-0199, ADR-0201
+    from openlakehouse import evals
+
+    all_of_it = "New York 229.1 billion, California 213.7 billion and Texas 56.8 billion."
+    model.script.extend([call("run_sql", {"sql": PRIVATE_WRONG}), {"content": all_of_it}])
+    (r,) = evals.run_suite(["private_money"])["results"]
+    assert not r["passed"] and "companies in California raised 65.2 billion" in r["reason"]
+    told = next(m["content"] for m in reversed(model.requests[-1]["messages"]) if m["role"] == "tool")
+    whole = told.split("the whole query is: ")[1].splitlines()[0].rstrip(".")
+    rows = evals.Lake(private=True).con.execute(whole.replace("lakehouse.", "")).fetchall()
+    assert [(state, round(raised / 1e9, 1)) for state, raised in rows] == [
+        ("California", 65.2),
+        ("New York", 21.8),
+        ("Texas", 16.1),
+    ]
 
 
 def test_a_year_that_is_not_published_in_whole_is_pointed_out(model):  # ADR-0167

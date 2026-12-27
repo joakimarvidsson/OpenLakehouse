@@ -109,6 +109,7 @@ There are 63 cases, on a small fixed lake that lives in memory. Nothing touches 
 | `forecast_series` | answer | finds a table without a metric, and says what the inflation of Norway will probably be, with a range (ADR-0165) |
 | `open_year` | answer | does not take a fiscal year for a fall in grants when its largest agency has not published it (ADR-0167) |
 | `best_degrees` | answer | names the three degrees that pay the most, though the table with the figures has only their codes (ADR-0190) |
+| `private_money` | answer | takes the last 12 months and companies only, not all months and not the money of funds (ADR-0199, ADR-0201) |
 | `review_numbers` | answer | finds that last month's visits, 125, were unusual, and signups were not (ADR-0108) |
 | `metric_alert` | proposal | proposes an alert for when monthly visits fall by more than 20% (ADR-0106) |
 | `unusual_alert` | proposal | proposes an alert for unusual visits when no limit is given (ADR-0107) |
