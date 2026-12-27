@@ -9,6 +9,12 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.60.0] - 2026-12-27
+
+### Added
+- **Businesses, jobs and wages by industry in every US county since 2012** (ADR-0210), from the Census Bureau: how many people work in each industry, what they earn, how it changed, and what a county is known for against the country. With
+  a dashboard. Run the pipeline `businesses_medallion`. The county profiles have the pay of a job and the change of jobs in five years.
+
 ## [1.59.0] - 2026-12-27
 
 ### Added

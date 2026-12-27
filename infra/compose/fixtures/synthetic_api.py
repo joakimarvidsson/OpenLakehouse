@@ -46,6 +46,7 @@ Serves the same 250 generated records through several pagination styles plus two
   /fec/files/bulk-downloads/<file>  money in US election campaigns, 2022 to 2026 (ADR-0176)
   /nhtsa/<file>  deadly crashes in four small US states, and vehicle recalls (ADR-0181)
   /climdiv/, /climdiv/<file>  climate of 18 US counties and five states since 1895 (ADR-0207)
+  /cbp/<folder>/, /cbp/<path>  businesses and jobs of all US counties, by industry for a few (ADR-0210)
   /airdata/<file>  air quality in four small US states (ADR-0184)
   /irs-soi/<file>  moves and incomes in five US states, from tax returns (ADR-0186)
   /scorecard/<file>  colleges of five US states and what they teach (ADR-0187)
@@ -103,6 +104,7 @@ COLLEGES = Path(__file__).with_name("us_colleges.zip")
 MOVES = Path(__file__).with_name("us_moves.zip")
 AIR = Path(__file__).with_name("us_air.zip")
 CLIMATE = Path(__file__).with_name("us_climate.zip")
+BUSINESSES = Path(__file__).with_name("us_businesses.zip")
 ROADS = Path(__file__).with_name("us_roads.zip")
 ELECTIONS = Path(__file__).with_name("us_elections.zip")
 MEDICARE = Path(__file__).with_name("us_medicare.zip")
@@ -145,6 +147,26 @@ def fdic_answer(data: dict, q: dict[str, str]) -> dict:
 
 
 INBOX: dict[str, list] = {}
+
+
+def businesses(path: str) -> tuple[int, bytes, str]:
+    """A folder or a file of the Census Bureau. The texts lie in the fixture as they are, and go out as zips."""
+    with zipfile.ZipFile(BUSINESSES) as z:
+        if path.endswith("/"):
+            inside = sorted({n[len(path) :].split("/")[0] for n in z.namelist() if n.startswith(path)})
+            names = [n.replace(".txt", ".zip") if n.startswith("cbp") else n for n in inside]
+            row = '<tr><td><a href="{0}">{0}</a></td><td align="right">2025-06-26 08:00  </td><td>1M</td></tr>\n'
+            page = "".join(row.format(n if "." in n else f"{n}/") for n in names)
+            return (200, page.encode(), "text/html") if names else (404, b"", "text/plain")
+        text = path.replace(".zip", ".txt")
+        if text not in z.namelist():
+            return 404, b"", "text/plain"
+        if text == path:
+            return 200, z.read(path), "text/plain"
+        packed = io.BytesIO()
+        with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED) as out:
+            out.writestr(text.rsplit("/", 1)[1], z.read(text))
+        return 200, packed.getvalue(), "application/zip"
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -388,6 +410,9 @@ class Handler(BaseHTTPRequestHandler):
                 if u.path[9:] not in z.namelist():
                     return self._send(404, b"", "text/plain")
                 return self._send(200, z.read(u.path[9:]), "text/plain")
+        if u.path.startswith("/cbp/"):
+            status, body, kind = businesses(u.path[5:])
+            return self._send(status, body, kind)
         if u.path.startswith("/nhtsa/"):
             with zipfile.ZipFile(ROADS) as z:
                 if u.path[7:] not in z.namelist():

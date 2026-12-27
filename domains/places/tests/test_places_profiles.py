@@ -117,6 +117,17 @@ def test_rates_are_for_each_person_over_some_years(run):
     assert value(ctx, MIAMI, "storm_damage_per_person_usd") == pytest.approx((damage or 0) / people)
 
 
+def test_pay_and_jobs_of_businesses(run):
+    ctx = run()
+    ((pay, change),) = ask(
+        "SELECT n.payroll_usd / n.employees, 100.0 * n.employees / b.employees - 100 "
+        "FROM gld_business__fct_county_year n JOIN gld_business__fct_county_year b USING (county_code) "
+        f"WHERE county_code = '{TETON}' AND n.year = 2023 AND b.year = 2018"
+    )
+    assert value(ctx, TETON, "pay_per_employee_usd") == pytest.approx(pay)
+    assert value(ctx, TETON, "jobs_change_5y_pct") == pytest.approx(change)
+
+
 def test_the_climate_is_the_mean_of_ten_years(run):
     ctx = run()
     for figure, column, month in (("july_high_c", "high_c", 7), ("january_low_c", "low_c", 1)):

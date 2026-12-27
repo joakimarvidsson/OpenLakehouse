@@ -43,6 +43,7 @@ domains/loans       US small business loans plugin (Small Business Administratio
 domains/medicare    US Medicare and Medicaid plugin (spending on each drug, care by state and county)
 domains/elections   US election campaign money plugin (candidates, PACs, outside spending, races)
 domains/climate     US climate plugin (temperature, rain and drought of each county and month since 1895)
+domains/businesses  US businesses plugin (businesses, jobs and wages by industry in each county since 2012)
 domains/roads       US road deaths and vehicle recalls plugin (crashes, who died, alcohol, speed, defects)
 domains/air         US air quality plugin (index of each county and day, measuring stations, pollutants, trends)
 domains/moves       US moves plugin (who moves from which county and state to which, with ages and incomes, from tax returns)

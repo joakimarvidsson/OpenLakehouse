@@ -12,6 +12,7 @@ def profiles(users) -> dict:
         ("us_counties_medallion", {}),
         ("moves_medallion", {"first_year": 2021}),
         ("climate_medallion", {}),
+        ("businesses_medallion", {}),
     ):
         eng.assert_succeeded(eng.ok("POST", f"/pipelines/{name}/runs", json={"params": params})["id"])
     return eng.assert_succeeded(eng.ok("POST", "/pipelines/county_profiles/runs", json={"params": {}})["id"])

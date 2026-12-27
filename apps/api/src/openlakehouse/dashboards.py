@@ -614,6 +614,8 @@ _PLACES_GOOD = (
 )
 _AI = "lakehouse.gld_ai"
 _CLIMATE = "lakehouse.gld_climate"
+_JOBS = "lakehouse.gld_business"
+_JOBS_YEAR = f"(SELECT max(year) FROM {_JOBS}.fct_usa_year)"  # noqa: S608
 _FLAWS = "lakehouse.gld_vulnerabilities"
 _REGULATIONS = "lakehouse.gld_regulations"
 _HEALTH = "lakehouse.gld_health"
@@ -3848,6 +3850,93 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "sql": f"SELECT year, temperature_c FROM {_CLIMATE}.fct_county_year "
                 "WHERE is_whole AND lower(county) = lower($county) ORDER BY year",
                 "chart": {"type": "line", "x": "year", "y": ["temperature_c"]},
+                "position": {"x": 6, "y": 16, "w": 6, "h": 7},
+            },
+        ],
+    },
+    "us-jobs": {
+        "title": "US businesses and jobs",
+        "pipeline": "businesses_medallion",
+        "description": "Businesses, jobs and wages by industry in every US county since 2012, and what each is known "
+        "for (needs businesses_medallion). Source: US Census Bureau, County Business Patterns. Without self-employed "
+        "people, farm workers, railroads and most of the government.",
+        "parameters": [
+            {"name": "county", "label": "County, such as Cook, Illinois", "type": "string", "default": "Clark, Nevada"},
+            {"name": "industry", "label": "Industry, such as Breweries", "type": "string", "default": "Breweries"},
+        ],
+        "widgets": [
+            {
+                "title": "Newest year",
+                "sql": f"SELECT max(year) AS year FROM {_JOBS}.fct_usa_year",
+                "chart": {"type": "kpi", "y": ["year"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Places of business",
+                "sql": "SELECT format('{:.2f} million', establishments / 1e6) AS establishments "
+                f"FROM {_JOBS}.fct_usa_year ORDER BY year DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["establishments"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Employees",
+                "sql": "SELECT format('{:.1f} million ({:+.1f} %)', employees / 1e6, employees_change_pct) "
+                "AS employees "
+                f"FROM {_JOBS}.fct_usa_year ORDER BY year DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["employees"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Pay for each employee",
+                "sql": "SELECT format('{:,.0f} USD', pay_per_employee_usd) AS pay "
+                f"FROM {_JOBS}.fct_usa_year ORDER BY year DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["pay"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Pay for each employee by county (USD in a year)",
+                "sql": f"SELECT county_code, pay_per_employee_usd FROM {_JOBS}.fct_county_year "
+                f"WHERE year = {_JOBS_YEAR} AND employees > 0 ORDER BY 1",
+                "chart": {"type": "map", "places": "us_counties", "x": "county_code", "y": ["pay_per_employee_usd"]},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "Jobs compared with five years before (%)",
+                "sql": "SELECT n.county_code, round(100.0 * n.employees / b.employees - 100, 1) AS change_pct "
+                f"FROM {_JOBS}.fct_county_year n JOIN {_JOBS}.fct_county_year b USING (county_code) "
+                f"WHERE n.year = {_JOBS_YEAR} AND b.year = (SELECT max(year) FROM {_JOBS}.fct_usa_year "
+                f"WHERE year <= {_JOBS_YEAR} - 5) AND n.employees >= 500 AND b.employees >= 500 ORDER BY 1",
+                "chart": {"type": "map", "places": "us_counties", "x": "county_code", "y": ["change_pct"]},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "Jobs by sector (million)",
+                "sql": "SELECT sector, round(employees / 1e6, 2) AS employees_mn "
+                f"FROM {_JOBS}.fct_usa_sector_year WHERE year = {_JOBS_YEAR} AND employees > 100000 ORDER BY 2 DESC",
+                "chart": {"type": "bar", "x": "sector", "y": ["employees_mn"]},
+                "position": {"x": 0, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "What counties are known for (5,000 jobs or more in the industry)",
+                "sql": "SELECT county, industry, employees, times_usa_share, pay_per_employee_usd::BIGINT AS pay_usd "
+                f"FROM {_JOBS}.fct_county_industry_year WHERE year = {_JOBS_YEAR} AND employees >= 5000 "
+                "ORDER BY times_usa_share DESC, 1 LIMIT 50",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "What the chosen county is known for",
+                "sql": "SELECT industry, employees, jobs_pct, times_usa_share, pay_per_employee_usd::BIGINT AS pay_usd "
+                f"FROM {_JOBS}.fct_county_industry_year WHERE year = {_JOBS_YEAR} AND lower(county) = lower($county) "
+                "AND employees >= 100 ORDER BY times_usa_share DESC, 1 LIMIT 25",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 16, "w": 6, "h": 7},
+            },
+            {
+                "title": "The chosen industry in the whole country: places of business",
+                "sql": f"SELECT year, establishments FROM {_JOBS}.fct_usa_industry_year "
+                "WHERE lower(industry) = lower($industry) ORDER BY 1",
+                "chart": {"type": "area", "x": "year", "y": ["establishments"]},
                 "position": {"x": 6, "y": 16, "w": 6, "h": 7},
             },
         ],
