@@ -344,6 +344,42 @@ def missed(question: str, sql: str, describe: Describe) -> str:
     return "; ".join(found)
 
 
+def older_change(question: str, sql: str, describe: Describe, run: Callable[[str], list[list[Any]]]) -> str:
+    """The change against the year before, read from the rows of a year that is not the newest. A small model took the
+    changes in the rows of 2024 for those from 2024 to 2025 (ADR-0220)."""
+    try:
+        tree = sqlglot.parse_one(sql, read="duckdb")
+    except sqlglot.errors.SqlglotError:
+        return ""
+    sources = [t for t in tree.find_all(exp.Table) if t.db]
+    if not isinstance(tree, exp.Select) or len(sources) != 1:
+        return ""
+    columns = describe(sources[0].db, sources[0].name)
+    against = {
+        c["name"].lower() for c in columns if re.search(r"\b(the|a) year before\b", str(c.get("doc") or ""), re.I)
+    }
+    shown = [c.name for e in tree.expressions for c in e.find_all(exp.Column) if _RELATIVE.search(c.name)]
+    change = next((n for n in shown if n.lower() in against), None)
+    key = next((c["name"] for c in columns if _PERIOD_KEY.search(c["name"])), None)
+    where = tree.args.get("where")
+    if not (change and key and where):
+        return ""
+    years = {
+        int(e.expression.this)
+        for e in where.find_all(exp.EQ)
+        if e.this.name.lower() == key.lower() and isinstance(e.expression, exp.Literal) and e.expression.is_int
+    }
+    if len(years) != 1 or str(year := years.pop()) in question:
+        return ""
+    newest = run(f"SELECT max({key}) FROM lakehouse.{sources[0].db}.{sources[0].name}")  # noqa: S608
+    if not newest or newest[0][0] is None or int(newest[0][0]) <= year:
+        return ""
+    return (
+        f"{change} in the rows of {year} is the change from {year - 1} to {year}. The change from {year} to {year + 1} "
+        f"is in the rows with {key} = {year + 1}"
+    )
+
+
 def _open_periods(name: str, period: str, run: Callable[[str], list[list[Any]]]) -> list[str]:
     q = f"SELECT DISTINCT {period} FROM {name} WHERE NOT {COMPLETE} ORDER BY 1 DESC LIMIT 24"  # noqa: S608
     return [str(row[0])[:10] for row in run(q)]
