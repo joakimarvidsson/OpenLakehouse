@@ -345,3 +345,19 @@ def test_a_wrong_first_year_is_refused(first):
     with pytest.raises(ValueError, match="first_year"):
         mod.first_year({"first_year": first}, TODAY)
     assert mod.first_year({}, TODAY) == 1996
+
+
+def test_facts_name_the_college_and_the_subject(run):
+    """A question about the best paid degree can be answered from one table: "bachelor" alone is not an answer."""
+    ctx = run()
+    for fact, names in (
+        ("fct_college", ("college",)),
+        ("fct_college_program", ("college", "program")),
+        ("fct_usa_program", ("program",)),
+    ):
+        for name in names:
+            dim, key = ("dim_college", "college_id") if name == "college" else ("dim_program", "program_code")
+            assert ctx.rows(
+                f"SELECT count(*) FROM {GOLD}.{fact} f LEFT JOIN {GOLD}.{dim} d USING ({key}) "
+                f"WHERE f.{name} IS DISTINCT FROM d.{name}"
+            ) == [(0,)]

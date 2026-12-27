@@ -162,7 +162,8 @@ WHERE coalesce({", ".join(f"a.{c}::DOUBLE" for c in (*_SAME_YEAR, *_SAME_YEAR_TO
 ORDER BY college_id, year"""  # noqa: S608
 
 NOW_SQL = f"""
-SELECT college_id, state_code, owner, main_degree, {", ".join(_FIGURES)}, price_is_for, earnings_10y_usd,
+SELECT college_id, name AS college, state_code, owner, main_degree, {", ".join(_FIGURES)}, price_is_for,
+       earnings_10y_usd,
        round(median_debt_usd / nullif(earnings_10y_usd, 0), 2) AS debt_to_earnings
 FROM colleges WHERE year IS NULL AND is_open
   AND coalesce({", ".join(f"{c}::DOUBLE" for c in (*_FIGURES, "earnings_10y_usd"))}) IS NOT NULL
@@ -171,13 +172,15 @@ ORDER BY college_id"""  # noqa: S608
 DIM_PROGRAM_SQL = """
 SELECT program_code, any_value(program) AS program, any_value(field) AS field FROM programs GROUP BY 1 ORDER BY 1"""
 COLLEGE_PROGRAM_SQL = """
-SELECT p.college_id, p.program_code, p.degree, p.degree_rank, c.state_code, p.field, p.awards, p.earnings_1y_usd,
+SELECT p.college_id, p.program_code, p.degree, c.college, p.program, p.degree_rank, c.state_code, p.field,
+       p.awards, p.earnings_1y_usd,
        p.earnings_4y_usd, p.earners_4y, p.median_debt_usd, p.monthly_payment_usd
 FROM programs p JOIN dim_college c USING (college_id)
 WHERE coalesce(p.awards, p.earnings_1y_usd, p.earnings_4y_usd, p.median_debt_usd) IS NOT NULL
 ORDER BY p.college_id, p.program_code, p.degree_rank"""
 USA_PROGRAM_SQL = """
-SELECT program_code, degree, any_value(degree_rank) AS degree_rank, any_value(field) AS field,
+SELECT program_code, degree, any_value(program) AS program, any_value(degree_rank) AS degree_rank,
+       any_value(field) AS field,
        count(*) AS colleges, sum(awards)::BIGINT AS awards, max(usa_earnings_1y_usd) AS earnings_1y_usd,
        max(usa_earnings_4y_usd) AS earnings_4y_usd, max(usa_earnings_4y_low_usd) AS earnings_4y_low_usd,
        max(usa_earnings_4y_high_usd) AS earnings_4y_high_usd, max(usa_earners_4y) AS earners_4y

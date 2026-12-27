@@ -144,7 +144,9 @@ _FLAGS: list[Column] = [
     ("is_online_only", _BOOL, "Teaches only online"),
 ]
 _PROGRAM: Column = ("program_code", _TEXT, "Code of the program (CIP), such as 11.07. Joins to dim_program")
-_DEGREE: Column = ("degree", _TEXT, f"{', '.join(sql.LEVELS.values())}")
+_DEGREE: Column = ("degree", _TEXT, f"Level, not the subject, which is program: {', '.join(sql.LEVELS.values())}")
+_SUBJECT: Column = ("program", _TEXT, "Subject of the degree, such as Computer Science")
+_NAME: Column = ("college", _TEXT, "Name of the college")
 _RANK: Column = ("degree_rank", _INT, "To sort degree")
 _FIELD: Column = ("field", _TEXT, "Field such as Engineering or Health")
 _AWARDS: Column = ("awards", _LONG, "Degrees and certificates given in the newest school year")
@@ -253,6 +255,7 @@ GOLD: dict[str, tuple[Schema, str, Any]] = {
             NOW,
             [
                 _ID,
+                _NAME,
                 _STATE,
                 _OWNER,
                 _MAIN,
@@ -276,7 +279,7 @@ GOLD: dict[str, tuple[Schema, str, Any]] = {
         ),
         (
             COLLEGE_PROGRAM,
-            [_ID, _PROGRAM, _DEGREE, _RANK, _STATE, _FIELD, *_PROGRAM_FIGURES],
+            [_ID, _PROGRAM, _DEGREE, _NAME, _SUBJECT, _RANK, _STATE, _FIELD, *_PROGRAM_FIGURES],
             3,
             "What each US college teaches, by program and degree: awards, and what graduates owe and earn. "
             f"{_HIDDEN}. Earnings are for all places of a college together",
@@ -287,6 +290,7 @@ GOLD: dict[str, tuple[Schema, str, Any]] = {
             [
                 _PROGRAM,
                 _DEGREE,
+                _SUBJECT,
                 _RANK,
                 _FIELD,
                 ("colleges", _LONG, "Colleges that teach it"),

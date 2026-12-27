@@ -18,6 +18,7 @@ file that are about another year than the file.
 - **Prices of a year and of a whole program are not mixed.** Career schools tell the price of the whole program. `price_is_for` says which one it is, and the means leave whole programs out.
 - **The newest archive is found on the page of the source**, because its name has a date. Only a link to the known host, or one next to the page of a mirror, is followed.
 - The run stops if the archive lacks a year, a file or a column, if the newest file has much fewer colleges than the last year, or if a program has two figures for the whole country.
+- **Tables of facts have the name of the college and of the subject**, not only their codes. A small model that was asked for the best paid degrees found "bachelor" and stopped.
 
 ## Checked
 On 2026-12-27, the whole archive: 12,533 colleges, of which 6,196 are open, and 218,014 programs of colleges.
