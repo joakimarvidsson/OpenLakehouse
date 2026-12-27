@@ -228,7 +228,7 @@ def test_a_year_is_complete_after_90_days():
 
 
 def test_a_year_without_a_large_agency_is_not_complete(run, answers):
-    """The Department of Health had published no grants for 2026 when the year was over for three months."""
+    """The Department of Health had published nearly no grants for 2026 when the year was over for three months."""
     agencies = answers["spending_by_category/awarding_agency 2025 1"]["results"]
     army = next(r for r in agencies if r["code"] == "DOD")
     for r in agencies:

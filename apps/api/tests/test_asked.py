@@ -143,3 +143,51 @@ def test_twelve_months_are_not_set_against_one():
 )
 def test_what_covers_the_same_time_can_be_compared(what):
     assert budget(f"SELECT {what} FROM {BUDGET} a JOIN {BUDGET} b USING (line_key)", BUDGET_COLUMNS) == ""
+
+
+YEARS = "lakehouse.gld_g.fct_agency_year"
+YEAR_COLUMNS = [
+    {"name": "agency_code", "type": "string"},
+    {"name": "fiscal_year", "type": "int"},
+    {"name": "amount_usd", "type": "double"},
+    {"name": "is_complete", "type": "boolean"},
+]
+
+
+def unfinished(sql: str, rows: list[list], columns: list[dict] = YEAR_COLUMNS) -> str:
+    return asked.unfinished(sql, {"rows": rows}, lambda ns, t: columns, lambda q: [[2026]])
+
+
+@pytest.mark.parametrize(
+    ("sql", "rows"),
+    [
+        (f"SELECT fiscal_year, sum(amount_usd) FROM {YEARS} GROUP BY 1", [[2025, 9.0], [2026, 2.0]]),
+        (f"SELECT sum(amount_usd) FROM {YEARS} WHERE fiscal_year = 2026", [[2.0]]),
+        (f"SELECT sum(amount_usd) FROM {YEARS} WHERE fiscal_year = (SELECT max(fiscal_year) FROM {YEARS})", [[2.0]]),
+    ],
+)
+def test_a_period_that_is_not_published_in_whole(sql, rows):  # ADR-0167
+    assert "fiscal_year 2026 is not published in whole" in unfinished(sql, rows)
+
+
+@pytest.mark.parametrize(
+    ("sql", "rows"),
+    [
+        (f"SELECT fiscal_year, sum(amount_usd) FROM {YEARS} WHERE is_complete GROUP BY 1", [[2025, 9.0]]),
+        (f"SELECT fiscal_year, is_complete, amount_usd FROM {YEARS}", [[2026, False, 2.0]]),
+        (f"SELECT sum(amount_usd) FROM {YEARS} WHERE fiscal_year = 2025", [[9.0]]),
+        (f"SELECT fiscal_year, amount_usd FROM {YEARS} WHERE fiscal_year < 2026", [[2025, 9.0]]),
+        ("SELECT 1", [[1]]),
+        ("SELEC", []),
+    ],
+)
+def test_a_query_of_whole_periods_has_no_note(sql, rows):
+    assert unfinished(sql, rows) == ""
+
+
+def test_a_table_that_does_not_say_what_is_complete_is_not_asked():
+    def run(q: str) -> list:
+        raise AssertionError(q)
+
+    sql = f"SELECT fiscal_year FROM {YEARS}"
+    assert asked.unfinished(sql, {"rows": [[2026]]}, lambda ns, t: YEAR_COLUMNS[:3], run) == ""

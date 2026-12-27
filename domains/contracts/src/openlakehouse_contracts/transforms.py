@@ -33,7 +33,7 @@ END AS reason FROM typed
 # ``sums`` has one row for each dataset, year and code. ``years`` has the total of each fiscal year. The armed forces
 # publish 90 days late, so a year is whole 90 days after its end. ``late`` are agencies with more than 5% of the year
 # before that have less than a tenth of it now: they have not published, and without them a year looks like a cut. The
-# Department of Health, with two thirds of all grants, had published nothing for 2026 three months after its end.
+# Department of Health, with two thirds of all grants, had published nearly nothing for 2026 three months after its end.
 SUMS_SQL = """
 CREATE TABLE sums AS
 SELECT dataset, fiscal_year, code, sum(amount_usd) AS amount_usd, arg_max(name, abs(amount_usd)) AS name,

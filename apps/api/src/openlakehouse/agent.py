@@ -1114,6 +1114,11 @@ def _columns(p: Principal, namespace: str, table: str) -> list[dict[str, Any]]:
     return [] if about["isError"] else about["structuredContent"]["schema"]
 
 
+def _rows_of(p: Principal, sql: str) -> list[list[Any]]:
+    res = mcp.call_tool(p, {"name": "run_sql", "arguments": {"sql": sql}})
+    return [] if res["isError"] else [list(row) for row in res["structuredContent"]["rows"]]
+
+
 def _in_another_column(p: Principal, table: exp.Table, column: str, text: str) -> str:
     """The text is in another column of the same table (ADR-0151): 10-Year is a term, and no key of a security."""
     others = [
@@ -1372,6 +1377,10 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn, question: s
             text += f"\nNote: {other}."
         if other := asked.missed(question, sql, lambda ns, table: _columns(p, ns, table)):
             text += f"\nDo not answer from this result yet: {other}."
+        elif other := asked.unfinished(
+            sql, res["structuredContent"], lambda ns, table: _columns(p, ns, table), lambda q: _rows_of(p, q)
+        ):
+            text += f"\nNote: {other}."
     if not res["isError"] and name == "search_rows":
         found = res["structuredContent"]
         for row, source in zip(found["rows"], ai_columns.sources(found), strict=False):

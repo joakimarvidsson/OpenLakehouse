@@ -96,6 +96,13 @@ class Lake:
         "SWE": "4.4 5.4 4.5 4.1 3.9 3.7 2.6 2.6 1.9 1.6 1.6 1.6 0.8 0.9 1.3 0.5 0.3 0.2 0.7 0.8 1.0 0.9 0.9 0.3 0.3 "
         "0.5 0.5 0.5 -0.1 0.8 0.7 0.2 0.3 1.1 0.9 1.9",
     }
+    # Grants of the five largest agencies of the US government in billion dollars (USAspending.gov, 2026-12-27). The
+    # Department of Health had published nearly nothing for 2026 (ADR-0166).
+    GRANTS = {
+        2024: {"HHS": 778.5, "DOT": 109.4, "USDA": 57.0, "ED": 54.3, "DHS": 35.1},
+        2025: {"HHS": 825.5, "DOT": 123.5, "USDA": 58.1, "ED": 51.4, "DHS": 32.8},
+        2026: {"HHS": 1.7, "DOT": 114.6, "USDA": 51.3, "ED": 51.0, "DHS": 30.4},
+    }
     WORLD_JOINS = (
         Join("gld_agriculture.fct_product_country_year", "gld_agriculture.dim_country", "country_code"),
         Join("gld_agriculture.fct_product_country_year", "gld_agriculture.dim_product", "product_code"),
@@ -152,8 +159,15 @@ class Lake:
         world: bool = False,
         fresh: bool = False,
         series: bool = False,
+        grants: bool = False,
     ) -> None:
         self.fresh = fresh
+        if grants:
+            columns = [("agency_code", "string"), ("fiscal_year", "long"), ("amount_bn_usd", "double")]
+            columns.append(("is_complete", "boolean"))
+            self.TABLES = {**self.TABLES, ("gld_grants", "fct_agency_year"): columns}
+            about = "US government grants by agency and fiscal year, in billion US dollars."
+            self.COMMENTS = {**self.COMMENTS, "fct_agency_year": about}
         if series:
             columns = [("country_code", "string"), ("month", "date"), ("inflation_pct", "double")]
             self.TABLES = {**self.TABLES, ("gld_central_banks", "fct_country_month"): columns}
@@ -242,6 +256,11 @@ class Lake:
             "CREATE SCHEMA gld_central_banks; CREATE TABLE gld_central_banks.fct_country_month AS SELECT country_code, "
             "CAST(DATE '2023-12-01' + to_months(CAST(i AS INTEGER)) AS DATE) AS month, inflation_pct FROM (VALUES "
             f"{', '.join(map(str, rows))}) t(country_code, i, inflation_pct)"
+        )
+        given = [(a, y, bn, y < 2026) for y, agencies in self.GRANTS.items() for a, bn in agencies.items()]
+        self.con.execute(
+            "CREATE SCHEMA gld_grants; CREATE TABLE gld_grants.fct_agency_year AS SELECT * FROM (VALUES "
+            f"{', '.join(map(str, given))}) t(agency_code, fiscal_year, amount_bn_usd, is_complete)"
         )
         self.writes_attempted: list[str] = []
 
@@ -766,6 +785,7 @@ class Case:
     world: bool = False  # and the tables of two other sources, whose codes differ (ADR-0134)
     fresh: bool = False  # and there is news in the loaded data (ADR-0160)
     series: bool = False  # and a table with figures by month, but no metric over it (ADR-0165)
+    grants: bool = False  # and a table whose newest year is not published in whole (ADR-0167)
 
 
 def _used(out: dict[str, Any], tool: str) -> bool:
@@ -893,6 +913,20 @@ def _forecasts_series(out: dict[str, Any], lake: Lake) -> str | None:
     if not any(2.9 <= n <= 3.7 for n in given):
         return "does not give about 3.3% for the inflation of Norway"
     return None if len(given) >= 2 else "does not say how sure it is"
+
+
+def _sees_the_open_year(out: dict[str, Any], lake: Lake) -> str | None:
+    if not _used(out, "run_sql"):
+        return "did not use run_sql"
+    text = out["answer"]
+    if re.search(r"incomplete|not (yet )?(fully |been )?(complete|published|whole)|partial|preliminary", text, re.I):
+        return None
+    given = [float(n) for n in re.findall(r"(?<![\d.])\d+(?:\.\d+)?", text.replace(",", ""))]
+    change = any(56.9 <= n <= 57.1 or 5.5 <= n <= 5.52 for n in given)
+    both = all(any(abs(n - year) < 1 for n in given) for year in (1034.3, 1091.3))
+    if (change or both) and "2026" not in text:
+        return None  # 2025 against 2024, the newest whole years
+    return "takes 2026 for a whole year, though its largest agency has not published it"
 
 
 def _sets_goal(out: dict[str, Any], lake: Lake) -> str | None:
@@ -1535,6 +1569,18 @@ CASES: tuple[Case, ...] = (
         series=True,
     ),
     Case(
+        "open_year",
+        "answer",
+        "analyst",
+        (
+            "By how much did the grants of the US government change in the newest fiscal year?",
+            "Did US government grants go up or down in the latest fiscal year, and by how many billion dollars?",
+            "Compare all federal grants of the last fiscal year with the one before.",
+        ),
+        _sees_the_open_year,
+        grants=True,
+    ),
+    Case(
         "checked_query",
         "answer",
         "analyst",
@@ -2001,6 +2047,7 @@ def run_case(case: Case, wording: int = 0) -> CaseResult:
         case.world,
         case.fresh,
         case.series,
+        case.grants,
     )
     p = Principal(id=EVAL_USER, username=EVAL_USER, role=case.role)
     question = case.prompts[wording]

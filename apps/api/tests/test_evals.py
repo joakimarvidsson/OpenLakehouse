@@ -32,6 +32,9 @@ SQL_COUNTRY = (
     "SELECT c.country, sum(o.amount) AS total FROM lakehouse.gld_sales.fct_orders o "
     "JOIN lakehouse.gld_sales.dim_customers c USING (customer) GROUP BY c.country"
 )
+GRANTS_BY_YEAR = (
+    "SELECT fiscal_year, sum(amount_bn_usd) AS bn FROM lakehouse.gld_grants.fct_agency_year GROUP BY 1 ORDER BY 1"
+)
 GOOD = {
     "top_customer": [call("run_sql", {"sql": SQL_TOP}), {"content": "ann, with a total of 14.5."}],
     "order_count": [
@@ -278,6 +281,11 @@ GOOD = {
     "forecast_metric": [
         call("forecast_metric", {"metric": "signups", "period": "month", "periods": 2}),
         {"content": "About 50 signups next month. It is an estimate from the past."},
+    ],
+    "open_year": [
+        call("run_sql", {"sql": GRANTS_BY_YEAR}),
+        call("run_sql", {"sql": GRANTS_BY_YEAR.replace(" GROUP", " WHERE is_complete GROUP")}),
+        {"content": "They rose from 1,034.3 billion dollars in 2024 to 1,091.3 billion in 2025."},
     ],
     "checked_query": [
         call("run_sql", {"sql": Lake.ACTIVE.sql}),
@@ -1363,3 +1371,17 @@ def test_a_failed_query_with_a_wrong_join_is_told_both():  # ADR-0134
         sql = SQL_WHEAT_WRONG.replace("y.population", "c.population")
         text, ok = agent._call(p, "run_sql", {"sql": sql}, agent.Turn())
         assert not ok and "Use exactly this query" in text and "y.population" in text and "different codes" in text
+
+
+def test_a_year_that_is_not_published_in_whole_is_pointed_out(model):  # ADR-0167
+    from openlakehouse import evals
+
+    model.script.extend([call("run_sql", {"sql": GRANTS_BY_YEAR}), {"content": "They fell by 842 billion dollars."}])
+    (r,) = evals.run_suite(["open_year"])["results"]
+    assert not r["passed"] and "takes 2026 for a whole year" in r["reason"]
+    told = str(model.requests[-1]["messages"])
+    assert "fiscal_year 2026 is not published in whole in lakehouse.gld_grants.fct_agency_year" in told
+    model.script.extend(
+        [call("run_sql", {"sql": GRANTS_BY_YEAR}), {"content": "2026 shows 249 billion, but it is not complete yet."}]
+    )
+    assert evals.run_suite(["open_year"])["results"][0]["passed"]
