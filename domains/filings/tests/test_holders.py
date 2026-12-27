@@ -198,7 +198,7 @@ def test_a_row_that_is_far_off_is_set_aside(sec):
 
 
 def test_files_of_other_formats():
-    assert [source._until(n) for n in ("01dec2025-28feb2026", "2023q4", "2023q1", "readme")] == [
+    assert [source.last_day(n) for n in ("01dec2025-28feb2026", "2023q4", "2023q1", "readme")] == [
         dt.date(2026, 2, 28),
         dt.date(2023, 12, 31),
         dt.date(2023, 3, 31),

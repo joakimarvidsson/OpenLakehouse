@@ -6,7 +6,7 @@ from __future__ import annotations
 import datetime as dt
 import re
 import zipfile
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from pathlib import Path
 from typing import IO, NamedTuple
 
@@ -56,7 +56,7 @@ class File(NamedTuple):
     url: str
 
 
-def _until(name: str) -> dt.date | None:
+def last_day(name: str) -> dt.date | None:
     if m := _DAYS.fullmatch(name):
         day, month, year = m.groups()
         return dt.date(int(year), _MONTHS.index(month) + 1, int(day)) if month in _MONTHS else None
@@ -75,44 +75,46 @@ def listed(http: httpx.Client, site: str, wait_s: float = 1.0) -> list[File]:
     for link, name in _LINK.findall(page):
         name, address = name.lower(), httpx.URL(url).join(link)
         # The contact goes to the SEC only, wherever a link leads.
-        if (until := _until(name)) and address.host == host:
+        if (until := last_day(name)) and address.host == host:
             found[name] = File(name, until, str(address))
     if not found:
         raise SourceError(f"{WHAT}: the page {url} names no file")
     return sorted(found.values(), key=lambda f: f.until, reverse=True)
 
 
-def download(http: httpx.Client, file: File, target: Path) -> None:
+def download(http: httpx.Client, file: File, target: Path, what: str = WHAT) -> None:
     """To a file on the disk: it has about 100 MB."""
     try:
         with http.stream("GET", file.url, follow_redirects=True) as r:
             if r.status_code != 200:
-                raise SourceError(f"{WHAT}: {file.name} answered HTTP {r.status_code}")
+                raise SourceError(f"{what}: {file.name} answered HTTP {r.status_code}")
             with target.open("wb") as out:
                 for part in r.iter_bytes(1 << 20):
                     out.write(part)
     except httpx.TransportError as e:
-        raise SourceError(f"{WHAT}: {file.name} broke off: {type(e).__name__}") from e
+        raise SourceError(f"{what}: {file.name} broke off: {type(e).__name__}") from e
     if not zipfile.is_zipfile(target):
-        raise SourceError(f"{WHAT}: {file.name} is not a folder with tables")
+        raise SourceError(f"{what}: {file.name} is not a folder with tables")
 
 
-def _table(z: zipfile.ZipFile, table: str) -> IO[bytes]:
+def _table(z: zipfile.ZipFile, table: str, what: str) -> IO[bytes]:
     for name in z.namelist():
         if name.rsplit("/", 1)[-1].lower() == f"{table.lower()}.tsv":
             return z.open(name)
-    raise SourceError(f"{WHAT}: there is no table {table}")
+    raise SourceError(f"{what}: there is no table {table}")
 
 
-def read(path: Path, table: str, columns: tuple[str, ...]) -> Iterator[pa.Table]:
+def read(
+    path: Path, table: str, columns: tuple[str, ...], optional: Collection[str] = OPTIONAL, what: str = WHAT
+) -> Iterator[pa.Table]:
     """The rows as delivered, as text, in parts: a table has more than three million rows."""
     with zipfile.ZipFile(path) as z:
-        with _table(z, table) as head:
+        with _table(z, table, what) as head:
             delivered = head.readline().decode("utf-8-sig").rstrip("\r\n").split("\t")
-        if missing := [c for c in columns if c not in delivered and c not in OPTIONAL]:
-            raise SourceError(f"{WHAT}: the table {table} has no column {', '.join(missing)}")
+        if missing := [c for c in columns if c not in delivered and c not in optional]:
+            raise SourceError(f"{what}: the table {table} has no column {', '.join(missing)}")
         there = [c for c in columns if c in delivered]
-        with _table(z, table) as body:
+        with _table(z, table, what) as body:
             try:
                 reader = csv.open_csv(
                     body,
@@ -133,4 +135,4 @@ def read(path: Path, table: str, columns: tuple[str, ...]) -> Iterator[pa.Table]
                             part = part.append_column(c, pa.nulls(part.num_rows, pa.string()))
                     yield part.select(list(columns)).rename_columns([c.lower() for c in columns])
             except ValueError as e:  # Arrow's errors are ValueErrors
-                raise SourceError(f"{WHAT}: the table {table} cannot be read: {str(e)[:300]}") from e
+                raise SourceError(f"{what}: the table {table} cannot be read: {str(e)[:300]}") from e

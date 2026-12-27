@@ -318,6 +318,7 @@ def test_template_is_created_on_demand(client):
         "ai-models",
         "county-profiles",
         "fund-holdings",
+        "insider-trades",
         "stock-trading",
         "farm-goods",
         "food-and-prices",

@@ -16,6 +16,7 @@ def market(users) -> None:
     params = {
         "holders_medallion": {"quarters": 2, "end_year": 2026},
         "trading_medallion": {"quarters": 2, "end_year": 2026},
+        "insiders_medallion": {"quarters": 2, "end_year": 2026},
     }
     runs = [eng.ok("POST", f"/pipelines/{p}/runs", json={"params": v})["id"] for p, v in params.items()]
     for run in runs:
@@ -50,7 +51,20 @@ def test_a_stock_has_its_company_and_its_months(users, market):
     assert all(1e7 < shares < 1e9 for *_, shares in rows)
 
 
-@pytest.mark.parametrize("template", ["fund-holdings", "stock-trading"])
+def test_a_trade_of_an_insider_has_the_person_and_the_value(users, market):
+    """ADR-0195."""
+    rows = sql(
+        users["analyst"],
+        "SELECT f.company, f.role, f.kind, f.shares * f.price_usd - f.value_usd, c.name "
+        "FROM lakehouse.gld_insiders.fct_trade f JOIN lakehouse.gld_insiders.dim_company c USING (company_id) "
+        "JOIN lakehouse.gld_insiders.dim_insider i USING (insider_id) "
+        "WHERE f.ticker = 'NVDA' AND f.kind = 'Sold' AND f.value_usd > 0",
+    )
+    assert rows and {(company, kind) for company, _, kind, *_ in rows} == {(rows[0][4], "Sold")}
+    assert {role for _, role, *_ in rows} <= {"Officer", "Director"} and all(abs(r[3]) < 0.01 for r in rows)
+
+
+@pytest.mark.parametrize("template", ["fund-holdings", "insider-trades", "stock-trading"])
 def test_the_ready_made_dashboards_show_them(users, market, suffix, template):
     eng = users["engineer"]
     board = eng.ok("POST", f"/dashboard-templates/{template}", json={"name": f"{template} {suffix}"})
@@ -61,10 +75,16 @@ def test_the_ready_made_dashboards_show_them(users, market, suffix, template):
     assert empty <= {
         "Most investors bought",
         "Most investors sold",
+        "Where most insiders bought, last 3 months",
         "Stocks with much more trading than a month before",
     }
 
 
 def test_wrong_parameters_are_refused_before_a_run(users):
-    for name, bad in (("holders", {"quarters": 0}), ("holders", {"end_year": 2012}), ("trading", {"end_year": 2011})):
+    for name, bad in (
+        ("holders", {"quarters": 0}),
+        ("holders", {"end_year": 2012}),
+        ("trading", {"end_year": 2011}),
+        ("insiders", {"end_year": 2005}),
+    ):
         assert users["engineer"].post(f"/pipelines/{name}_medallion/runs", json={"params": bad}).status_code == 422

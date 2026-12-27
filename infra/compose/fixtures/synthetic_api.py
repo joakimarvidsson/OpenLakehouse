@@ -12,7 +12,8 @@ Serves the same 250 generated records through several pagination styles plus two
   /sec/api/xbrl/frames/us-gaap/Assets/USD/CY2025Q4I.json, /sec/submissions/CIK0000320193.json
                                         real figures of 13 companies, recorded in sec_filings.json (ADR-0117)
   /sec-site/files/..., /sec-site/data-research/...   what 22 large investors hold and how 25 US stocks and funds are
-                                        traded, real rows recorded in sec_market.zip (ADR-0154, ADR-0155)
+                                        traded, and what insiders of 10 companies trade, real rows in
+                                        sec_market.zip (ADR-0154, ADR-0155, ADR-0195)
   /cftc?$where=... between '' and ''     real positions in 4 futures markets, recorded in cftc_positions.csv (ADR-0120)
   /worldbank, /worldbank/CMO-Historical-Data-Monthly.xlsx
                                         real prices of 8 commodities, recorded in world_bank_prices.xlsx (ADR-0121)
@@ -425,8 +426,9 @@ class Handler(BaseHTTPRequestHandler):
         if u.path.startswith("/sec-site/"):
             with zipfile.ZipFile(SEC_SITE) as z:
                 there, name = z.namelist(), u.path.rsplit("/", 1)[1]
-                if name == "form-13f-data-sets":
-                    page = "".join(f'<a href="/sec-site/files/{n}">{n}</a>' for n in there if "form13f" in n)
+                kind = {"form-13f-data-sets": "form13f", "insider-transactions-data-sets": "form345"}.get(name)
+                if kind:
+                    page = "".join(f'<a href="/sec-site/files/{n}">{n}</a>' for n in there if kind in n)
                     return self._send(200, page.encode(), "text/html")
                 if name not in there:
                     return self._send(404, b"not published", "text/plain")

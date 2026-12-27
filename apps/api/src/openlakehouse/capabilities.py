@@ -679,6 +679,15 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: trades of insiders from the SEC",
+        "implemented",
+        "M9",
+        "insiders_medallion: what directors, officers and large owners buy and sell of their own company since 2006, "
+        "with companies, people and kinds of trades as dimensions; corrections replace what they correct, doubtful "
+        "prices and repeated reports stay out of sums, no home addresses; a dashboard template (ADR-0195)",
+    ),
+    _c(
+        "domains",
         "Real data: a profile of every US county across domains",
         "implemented",
         "M9",

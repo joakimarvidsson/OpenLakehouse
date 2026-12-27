@@ -210,6 +210,8 @@ Domain plugins (`domains/*`) register pipelines via the `openlakehouse.pipelines
   `fct_flight` with one row for each flight and one partition for each month, and the same figures by day, month, airline, airport and route).
 - `domains/emissions` (ADR-0163): CO2 and greenhouse gases of every country since 1750 (`brz_emissions` → `slv_emissions` → `gld_emissions.dim_area`, `fct_area_year`). `dim_area` joins
   `gld_countries.dim_country`.
+- `domains/filings` also has what insiders buy and sell (ADR-0195: `brz_insiders` → `slv_insiders` → `gld_insiders.dim_company`, `dim_insider`, `dim_trade_kind`, `fct_trade`,
+  `fct_company_month` and `fct_market_month`).
 - `domains/filings` also has the SEC's trading activity of every US stock and fund (ADR-0154: `brz_trading` → `slv_trading` → `gld_trading.dim_security`,
   `fct_security_month` and `fct_market_day`), and what large investors hold (ADR-0155: `brz_holders` → `slv_holders` → `gld_holders.dim_manager`, `dim_security`,
   `fct_holding`, `fct_manager_quarter` and `fct_security_quarter`).

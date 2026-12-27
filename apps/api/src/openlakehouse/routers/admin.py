@@ -144,6 +144,12 @@ TEMPLATES = [
         "description": "Which US shares large investors hold, and what they buy and sell (holders_medallion).",
     },
     {
+        "name": "insider-trades",
+        "title": "Insider trades",
+        "description": "What directors, officers and large owners buy and sell of their own company "
+        "(insiders_medallion).",
+    },
+    {
         "name": "stock-trading",
         "title": "Stock trading",
         "description": "How US stocks and funds are traded: volumes, cancelled and hidden orders (trading_medallion).",
