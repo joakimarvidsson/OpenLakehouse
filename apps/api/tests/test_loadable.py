@@ -107,6 +107,8 @@ def installed(monkeypatch):
         ("Which hedge funds bought Nvidia last quarter?", "holders_medallion"),
         ("What did insiders buy last month?", "insiders_medallion"),
         ("Which CEOs bought shares of their own company?", "insiders_medallion"),
+        ("Which startups raised the most money?", "offerings_medallion"),
+        ("How many new hedge funds were started last month?", "offerings_medallion"),
         ("Which stocks have the highest trading volume?", "trading_medallion"),
         ("Which ETFs are the most traded?", "trading_medallion"),
         ("How far did home prices fall after 2007?", "house_prices_medallion"),
@@ -238,6 +240,7 @@ def test_the_list_of_real_data_says_what_became_of_each(control_db, installed, m
         "filings_medallion",
         "holders_medallion",
         "insiders_medallion",
+        "offerings_medallion",
         "trading_medallion",
     ]
     assert [n for n, x in got.items() if x["terms"]] == ["numerai_medallion"]

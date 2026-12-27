@@ -309,6 +309,8 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - The numbers of securities in the reports (CUSIP) belong to CUSIP Global Services. An installation loads them from the SEC for itself. None are in this repository.
 - The [insider transactions data sets](https://www.sec.gov/data-research/sec-markets-data/insider-transactions-data-sets) (2026-12-27, ADR-0195) are works of the US government too. They
   have the addresses of people, which are never stored, and are not in this repository.
+- The [Form D data sets](https://www.sec.gov/data-research/sec-markets-data/form-d-data-sets) (2026-12-27, ADR-0196) are works of the US government. The tables of the people named in
+  them are never read, and the rows recorded for tests have companies and funds only.
 - No new dependency: all are part of `openlakehouse-filings`.
 
 ### US government contracts (2026-12-26, ADR-0153)

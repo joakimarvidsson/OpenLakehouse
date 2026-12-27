@@ -66,19 +66,27 @@ def last_day(name: str) -> dt.date | None:
     return None
 
 
-def listed(http: httpx.Client, site: str, wait_s: float = 1.0) -> list[File]:
-    """The files on the SEC's page, the newest first. Their folder changes now and then, so the page is asked."""
-    url = f"{site.rstrip('/')}/{PAGE}"
-    page = ask(http, url, WHAT, wait_s, follow_redirects=True).text
+def listed(
+    http: httpx.Client,
+    site: str,
+    wait_s: float = 1.0,
+    page: str = PAGE,
+    link_to: re.Pattern[str] = _LINK,
+    what: str = WHAT,
+) -> list[File]:
+    """The files on a page of the SEC, the newest first. Their folder changes now and then, so the page is asked.
+    ``link_to`` finds a link and the name of the time in it."""
+    url = f"{site.rstrip('/')}/{page}"
+    text = ask(http, url, what, wait_s, follow_redirects=True).text
     host = httpx.URL(url).host
     found = {}
-    for link, name in _LINK.findall(page):
+    for link, name in link_to.findall(text):
         name, address = name.lower(), httpx.URL(url).join(link)
         # The contact goes to the SEC only, wherever a link leads.
         if (until := last_day(name)) and address.host == host:
             found[name] = File(name, until, str(address))
     if not found:
-        raise SourceError(f"{WHAT}: the page {url} names no file")
+        raise SourceError(f"{what}: the page {url} names no file")
     return sorted(found.values(), key=lambda f: f.until, reverse=True)
 
 

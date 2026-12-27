@@ -14,6 +14,7 @@ filings_medallion = "openlakehouse_filings.pipeline:pipeline"
 trading_medallion = "openlakehouse_filings.trading:pipeline"
 holders_medallion = "openlakehouse_filings.holders:pipeline"
 insiders_medallion = "openlakehouse_filings.insiders:pipeline"
+offerings_medallion = "openlakehouse_filings.offerings:pipeline"
 
 [build-system]
 requires = ["hatchling==1.32.4"]

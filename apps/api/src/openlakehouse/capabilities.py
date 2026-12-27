@@ -688,6 +688,15 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: private offerings from the SEC",
+        "implemented",
+        "M9",
+        "offerings_medallion: who raises money in the USA without a public offering since 2008, by industry, state and "
+        "month, with issuers and industries as dimensions; only new money counts, funds stay apart from companies, "
+        "nobody's name is stored; a dashboard template (ADR-0196)",
+    ),
+    _c(
+        "domains",
         "Real data: a profile of every US county across domains",
         "implemented",
         "M9",

@@ -6,9 +6,19 @@ from __future__ import annotations
 
 import datetime as dt
 
+import pyarrow as pa
 from openlakehouse.config import get_settings
 from openlakehouse.pipelines.download import client
-from openlakehouse_filings import holders, insiders, insiders_source, source, trading, trading_source
+from openlakehouse_filings import (
+    holders,
+    insiders,
+    insiders_source,
+    offerings,
+    offerings_source,
+    source,
+    trading,
+    trading_source,
+)
 from openlakehouse_filings import pipeline as mod
 from pyiceberg.catalog.sql import SqlCatalog
 from test_filings import Ctx
@@ -143,3 +153,50 @@ def test_newest_quarters_of_insider_trades(tmp_path):
         rows = sum(t.num_rows for t in insiders_source.read(tmp_path / "old.zip", table))
         print(oldest.name, table, rows)
         assert rows > 10_000
+
+
+def test_newest_quarters_of_private_offerings(tmp_path):
+    """ADR-0196."""
+    cat = SqlCatalog("t", uri=f"sqlite:///{tmp_path}/c.db", warehouse=f"file://{tmp_path}/wh")
+    ctx = Ctx(cat, offerings.pipeline.resolve_params({"quarters": 4}))
+    for step in offerings.pipeline.steps:
+        print(step.name, step.fn(ctx))
+    gold = "lakehouse.gld_offerings"
+    print(*ctx.rows("SELECT reason, count(*) FROM lakehouse.slv_offerings.rejects GROUP BY 1"), sep="\n")
+    who = f"SELECT month_end, who, sum(new_offerings), sum(notices), sum(raised_usd) / 1e9 FROM {gold}.fct_month"
+    print(*ctx.rows(f"{who} GROUP BY 1, 2 ORDER BY 2, 1"), sep="\n")
+    sectors = (
+        f"SELECT sector, sum(new_offerings), sum(raised_usd) / 1e9 FROM {gold}.fct_month GROUP BY 1 ORDER BY 3 DESC"
+    )
+    print(*ctx.rows(sectors), sep="\n")
+    states = (
+        f"SELECT state, who, sum(raised_usd) / 1e9 FROM {gold}.fct_state_month GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 12"
+    )
+    print(*ctx.rows(states), sep="\n")
+    columns = "filed_on, company, city, industry, offered_usd, sold_usd, raised_usd, is_amendment, first_sale_on"
+    for where in ("who = 'Companies'", "who = 'Funds' AND NOT is_repeat", "is_doubtful", "is_repeat"):
+        some = f"FROM {gold}.fct_notice WHERE {where}"
+        print(where, ctx.rows(f"SELECT count(*), sum(raised_usd) / 1e9 {some}"))
+        order = "sold_usd" if where.startswith("is") else "raised_usd"
+        print(*ctx.rows(f"SELECT {columns} {some} ORDER BY {order} DESC NULLS LAST LIMIT 25"), sep="\n")
+    print(*ctx.rows(f"SELECT rule, count(*) FROM {gold}.fct_notice GROUP BY 1 ORDER BY 2 DESC"), sep="\n")
+    ((notices, issuers, nowhere, newest),) = ctx.rows(
+        f"SELECT count(*), count(DISTINCT company_id), avg((country IS NULL)::INT), max(filed_on) "
+        f"FROM {gold}.fct_notice"
+    )
+    print(notices, issuers, nowhere, newest)
+    assert notices > 40_000 and issuers > 25_000 and nowhere < 0.02
+    assert dt.date.today() - newest < dt.timedelta(days=200)
+    ((companies,),) = ctx.rows(f"SELECT sum(raised_usd) FROM {gold}.fct_month WHERE who = 'Companies'")
+    assert 5e10 < companies < 2e12
+    s = get_settings()
+    with client(headers=source.headers(s.sec_contact)) as http:
+        # The first years, when most companies still wrote on paper, have the same columns.
+        (old,) = [f for f in offerings_source.listed(http, s.sec_files_url) if f.name == "2009q3"]
+        offerings_source.download(http, old, tmp_path / "old.zip")
+    for table in offerings_source.TABLES:
+        rows = pa.concat_tables(offerings_source.read(tmp_path / "old.zip", table))
+        print(old.name, table, rows.num_rows, rows.slice(0, 1).column_names[2], rows["accessionnumber"][0])
+        if table == "FORMDSUBMISSION":
+            print(rows["filing_date"][:3], rows["submissiontype"][:3], rows["testorlive"][:3])
+        assert rows.num_rows > 1000

@@ -193,6 +193,7 @@ Done (ADR-0193): rules and executive orders of the US government. Tests: `domain
 Done (ADR-0194): AI models, chips and data centers. Tests: `domains/aimodels/tests`, e2e `test_74`, weekly `live-data.yml`.
 Done (ADR-0154, ADR-0155): fund holdings and trading activity from the SEC. Tests: `domains/filings/tests`, e2e `test_50`.
 Done (ADR-0195): trades of insiders from the SEC. Tests: `domains/filings/tests/test_insiders.py`, e2e `test_50`.
+Done (ADR-0196): private offerings from the SEC. Tests: `domains/filings/tests/test_offerings.py`, e2e `test_50`.
 Done (ADR-0185): places join by distance, for people and the assistant. Tests: `apps/api/tests/test_places.py`, e2e `test_68`, `test_07`.
 Done (ADR-0182): rebuild a lost catalog from the storage. Tests: `test_rebuild_catalog.py`, last step of `scripts/acceptance.sh`.
 Done (ADR-0183): models that choose one of several labels. Tests: `packages/ml/tests/test_categories.py`, e2e `test_67`.

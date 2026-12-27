@@ -9,7 +9,6 @@ from pathlib import Path
 
 import httpx
 import pyarrow as pa
-from openlakehouse.pipelines.download import SourceError, ask
 
 from . import holders_source
 from .holders_source import File
@@ -47,19 +46,7 @@ _LINK = re.compile(r'href="([^"]*/(\d{4}q[1-4])_form345\.zip)"', re.IGNORECASE)
 
 
 def listed(http: httpx.Client, site: str, wait_s: float = 1.0) -> list[File]:
-    """The files on the SEC's page, the newest first. Their folder changes now and then, so the page is asked."""
-    url = f"{site.rstrip('/')}/{PAGE}"
-    page = ask(http, url, WHAT, wait_s, follow_redirects=True).text
-    host = httpx.URL(url).host
-    found = {}
-    for link, name in _LINK.findall(page):
-        name, address = name.lower(), httpx.URL(url).join(link)
-        # The contact goes to the SEC only, wherever a link leads.
-        if (until := holders_source.last_day(name)) and address.host == host:
-            found[name] = File(name, until, str(address))
-    if not found:
-        raise SourceError(f"{WHAT}: the page {url} names no file")
-    return sorted(found.values(), key=lambda f: f.until, reverse=True)
+    return holders_source.listed(http, site, wait_s, PAGE, _LINK, WHAT)
 
 
 def download(http: httpx.Client, file: File, target: Path) -> None:

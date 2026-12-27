@@ -179,3 +179,65 @@ INSIDER_MARKET_MONTH_CONTRACT = pa.DataFrameSchema(
     },
     unique=["month_end", "who"],
 )
+
+_COMPANIES_OR_FUNDS = pa.Column(str, pa.Check.isin(["Companies", "Funds"]), nullable=False)
+# More than all private offerings of a year is a mistake that no other check found.
+_RAISED = pa.Check.in_range(0, 5e12)
+
+INDUSTRY_CONTRACT = pa.DataFrameSchema(
+    {
+        "industry": pa.Column(str, nullable=False, unique=True),
+        "sector": pa.Column(str, nullable=False),
+        "who": _COMPANIES_OR_FUNDS,
+    }
+)
+
+ISSUER_CONTRACT = pa.DataFrameSchema(
+    {
+        "company_id": pa.Column(str, _ID, nullable=False, unique=True),
+        "name": pa.Column(str, nullable=False),
+        "who": _COMPANIES_OR_FUNDS,
+        "raised_usd": pa.Column(float, _RAISED, nullable=True),
+    }
+)
+
+NOTICE_CONTRACT = pa.DataFrameSchema(
+    {
+        "accession": pa.Column(str, nullable=False, unique=True),
+        "offering_id": pa.Column(str, nullable=False),
+        "company_id": pa.Column(str, _ID, nullable=False),
+        "filed_on": pa.Column(nullable=False),
+        "who": _COMPANIES_OR_FUNDS,
+        "sold_usd": pa.Column(float, pa.Check.ge(0), nullable=False),
+        "raised_usd": pa.Column(float, pa.Check.in_range(0, 1e12), nullable=True),
+    }
+)
+
+OFFERING_CONTRACT = pa.DataFrameSchema(
+    {
+        "offering_id": pa.Column(str, nullable=False, unique=True),
+        "company_id": pa.Column(str, _ID, nullable=False),
+        "notices": pa.Column(None, pa.Check.ge(1), nullable=False),
+        "raised_usd": pa.Column(float, _RAISED, nullable=True),
+    }
+)
+
+OFFERING_MONTH_CONTRACT = pa.DataFrameSchema(
+    {
+        "month_end": pa.Column(nullable=False),
+        "industry": pa.Column(str, nullable=False),
+        "who": _COMPANIES_OR_FUNDS,
+        "raised_usd": pa.Column(float, _RAISED, nullable=False),
+    },
+    unique=["month_end", "industry"],
+)
+
+OFFERING_STATE_MONTH_CONTRACT = pa.DataFrameSchema(
+    {
+        "month_end": pa.Column(nullable=False),
+        "state_code": pa.Column(str, pa.Check.str_matches(r"^[A-Z]{2}$"), nullable=False),
+        "who": _COMPANIES_OR_FUNDS,
+        "raised_usd": pa.Column(float, _RAISED, nullable=False),
+    },
+    unique=["month_end", "state_code", "who"],
+)

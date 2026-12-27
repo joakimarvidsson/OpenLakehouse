@@ -539,6 +539,14 @@ _INSIDER_TRADES = (
     f"FROM {_INSIDERS}.fct_trade WHERE role IN ('Officer', 'Director') AND NOT is_repeat "
     f"AND trade_date > {_INSIDER_MONTH} - INTERVAL 3 MONTH"
 )
+_OFFERINGS = "lakehouse.gld_offerings"
+_OFFERING_MONTH = f"(SELECT max(month_end) FROM {_OFFERINGS}.fct_month)"
+_OFFERINGS_NOW = f"FROM {_OFFERINGS}.fct_month WHERE month_end = {_OFFERING_MONTH}"
+_OFFERING_YEAR = f"month_end > {_OFFERING_MONTH} - INTERVAL 12 MONTH"
+_OFFERING_NOTICES = (
+    f"FROM {_OFFERINGS}.fct_notice WHERE NOT is_repeat AND NOT is_merger "
+    f"AND filed_on > {_OFFERING_MONTH} - INTERVAL 3 MONTH"
+)
 _TRADED_MONTH = "(SELECT max(month_end) FROM lakehouse.gld_trading.fct_security_month)"
 _TRADED = (
     "FROM lakehouse.gld_trading.fct_security_month f JOIN lakehouse.gld_trading.dim_security s USING (ticker) "
@@ -3912,6 +3920,82 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "WHERE ticker = upper($ticker) ORDER BY 1 DESC, 2, 3 LIMIT 100",
                 "chart": {"type": "table"},
                 "position": {"x": 6, "y": 15, "w": 6, "h": 7},
+            },
+        ],
+    },
+    "private-offerings": {
+        "title": "Who raises private money",
+        "pipeline": "offerings_medallion",
+        "description": "Startups, funds and other companies that raise money in the USA without a public offering, by "
+        "industry, state and month, from their notices to the SEC (needs the offerings_medallion pipeline).",
+        "parameters": [
+            {"name": "sector", "type": "string", "label": "Sector, such as Technology", "default": "Technology"},
+        ],
+        "widgets": [
+            {
+                "title": "Newest month",
+                "sql": f"SELECT strftime({_OFFERING_MONTH}, '%b %Y') AS month",
+                "chart": {"type": "kpi", "y": ["month"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "New offerings of companies",
+                "sql": f"SELECT sum(new_offerings) AS offerings {_OFFERINGS_NOW} AND who = 'Companies'",
+                "chart": {"type": "kpi", "y": ["offerings"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Raised by companies",
+                "sql": f"SELECT '$' || round(sum(raised_usd) / 1e9, 1) || ' billion' AS raised {_OFFERINGS_NOW} "
+                "AND who = 'Companies'",
+                "chart": {"type": "kpi", "y": ["raised"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Raised by funds",
+                "sql": f"SELECT '$' || round(sum(raised_usd) / 1e9, 1) || ' billion' AS raised {_OFFERINGS_NOW} "
+                "AND who = 'Funds'",
+                "chart": {"type": "kpi", "y": ["raised"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Raised by companies each month ($ billion)",
+                "sql": f"SELECT month_end, round(sum(raised_usd) / 1e9, 2) AS raised FROM {_OFFERINGS}.fct_month "
+                "WHERE who = 'Companies' GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "bar", "x": "month_end", "y": ["raised"]},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "Raised by companies in 12 months, by state ($ bn)",
+                "sql": "SELECT state_code, round(sum(raised_usd) / 1e9, 2) AS raised "
+                f"FROM {_OFFERINGS}.fct_state_month "
+                f"WHERE who = 'Companies' AND {_OFFERING_YEAR} GROUP BY 1 ORDER BY 2 DESC",
+                "chart": {"type": "map", "places": "us_states", "x": "state_code", "y": ["raised"]},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "Raised by sector in 12 months ($ billion)",
+                "sql": f"SELECT sector, round(sum(raised_usd) / 1e9, 2) AS raised FROM {_OFFERINGS}.fct_month "
+                f"WHERE who = 'Companies' AND {_OFFERING_YEAR} GROUP BY 1 ORDER BY 2 DESC",
+                "chart": {"type": "bar", "x": "sector", "y": ["raised"]},
+                "position": {"x": 0, "y": 8, "w": 6, "h": 7},
+            },
+            {
+                "title": "New funds each month, by kind",
+                "sql": "SELECT last_day(filed_on) AS month_end, count(*) FILTER (WHERE fund_kind LIKE 'Venture%') AS "
+                "venture_capital, count(*) FILTER (WHERE fund_kind LIKE 'Private%') AS private_equity, "
+                "count(*) FILTER (WHERE fund_kind LIKE 'Hedge%') AS hedge "
+                f"FROM {_OFFERINGS}.fct_notice WHERE who = 'Funds' AND NOT is_amendment GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "line", "x": "month_end", "y": ["venture_capital", "private_equity", "hedge"]},
+                "position": {"x": 6, "y": 8, "w": 6, "h": 7},
+            },
+            {
+                "title": "Largest in this sector, last 3 months",
+                "sql": "SELECT company, city, state, round(sum(raised_usd) / 1e6, 1) AS million_usd, max(investors) AS "
+                f"investors, max(filed_on) AS last_notice {_OFFERING_NOTICES} AND sector = $sector "
+                "AND raised_usd > 0 GROUP BY 1, 2, 3 ORDER BY 4 DESC LIMIT 50",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 15, "w": 12, "h": 7},
             },
         ],
     },
