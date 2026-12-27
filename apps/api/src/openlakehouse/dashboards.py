@@ -561,6 +561,8 @@ _CREDIT_AVERAGE = (
     " JOIN (SELECT country_code, avg(private_service_pct) AS average "
     "FROM lakehouse.gld_credit.fct_country_quarter GROUP BY 1) a USING (country_code) WHERE"
 )
+_MOVES = "lakehouse.gld_moves"
+_MOVES_NOW = f"year = (SELECT max(year) FROM {_MOVES}.fct_state_year)"  # noqa: S608
 _AIR = "lakehouse.gld_air"
 _AIR_NOW = f"year = (SELECT max(year) FROM {_AIR}.fct_trend)"  # noqa: S608
 _AIR_CHANGE = (
@@ -3174,6 +3176,89 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 f"WHERE f.{_AIR_NOW} ORDER BY f.aqi DESC, f.day LIMIT 25",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 23, "w": 12, "h": 7},
+            },
+        ],
+    },
+    "moves-and-incomes": {
+        "title": "Moves and incomes in the USA",
+        "pipeline": "moves_medallion",
+        "description": "Which states and counties win and lose people, who they are, and what they earn, from tax "
+        "returns. Source: Internal Revenue Service, Statistics of Income (needs the moves_medallion pipeline).",
+        "parameters": [],
+        "widgets": [
+            {
+                "title": "Moved to another state",
+                "sql": "SELECT format('{:,.1f} million', sum(came_people) / 1e6) AS people "
+                f"FROM {_MOVES}.fct_state_year WHERE {_MOVES_NOW}",
+                "chart": {"type": "kpi", "y": ["people"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Won the most people",
+                "sql": f"SELECT state_code || format(' {{:+,}}', net_people) AS state FROM {_MOVES}.fct_state_year "
+                f"WHERE {_MOVES_NOW} ORDER BY net_people DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["state"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Lost the most people",
+                "sql": f"SELECT state_code || format(' {{:+,}}', net_people) AS state FROM {_MOVES}.fct_state_year "
+                f"WHERE {_MOVES_NOW} ORDER BY net_people LIMIT 1",
+                "chart": {"type": "kpi", "y": ["state"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Newest year of moves",
+                "sql": f"SELECT (max(year) - 1) || ' to ' || max(year) AS years FROM {_MOVES}.fct_state_year",
+                "chart": {"type": "kpi", "y": ["years"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "People won or lost by moves (% of people)",
+                "sql": f"SELECT state_code, net_pct FROM {_MOVES}.fct_state_year WHERE {_MOVES_NOW} ORDER BY 1",
+                "chart": {"type": "map", "places": "us_states", "x": "state_code", "y": ["net_pct"]},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "Income won or lost by moves (billion USD)",
+                "sql": "SELECT state_code, round(net_income_usd / 1e9, 1) AS billion_usd "
+                f"FROM {_MOVES}.fct_state_year WHERE {_MOVES_NOW} ORDER BY abs(net_income_usd) DESC LIMIT 15",
+                "chart": {"type": "bar", "x": "state_code", "y": ["billion_usd"]},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "Most people from one state to another",
+                "sql": "SELECT from_state || ' to ' || to_state AS move, people, "
+                f"round(income_usd / returns)::BIGINT AS income_per_return FROM {_MOVES}.fct_state_move "
+                f"WHERE {_MOVES_NOW} ORDER BY people DESC LIMIT 20",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "Counties that grew the most by moves (%)",
+                "sql": "SELECT d.county || ', ' || d.state_code AS county, f.net_pct "
+                f"FROM {_MOVES}.fct_county_year f JOIN {_MOVES}.dim_county d USING (county_code) "
+                f"WHERE f.{_MOVES_NOW} AND f.stayed_people >= 50000 ORDER BY 2 DESC, 1 LIMIT 15",
+                "chart": {"type": "bar", "x": "county", "y": ["net_pct"]},
+                "position": {"x": 6, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "Balance of the biggest winner by age",
+                "sql": f"SELECT age_group, sum(net_people)::BIGINT AS people FROM {_MOVES}.fct_state_group_year "
+                f"WHERE {_MOVES_NOW} AND state_code = (SELECT state_code FROM {_MOVES}.fct_state_year "
+                f"WHERE {_MOVES_NOW} ORDER BY net_people DESC LIMIT 1) "
+                "GROUP BY 1 ORDER BY replace(age_group, 'under', '0')",
+                "chart": {"type": "bar", "x": "age_group", "y": ["people"]},
+                "position": {"x": 0, "y": 16, "w": 6, "h": 7},
+            },
+            {
+                "title": "Tax returns with 200,000 USD or more (%)",
+                "sql": "SELECT d.county || ', ' || d.state_code AS county, f.from_200k_pct "
+                f"FROM {_MOVES}.fct_county_income_year f JOIN {_MOVES}.dim_county d USING (county_code) "
+                f"WHERE f.year = (SELECT max(year) FROM {_MOVES}.fct_county_income_year) AND f.returns >= 10000 "
+                "ORDER BY 2 DESC, 1 LIMIT 15",
+                "chart": {"type": "bar", "x": "county", "y": ["from_200k_pct"]},
+                "position": {"x": 6, "y": 16, "w": 6, "h": 7},
             },
         ],
     },

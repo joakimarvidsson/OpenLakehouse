@@ -42,6 +42,7 @@ domains/medicare    US Medicare and Medicaid plugin (spending on each drug, care
 domains/elections   US election campaign money plugin (candidates, PACs, outside spending, races)
 domains/roads       US road deaths and vehicle recalls plugin (crashes, who died, alcohol, speed, defects)
 domains/air         US air quality plugin (index of each county and day, measuring stations, pollutants, trends)
+domains/moves       US moves plugin (who moves from which county and state to which, with ages and incomes, from tax returns)
 domains/emissions   Emissions of countries plugin (Global Carbon Budget, location dimension of countries and groups)
 domains/countries   Countries plugin (real yearly figures of the World Bank, location dimension)
 domains/filings     Company filings plugin (real yearly and quarterly figures from the SEC, company dimension)

@@ -112,6 +112,11 @@ TEMPLATES = [
         "description": "Where and when the air is bad, what is in it, and how it changed since 1980 (air_medallion).",
     },
     {
+        "name": "moves-and-incomes",
+        "title": "Moves and incomes in the USA",
+        "description": "Which places win and lose people, who they are, and what they earn (moves_medallion).",
+    },
+    {
         "name": "countries",
         "title": "Countries of the world",
         "description": "Population, economy, health and energy of every country since 1960 (countries_medallion).",
