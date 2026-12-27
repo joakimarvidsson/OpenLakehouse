@@ -190,9 +190,21 @@ def trino_parameters(sql: str) -> set[str]:
     return {t.text[1:] for t in _tokens(sql) if t.token_type == TokenType.VAR and t.text.startswith("$")}
 
 
+def _functions(sql: str) -> str:
+    """Trino has our ``distance_km`` under another name, with the same arguments (ADR-0185)."""
+    toks = _tokens(sql)
+    out, last = [], 0
+    for t, after in zip(toks, toks[1:], strict=False):
+        if t.token_type == TokenType.VAR and t.text.lower() == "distance_km" and after.token_type == TokenType.L_PAREN:
+            out += [sql[last : t.start], "great_circle_distance"]
+            last = t.end + 1
+    return "".join([*out, sql[last:]])
+
+
 def _route(sql: str, access: Access) -> str:
     """For write access, point ``lakehouse.`` references at the writer catalog (token positions, so
     the rest of the statement is sent byte for byte)."""
+    sql = _functions(sql)
     if access != "write":
         return sql
     toks = _tokens(sql)

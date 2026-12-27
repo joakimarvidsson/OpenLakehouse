@@ -54,6 +54,17 @@ GOOD = {
         call("run_sql", {"sql": SQL_WHEAT.replace("WHERE a.iso3 = 'CHN'", "WHERE f.market_year = 2024")}),
         {"content": "Ukraine, with 618 kg of wheat per inhabitant."},
     ],
+    "nearest_place": [
+        call(
+            "run_sql",
+            {
+                "sql": "SELECT s.name, distance_km(a.latitude, a.longitude, s.latitude, s.longitude) AS km "
+                "FROM lakehouse.gld_flights.dim_airport a JOIN lakehouse.gld_air.dim_station s "
+                "ON s.latitude BETWEEN a.latitude - 1 AND a.latitude + 1 WHERE a.airport_code = 'SLC' ORDER BY km"
+            },
+        ),
+        {"content": "The station Utah Technical Center is closest, 3.1 km away."},
+    ],
     "failed_run": [
         call("list_runs", {"pipeline": "daily_orders"}),
         call("get_run", {"run_id": "run-42"}),

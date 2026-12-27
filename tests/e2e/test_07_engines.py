@@ -518,3 +518,12 @@ def test_api_trino_cancel(users):
         and "CROSS JOIN" in q.get("query", "")
     ]
     assert mine and all(q["state"] == "FAILED" and q.get("errorCode", {}).get("name") == "USER_CANCELED" for q in mine)
+
+
+def test_a_distance_is_the_same_on_both_engines(users):
+    """``distance_km`` has another name on Trino (ADR-0185)."""
+    sql = "SELECT round(distance_km(59.3293, 18.0686, 40.7128, -74.0060)) AS km"
+    assert {engine: rows(users["analyst"], sql, engine)[0][0] for engine in ("duckdb", "trino")} == {
+        "duckdb": 6320.0,
+        "trino": 6320.0,
+    }

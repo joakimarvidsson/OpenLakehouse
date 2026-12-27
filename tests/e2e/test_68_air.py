@@ -35,6 +35,19 @@ def test_a_trend_has_the_same_stations_in_all_years(users, air):
     assert {r[0] for r in rows} >= {"ozone", "PM2.5"} and all(r[1:] == [1, 2020, 2025] for r in rows), rows
 
 
+def test_places_join_by_distance(users, air):
+    """The closest other station of each one (ADR-0185), which no key could tell."""
+    rows = _ask(
+        users["analyst"],
+        "SELECT a.station_id, a.state_code, arg_min(b.state_code, distance_km(a.latitude, a.longitude, b.latitude, "
+        "b.longitude)), min(distance_km(a.latitude, a.longitude, b.latitude, b.longitude)) "
+        "FROM lakehouse.gld_air.dim_station a JOIN lakehouse.gld_air.dim_station b "
+        "ON b.latitude BETWEEN a.latitude - 1 AND a.latitude + 1 AND a.station_id <> b.station_id GROUP BY 1, 2",
+    )
+    assert len(rows) > 300 and all(0 <= r[3] < 150 for r in rows)
+    assert sum(r[1] == r[2] for r in rows) > 0.95 * len(rows)
+
+
 def test_a_second_run_loads_the_same(users, air):
     eng, query = users["engineer"], "SELECT * FROM lakehouse.gld_air.fct_state_year ORDER BY 1, 2"
     before = _ask(users["analyst"], query)

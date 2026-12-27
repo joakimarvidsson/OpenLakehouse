@@ -51,9 +51,17 @@ AS_BEFORE = {
 }
 
 
+# Kilometers between two places along the surface of the earth, from degrees (ADR-0185). NULL if a place is not known.
+DISTANCE_KM = """
+CREATE MACRO distance_km(lat_a, lon_a, lat_b, lon_b) AS 2 * 6371.0088 * asin(sqrt(
+    sin(radians(lat_b - lat_a) / 2) ** 2
+    + cos(radians(lat_a)) * cos(radians(lat_b)) * sin(radians(lon_b - lon_a) / 2) ** 2)::DECIMAL(18, 17)::DOUBLE)"""
+
+
 def connect(config: dict[str, Any] | None = None) -> duckdb.DuckDBPyConnection:
     """An in-memory DuckDB in which SQL written by users means what it did when they wrote it."""
     con = duckdb.connect(":memory:", config=config or {})
+    con.execute(DISTANCE_KM)
     for name, value in AS_BEFORE.items():
         con.execute(f"SET {name} = '{value}'")
     return con

@@ -185,6 +185,9 @@ def _schema_block(tables: list[TableContext]) -> str:
         lines.append("\nHow they join:")
         a = CATALOG_ALIAS
         lines += [f"- {a}.{j.table}.{j.column} = {a}.{j.to}.{j.to_column}" for j in fit]
+    near = [(t, note) for t in tables if (note := joins.places([c for c, _ in t.columns]))]
+    if near:
+        lines.append(f"\nIn {' and '.join(t.fqn for t, _ in near)}: {near[0][1]}")
     return "\n".join(lines) or "(no tables are visible)"
 
 

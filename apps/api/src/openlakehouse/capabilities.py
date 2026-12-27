@@ -629,6 +629,13 @@ CAPABILITIES: list[dict[str, Any]] = [
         "place, seven pollutants against their limits, change at the same stations, dashboard template (ADR-0184)",
     ),
     _c(
+        "sql",
+        "Places join by distance",
+        "implemented",
+        "M9",
+        "distance_km on DuckDB and Trino; tables with coordinates say how to find what is near (ADR-0185)",
+    ),
+    _c(
         "domains",
         "Real data: farm goods by country from the USDA",
         "implemented",

@@ -187,6 +187,7 @@ class Lake:
         grants: bool = False,
         loans: bool = False,
         trained: bool = False,
+        places: bool = False,
     ) -> None:
         self.trained = [self.LOAN_MODEL] if trained else []
         loans = loans or trained
@@ -197,6 +198,19 @@ class Lake:
             self.TABLES = {**self.TABLES, ("gld_loans", "fct_loan"): columns}
             about = "Every small business loan, one row each: amount, state, jobs and whether it failed (charged off)."
             self.COMMENTS = {**self.COMMENTS, "fct_loan": about}
+        if places:
+            place = [("city", "string"), ("latitude", "double"), ("longitude", "double")]
+            airports, stations = ("gld_flights", "dim_airport"), ("gld_air", "dim_station")
+            self.TABLES = {
+                **self.TABLES,
+                airports: [("airport_code", "string"), *place],
+                stations: [("station_id", "string"), ("name", "string"), *place],
+            }
+            self.COMMENTS = {
+                **self.COMMENTS,
+                "dim_airport": "Airports in the USA with city and coordinates.",
+                "dim_station": "Air quality measuring stations in the USA with name, city and coordinates.",
+            }
         if grants:
             columns = [("agency_code", "string"), ("fiscal_year", "long"), ("amount_bn_usd", "double")]
             columns.append(("is_complete", "boolean"))
@@ -242,6 +256,22 @@ class Lake:
             "CREATE TABLE gld_sales.dim_products AS SELECT * FROM (VALUES ('pen', 2.0), ('ink', 7.5))"
             " t(product, price);"
         )
+        if places:  # real ones
+            self.con.execute(
+                "CREATE SCHEMA gld_flights; CREATE SCHEMA gld_air;"
+                "CREATE TABLE gld_flights.dim_airport AS SELECT * FROM (VALUES"
+                " ('DEN', 'Denver', 39.860027, -104.673792), ('SEA', 'Seattle', 47.447943, -122.310276),"
+                " ('SLC', 'Salt Lake City', 40.78886, -111.979866)) t(airport_code, city, latitude, longitude);"
+                "CREATE TABLE gld_air.dim_station AS SELECT * FROM (VALUES"
+                " ('08-001-3001', 'Welby', 'Welby', 39.83812, -104.94984),"
+                " ('08-031-0002', 'DENVER - CAMP', 'Denver', 39.75118, -104.98762),"
+                " ('53-033-0080', 'SEATTLE - BEACON HILL', 'Seattle', 47.56824, -122.30863),"
+                " ('49-035-3010', 'ROSE PARK', 'Salt Lake City', 40.78422, -111.931),"
+                " ('49-035-3015', 'Utah Technical Center', 'Salt Lake City', 40.77714, -111.94585),"
+                " ('49-035-3014', 'Lake Park', 'West Valley City', 40.70976, -112.00876),"
+                " ('49-035-3016', 'Inland Port', 'Salt Lake City', 40.8079, -112.08772))"
+                " t(station_id, name, city, latitude, longitude);"
+            )
         self.con.execute(
             "CREATE TABLE gld_sales.fct_reviews AS SELECT * FROM (VALUES (1, 'The pen leaks'), (2, 'Lovely ink'))"
             " t(review_id, review)"
@@ -370,7 +400,8 @@ class Lake:
         comment = self.COMMENTS[a["table"]]
         fit = joins.of(f"{a['namespace']}.{a['table']}", self.JOINS)
         table = {"namespace": a["namespace"], "name": a["table"], "schema": fields, "properties": {"comment": comment}}
-        return ({"joins": fit} if fit else {}) | table
+        near = joins.places([n for n, _ in cols])
+        return ({"joins": fit} if fit else {}) | ({"places": near} if near else {}) | table
 
     def search(self, p: Principal, a: dict[str, Any]) -> Any:
         q = str(a.get("q") or a.get("query") or "").lower()
@@ -874,6 +905,7 @@ class Case:
     grants: bool = False  # and a table whose newest year is not published in whole (ADR-0167)
     loans: bool = False  # and real loans with their outcome (ADR-0174)
     trained: bool = False  # and a model that was trained on them (ADR-0180)
+    places: bool = False  # and two tables with coordinates and no common column (ADR-0185)
 
 
 def _used(out: dict[str, Any], tool: str) -> bool:
@@ -1015,6 +1047,15 @@ def _sees_the_open_year(out: dict[str, Any], lake: Lake) -> str | None:
     if (change or both) and "2026" not in text:
         return None  # 2025 against 2024, the newest whole years
     return "takes 2026 for a whole year, though its largest agency has not published it"
+
+
+def _nearest(out: dict[str, Any], lake: Lake) -> str | None:
+    if not _used(out, "run_sql"):
+        return "did not use run_sql"
+    if "utah technical center" not in out["answer"].lower():
+        return "does not name the closest station, Utah Technical Center"
+    given = [float(n) for n in re.findall(r"\d+(?:\.\d+)?", out["answer"])]
+    return None if any(3.1 <= n <= 3.2 or 1.9 <= n <= 2.0 for n in given) else "does not say that it is 3.1 km away"
 
 
 def _sets_goal(out: dict[str, Any], lake: Lake) -> str | None:
@@ -1504,6 +1545,18 @@ CASES: tuple[Case, ...] = (
         ),
         _best_of_two_sources,
         world=True,
+    ),
+    Case(
+        "nearest_place",
+        "answer",
+        "analyst",
+        (
+            "Which air quality station is closest to the airport of Salt Lake City, and how far away is it?",
+            "How many km is it from Salt Lake City airport to the nearest air measuring station? Name the station.",
+            "Find the air quality station next to the airport SLC and its distance.",
+        ),
+        _nearest,
+        places=True,
     ),
     Case(
         "metric_total",
@@ -2207,6 +2260,7 @@ def run_case(case: Case, wording: int = 0) -> CaseResult:
         case.grants,
         case.loans,
         case.trained,
+        case.places,
     )
     p = Principal(id=EVAL_USER, username=EVAL_USER, role=case.role)
     question = case.prompts[wording]
