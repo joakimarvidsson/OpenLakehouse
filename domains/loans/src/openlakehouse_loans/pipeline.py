@@ -112,7 +112,12 @@ _ABOUT: dict[str, Column] = {
         ("partner_amount_usd", DoubleType(), "What the bank lent beside it. Only 504"),
         ("interest_rate_pct", DoubleType(), "Interest rate at the start, percent. Only 7a, from fiscal year 2009"),
         ("interest_kind", StringType(), "variable or fixed. Only 7a, from fiscal year 2009"),
-        ("term_months", IntegerType(), "Months until it has to be paid back"),
+        (
+            "term_months",
+            IntegerType(),
+            "Months until it has to be paid back. For most loans that failed, the SBA put the months that they lasted "
+            "here instead: do not compare it between good and bad loans, and do not predict from it",
+        ),
         ("processing_method", StringType(), "Kind of approval, such as SBA Express Program"),
         ("business_type", StringType(), "corporation, partnership or individual"),
         (
@@ -223,7 +228,7 @@ GOLD: dict[str, tuple[Schema, str]] = {
                 *_ABOUT.values(),
                 ("is_paid_out", BooleanType(), "Money was paid out: neither cancelled nor still waiting"),
                 ("is_charged_off", BooleanType(), "It failed. Known only years later: do not predict it from outcome, "
-                 "charged_off_on, charged_off_usd, paid_in_full_on or is_resold"),
+                 "term_months, charged_off_on, charged_off_usd, paid_in_full_on or is_resold"),
             ]
         ),
         f"Every loan, one row each: how much, for what, where, at what rate, and how it ended. {_NOTE}. The borrower "
