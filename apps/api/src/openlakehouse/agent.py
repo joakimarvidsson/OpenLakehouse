@@ -1512,6 +1512,10 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn, question: s
             text += f"\nNote: {other}."
         if other := asked.missed(question, sql, lambda ns, table: _columns(p, ns, table)):
             text += f"\nDo not answer from this result yet: {other}."
+        elif other := asked.ends_early(
+            question, sql, lambda ns, table: _columns(p, ns, table), lambda q: _rows_of(p, q)
+        ):
+            text += f"\nDo not answer from this result yet: {other}."
         elif other := asked.alike(sql, res["structuredContent"], lambda ns, table: _columns(p, ns, table)):
             text += f"\nNote: {other}."
         elif other := asked.unfinished(

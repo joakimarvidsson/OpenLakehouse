@@ -9,6 +9,12 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.55.0] - 2026-12-27
+
+### Fixed
+- **The last year is counted from the end of the data** (ADR-0205). Where a source ends months ago, the assistant's "last year" had only the months until then, and its sums were too low. It now gets the corrected query, and is told
+  to say when the data ends.
+
 ## [1.54.0] - 2026-12-27
 
 ### Added
