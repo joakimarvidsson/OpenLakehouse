@@ -12,6 +12,7 @@ from .test_02_security import _catalog_headers, reader_principal
 
 NS = "gld_e2e_private"
 OPEN = "lakehouse.gld_markets.dim_symbol"
+MARK: dict[str, str] = {}  # what the catalog gives with a table, to ask later if it changed (ADR-0206)
 
 
 def _sql(api: Api, sql: str, engine: str = "duckdb") -> httpx.Response:
@@ -26,12 +27,24 @@ def _table(eng: Api, name: str, columns: str, values: str) -> None:
         assert r.status_code == 200, r.text
 
 
+def _found(api: Api) -> set[str]:
+    """The tables of the schema that the search shows to somebody."""
+    hits = api.ok("GET", "/catalog/search", params={"q": "pay"})
+    return {h["table"] for h in hits if h["namespace"] == NS and "table" in h}
+
+
 @pytest.fixture(scope="module")
 def secret(users):
     eng, admin = users["engineer"], users["admin"]
     assert eng.post("/catalog/namespaces", json={"name": NS}).status_code in (201, 409)
     _table(eng, f"lakehouse.{NS}.pay", "who VARCHAR, pay INTEGER", "('ann', 4242)")
     assert _sql(users["analyst"], f"SELECT pay FROM lakehouse.{NS}.pay").json()["rows"] == [[4242]]
+    assert _found(users["analyst"]) == _found(users["viewer"]) == {"pay"}  # seen before it was restricted
+    with reader_principal() as (cid, key):
+        h, base = _catalog_headers(cid, key)
+        MARK["pay"] = httpx.get(f"{base}/namespaces/{NS}/tables/pay", headers=h).headers["etag"]
+        h["If-None-Match"] = MARK["pay"]
+        assert httpx.get(f"{base}/namespaces/{NS}/tables/pay", headers=h).status_code == 304
     got = admin.ok("PUT", f"/catalog/restricted-schemas/{NS}", json={"reason": "e2e"})
     assert [r["enforced"] for r in got if r["name"] == NS] == [True]
     yield f"lakehouse.{NS}.pay"
@@ -66,14 +79,22 @@ def test_the_rest_still_works_for_readers(users, secret):
     listed = {n["name"]: n["restricted"] for n in v.ok("GET", "/catalog/namespaces")}
     assert listed[NS] is True and listed["gld_markets"] is False
     assert "pay" not in {t["table"] for t in a.ok("GET", "/sql/schema")["tables"] if t["namespace"] == NS}
-    v.ok("GET", "/overview")
-    assert not [h for h in v.ok("GET", "/catalog/search", params={"q": "pay"}) if h["namespace"] == NS]
+    there = []
+    # ADR-0206: what engineers have just looked at is not given to readers, also not to those who saw it before.
+    assert _found(users["engineer"]) == {"pay"}
+    assert _found(v) == _found(a) == set()
+    for page in (a.ok("GET", "/overview"), users["engineer"].ok("GET", "/overview")):
+        there.append(NS in {t["namespace"] for t in page["tables"]})
+    assert there == [False, True]
 
 
-def test_the_catalog_itself_refuses_readers(secret):
+def test_the_catalog_itself_refuses_readers(users, secret):
+    """Also those who show the mark of the table as it is: a reader never learns from it that nothing changed."""
     with reader_principal() as (cid, key):
         h, base = _catalog_headers(cid, key)
         assert httpx.get(f"{base}/namespaces/{NS}/tables/pay", headers=h).status_code == 403
+        marked = {**h, "If-None-Match": MARK["pay"]}
+        assert httpx.get(f"{base}/namespaces/{NS}/tables/pay", headers=marked).status_code == 403
         assert httpx.get(f"{base}/namespaces/gld_markets/tables/dim_symbol", headers=h).status_code == 200
 
 

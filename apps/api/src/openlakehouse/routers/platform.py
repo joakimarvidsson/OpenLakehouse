@@ -6,7 +6,6 @@ import os
 import shutil
 import subprocess
 import time
-from concurrent.futures import ThreadPoolExecutor
 from typing import Annotated, Any
 
 import httpx
@@ -19,8 +18,8 @@ from .. import ask_model, integrations
 from ..capabilities import capabilities_with_runtime
 from ..config import get_settings
 from ..db import PipelineRun, QueryHistory, get_db, get_engine
-from ..lakehouse.catalog import get_catalog, layer_of, principal_catalog, remember_columns, table_detail
-from ..lakehouse.restricted import visible_tables
+from ..lakehouse.catalog import get_catalog, layer_of, principal_catalog, remember_columns
+from ..lakehouse.outline import Outline, outlines
 from ..pipelines.runner import runner
 from ..schemas import history_out, run_out
 from ..security import Viewer
@@ -175,12 +174,11 @@ def capabilities(p: Viewer) -> list[dict[str, Any]]:
     return capabilities_with_runtime()
 
 
-def _freshness(cat: Any, name: tuple[str, ...]) -> dict[str, Any]:
-    tbl, ns = cat.load_table(name), ".".join(name[:-1])
-    remember_columns(ns, name[-1], tbl)  # the page people start on opens every table, so their first question need not
-    d = table_detail(tbl)
-    kept = ("last_updated", "current_snapshot_id", "total_records")
-    return {"namespace": ns, "table": name[-1], "layer": layer_of(ns), **{k: d[k] for k in kept}}
+def _freshness(t: Outline) -> dict[str, Any]:
+    # The page people start on looks at every table, so their first question need not.
+    remember_columns(t.namespace, t.name, [(name, kind) for name, kind, _ in t.columns])
+    kept = {k: getattr(t, k) for k in ("last_updated", "current_snapshot_id", "total_records")}
+    return {"namespace": t.namespace, "table": t.name, "layer": layer_of(t.namespace), **kept}
 
 
 @router.get("/overview")
@@ -197,11 +195,7 @@ def overview(p: Viewer, db: Annotated[Session, Depends(get_db)]) -> dict[str, An
     ).all()
     tables, alerts = [], []
     try:
-        cat = principal_catalog(p)
-        names = [t for ns in cat.list_namespaces() for t in visible_tables(cat, ".".join(ns))]
-        # The catalog answers one table at a time. With a few hundred of them, asking in turn takes seconds.
-        with ThreadPoolExecutor(8) as pool:
-            tables = list(pool.map(lambda t: _freshness(cat, t), names))
+        tables = [_freshness(t) for t in outlines(principal_catalog(p))]
     except Exception as e:  # noqa: BLE001 — overview degrades instead of failing
         alerts.append({"level": "error", "message": f"Catalog unavailable: {e}"[:300], "at": None})
     for svc in services:

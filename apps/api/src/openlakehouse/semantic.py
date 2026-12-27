@@ -64,23 +64,17 @@ def cosine(a: list[float], b: list[float]) -> float:
 
 def tables_of(cat: Any) -> list[dict[str, Any]]:
     """Every table the catalog client lists, with the text that describes it."""
-    from .lakehouse.restricted import visible_tables
+    from .lakehouse.outline import outlines
 
-    out = []
-    for ns_t in cat.list_namespaces():
-        ns = ".".join(ns_t)
-        for t in visible_tables(cat, ns):
-            name = t[-1]
-            try:
-                tbl = cat.load_table(f"{ns}.{name}")
-            except Exception:  # noqa: BLE001,S112 - one unreadable table must not break search
-                continue
-            comment = tbl.metadata.properties.get("comment", "")
-            cols = [(f.name, f.doc or "") for f in tbl.schema().fields]
-            out.append(
-                {"namespace": ns, "table": name, "comment": comment, "text": table_text(ns, name, comment, cols)}
-            )
-    return out
+    return [
+        {
+            "namespace": t.namespace,
+            "table": t.name,
+            "comment": t.comment,
+            "text": table_text(t.namespace, t.name, t.comment, [(name, doc) for name, _, doc in t.columns]),
+        }
+        for t in outlines(cat)
+    ]
 
 
 def search(cat: Any, query: str, limit: int = 10) -> list[dict[str, Any]]:

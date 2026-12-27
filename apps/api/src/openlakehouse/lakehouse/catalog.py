@@ -42,8 +42,7 @@ _columns: dict[tuple[str, str], tuple[float, list[tuple[str, str]]]] = {}
 _COLUMNS_TTL = 10 * 60
 
 
-def remember_columns(namespace: str, table: str, tbl: Table) -> list[tuple[str, str]]:
-    columns = [(f.name, str(f.field_type)) for f in tbl.schema().fields]
+def remember_columns(namespace: str, table: str, columns: list[tuple[str, str]]) -> list[tuple[str, str]]:
     _columns[(namespace, table)] = (time.monotonic(), columns)
     return columns
 
