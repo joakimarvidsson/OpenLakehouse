@@ -193,7 +193,7 @@ def test_only_months_that_changed_are_loaded_again(run):
     had = run().rows(flights)
     run.site.sent.clear()
     again = run()
-    assert run.site.sent == ["airlines.csv", "airports.csv"] and again.out[0].rows_out == 0
+    assert run.site.sent == ["airports.csv", "airlines.csv"] and again.out[0].rows_out == 0
     assert "0 months are new" in again.out[2].message and again.rows(flights) == had
 
     september = MONTH.format(9)
@@ -201,6 +201,22 @@ def test_only_months_that_changed_are_loaded_again(run):
     run.site.changed[september] = "Fri, 25 Dec 2026 00:00:00 GMT"
     after = run()
     assert after.out[1].rows_out == len(unpacked(9)) - 1 and len(after.rows(flights)) == len(had) - 1
+
+
+def test_flights_are_loaded_when_the_names_of_airlines_are_gone(run):
+    """The site took its list down on 2026-12-27, while it had the flights."""
+    names = f"SELECT airline_code, airline_name FROM {GOLD}.dim_airline ORDER BY 1"
+    theirs = run.site.files.pop("airlines.csv")
+    first = run()
+    alone = first.rows(names)
+    assert first.out[0].rows_out > 0 and all(code != name for code, name in alone)
+    assert [check for check, passed in first.checks.items() if not passed] == [
+        "brz_flights.airlines_raw: the site has the names of airlines"
+    ]
+    run.site.files["airlines.csv"] = theirs.replace(b"Delta Air Lines Inc.", b"Delta")
+    assert dict(run().rows(names)) == {**dict(alone), "DL": "Delta"}
+    del run.site.files["airlines.csv"]
+    assert dict(run().rows(names))["DL"] == "Delta"  # the last list stays
 
 
 def test_older_months_stay_and_the_newest_is_found_alone(run, monkeypatch):

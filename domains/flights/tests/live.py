@@ -15,7 +15,9 @@ def test_the_newest_month_from_the_site(tmp_path):
     ctx = Ctx(cat, mod.pipeline.resolve_params({"months": 1}))
     for step in mod.pipeline.steps:
         step.fn(ctx)
-    assert all(ctx.checks.values()), ctx.checks
+    names = "brz_flights.airlines_raw: the site has the names of airlines"  # a warning only: the last names stay
+    assert all(passed for check, passed in ctx.checks.items() if check != names), ctx.checks
+    assert ctx.rows(f"SELECT airline_code FROM {GOLD}.dim_airline WHERE airline_name = airline_code") == []
     ((month, flights, on_time),) = ctx.rows(f"SELECT month, flights, on_time_pct FROM {GOLD}.fct_month")
     assert dt.date.today() - month < dt.timedelta(days=130) and flights > 300_000 and 50 < on_time < 95
     ((airports, located),) = ctx.rows(f"SELECT count(*), count(latitude) FROM {GOLD}.dim_airport")

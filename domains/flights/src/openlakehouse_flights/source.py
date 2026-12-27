@@ -24,6 +24,24 @@ from openlakehouse.pipelines.download import SourceError, ask, client
 
 MONTH_FILE = "PREZIP/On_Time_Reporting_Carrier_On_Time_Performance_1987_present_{y}_{m}.zip"
 AIRLINES_FILE = "Download_Lookup.asp?Y11x72=Y_haVdhR_PNeeVRef"  # the list "unique carriers", as the site calls it
+# The names in that list of the airlines that reported flights in 2025 and 2026. For when the list is gone.
+KNOWN_AIRLINES = {
+    "9E": "Endeavor Air Inc.",
+    "AA": "American Airlines Inc.",
+    "AS": "Alaska Airlines Inc.",
+    "B6": "JetBlue Airways",
+    "DL": "Delta Air Lines Inc.",
+    "F9": "Frontier Airlines Inc.",
+    "G4": "Allegiant Air",
+    "HA": "Hawaiian Airlines Inc.",
+    "MQ": "Envoy Air",
+    "NK": "Spirit Air Lines",
+    "OH": "PSA Airlines Inc.",
+    "OO": "SkyWest Airlines Inc.",
+    "UA": "United Air Lines Inc.",
+    "WN": "Southwest Airlines Co.",
+    "YX": "Republic Airline",
+}
 AIRPORTS_FILE = "airports.csv"
 LARGEST = 1_000_000_000  # bytes of a month once it is unpacked; today 260 million
 
@@ -130,4 +148,8 @@ def airports(http: httpx.Client, url: str, wait_s: float = 1.0) -> pa.Table:
     return rows.filter(rows["iata_code"].is_valid())
 
 
-__all__ = ["COLUMNS", "SourceError", "airlines", "airports", "client", "month"]
+def known_airlines() -> pa.Table:
+    return pa.table({"airline": list(KNOWN_AIRLINES), "airline_name": list(KNOWN_AIRLINES.values())})
+
+
+__all__ = ["COLUMNS", "SourceError", "airlines", "airports", "client", "known_airlines", "month"]

@@ -334,10 +334,16 @@ def ingest(ctx: StepContext, transport: Any = None, wait_s: float = 1.0) -> Step
     loaded = published = 0
     with source.client(transport) as http:
         # Both lists come first: when one fails, nothing has been downloaded in vain.
-        lists = (
-            (AIRLINES_RAW, airlines, source.airlines(http, url, wait_s)),
-            (AIRPORTS_RAW, airports, source.airports(http, settings.airports_url.rstrip("/"), wait_s)),
-        )
+        lists = [(AIRPORTS_RAW, airports, source.airports(http, settings.airports_url.rstrip("/"), wait_s))]
+        try:
+            lists.append((AIRLINES_RAW, airlines, source.airlines(http, url, wait_s)))
+        except source.SourceError as e:
+            # The names seldom change. Flights are worth more than the newest list, so the last one stays.
+            ctx.quality(
+                AIRLINES_RAW, "the site has the names of airlines", False, str(e)[:200], "a list", warn_only=True
+            )
+            if airlines.current_snapshot() is None:
+                lists.append((AIRLINES_RAW, airlines, source.known_airlines()))
         for ident, part, rows in lists:
             if not ctx.quality(ident, "the list has rows", rows.num_rows > 0, rows.num_rows, "> 0"):
                 raise DataQualityError(f"{ident} would be empty")
