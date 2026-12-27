@@ -2,7 +2,8 @@
 not those who bought the most. Small models get both wrong, and the result looks right. Only what the question says in
 so many words is checked, and the answer is a note for the model: the query may be right after all. Figures that cover a
 whole year in each row, and are added up over the months, or are set against a single month, are found without the
-question (ADR-0157). So are figures of a period that is not published in whole (ADR-0167)."""
+question (ADR-0157), and so are distances reckoned from degrees (ADR-0185) and figures of a period that is not
+published in whole (ADR-0167)."""
 
 from __future__ import annotations
 
@@ -144,15 +145,33 @@ def _set_against(tree: exp.Expression, tables: dict[str, list[Column]]) -> str:
     return ""
 
 
+def _by_degrees(tree: exp.Expression) -> str:
+    """A distance from the differences of coordinates, as if the earth were flat and a degree the same everywhere."""
+    if any(f.name.lower() == "distance_km" for f in tree.find_all(exp.Anonymous)) or tree.find(exp.Cos):
+        return ""
+    for minus in tree.find_all(exp.Sub):
+        sides = minus.this, minus.expression
+        if all(isinstance(s, exp.Column) and "longitude" in s.name.lower() for s in sides):
+            theirs, ours = (s.table and f"{s.table}." for s in sides)
+            return (
+                "a degree of longitude is shorter the farther a place is from the equator, so this distance is wrong. "
+                f"Use the function distance_km({ours}latitude, {ours}longitude, {theirs}latitude, {theirs}longitude), "
+                "which gives kilometers"
+            )
+    return ""
+
+
 def missed(question: str, sql: str, describe: Describe) -> str:
     """What the query does otherwise than the question says. Empty: nothing that we can tell."""
     words = PERIOD.search(question) or (LESS.search(question) and MOST.search(question))
-    if not words and "sum" not in sql.lower() and "last_" not in sql.lower():
+    if not words and "sum" not in sql.lower() and "last_" not in sql.lower() and "longitude" not in sql.lower():
         return ""
     try:
         tree = sqlglot.parse_one(sql, read="duckdb")
     except sqlglot.errors.SqlglotError:
         return ""
+    if flat := _by_degrees(tree):
+        return flat
     used = {f"lakehouse.{t.db}.{t.name}": (t.db, t.name) for t in tree.find_all(exp.Table) if t.db}
     tables = {name: describe(*t) for name, t in list(used.items())[:4]}
     if added := _added_up(tree, tables):  # its condition is the period, too

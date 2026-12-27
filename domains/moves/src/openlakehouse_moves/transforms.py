@@ -187,12 +187,13 @@ SELECT county_code, year, any_value(state_code) AS state_code, sum(returns)::BIG
        round(100.0 * coalesce(sum(returns) FILTER (income_group = '{INCOMES[-1]}'), 0) / sum(returns), 2) AS from_200k_pct
 FROM {{incomes}} GROUP BY 1, 2 HAVING sum(returns) > 0 ORDER BY 1, 2"""  # noqa: E501, S608
 
-# The name comes from the row of those who stayed. The source cuts the names of Connecticut's planning regions.
+# Every county that is on one side of a move. The source cuts the names of Connecticut's planning regions.
 COUNTY_SQL = f"""
 WITH named AS (
-    SELECT county_code, any_value(state_code) AS state_code, min(year) AS first_year, max(year) AS last_year,
+    SELECT other_county_code AS county_code, any_value(other_state_code) AS state_code,
+           min(year) AS first_year, max(year) AS last_year,
            arg_max(regexp_replace(other_name, ' Non-migrants$', ''), year) AS name
-    FROM {{flows}} WHERE way = 'came' AND other = '{STAYED}' GROUP BY 1
+    FROM {{flows}} WHERE other IN ('{STAYED}', '{PAIR}') GROUP BY 1
 )
 SELECT county_code,
        CASE WHEN county_code BETWEEN '09110' AND '09190'
