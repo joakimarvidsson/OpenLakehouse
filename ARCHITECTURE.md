@@ -185,6 +185,8 @@ Domain plugins (`domains/*`) register pipelines via the `openlakehouse.pipelines
   `gld_currencies.dim_currency`, `dim_country`, `fct_currency_month`, `fct_country_month`).
 - `domains/centralbanks` also has `credit_medallion` (ADR-0168): what households, companies and governments owe (`brz_credit` → `slv_credit` → `gld_credit.dim_country`,
   `fct_country_quarter`).
+- `domains/elections` (ADR-0176): money in the campaigns for Congress and President of the USA since 2008 (`brz_elections` → `slv_elections` → `gld_elections.dim_candidate`, `dim_committee`, what each campaign
+  and PAC raised and spent, who paid for or against whom, and the same by race, party and month). Private donors are not loaded.
 - `domains/medicare` (ADR-0175): what the health insurance of the US government spends (`brz_medicare` → `slv_medicare` → `gld_medicare.dim_drug`, spending on each drug by program, year and maker and for
   the last quarters, and people, payments, hospital use and kinds of care of the country, each state and each county).
 - `domains/loans` (ADR-0172): every loan that the US Small Business Administration backed since 1991, and how it ended (`brz_loans` → `slv_loans` → `gld_loans.dim_lender`, `dim_industry`, `fct_loan`

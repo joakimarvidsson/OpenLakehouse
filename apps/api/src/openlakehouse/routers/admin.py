@@ -97,6 +97,11 @@ TEMPLATES = [
         "description": "What the US spends on each drug, and on care in each state and county (medicare_medallion).",
     },
     {
+        "name": "elections",
+        "title": "US election campaigns",
+        "description": "Who raises and spends the money in campaigns for Congress and President (elections_medallion).",
+    },
+    {
         "name": "countries",
         "title": "Countries of the world",
         "description": "Population, economy, health and energy of every country since 1960 (countries_medallion).",

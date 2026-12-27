@@ -308,6 +308,7 @@ def test_template_is_created_on_demand(client):
         "flights",
         "small-business-loans",
         "medicare",
+        "elections",
         "farm-goods",
         "food-and-prices",
         "commodities-overview",

@@ -83,6 +83,7 @@ OLH_BEA_URL=http://synthetic-api:8000/bea
 OLH_FLIGHTS_URL=http://synthetic-api:8000/bts
 OLH_LOANS_URL=http://synthetic-api:8000/sba
 OLH_MEDICARE_URL=http://synthetic-api:8000/cms
+OLH_ELECTIONS_URL=http://synthetic-api:8000/fec
 OLH_AIRPORTS_URL=http://synthetic-api:8000/ourairports
 OLH_CENSUS_URL=http://synthetic-api:8000/census
 OLH_FHFA_COUNTIES_URL=http://synthetic-api:8000/fhfa-counties

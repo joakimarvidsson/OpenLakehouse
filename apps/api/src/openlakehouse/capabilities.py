@@ -566,6 +566,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: money in US election campaigns",
+        "implemented",
+        "M9",
+        "elections_medallion: what 33,500 candidates and 61,000 committees raised and spent since 2008, who paid for "
+        "or against whom, races, made-up filings marked, no private donors, dashboard template (ADR-0176)",
+    ),
+    _c(
+        "domains",
         "Real data: farm goods by country from the USDA",
         "implemented",
         "M9",

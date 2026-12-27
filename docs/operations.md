@@ -691,3 +691,11 @@ year, about 18 months after its end; the newest quarters of Part D come every th
 the same paths, `data.json` among them. "Has no file for ..." says that the site gave a dataset another title, and "do not add up" that the parts and the whole of an edition differ: Gold keeps the last good
 load. The dashboard template is **Medicare and Medicaid**. Two things to know when you read the figures: rebates of the makers are not taken off, and payments for care are only those for people in Original
 Medicare, not in private plans. To start again, delete the tables of `brz_medicare`, `slv_medicare` and `gld_medicare`.
+
+## US election money (ADR-0176)
+**Pipelines, US election campaign money: Bronze → Silver → Gold** loads 51 files, together 170 MB, from `www.fec.gov`, without a key, in about two minutes. `first_cycle` (default 2008) sets the first election
+year; from 2022 on it is a third of that. The weekly refresh asks for every file, and the site sends only those that changed. The site forwards to a storage of the US government at Amazon
+(`*.s3-us-gov-west-1.amazonaws.com`), so a closed network has to allow both, or set `OLH_ELECTIONS_URL` to a mirror with the same paths below `files/bulk-downloads/`. "No campaign is larger than any before"
+says that somebody filed a made-up campaign that is not on the list of the FEC yet: Gold keeps the last good load until it is. Payments that were not counted are in `slv_elections.rejects` with the reason.
+The dashboard template is **Money in US elections**. The law forbids to use the names of private donors for sales, so they are not loaded; do not add them for that. To start again, delete the tables of
+`brz_elections`, `slv_elections` and `gld_elections`.
