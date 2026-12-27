@@ -612,6 +612,7 @@ _PLACES_GOOD = (
     f"GROUP BY 1 HAVING count(*) >= (SELECT 0.7 * count(better) FROM {_PLACES}.dim_figure))"
 )
 _AI = "lakehouse.gld_ai"
+_FLAWS = "lakehouse.gld_vulnerabilities"
 _REGULATIONS = "lakehouse.gld_regulations"
 _HEALTH = "lakehouse.gld_health"
 _PROFILES = "lakehouse.gld_companies"
@@ -3752,6 +3753,73 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 f"FROM {_PLACES}.dim_figure ORDER BY topic, title",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 16, "w": 12, "h": 6},
+            },
+        ],
+    },
+    "security-flaws": {
+        "title": "Security flaws and attacks",
+        "pipeline": "vulnerabilities_medallion",
+        "description": "Publicly known security flaws of software and devices, which of them are used in attacks, and "
+        "whose products they are in (needs vulnerabilities_medallion). Sources: NVD, CISA, EPSS, CVE and CWE (MITRE). "
+        "Not endorsed by any of them.",
+        "parameters": [],
+        "widgets": [
+            {
+                "title": "New flaws in the last whole month",
+                "sql": f"SELECT flaws FROM {_FLAWS}.fct_month WHERE is_complete ORDER BY month DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["flaws"]},
+                "position": {"x": 0, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Flaws used in attacks, added in 30 days",
+                "sql": f"SELECT count(*) AS flaws FROM {_FLAWS}.fct_exploited "
+                f"WHERE added_on > (SELECT max(added_on) FROM {_FLAWS}.fct_exploited) - INTERVAL 30 DAY",
+                "chart": {"type": "kpi", "y": ["flaws"]},
+                "position": {"x": 4, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Of all flaws used in attacks, by ransomware",
+                "sql": "SELECT format('{:.0f} %', 100 * avg(is_ransomware::INTEGER)) AS share "
+                f"FROM {_FLAWS}.fct_exploited",
+                "chart": {"type": "kpi", "y": ["share"]},
+                "position": {"x": 8, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "New flaws by month",
+                "sql": f"SELECT month, flaws, critical FROM {_FLAWS}.fct_month "
+                "WHERE is_complete AND month >= DATE '2015-01-01' ORDER BY month",
+                "chart": {"type": "line", "x": "month", "y": ["flaws", "critical"]},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "Whose products are attacked: flaws added in a year",
+                "sql": f"SELECT maker_name, count(*) AS flaws FROM {_FLAWS}.fct_exploited "
+                f"WHERE added_on > (SELECT max(added_on) FROM {_FLAWS}.fct_exploited) - INTERVAL 1 YEAR "
+                "GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 15",
+                "chart": {"type": "bar", "x": "maker_name", "y": ["flaws"]},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "Newest flaws that are used in attacks",
+                "sql": "SELECT added_on, maker_name, product, attack_name, severity, days_until_known, is_ransomware, "
+                f"due_on, cve_id FROM {_FLAWS}.fct_exploited ORDER BY added_on DESC, cve_id DESC LIMIT 50",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 8, "w": 12, "h": 7},
+            },
+            {
+                "title": "Kinds of mistakes behind attacks",
+                "sql": f"SELECT name, exploited, flaws FROM {_FLAWS}.dim_weakness ORDER BY 2 DESC, 1 LIMIT 15",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 15, "w": 6, "h": 7},
+            },
+            {
+                "title": "Not on the list yet, but the most likely to be attacked (published in 90 days)",
+                "sql": "SELECT cve_id, round(100 * attack_probability, 1) AS likely_pct, maker_name, product, severity "
+                f"FROM {_FLAWS}.dim_flaw WHERE NOT is_exploited AND attack_probability IS NOT NULL "
+                f"AND published_on > (SELECT max(published_on) FROM {_FLAWS}.dim_flaw) - INTERVAL 90 DAY "
+                "ORDER BY attack_probability DESC, 1 LIMIT 25",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 15, "w": 6, "h": 7},
             },
         ],
     },

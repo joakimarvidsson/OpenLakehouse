@@ -102,6 +102,8 @@ def installed(monkeypatch):
         ("How far are open language models behind closed ones?", "ai_models_medallion"),
         ("Which are the largest AI data centers?", "ai_models_medallion"),
         ("What are the best counties to live in?", "county_profiles"),
+        ("Which vulnerabilities are used by ransomware?", "vulnerabilities_medallion"),
+        ("How many critical CVEs did Cisco have this year?", "vulnerabilities_medallion"),
         ("Which countries are most like Portugal?", "country_profiles"),
         ("Show the country profile of Norway", "country_profiles"),
         ("Which companies are most like Nvidia?", "company_profiles"),

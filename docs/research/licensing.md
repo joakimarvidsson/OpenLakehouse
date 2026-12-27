@@ -206,6 +206,16 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - New transitive packages: einops 0.8.2 and truststore 0.10.5 (MIT), huggingface-hub 2.8.0, hf-xet 1.8.2 and tokenizers 1.0.1 (Apache-2.0), httpx2 and httpcore2 2.18.2 (BSD-3-Clause).
 - Not used: TabPFN 2.5 and 3, whose weights are for non-commercial use only.
 
+### Security flaws and attacks (2026-12-27, ADR-0204)
+- [National Vulnerability Database](https://nvd.nist.gov/general/FAQ-Sections/General-FAQs): a work of the US government in the public domain. It asks for the notice that it does not endorse a product, and changed data must not be
+  shown as its own. Both stand in the comment of each table.
+- [Known Exploited Vulnerabilities](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) of CISA: CC0 1.0. No logo or seal is used.
+- [EPSS](https://www.first.org/epss/faq) of FIRST and Empirical Security: "free to use", credit is requested.
+- [CVE](https://www.cve.org/Legal/TermsOfUse) and [CWE](https://cwe.mitre.org/about/termsofuse.html): free to use and copy with the copyright notice of The MITRE Corporation.
+  "CWE is free to use by any organization or individual for any research, development, and/or commercial purposes, per these CWE Terms of Use. Accordingly, The MITRE Corporation hereby grants you a non-exclusive, royalty-free
+  license to use CWE for research, development, and commercial purposes. Any copy you make for such purposes is authorized on the condition that you reproduce MITRE's copyright designation and this license in any such copy."
+  The tests hold the names and the start of each description. Copyright 2006-2026, The MITRE Corporation.
+
 ### AI models, chips and data centers (2026-12-27, ADR-0194)
 - Tables of [Epoch AI](https://epoch.ai/data): "free to use, distribute, and reproduce provided the source and authors are credited" under CC BY 4.0. The credit stands in the comment of each table and on the dashboard. The
   tests hold a part of the rows with the same credit.

@@ -317,6 +317,7 @@ def test_template_is_created_on_demand(client):
         "us-regulations",
         "ai-models",
         "county-profiles",
+        "security-flaws",
         "country-profiles",
         "company-profiles",
         "fund-holdings",
