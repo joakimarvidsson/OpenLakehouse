@@ -185,6 +185,7 @@ Domain plugins (`domains/*`) register pipelines via the `openlakehouse.pipelines
   `gld_currencies.dim_currency`, `dim_country`, `fct_currency_month`, `fct_country_month`).
 - `domains/centralbanks` also has `credit_medallion` (ADR-0168): what households, companies and governments owe (`brz_credit` → `slv_credit` → `gld_credit.dim_country`,
   `fct_country_quarter`).
+- `domains/places` (ADR-0188): a profile of every US county from the Gold tables of the other domains (`gld_places.dim_county`, `dim_figure`, `fct_county_profile`, `fct_county_figure`, `fct_similar_county`).
 - `domains/colleges` (ADR-0187): colleges of the USA since 1996, what they cost, and what graduates of each program earn (`brz_colleges` → `slv_colleges` → `gld_colleges.dim_college`, `dim_program`,
   `fct_college`, `fct_college_year`, `fct_college_program`, `fct_usa_program`, `fct_state_year`, `fct_usa_year`).
 - `domains/moves` (ADR-0186): moves between US counties and states and incomes by county, from tax returns (`brz_moves` → `slv_moves` → `gld_moves.dim_county`, `fct_county_move`, `fct_state_move`,

@@ -92,6 +92,8 @@ def installed(monkeypatch):
         ("Which bachelor's degrees pay the most four years later?", "colleges_medallion"),
         ("How did tuition of public universities change since 2000?", "colleges_medallion"),
         ("Which college majors leave the most student debt?", "colleges_medallion"),
+        ("Which counties are most like Travis, Texas?", "county_profiles"),
+        ("What are the best counties to live in?", "county_profiles"),
         ("Which prescription drugs became more expensive?", "medicare_medallion"),
         ("How far did home prices fall after 2007?", "house_prices_medallion"),
     ],

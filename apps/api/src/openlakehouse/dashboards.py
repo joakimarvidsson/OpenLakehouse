@@ -561,6 +561,14 @@ _CREDIT_AVERAGE = (
     " JOIN (SELECT country_code, avg(private_service_pct) AS average "
     "FROM lakehouse.gld_credit.fct_country_quarter GROUP BY 1) a USING (country_code) WHERE"
 )
+_PLACES = "lakehouse.gld_places"
+# Mean percentile of the figures where most people would agree what is better, for counties that have most of them
+_PLACES_GOOD = (
+    "WITH good AS (SELECT f.county_code, count(*) AS figures, "  # noqa: S608
+    "avg(CASE d.better WHEN 'high' THEN f.percentile ELSE 100 - f.percentile END) AS score "
+    f"FROM {_PLACES}.fct_county_figure f JOIN {_PLACES}.dim_figure d USING (figure) WHERE d.better IS NOT NULL "
+    f"GROUP BY 1 HAVING count(*) >= (SELECT 0.7 * count(better) FROM {_PLACES}.dim_figure))"
+)
 _COLLEGES = "lakehouse.gld_colleges"
 _COLLEGES_NOW = f"year = (SELECT max(year) FROM {_COLLEGES}.fct_usa_year)"  # noqa: S608
 _MOVES = "lakehouse.gld_moves"
@@ -3350,6 +3358,78 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "ORDER BY 3 DESC, 1 LIMIT 25",
                 "chart": {"type": "table"},
                 "position": {"x": 6, "y": 16, "w": 6, "h": 7},
+            },
+        ],
+    },
+    "county-profiles": {
+        "title": "US county profiles",
+        "pipeline": "county_profiles",
+        "description": "People, incomes, house prices, moves, air, roads, storms and health care of every US county "
+        "together, from the other pipelines (needs county_profiles, which needs us_counties_medallion).",
+        "parameters": [],
+        "widgets": [
+            {
+                "title": "Counties",
+                "sql": f"SELECT format('{{:,}}', count(*)) AS counties FROM {_PLACES}.dim_county",
+                "chart": {"type": "kpi", "y": ["counties"]},
+                "position": {"x": 0, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Figures for each county",
+                "sql": f"SELECT count(*) AS figures FROM {_PLACES}.dim_figure",
+                "chart": {"type": "kpi", "y": ["figures"]},
+                "position": {"x": 4, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Income in the middle county",
+                "sql": f"SELECT format('{{:,.0f}} USD', median) AS income FROM {_PLACES}.dim_figure "
+                "WHERE figure = 'income_per_person_usd'",
+                "chart": {"type": "kpi", "y": ["income"]},
+                "position": {"x": 8, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Good in everything that is known (0 to 100)",
+                "sql": f"{_PLACES_GOOD} SELECT d.place, round(g.score, 1) AS score, g.figures, "
+                "p.income_per_person_usd::BIGINT AS income_per_person_usd, p.population::BIGINT AS population "
+                f"FROM good g JOIN {_PLACES}.dim_county d USING (county_code) "
+                f"JOIN {_PLACES}.fct_county_profile p USING (county_code) "
+                "WHERE p.population >= 50000 ORDER BY 2 DESC, 1 LIMIT 25",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "Where they are: score of large counties",
+                "sql": f"{_PLACES_GOOD} SELECT d.place, d.latitude, d.longitude, round(g.score, 1) AS score "
+                f"FROM good g JOIN {_PLACES}.dim_county d USING (county_code) "
+                f"JOIN {_PLACES}.fct_county_profile p USING (county_code) "
+                "WHERE d.latitude IS NOT NULL ORDER BY p.population DESC, 1 LIMIT 400",
+                "chart": {"type": "map", "places": "points", "x": "place", "y": ["score"]},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "Income (USD) and road deaths (per 100,000)",
+                "sql": "SELECT d.place, p.income_per_person_usd, round(p.road_deaths_per_100k, 1) AS road_deaths "
+                f"FROM {_PLACES}.fct_county_profile p JOIN {_PLACES}.dim_county d USING (county_code) "
+                "WHERE p.road_deaths_per_100k IS NOT NULL ORDER BY p.population DESC, 1 LIMIT 400",
+                "chart": {"type": "scatter", "x": "income_per_person_usd", "y": ["road_deaths"]},
+                "position": {"x": 0, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "Large counties most like another one",
+                "sql": "SELECT a.place, b.place AS most_like, s.difference "
+                f"FROM {_PLACES}.fct_similar_county s JOIN {_PLACES}.dim_county a USING (county_code) "
+                f"JOIN {_PLACES}.dim_county b ON b.county_code = s.similar_county "
+                f"JOIN {_PLACES}.fct_county_profile p ON p.county_code = a.county_code "
+                "WHERE s.place_in_list = 1 ORDER BY p.population DESC, 1 LIMIT 50",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "What the figures are",
+                "sql": "SELECT title, unit, round(median, 1) AS middle_county, year, counties, pipeline "
+                f"FROM {_PLACES}.dim_figure ORDER BY topic, title",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 16, "w": 12, "h": 6},
             },
         ],
     },
