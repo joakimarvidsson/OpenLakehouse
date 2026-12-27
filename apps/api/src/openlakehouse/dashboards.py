@@ -595,6 +595,14 @@ _CREDIT_AVERAGE = (
     " JOIN (SELECT country_code, avg(private_service_pct) AS average "
     "FROM lakehouse.gld_credit.fct_country_quarter GROUP BY 1) a USING (country_code) WHERE"
 )
+_NATIONS = "lakehouse.gld_country_profiles"
+# Mean percentile of the figures where most people would agree what is better, for countries that have most of them
+_NATIONS_GOOD = (
+    "WITH good AS (SELECT f.country_code, count(*) AS figures, "
+    "avg(CASE d.better WHEN 'high' THEN f.percentile ELSE 100 - f.percentile END) AS score "
+    f"FROM {_NATIONS}.fct_country_figure f JOIN {_NATIONS}.dim_figure d USING (figure) WHERE d.better IS NOT NULL "
+    f"GROUP BY 1 HAVING count(*) >= 0.7 * (SELECT count(*) FROM {_NATIONS}.dim_figure WHERE better IS NOT NULL))"
+)
 _PLACES = "lakehouse.gld_places"
 # Mean percentile of the figures where most people would agree what is better, for counties that have most of them
 _PLACES_GOOD = (
@@ -3744,6 +3752,75 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 f"FROM {_PLACES}.dim_figure ORDER BY topic, title",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 16, "w": 12, "h": 6},
+            },
+        ],
+    },
+    "country-profiles": {
+        "title": "Country profiles",
+        "pipeline": "country_profiles",
+        "description": "People, economy, spending, debts, electricity, CO2 and AI models of every country of the world "
+        "together, from the other pipelines (needs country_profiles, which needs countries_medallion).",
+        "parameters": [],
+        "widgets": [
+            {
+                "title": "Countries",
+                "sql": f"SELECT count(*) AS countries FROM {_NATIONS}.fct_country_profile",
+                "chart": {"type": "kpi", "y": ["countries"]},
+                "position": {"x": 0, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Output for each person in the middle country",
+                "sql": f"SELECT format('{{:,.0f}} dollars', median) AS output FROM {_NATIONS}.dim_figure "
+                "WHERE figure = 'gdp_per_person_ppp'",
+                "chart": {"type": "kpi", "y": ["output"]},
+                "position": {"x": 4, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Life expectancy in the middle country",
+                "sql": f"SELECT format('{{:.1f}} years', median) AS years FROM {_NATIONS}.dim_figure "
+                "WHERE figure = 'life_expectancy_years'",
+                "chart": {"type": "kpi", "y": ["years"]},
+                "position": {"x": 8, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Highest mean percentile where one end is better (0 to 100)",
+                "sql": f"{_NATIONS_GOOD} SELECT p.country_name, round(g.score, 1) AS score, g.figures, "
+                "round(p.gdp_per_person_ppp) AS output_per_person, round(p.life_expectancy_years, 1) AS life_years "
+                f"FROM good g JOIN {_NATIONS}.fct_country_profile p USING (country_code) "
+                "WHERE p.population >= 1000000 ORDER BY 2 DESC, 1 LIMIT 25",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "Mean percentile of every country (0 to 100)",
+                "sql": f"{_NATIONS_GOOD} SELECT p.country_code, p.country_name, round(g.score, 1) AS score "
+                f"FROM good g JOIN {_NATIONS}.fct_country_profile p USING (country_code) ORDER BY 1",
+                "chart": {"type": "map", "x": "country_code", "y": ["score"]},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "Output for each person (dollars) and CO2 for each person (tonnes)",
+                "sql": "SELECT country_name, round(gdp_per_person_ppp) AS output_per_person, "
+                f"round(co2_per_person_tonnes, 1) AS co2_tonnes FROM {_NATIONS}.fct_country_profile "
+                "WHERE gdp_per_person_ppp IS NOT NULL AND co2_per_person_tonnes IS NOT NULL "
+                "ORDER BY population DESC, 1",
+                "chart": {"type": "scatter", "x": "output_per_person", "y": ["co2_tonnes"]},
+                "position": {"x": 0, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "Large countries most like another one",
+                "sql": "SELECT s.country_name, s.similar_name AS most_like, s.difference, s.figures "
+                f"FROM {_NATIONS}.fct_similar_country s JOIN {_NATIONS}.fct_country_profile p USING (country_code) "
+                "WHERE s.place_in_list = 1 ORDER BY p.population DESC, 1 LIMIT 60",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "What the figures are",
+                "sql": "SELECT title, unit, round(median, 1) AS middle_country, first_year, last_year, countries, "
+                f"pipeline FROM {_NATIONS}.dim_figure ORDER BY topic, title",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 16, "w": 12, "h": 7},
             },
         ],
     },
