@@ -206,6 +206,15 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - New transitive packages: einops 0.8.2 and truststore 0.10.5 (MIT), huggingface-hub 2.8.0, hf-xet 1.8.2 and tokenizers 1.0.1 (Apache-2.0), httpx2 and httpcore2 2.18.2 (BSD-3-Clause).
 - Not used: TabPFN 2.5 and 3, whose weights are for non-commercial use only.
 
+### US road deaths and vehicle recalls (2026-12-27, ADR-0181)
+- Files of the Fatality Analysis Reporting System and of the recalls of the US National Highway Traffic Safety Administration: works of the US government. Its [terms](https://www.nhtsa.gov/about-nhtsa/terms-use)
+  say that information on its site is public and may be distributed or copied. No key. Every table names the source.
+- The files name nobody, but describe each person who died in detail. The number of the vehicle, the zip code and convictions of the driver, and the race of a person are not loaded, and Silver and Gold have
+  people only in groups.
+- Real rows are in the repository for tests (`infra/compose/fixtures/us_roads.zip`, four small states, only the columns that are used).
+- No new dependency: `openlakehouse-roads` uses `openlakehouse-api` and `httpx`, already in use.
+
+
 ### US election money (2026-12-27, ADR-0176)
 - [Bulk files](https://www.fec.gov/data/browse-data/?tab=bulk-data) of the US Federal Election Commission: works of the US government, without copyright in the USA. No key and no terms to accept. Every table
   names the source.

@@ -130,6 +130,8 @@ class Settings(BaseSettings):
     fhfa_counties_url: str = "https://www.fhfa.gov/hpi/download/annual"
     # Money in US election campaigns (ADR-0176), or a mirror with the same paths.
     elections_url: str = "https://www.fec.gov"
+    # Deadly crashes on US roads and vehicle recalls (ADR-0181), or a mirror with the same paths.
+    roads_url: str = "https://static.nhtsa.gov"
     # What Medicare and Medicaid spend in the USA (ADR-0175), or a mirror with the same paths.
     medicare_url: str = "https://data.cms.gov"
     # US small business loans (ADR-0172), or a mirror with the same paths.

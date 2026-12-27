@@ -561,6 +561,8 @@ _CREDIT_AVERAGE = (
     " JOIN (SELECT country_code, avg(private_service_pct) AS average "
     "FROM lakehouse.gld_credit.fct_country_quarter GROUP BY 1) a USING (country_code) WHERE"
 )
+_ROADS = "lakehouse.gld_roads"
+_ROADS_NOW = f"year = (SELECT max(year) FROM {_ROADS}.fct_year)"  # noqa: S608
 _VOTE = "lakehouse.gld_elections"
 _VOTE_NOW = f"cycle = (SELECT max(cycle) FROM {_VOTE}.fct_cycle WHERE is_over)"  # noqa: S608
 _CARE = "lakehouse.gld_medicare"
@@ -2976,6 +2978,105 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "ORDER BY receipts_usd DESC NULLS LAST LIMIT 25",
                 "chart": {"type": "table"},
                 "position": {"x": 6, "y": 15, "w": 6, "h": 7},
+            },
+        ],
+    },
+    "road-safety": {
+        "title": "Road deaths and recalls",
+        "pipeline": "roads_medallion",
+        "description": "Who dies on US roads, when and why, in the newest year of the source, and which vehicles are "
+        "recalled. Source: US National Highway Traffic Safety Administration (needs the roads_medallion pipeline).",
+        "parameters": [],
+        "widgets": [
+            {
+                "title": "Killed on US roads",
+                "sql": f"SELECT format('{{:,}} in {{}}', deaths, year) AS deaths "
+                f"FROM {_ROADS}.fct_year WHERE {_ROADS_NOW}",
+                "chart": {"type": "kpi", "y": ["deaths"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Compared with a year before",
+                "sql": "SELECT format('{:+.1f} %', 100.0 * max_by(deaths, year) / max_by(deaths, year, 2)[2] - 100) "
+                f"AS change FROM {_ROADS}.fct_year",
+                "chart": {"type": "kpi", "y": ["change"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "With a drunk driver (%)",
+                "sql": f"SELECT drunk_driver_pct FROM {_ROADS}.fct_year WHERE {_ROADS_NOW}",
+                "chart": {"type": "kpi", "y": ["drunk_driver_pct"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Vehicles recalled (million)",
+                "sql": "SELECT max_by(round(units / 1e6, 1) || ' in ' || year, year) AS vehicles "
+                f"FROM {_ROADS}.fct_recall_year WHERE kind = 'vehicle' AND is_whole",
+                "chart": {"type": "kpi", "y": ["vehicles"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Killed on US roads, by year",
+                "sql": "SELECT year::VARCHAR AS year, sum(deaths) FILTER (road_user LIKE 'in %') AS in_a_vehicle, "
+                "sum(deaths) FILTER (road_user = 'motorcyclist') AS motorcyclists, "
+                "sum(deaths) FILTER (road_user = 'pedestrian') AS pedestrians, "
+                "sum(deaths) FILTER (road_user IN ('cyclist', 'other person')) AS cyclists_and_others "
+                f"FROM {_ROADS}.fct_deaths_year GROUP BY 1 ORDER BY 1",
+                "chart": {
+                    "type": "bar",
+                    "x": "year",
+                    "y": ["in_a_vehicle", "motorcyclists", "pedestrians", "cyclists_and_others"],
+                    "stacked": True,
+                },
+                "position": {"x": 0, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "What was behind the deaths (%)",
+                "sql": "SELECT year::VARCHAR AS year, drunk_driver_pct AS drunk_driver, "
+                "round(100 * speeding_deaths / deaths, 1) AS speeding, dark_pct AS dark, "
+                "round(100 * hit_and_run_deaths / deaths, 1) AS a_driver_left "
+                f"FROM {_ROADS}.fct_year ORDER BY 1",
+                "chart": {"type": "line", "x": "year", "y": ["drunk_driver", "speeding", "dark", "a_driver_left"]},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "Pedestrians, % of the deaths in each state",
+                "sql": "SELECT state_code, round(100 * pedestrian_deaths / deaths, 1) AS pedestrians_pct "
+                f"FROM {_ROADS}.fct_state_year WHERE {_ROADS_NOW} ORDER BY 1",
+                "chart": {"type": "map", "places": "us_states", "x": "state_code", "y": ["pedestrians_pct"]},
+                "position": {"x": 0, "y": 8, "w": 6, "h": 7},
+            },
+            {
+                "title": "Deaths by hour of the day",
+                "sql": "SELECT hour, sum(deaths) FILTER (isodow(day) < 6)::BIGINT AS monday_to_friday, "
+                "sum(deaths) FILTER (isodow(day) > 5)::BIGINT AS weekend "
+                f"FROM {_ROADS}.fct_crash WHERE hour IS NOT NULL AND {_ROADS_NOW} GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "bar", "x": "hour", "y": ["monday_to_friday", "weekend"], "stacked": True},
+                "position": {"x": 6, "y": 8, "w": 6, "h": 7},
+            },
+            {
+                "title": "Vehicles recalled, by year (million)",
+                "sql": f"SELECT year::VARCHAR AS year, round(units / 1e6, 1) AS million FROM {_ROADS}.fct_recall_year "
+                "WHERE kind = 'vehicle' ORDER BY 1",
+                "chart": {"type": "bar", "x": "year", "y": ["million"]},
+                "position": {"x": 0, "y": 15, "w": 6, "h": 6},
+            },
+            {
+                "title": "Vehicles recalled in 12 months, by part (million)",
+                "sql": f"SELECT component, round(sum(units) / 1e6, 1) AS million FROM {_ROADS}.fct_recall "
+                "WHERE kind = 'vehicle' AND reported_on > "
+                f"(SELECT max(reported_on) - INTERVAL 1 YEAR FROM {_ROADS}.fct_recall) "
+                "GROUP BY 1 ORDER BY 2 DESC LIMIT 12",
+                "chart": {"type": "bar", "x": "component", "y": ["million"]},
+                "position": {"x": 6, "y": 15, "w": 6, "h": 6},
+            },
+            {
+                "title": "Largest recalls of the last 12 months",
+                "sql": "SELECT recall_id, reported_on, manufacturer, component, units, do_not_drive, defect "
+                f"FROM {_ROADS}.fct_recall WHERE reported_on > "
+                f"(SELECT max(reported_on) - INTERVAL 1 YEAR FROM {_ROADS}.fct_recall) ORDER BY units DESC LIMIT 25",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 21, "w": 12, "h": 7},
             },
         ],
     },

@@ -9,6 +9,11 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Added
+- **Road deaths and vehicle recalls in the USA** (ADR-0181). The new pipeline loads every deadly crash since 1975, 1.9 million, with place, hour, light, weather, alcohol and speed, and every recall of a vehicle,
+  tire or child seat since 1966 with its models and defect. Codes that changed over 50 years have one meaning. With figures by year, month, state, county, road user, age and maker, a dashboard and a project
+  template. No key. New address: `static.nhtsa.gov`.
+
 ## [1.39.0] - 2026-12-27
 
 ### Added

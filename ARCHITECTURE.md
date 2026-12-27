@@ -185,6 +185,8 @@ Domain plugins (`domains/*`) register pipelines via the `openlakehouse.pipelines
   `gld_currencies.dim_currency`, `dim_country`, `fct_currency_month`, `fct_country_month`).
 - `domains/centralbanks` also has `credit_medallion` (ADR-0168): what households, companies and governments owe (`brz_credit` → `slv_credit` → `gld_credit.dim_country`,
   `fct_country_quarter`).
+- `domains/roads` (ADR-0181): every deadly crash on US roads since 1975 and every vehicle recall since 1966 (`brz_roads` → `slv_roads` → `gld_roads.fct_crash`, `fct_recall`, `fct_recalled_model`, and figures
+  by year, month, state, county, road user and maker). People who died are only in groups after Bronze.
 - `domains/elections` (ADR-0176): money in the campaigns for Congress and President of the USA since 2008 (`brz_elections` → `slv_elections` → `gld_elections.dim_candidate`, `dim_committee`, what each campaign
   and PAC raised and spent, who paid for or against whom, and the same by race, party and month). Private donors are not loaded.
 - `domains/medicare` (ADR-0175): what the health insurance of the US government spends (`brz_medicare` → `slv_medicare` → `gld_medicare.dim_drug`, spending on each drug by program, year and maker and for

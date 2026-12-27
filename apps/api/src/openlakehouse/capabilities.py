@@ -606,6 +606,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: US road deaths and vehicle recalls",
+        "implemented",
+        "M9",
+        "roads_medallion: 1.9 million deadly crashes since 1975 with place, hour, light, weather, alcohol and speed, "
+        "who died, and 30,600 recalls with their models and defects, dashboard template (ADR-0181)",
+    ),
+    _c(
+        "domains",
         "Real data: farm goods by country from the USDA",
         "implemented",
         "M9",

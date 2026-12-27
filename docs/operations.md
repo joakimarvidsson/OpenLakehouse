@@ -718,3 +718,10 @@ year; from 2022 on it is a third of that. The weekly refresh asks for every file
 says that somebody filed a made-up campaign that is not on the list of the FEC yet: Gold keeps the last good load until it is. Payments that were not counted are in `slv_elections.rejects` with the reason.
 The dashboard template is **Money in US elections**. The law forbids to use the names of private donors for sales, so they are not loaded; do not add them for that. To start again, delete the tables of
 `brz_elections`, `slv_elections` and `gld_elections`.
+
+## US road deaths and vehicle recalls (ADR-0181)
+**Pipelines, US road deaths and vehicle recalls: Bronze → Silver → Gold** loads 52 files, together 640 MB, from `static.nhtsa.gov`, without a key, in about four minutes. `first_year` (default 1975) loads fewer
+years of crashes. The weekly refresh asks for every file, and the site sends only those that changed: the recalls, which change every day, and now and then a year of crashes. A year of crashes comes in the
+spring of the second year after it. In a closed network, set `OLH_ROADS_URL` to a mirror with the same paths. "The files do not fit together" says that a file is not complete: Gold keeps the last good load.
+The dashboard template is **Road deaths and recalls**. Two things to know when you read the figures: only crashes in which somebody died are in the source, and the number of units of a recall stands for all its
+models together. To start again, delete the tables of `brz_roads`, `slv_roads` and `gld_roads`.

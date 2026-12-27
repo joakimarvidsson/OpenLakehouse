@@ -102,6 +102,11 @@ TEMPLATES = [
         "description": "Who raises and spends the money in campaigns for Congress and President (elections_medallion).",
     },
     {
+        "name": "road-safety",
+        "title": "Road deaths and recalls",
+        "description": "Who dies on US roads, when and why, and which vehicles are recalled (roads_medallion).",
+    },
+    {
         "name": "countries",
         "title": "Countries of the world",
         "description": "Population, economy, health and energy of every country since 1960 (countries_medallion).",
