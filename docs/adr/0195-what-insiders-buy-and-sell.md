@@ -17,9 +17,9 @@ several times. Sums over the raw rows are therefore wrong.
 - A corrected report replaces the trades that it repeats: the same person, company, day, kind and security. Silver keeps both, Gold only the newest.
 - `dim_trade_kind` says what the SEC's codes mean and which are at the market. Months add up only those, for directors and officers apart from large owners.
 - Some reports have the total in place of the price: the first run on the SEC's files had a purchase for 24 billion dollars at a coffee chain, which was one of 180,000. And a foreign
-  company counted shares of which many make one receipt, with the price of the receipt. So a purchase or sale has no value (`is_price_doubtful`) if its price is 25 times off the usual one
-  of the same security and quarter, or above 10,000 dollars (only class A of Berkshire Hathaway costs that much), or if somebody traded more than 200 million of the security at more than
-  a dollar in that quarter. The row stays.
+  company counted shares of which many make one receipt, with the price of the receipt. So a trade has no value (`is_price_doubtful`) if its price is 25 times above the usual one
+  of the same security and quarter (or below, for purchases and sales: an option may cost little), or above 10,000 dollars (only class A of Berkshire Hathaway costs that much), or if somebody traded more than 200 million of the security at more than
+  a dollar in that quarter, or if it is for more than 100 billion dollars. The row stays.
 - The same purchase with the same number of shares left, reported once more, is marked (`is_repeat`) and left out of the months.
 - Options and other derivatives are not loaded, only what happens to the shares when they are used.
 

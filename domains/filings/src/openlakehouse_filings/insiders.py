@@ -190,7 +190,7 @@ FACT_SCHEMA = _schema(
         ("is_direct", BooleanType(), "Held by the person, not by a trust, a fund or a relative"),
         _PLANNED,
         ("is_late", BooleanType(), "Reported later than the law allows"),
-        ("is_price_doubtful", BooleanType(), "Bought or sold at a price that cannot be right, such as a total"),
+        ("is_price_doubtful", BooleanType(), "The price cannot be right, such as a total in its place"),
         (
             "is_repeat",
             BooleanType(),

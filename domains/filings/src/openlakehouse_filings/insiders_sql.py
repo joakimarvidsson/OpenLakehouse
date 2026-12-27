@@ -89,9 +89,10 @@ FROM typed
 
 # 1. A corrected report takes the place of the trades that it repeats: the same person, company, day, security and kind.
 # 2. Some write the total in place of the price, and some foreign companies count shares of which many make one of the
-#    receipts that the price is for. So a price is doubtful that is far from what others got for the same security, or
-#    above 10,000 dollars (only one US share costs that much), and so are all trades of a security of which somebody
-#    traded more than 200 million at more than a dollar. The value of these trades is not known.
+#    receipts that the price is for. So a price is doubtful that is far from what others got for the same security,
+#    or above 10,000 dollars (only one US share costs that much), or for 100 billion dollars together, and so are all
+#    trades of a security of which somebody traded more than 200 million at more than a dollar. The value of these
+#    trades is not known.
 # 3. Funds that act together report one purchase several times: with the same number of shares left, it is one.
 EXPENSIVE = "0001067983"  # Berkshire Hathaway, class A
 FACT_SQL = """
@@ -105,9 +106,10 @@ WITH current AS (
   FROM {trades} WHERE code IN ('P', 'S') AND price_usd > 0 GROUP BY ALL
 ), judged AS (
   -- What is paid for shares from an option is far below the market, and right.
-  SELECT c.*, coalesce(c.code IN ('P', 'S') AND c.price_usd > 0 AND (u.is_other_unit
+  SELECT c.*, coalesce(c.price_usd > 0 AND (u.is_other_unit OR c.shares * c.price_usd > 1e11
       OR (c.price_usd > 1e4 AND NOT (c.company_id = '{expensive}' AND c.price_usd < 2e6))
-      OR (u.n >= 3 AND (c.price_usd > 25 * u.price OR c.price_usd < u.price / 25))), false) AS is_price_doubtful
+      OR (u.n >= 3 AND c.price_usd > 25 * u.price)
+      OR (u.n >= 3 AND c.code IN ('P', 'S') AND c.price_usd < u.price / 25)), false) AS is_price_doubtful
   FROM current c LEFT JOIN usual u ON u.company_id = c.company_id AND u.security = lower(c.security)
     AND u.q = quarter(c.trade_date) AND u.y = year(c.trade_date)
   WHERE c.newest IS NULL OR c.newest = c.accession
