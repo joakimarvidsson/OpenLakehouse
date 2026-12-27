@@ -14,6 +14,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   says how each did, and warns when none beats always giving the average. The assistant proposes this now. The Models page shows what was compared.
 - **Know when a model needs training again** (ADR-0179). The new pipeline `check_model` measures a model on rows that are newer than all it has seen, says which inputs have moved, also before the answers are
   known, and whether the newest trained version does better on the same rows. It writes `gld_ml.model_checks`, and the Models page shows the result. It never trains or promotes by itself.
+- **Ask a trained model about one case** (ADR-0180), in your own words: "how likely is a loan of $50,000 in Texas to fail?". Say what you know. The rest is averaged over real rows, and the answer comes with what is usual,
+  what each thing you said changed, and how good the model is. The assistant and connected AI tools can do it, and the Models page has a form for it.
 
 ### Fixed
 - A run that failed before its first step, for example because the catalog refused the platform, stayed "running" until the next restart, and was not tried again. It is recorded as failed now, with the reason.

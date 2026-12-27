@@ -37,6 +37,7 @@ from sqlalchemy import select
 from .. import (
     __version__,
     ai_columns,
+    ask_model,
     checked,
     joins,
     load_files,
@@ -389,6 +390,23 @@ def forecast_series(p: Principal, a: dict[str, Any], today: date | None = None) 
 def _forecast_series(p: Principal, a: dict[str, Any]) -> Any:
     out = forecast_series(p, a)
     return out | {"history": out["history"][-5:]}  # the summary says from how many
+
+
+def _list_trained_models(p: Principal, a: dict[str, Any]) -> Any:
+    try:
+        return {"models": [ask_model.overview(t) for t in ask_model.every()]}
+    except HTTPException as e:
+        raise ValueError(str(e.detail)) from None
+
+
+def _ask_model(p: Principal, a: dict[str, Any]) -> Any:
+    try:
+        t = ask_model.one(str(a["model"]), a.get("version"))
+    except LookupError as e:
+        raise ValueError(str(e)) from None
+    out = ask_model.ask(t, dict(a["case"]), ask_model.reader(p), ask_model.predictor(t))
+    audit("ml.ask", "allowed", p.username, f"model {t.name}", f"v{t.version} from {len(out['effects'])} input(s)")
+    return {k: out[k] for k in ("summary", "answer", "usual", "effects", "not_given", "notes")}
 
 
 def _find_checked_queries(p: Principal, a: dict[str, Any]) -> Any:
@@ -1112,6 +1130,36 @@ TOOLS: dict[str, Tool] = {
                 ["sql"],
             ),
             _forecast_series,
+        ),
+        Tool(
+            "list_trained_models",
+            "List trained models",
+            "Machine learning models that were trained here: what each one predicts, for which table, the inputs it "
+            "reads, how good it was on rows it had not seen, and what the last check on newer rows found.",
+            "viewer",
+            _obj(),
+            _list_trained_models,
+        ),
+        Tool(
+            "ask_model",
+            "Ask a trained model",
+            "What a trained model says about one case, such as how likely one loan is to fail. Give what is known in "
+            "case, by the names of the model's inputs (list_trained_models); leave out what is not known: it is "
+            "averaged over real rows. The summary says the answer, what is usual, how much each input changed it, "
+            "and how good the model is.",
+            "analyst",
+            _obj(
+                {
+                    "model": {"type": "string", "minLength": 1, "maxLength": 128},
+                    "case": {
+                        "type": "object",
+                        "description": "Input name to value, such as {amount_usd: 50000, state_code: TX}",
+                    },
+                    "version": {"type": "integer", "minimum": 1, "description": "Only if the user asks for one"},
+                },
+                ["model", "case"],
+            ),
+            _ask_model,
         ),
         Tool(
             "find_checked_queries",

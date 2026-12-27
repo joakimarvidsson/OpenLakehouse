@@ -238,6 +238,12 @@ class Client:
         """Run the ``check_model`` pipeline: how ``model_name`` does on rows newer than all it has seen."""
         return self.run_pipeline("check_model", {"model_name": model_name, **params}, wait=wait, timeout_s=timeout_s)
 
+    def ask_model(self, model_name: str, version: int | None = None, **case: Any) -> dict[str, Any]:
+        """What a trained model says about one case, such as ``ask_model("loan_fails", amount_usd=50_000)``. What you
+        leave out is averaged over real rows; ``effects`` tells how much each thing you gave changed the answer."""
+        body = {"case": case} | ({"version": version} if version is not None else {})
+        return self._request("POST", f"/ml/models/{model_name}/ask", json=body)
+
     # --- pipelines ---
     def pipelines(self) -> list[dict[str, Any]]:
         return self._request("GET", "/pipelines")

@@ -35,6 +35,7 @@ teams expect from a lakehouse platform. Last reviewed: 2026-12-14 (before v1.0).
 | Foundation model for tables | `model_family=tabicl` in `train_tabular`: open weights with a fixed checksum, reads up to 50,000 rows and is not trained (ADR-0177) | Implemented and tested (CPU in CI; GPU path not CI-tested) |
 | Automatic choice of the model | `model_family=best` in `train_tabular`: all families compared on later training rows, never on the test rows (ADR-0178) | Implemented and tested |
 | Model monitoring | `check_model`: quality on newer rows, moved inputs (population stability index), champion against challenger; results in `gld_ml.model_checks` and on the Models page (ADR-0179) | Implemented and tested |
+| Questions to a model | One case with what is known, averaged over real rows for the rest, with what moved the answer; for people, the assistant and MCP clients (ADR-0180) | Implemented and tested |
 | Model serving | `/api/ml/models/{name}/predict` on MLflow pyfunc, as the caller (ADR-0036) | Implemented (CPU, in the API process) |
 | Data assistant (natural language to SQL) | SQL editor Ask panel: NL→SQL and explanations on a local model (opt-in Ollama, or any OpenAI-compatible endpoint); schemas only, never rows | Implemented and tested (single-turn; no multi-turn chat) |
 | MCP / agent access | MCP server, read-only default (`/api/mcp`, ADR-0025, docs/mcp.md) | Implemented and tested (M7) |

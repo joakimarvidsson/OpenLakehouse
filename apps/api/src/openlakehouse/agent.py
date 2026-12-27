@@ -27,6 +27,7 @@ from sqlglot import exp
 from . import (
     actions,
     ai_columns,
+    ask_model,
     asked,
     checked,
     drafts,
@@ -52,6 +53,7 @@ ROW_TOOLS = {
     "forecast_metric",
     "forecast_series",
     "whats_new",
+    "ask_model",
     "preview_table",
     "profile_table",
 }  # results hold table values: local model only
@@ -540,6 +542,13 @@ SAYS_TRAIN = re.compile(
     r"risk (score|model)|churn|(which|who|whether|what) [^.?!]{0,60}\bwill)\b",
     re.I,
 )
+# And for what a model that was trained says about one case (ADR-0180).
+SAYS_CASE = re.compile(
+    r"\b(models?|predict\w*|chances?|odds|risks?|risky|riskier|safer?|likel\w+|probab\w+|would|will|estimat\w*|expect\w*|"
+    r"scor(e|es|ed|ing)|what if|how good|still (good|works?|right))\b",
+    re.I,
+)
+MODEL_TOOLS = {"list_trained_models", "ask_model"}
 PROPOSE_TRAINING = {
     "type": "function",
     "function": {
@@ -779,6 +788,18 @@ by an institution, and prefer them. Else find the table and its columns, then ca
 the date and the value of one country or item, for all of the past. Give the value for the period that was asked about
 with its range, and say how far off such forecasts were. It is an estimate from the past, and no advice.
 """
+MODELS_HEADER = """
+These machine learning models were trained here:
+{models}
+When asked if a model is still good, tell its last check from list_trained_models. If there is none, say so: the
+pipeline check_model does it.
+"""
+ASK_HEADER = """\
+When the user asks what one of them would say about a case, such as how likely one loan is to fail, call ask_model once.
+Give in case only what the user said, by the names of the inputs, and leave out the rest. Then tell the answer with what
+is usual, what moved it most, what was not known, and how good the model is. It says what went with the answer in the
+past, not what causes it. For what already happened, query the tables.
+"""
 CHANGE_HEADER = """\
 When asked why a metric went up or down, or what changed in it, call explain_metric_change once. Say how much it
 changed, and name the groups that made the difference with their numbers. They say where it changed, not what caused
@@ -816,6 +837,8 @@ def tool_specs(p: Principal, about: str = "") -> list[dict[str, Any]]:
         hidden = hidden | NEXT_TOOLS
     if not SAYS_NEXT.search(about):
         hidden = hidden | SERIES_TOOLS
+    if not (SAYS_CASE.search(about) and ask_model.known()):
+        hidden = hidden | MODEL_TOOLS
     if not SAYS_NEWS.search(about) or not news.loaded():
         hidden = hidden | NEWS_TOOLS
     specs = [
@@ -1539,6 +1562,10 @@ def _system(p: Principal, tools: list[dict[str, Any]]) -> str:
         system += NEXT_HEADER
     if "forecast_series" not in missing:
         system += SERIES_HEADER
+    if "list_trained_models" not in missing:
+        system += MODELS_HEADER.format(models="\n".join(f"- {ask_model.for_prompt(t)}" for t in ask_model.known()[:20]))
+    if "ask_model" not in missing:
+        system += ASK_HEADER
     if "search_rows" not in missing:
         system += SEARCH_HEADER.format(tables=", ".join(ai_columns.searchable()))
     today = _today()

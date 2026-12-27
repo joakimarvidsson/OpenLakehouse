@@ -68,6 +68,23 @@ def test_the_platform_picks_the_kind_of_model(users, loans, suffix):
     assert run["params"]["model_family"] == tried[0]
 
 
+def test_it_is_asked_about_one_loan(users, model):
+    analyst, path = users["analyst"], f"/ml/models/{model['model_name']}"
+    form = {i["name"]: i for i in analyst.ok("GET", f"{path}/inputs")["inputs"]}
+    assert set(form) == set(KNOWN.split(",")) and form["amount_usd"]["low"] < form["amount_usd"]["high"]
+    state = form["state_code"]["values"][0]
+    known = {"state_code": state.lower(), "amount_usd": "50,000"}
+    out = analyst.ok("POST", f"{path}/ask", json={"case": known})
+    assert 0 < out["low"] <= out["answer"] <= 1 and 0 < out["usual"] < 1
+    assert {e["input"]: e["value"] for e in out["effects"]} == {"state_code": state, "amount_usd": "50,000"}
+    assert set(out["not_given"]) == set(KNOWN.split(",")) - set(known)
+    assert out["answer"] == analyst.ok("POST", f"{path}/ask", json={"case": known})["answer"]
+    wrong = analyst.post(f"{path}/ask", json={"case": {"state_code": "Atlantis"}})
+    assert wrong.status_code == 422 and "has never seen state_code" in wrong.text
+    assert users["viewer"].post(f"{path}/ask", json={"case": known}).status_code == 403
+    assert analyst.post("/ml/models/no_such_model/ask", json={"case": known}).status_code == 404
+
+
 def test_it_is_scored_and_served_with_text(users, model):
     name = model["model_name"]
     eng = users["engineer"]

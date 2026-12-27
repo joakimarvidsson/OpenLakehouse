@@ -108,6 +108,8 @@ async with httpx.AsyncClient(headers={"Authorization": "Bearer olh_…"}, verify
 | `list_dashboards` | viewer | Dashboards with id, name, project, and whether you may change them (ADR-0062) |
 | `get_dashboard` | viewer | One dashboard: each widget's title, SQL and chart settings, no results (ADR-0062) |
 | `list_models` | viewer | SQL models by project: table, output columns, data tests, SQL |
+| `list_trained_models` | viewer | Machine learning models: what each predicts, its inputs, how good it was and its last check (ADR-0180) |
+| `ask_model` | analyst | What a trained model says about one case, from what is known about it (ADR-0180) |
 | `get_project_files` | analyst | The SQL models, dashboards and notebooks of a project as text files (ADR-0090) |
 | `model_history` | engineer | Changes to one SQL model, with its SQL before each change (ADR-0084) |
 | `profile_table` | analyst | Column statistics (nulls, distinct, min, max, mean) |

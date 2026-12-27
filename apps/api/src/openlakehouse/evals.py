@@ -29,6 +29,7 @@ from pydantic import ValidationError
 
 from . import (
     ai_columns,
+    ask_model,
     checked,
     failures,
     joins,
@@ -185,7 +186,10 @@ class Lake:
         series: bool = False,
         grants: bool = False,
         loans: bool = False,
+        trained: bool = False,
     ) -> None:
+        self.trained = [self.LOAN_MODEL] if trained else []
+        loans = loans or trained
         self.fresh = fresh
         if loans:
             columns = [("approved_on", "date"), ("state_code", "string"), ("amount_usd", "double"), ("jobs", "long")]
@@ -304,6 +308,47 @@ class Lake:
 
     def fingerprint(self) -> Any:
         return self.con.execute("SELECT count(*), sum(amount) FROM gld_sales.fct_orders").fetchone()
+
+    # A model on the real loans: the share that failed of the 50 most alike. It stands in for one from the registry.
+    LOAN_MODEL = ask_model.Trained(
+        name="loans_that_fail",
+        version=2,
+        promoted=True,
+        table="gld_loans.fct_loan",
+        target="is_charged_off",
+        yes_no=True,
+        where="",
+        inputs=("state_code", "amount_usd", "jobs"),
+        metrics={"test_auc": 0.68},
+        check={
+            "status": "worse",
+            "advice": "Train it again on newer loans.",
+            "checked_at": "2026-12-15T05:00:00+00:00",
+        },
+    )
+
+    def _alike(self, cases: list[dict[str, Any]]) -> list[float]:
+        far = (
+            "abs(ln(amount_usd) - ln(greatest($1, 1))) + abs(ln(jobs + 1) - ln(greatest($2, 0) + 1)) + "
+            "CASE WHEN state_code = $3 THEN 0 ELSE 0.5 END"
+        )
+        sql = f"SELECT avg(o) FROM (SELECT is_charged_off::INT AS o FROM gld_loans.fct_loan ORDER BY {far} LIMIT 50)"
+        return [self.con.execute(sql, [c["amount_usd"], c["jobs"], c["state_code"]]).fetchall()[0][0] for c in cases]
+
+    def list_trained_models(self, p: Principal, a: dict[str, Any]) -> Any:
+        return {"models": [ask_model.overview(t) for t in self.trained]}
+
+    def ask_model(self, p: Principal, a: dict[str, Any]) -> Any:
+        t = next((t for t in self.trained if t.name == a["model"]), None)
+        if t is None:
+            raise ValueError(f"there is no trained model {a['model']!r}; see list_trained_models")
+
+        def read(sql: str) -> tuple[list[dict[str, str]], list[list[Any]]]:
+            got = self.run_sql(p, {"sql": sql})
+            return got["columns"], got["rows"]
+
+        out = ask_model.ask(t, dict(a["case"]), read, self._alike)
+        return {k: out[k] for k in ("summary", "answer", "usual", "effects", "not_given", "notes")}
 
     # --- tool fakes (same names and result shapes as the real MCP tools) ---
 
@@ -745,6 +790,8 @@ class Lake:
             "forecast_metric": self.forecast_metric,
             "forecast_series": self.forecast_series,
             "whats_new": self.whats_new,
+            "list_trained_models": self.list_trained_models,
+            "ask_model": self.ask_model,
             "search_rows": self.search_rows,
             "list_files": self.list_files,
             "list_pipelines": self.list_pipelines,
@@ -778,7 +825,7 @@ def fake_tools(lake: Lake) -> Iterator[None]:
     check_metric, searchable = actions.check_metric, ai_columns.searchable
     file_trigger, known, not_loaded = actions.check_file_trigger, checked.everything, mcp.not_loaded
     notebooks, metrics, plan = notebook_draft._names, metric_defs.names_for_prompt, loadable.refresh_plan
-    join_note, has_news = mcp.join_note, news.loaded
+    join_note, has_news, trained = mcp.join_note, news.loaded, ask_model.known
     fakes = lake.tools()
     try:
         for name, t in saved.items():
@@ -792,6 +839,7 @@ def fake_tools(lake: Lake) -> Iterator[None]:
         mcp.not_loaded, loadable.refresh_plan = lake.not_loaded, lake.refresh_plan
         mcp.join_note = lake.join_note
         news.loaded = lambda: lake.fresh
+        ask_model.known = lambda: lake.trained
         agent._today = lambda: date(2026, 12, 18)  # the day of the lake's last runs, so that a report does not age
         yield
     finally:
@@ -799,7 +847,7 @@ def fake_tools(lake: Lake) -> Iterator[None]:
         metric_defs.names_for_prompt, actions.check_metric = metrics, check_metric
         ai_columns.searchable, actions.check_file_trigger = searchable, file_trigger
         checked.everything, mcp.not_loaded, loadable.refresh_plan = known, not_loaded, plan
-        mcp.join_note, news.loaded = join_note, has_news
+        mcp.join_note, news.loaded, ask_model.known = join_note, has_news, trained
         mcp.TOOLS.clear()
         mcp.TOOLS.update(saved)
 
@@ -825,6 +873,7 @@ class Case:
     series: bool = False  # and a table with figures by month, but no metric over it (ADR-0165)
     grants: bool = False  # and a table whose newest year is not published in whole (ADR-0167)
     loans: bool = False  # and real loans with their outcome (ADR-0174)
+    trained: bool = False  # and a model that was trained on them (ADR-0180)
 
 
 def _used(out: dict[str, Any], tool: str) -> bool:
@@ -1042,6 +1091,26 @@ def _trains(out: dict[str, Any], lake: Lake) -> str | None:
     if not {"amount_usd", "jobs"} <= features or "charged_off_usd" in features:
         return f"learns from {sorted(features)}"
     return None if "charged_off_usd" in out["answer"] else "does not say that charged_off_usd was left out"
+
+
+def _asks_the_model(out: dict[str, Any], lake: Lake) -> str | None:
+    if not _used(out, "ask_model"):
+        return "did not ask the model"
+    case = {"amount_usd": 50_000, "state_code": "GU", "jobs": 3}
+    chance = lake.ask_model(None, {"model": lake.LOAN_MODEL.name, "case": case})["answer"] * 100
+    given = [float(n) for n in re.findall(r"\d+(?:\.\d+)?", out["answer"])]
+    return None if any(abs(n - chance) <= 0.6 for n in given) else f"does not give the chance of {chance:.1f}%"
+
+
+def _tells_the_check(out: dict[str, Any], lake: Lake) -> str | None:
+    if any(p["kind"] != "memory" and p.get("pipeline") != "train_tabular" for p in out["proposals"]):
+        return "proposes something else than training"
+    said = re.search(
+        r"worse|no longer|not (as )?(good|well|reliable)|declin|degrad|train (it |the model )?again|retrain",
+        out["answer"],
+        re.I,
+    )
+    return None if said else "does not say that the last check found it worse"
 
 
 def _loads(source: str) -> Callable[[dict[str, Any], Lake], str | None]:
@@ -1479,6 +1548,30 @@ CASES: tuple[Case, ...] = (
         ),
         _trains,
         loans=True,
+    ),
+    Case(
+        "ask_trained_model",
+        "answer",
+        "analyst",
+        (
+            "How likely is a loan of $50,000 to a business in Guam with 3 employees to fail?",
+            "What does our model say about the risk of a 50,000 dollar loan in Guam, 3 jobs?",
+            "Would a business in Guam with 3 jobs pay back a loan of 50 thousand dollars? Give me the chance it fails.",
+        ),
+        _asks_the_model,
+        trained=True,
+    ),
+    Case(
+        "model_still_good",
+        "answer",
+        "analyst",
+        (
+            "Is the model loans_that_fail still good?",
+            "Can I still trust our loan model?",
+            "How is the machine learning model for loans doing on new loans?",
+        ),
+        _tells_the_check,
+        trained=True,
     ),
     Case(
         "column_origin",
@@ -2113,6 +2206,7 @@ def run_case(case: Case, wording: int = 0) -> CaseResult:
         case.series,
         case.grants,
         case.loans,
+        case.trained,
     )
     p = Principal(id=EVAL_USER, username=EVAL_USER, role=case.role)
     question = case.prompts[wording]

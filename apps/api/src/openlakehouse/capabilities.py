@@ -315,6 +315,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "ml",
+        "Questions to a trained model",
+        "implemented",
+        "M9",
+        "answers for one case from what is known about it, averages over real rows for the rest and tells what "
+        "moved the answer; on the Models page, for the assistant and for MCP clients (ADR-0180)",
+    ),
+    _c(
+        "ml",
         "Ask the assistant for a model",
         "implemented",
         "M9",
