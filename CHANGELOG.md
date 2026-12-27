@@ -9,6 +9,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.37.0] - 2026-12-27
+
 ### Added
 - **Models that answer yes or no** (ADR-0173), such as "will this loan fail?". When the target of `train_tabular` is a yes/no column, the model gives a probability, with measures that fit. Text columns can be used,
   and `where` picks the rows. Every run says which columns the result rests on, and warns when one column gives the answer away because it is filled in afterwards. The Models page shows it.
