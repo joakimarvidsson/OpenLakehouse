@@ -37,6 +37,10 @@ def test_rank_tables_prefers_pinned_then_overlap_then_gold():
     assert ("gld_x", "secret") not in assistant.rank_tables(q, TABLES, ["gld_x.secret"], 10)
     assert len(assistant.rank_tables(q, TABLES, [], 10)) == len(TABLES)
     assert assistant.rank_tables("orders amount", TABLES, [], 1) == [("gld_sales", "fct_orders")]
+    # "count" and "rows" say what to do, not what about: a table of counts does not come first for them.
+    assert assistant.rank_tables("count rows of orders", [*TABLES, ("gld_x", "row_counts")], [], 1) == [
+        ("gld_sales", "fct_orders")
+    ]
 
 
 def test_a_word_that_only_a_column_has_finds_its_table(monkeypatch):

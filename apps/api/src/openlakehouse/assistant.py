@@ -59,6 +59,10 @@ _STOP = {
     "an",
     "to",
     "on",
+    "count",
+    "counts",
+    "row",
+    "rows",
 }
 _LAYER_BOOST = {"gld": 0.3, "slv": 0.2, "plt": 0.1, "brz": 0.0}
 
