@@ -321,7 +321,7 @@ export function IngestPanel({ connections, onClose }: { connections: Connection[
                 </label>
                 <small className="muted">
                   The first run copies the table. Each later run brings in only what was added, changed or deleted, so give it a schedule. The database needs
-                  wal_level=logical, a primary key on the table, and a publication: CREATE PUBLICATION openlakehouse FOR TABLE {form.sqlTable.trim() || "public.orders"}
+                  wal_level=logical, a primary key on the table, and a publication: CREATE PUBLICATION {form.publication.trim() || "openlakehouse"} FOR TABLE {form.sqlTable.trim() || "public.orders"}
                 </small>
               </>
             )}
