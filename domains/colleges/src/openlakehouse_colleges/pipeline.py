@@ -375,7 +375,7 @@ def ingest(ctx: StepContext, transport: Any = None, wait_s: float = 1.0, today: 
     whole = programs.get(sql.NEWEST) if set(have.values()) == set(programs.values()) and str(first) in have else None
     with (
         source.client(transport) as http,
-        source.edition(http, get_settings().colleges_url, whole, wait_s) as edition,
+        source.edition(http, get_settings().colleges_url, whole, wait_s, programs.get(sql.NEWEST), ctx.log) as edition,
     ):
         if edition:
             files = {str(year): name for year, name in edition.years.items() if year >= first}

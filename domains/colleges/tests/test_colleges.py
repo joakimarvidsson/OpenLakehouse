@@ -69,7 +69,7 @@ class Site:
 
     def __init__(self):
         self.files, self.changed, self.sent = dict(FILES), CHANGED, 0
-        self.href = f"https://{source.FILES_HOST}/downloads/{NAME}"
+        self.href, self.closed = f"https://{source.FILES_HOST}/downloads/{NAME}", False
 
     def archive(self) -> bytes:
         out = io.BytesIO()
@@ -80,6 +80,8 @@ class Site:
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         if request.url.path == "/data/":
+            if self.closed:
+                return httpx.Response(403, text="<H1>403 ERROR</H1>")
             return httpx.Response(200, text=f'<p><a class="x" href="{self.href}" download>All</a></p>')
         if not request.url.path.endswith(NAME):
             return httpx.Response(404)
@@ -331,6 +333,20 @@ def test_only_links_to_the_known_host_are_followed(run, href, says):
     with pytest.raises(source.SourceError, match=says):
         run()
     assert run.site.sent == 0
+
+
+def test_a_page_that_refuses_this_network_does_not_stop_the_load():
+    site, said = Site(), []
+    site.closed = True
+    with source.client(httpx.MockTransport(site)) as http:
+        files = f"https://{source.FILES_HOST}/downloads/"
+        assert source.link(http, mod.SOURCE, 0, say=said.append) == files + source.LAST_KNOWN
+        # Never back to an older archive than the one that is loaded
+        newer = "College_Scorecard_Raw_Data_03012027.zip"
+        assert source.link(http, mod.SOURCE, 0, f"{newer} {LATER}", said.append) == files + newer
+        assert "403" in said[0] and "there may be a newer one" in said[0] and newer in said[1]
+        with pytest.raises(source.SourceError, match="403"):  # A mirror is asked for itself
+            source.link(http, "http://mirror.local/data/", 0)
 
 
 def test_a_mirror_has_the_archive_next_to_its_page():
