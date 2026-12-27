@@ -72,6 +72,83 @@ def test_periods(words, interval):
     assert f"INTERVAL {interval}" in text and words.split(" ", 1)[1].split()[-1].rstrip("s") in text
 
 
+# Private offerings by state and month (ADR-0196), as bonsai-2:9b asked for them on the full tables.
+STATES = "lakehouse.gld_offerings.fct_state_month"
+WHO = "Companies or Funds. Funds collect money to invest it, so never add up the two"
+OFFERINGS = [
+    {"name": "month_end", "type": "date", "doc": "Last day of the month"},
+    {"name": "state", "type": "string", "doc": "Name of the US state"},
+    {"name": "who", "type": "string", "doc": WHO},
+    {"name": "raised_usd", "type": "double", "doc": "New money of new offerings"},
+]
+RAISED = "In which three US states did new offerings of companies raise the most private money, and how much?"
+
+
+def of_offerings(question: str, sql: str, columns=OFFERINGS) -> str:
+    return asked.missed(question, sql, lambda ns, table: columns)
+
+
+def test_a_ranking_of_names_that_the_model_chose_and_kinds_that_stay_apart():  # ADR-0199
+    text = of_offerings(
+        RAISED,
+        f"SELECT state, SUM(raised_usd) AS total FROM {STATES} WHERE state IN ('California', 'Texas', 'New York', "
+        "'Florida') GROUP BY state ORDER BY total DESC LIMIT 3",
+    )
+    assert "California, Texas, New York" in text and "Take this condition out" in text
+    assert "mixes its rows. The question is about Companies. Add: who = 'Companies'" in text
+
+
+@pytest.mark.parametrize(
+    "question, sql",
+    [
+        (
+            RAISED,
+            f"SELECT state, sum(raised_usd) AS s FROM {STATES} WHERE who = 'Companies' GROUP BY 1 ORDER BY 2 DESC",
+        ),
+        (RAISED, f"SELECT state, who, sum(raised_usd) AS s FROM {STATES} GROUP BY 1, 2 ORDER BY 3 DESC"),
+        # The question names the states.
+        (
+            "Which of California, Texas and Florida raised the most for companies?",
+            f"SELECT state, sum(raised_usd) FROM {STATES} WHERE who = 'Companies' "
+            "AND state IN ('California', 'Texas', 'Florida') GROUP BY 1 ORDER BY 2 DESC",
+        ),
+        # Nothing is ranked by the list, or it leaves some out.
+        (RAISED, f"SELECT sum(raised_usd) FROM {STATES} WHERE who = 'Companies' AND state IN ('Ohio', 'Iowa', 'Utah')"),
+        (
+            RAISED,
+            f"SELECT state, sum(raised_usd) FROM {STATES} WHERE who = 'Companies' "
+            "AND state NOT IN ('Guam', 'Ohio', 'Iowa') GROUP BY 1 ORDER BY 2 DESC",
+        ),
+        # Rows as they are
+        ("Show some rows", f"SELECT * FROM {STATES} LIMIT 5"),
+    ],
+)
+def test_a_query_that_ranks_all_and_keeps_kinds_apart_has_no_note(question, sql):
+    assert of_offerings(question, sql) == ""
+
+
+@pytest.mark.parametrize(
+    "question, hint",
+    [
+        ("How much did funds raise?", "who = 'Funds'"),
+        ("How much did a company raise on average?", "who = 'Companies'"),
+        ("How much was raised?", "Add a condition on who, or group by it"),
+        ("How much did funds and companies raise?", "Add a condition on who, or group by it"),
+    ],
+)
+def test_the_question_says_which_kind(question, hint):
+    assert hint in of_offerings(question, f"SELECT sum(raised_usd) FROM {STATES}")
+
+
+def test_a_ranking_over_places_of_several_kinds():
+    kind = {"name": "kind", "type": "string", "doc": "country, state or metro (a city). Filter on it before you rank"}
+    columns = [{"name": "place", "type": "string", "doc": ""}, kind, {"name": "price", "type": "double", "doc": ""}]
+    ranked = f"SELECT place, price FROM {STATES} ORDER BY price DESC LIMIT 5"
+    assert "kind = 'metro'" in of_offerings("Which metro has the highest price?", ranked, columns)
+    one = f"SELECT place, price FROM {STATES} WHERE place = 'Ohio' ORDER BY price DESC LIMIT 5"
+    assert of_offerings("What was the highest price in Ohio?", one, columns) == ""
+
+
 def test_the_order_can_be_a_number_or_the_figure_itself():
     for by in ("2", "sum(bought_usd)", "b"):
         sql = f"SELECT country_code, sum(bought_usd) AS b FROM {FACT} GROUP BY 1 ORDER BY {by} DESC"
