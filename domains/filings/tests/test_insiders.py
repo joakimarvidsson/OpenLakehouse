@@ -6,13 +6,16 @@ import datetime as dt
 import io
 import zipfile
 
+import duckdb
 import httpx
+import pyarrow as pa
 import pytest
 from openlakehouse.config import get_settings
 from openlakehouse.pipelines.base import DataQualityError
 from openlakehouse.pipelines.download import SourceError
 from openlakehouse_filings import insiders as mod
 from openlakehouse_filings import insiders_source as source
+from openlakehouse_filings import insiders_sql
 from pyiceberg.catalog.sql import SqlCatalog
 from test_filings import Ctx
 
@@ -303,3 +306,17 @@ def test_what_can_be_asked_for(sec):
     with pytest.raises(ValueError, match="end_year"):
         mod.check({"quarters": 1, "end_year": 2005})
     assert set(source.TABLES) == {"SUBMISSION", "REPORTINGOWNER", "NONDERIV_TRANS"}
+
+
+def test_names_do_not_depend_on_the_order_of_the_rows(sec):
+    """Several reports of one day can write a name in different ways."""
+    _, _, run = sec
+    ctx = run()
+    trades = ctx.sql("SELECT * FROM lakehouse.slv_insiders.trades").to_pylist()
+    same = [r | {"filed_on": trades[0]["filed_on"], "insider": f"{r['insider']} {i}"} for i, r in enumerate(trades)]
+    con = duckdb.connect()
+    found = []
+    for rows in (same, same[::-1]):
+        con.register("fact", pa.Table.from_pylist(rows))
+        found.append(con.sql(insiders_sql.INSIDER_SQL.format(trades="trades")).fetchall())
+    assert sorted(found[0]) == sorted(found[1]) and len(found[0]) > 1

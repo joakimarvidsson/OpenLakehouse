@@ -46,8 +46,8 @@ WHERE rn = 1 AND nullif(trim(company ->> '$.name'), '') IS NOT NULL
 # Some filings do not say where the company is: there the SEC delivers a dash. Then the address counts.
 DIM_SQL = """
 WITH seen AS (
-    SELECT company_id, arg_max(entity_name, last_day) FILTER (entity_name <> '') AS entity_name,
-           arg_max(loc, last_day) FILTER (length(loc) > 1) AS loc,
+    SELECT company_id, arg_max(entity_name, (last_day, accession)) FILTER (entity_name <> '') AS entity_name,
+           arg_max(loc, (last_day, accession)) FILTER (length(loc) > 1) AS loc,
            min(calendar_year) FILTER (frame NOT LIKE '%I') AS first_year,
            max(calendar_year) FILTER (frame NOT LIKE '%I') AS last_year
     FROM (SELECT * FROM figures

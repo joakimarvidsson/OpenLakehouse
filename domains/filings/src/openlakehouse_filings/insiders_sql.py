@@ -114,10 +114,11 @@ WITH current AS (
     AND u.q = quarter(c.trade_date) AND u.y = year(c.trade_date)
   WHERE c.newest IS NULL OR c.newest = c.accession
 ), latest AS (
-  SELECT company_id, arg_max(company, filed_on) AS company, arg_max(ticker, filed_on) FILTER (WHERE ticker IS NOT NULL)
-    AS ticker FROM {trades} GROUP BY company_id
+  SELECT company_id, arg_max(company, (filed_on, trade_id)) AS company,
+    arg_max(ticker, (filed_on, trade_id)) FILTER (WHERE ticker IS NOT NULL) AS ticker
+  FROM {trades} GROUP BY company_id
 ), named AS (
-  SELECT insider_id, arg_max(insider, filed_on) AS insider FROM {trades} GROUP BY insider_id
+  SELECT insider_id, arg_max(insider, (filed_on, trade_id)) AS insider FROM {trades} GROUP BY insider_id
 )
 SELECT j.trade_id, j.trade_date, j.company_id, l.company, l.ticker, j.insider_id, n.insider, j.role, j.title, j.code,
   k.kind, j.direction, j.security, j.shares, j.price_usd,
@@ -137,7 +138,7 @@ ORDER BY j.trade_date, j.trade_id
 """
 
 INSIDER_SQL = """
-SELECT insider_id, arg_max(insider, filed_on) AS name, arg_max(role, (filed_on, trade_id)) AS role,
+SELECT insider_id, arg_max(insider, (filed_on, trade_id)) AS name, arg_max(role, (filed_on, trade_id)) AS role,
   arg_max(title, (filed_on, trade_id)) FILTER (WHERE title IS NOT NULL) AS title,
   arg_max(company, (filed_on, trade_id)) AS company, count(DISTINCT company_id) AS companies, count(*) AS trades,
   min(trade_date) AS first_trade, max(trade_date) AS last_trade
