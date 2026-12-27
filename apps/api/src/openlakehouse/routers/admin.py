@@ -122,6 +122,11 @@ TEMPLATES = [
         "description": "What colleges cost, who finishes, and which degrees pay (colleges_medallion).",
     },
     {
+        "name": "county-profiles",
+        "title": "US county profiles",
+        "description": "Everything about each county together, and counties like it (county_profiles).",
+    },
+    {
         "name": "countries",
         "title": "Countries of the world",
         "description": "Population, economy, health and energy of every country since 1960 (countries_medallion).",

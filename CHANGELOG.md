@@ -9,6 +9,10 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Added
+- **US county profiles** (ADR-0188). A new pipeline puts what seven others know about each US county in one row: people, income, output, house prices, moves, air, road deaths, storm damage and health care. It says how each
+  county ranks in the country and which ten counties are most like it. It loads nothing itself and leaves out what has not been loaded. With a dashboard and a project template.
+
 ## [1.42.0] - 2026-12-27
 
 ### Added

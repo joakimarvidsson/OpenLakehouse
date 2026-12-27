@@ -749,3 +749,8 @@ of `brz_moves`, `slv_moves` and `gld_moves`.
 free space for temporary files. The Department of Education publishes a new archive a few times a year. The weekly refresh reads the page and loads only an archive that changed. `first_year` (default 1996)
 keeps fewer years. In a closed network, set `OLH_COLLEGES_URL` to a page on a mirror, with the archive next to it and a link to it. The dashboard template is **Colleges in the USA**. `year` is the year in which
 the school year begins. "lacks" says that the archive is not whole or has another format: Gold keeps the last good load. To start again, delete the tables of `brz_colleges`, `slv_colleges` and `gld_colleges`.
+
+## US county profiles (ADR-0188)
+**Pipelines, US county profiles: Gold → Gold** reads Gold tables of other pipelines and needs no internet. Run `us_counties_medallion` first. `moves_medallion`, `air_medallion`, `roads_medallion`, `hazards_medallion`
+and `medicare_medallion` add their figures: the message of a run names those that are missing. The weekly refresh is on Friday, after the others. The dashboard template is **US county profiles**. To start again,
+delete the tables of `gld_places`.

@@ -59,6 +59,7 @@ members = [
     "openlakehouse-notebooks",
     "openlakehouse-numerai",
     "openlakehouse-orchestration-dagster",
+    "openlakehouse-places",
     "openlakehouse-positions",
     "openlakehouse-roads",
     "openlakehouse-sdk",
@@ -3211,6 +3212,17 @@ requires-dist = [
 ]
 
 [[package]]
+name = "openlakehouse-places"
+version = "1.42.0"
+source = { editable = "domains/places" }
+dependencies = [
+    { name = "openlakehouse-api" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "openlakehouse-api", editable = "apps/api" }]
+
+[[package]]
 name = "openlakehouse-positions"
 version = "1.42.0"
 source = { editable = "domains/positions" }
@@ -3316,6 +3328,7 @@ dev = [
     { name = "openlakehouse-notebooks" },
     { name = "openlakehouse-numerai" },
     { name = "openlakehouse-orchestration-dagster" },
+    { name = "openlakehouse-places" },
     { name = "openlakehouse-positions" },
     { name = "openlakehouse-roads" },
     { name = "openlakehouse-sdk" },
@@ -3364,6 +3377,7 @@ dev = [
     { name = "openlakehouse-notebooks", editable = "packages/notebooks" },
     { name = "openlakehouse-numerai", editable = "domains/numerai" },
     { name = "openlakehouse-orchestration-dagster", editable = "packages/orchestration-dagster" },
+    { name = "openlakehouse-places", editable = "domains/places" },
     { name = "openlakehouse-positions", editable = "domains/positions" },
     { name = "openlakehouse-roads", editable = "domains/roads" },
     { name = "openlakehouse-sdk", editable = "packages/sdk-python" },

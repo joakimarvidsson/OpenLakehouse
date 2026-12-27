@@ -313,6 +313,7 @@ def test_template_is_created_on_demand(client):
         "air-quality",
         "moves-and-incomes",
         "colleges",
+        "county-profiles",
         "farm-goods",
         "food-and-prices",
         "commodities-overview",
