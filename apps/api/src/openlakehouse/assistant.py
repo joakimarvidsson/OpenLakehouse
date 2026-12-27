@@ -133,19 +133,23 @@ def list_all_tables() -> list[tuple[str, str]]:
 
 
 def load_columns(namespace: str, table: str) -> list[tuple[str, str]]:
-    from .lakehouse.catalog import get_catalog
+    from .lakehouse.catalog import get_catalog, remember_columns
 
-    tbl = get_catalog("read").load_table(f"{namespace}.{table}")
-    return [(f.name, str(f.field_type)) for f in tbl.schema().fields]
+    return remember_columns(namespace, table, get_catalog("read").load_table(f"{namespace}.{table}"))
 
 
 def gather_context(question: str, pinned: list[str], k: int) -> list[TableContext]:
+    from .lakehouse.catalog import recent_columns
+
     tables = list_all_tables()
-    columns = _columns_of(tables) if len(tables) > k else {}  # else every table goes in, and there is nothing to rank
-    picked = rank_tables(question, tables, pinned, k, columns)
-    if columns:
+    ranked = len(tables) > k  # else every table goes in, and there is nothing to rank
+    known = {t: c for t in tables if (c := recent_columns(*t))} if ranked else {}
+    loaded = _columns_of([t for t in tables if t not in known]) if ranked else {}
+    picked = rank_tables(question, tables, pinned, k, known | loaded)
+    if ranked:
         picked += _joined(picked, set(tables))
-    return [TableContext(ns, name, columns.get((ns, name)) or load_columns(ns, name)) for ns, name in picked]
+    # What the model gets is read now: columns from a few minutes ago are only good for finding the tables.
+    return [TableContext(ns, name, loaded.get((ns, name)) or load_columns(ns, name)) for ns, name in picked]
 
 
 def _joined(picked: list[tuple[str, str]], there: set[tuple[str, str]], limit: int = 3) -> list[tuple[str, str]]:

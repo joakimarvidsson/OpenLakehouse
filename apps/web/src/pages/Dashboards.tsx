@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { errorMessage } from "../api/client";
 import { api } from "../api/endpoints";
@@ -507,12 +507,15 @@ function DashboardView({ id }: { id: string }) {
       void qc.invalidateQueries({ queryKey: ["dashboards"] });
     },
   });
-  // First visit (nothing cached for these values): analysts and above compute the results once.
-  const widgetCount = q.data?.widgets.length ?? 0;
-  const missing = cached.isSuccess && widgetCount > 0 && Object.keys(cached.data.results).length < widgetCount;
+  // Widgets without a result (a first visit, other values, a widget just added): analysts and above compute them once.
+  const missing = cached.isSuccess && results ? (q.data?.widgets ?? []).filter((w) => !(w.id in results.results)).map((w) => w.id).join() : "";
+  const asked = useRef("");
   useEffect(() => {
-    if (missing && canRefresh && !refresh.isPending && !refresh.isSuccess && !refresh.isError) refresh.mutate(false);
-  }, [missing, canRefresh]); // eslint-disable-line react-hooks/exhaustive-deps
+    const ask = `${missing} ${JSON.stringify(params)}`;
+    if (!missing || !canRefresh || refresh.isPending || asked.current === ask) return;
+    asked.current = ask;
+    refresh.mutate(false);
+  }, [missing, canRefresh, refresh.isPending, params]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const removeWidget = useMutation({
     mutationFn: (wid: string) => api.deleteWidget(id, wid),

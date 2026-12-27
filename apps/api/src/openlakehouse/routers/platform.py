@@ -19,7 +19,7 @@ from .. import ask_model, integrations
 from ..capabilities import capabilities_with_runtime
 from ..config import get_settings
 from ..db import PipelineRun, QueryHistory, get_db, get_engine
-from ..lakehouse.catalog import get_catalog, layer_of, principal_catalog, table_detail
+from ..lakehouse.catalog import get_catalog, layer_of, principal_catalog, remember_columns, table_detail
 from ..lakehouse.restricted import visible_tables
 from ..pipelines.runner import runner
 from ..schemas import history_out, run_out
@@ -176,7 +176,9 @@ def capabilities(p: Viewer) -> list[dict[str, Any]]:
 
 
 def _freshness(cat: Any, name: tuple[str, ...]) -> dict[str, Any]:
-    d, ns = table_detail(cat.load_table(name)), ".".join(name[:-1])
+    tbl, ns = cat.load_table(name), ".".join(name[:-1])
+    remember_columns(ns, name[-1], tbl)  # the page people start on opens every table, so their first question need not
+    d = table_detail(tbl)
     kept = ("last_updated", "current_snapshot_id", "total_records")
     return {"namespace": ns, "table": name[-1], "layer": layer_of(ns), **{k: d[k] for k in kept}}
 

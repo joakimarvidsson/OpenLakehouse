@@ -5,10 +5,12 @@ from __future__ import annotations
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 from openlakehouse import assistant
+from openlakehouse.lakehouse import catalog
 
 TABLES = [
     ("brz_markets", "raw_ohlcv"),
@@ -54,6 +56,41 @@ def test_a_word_that_only_a_column_has_finds_its_table(monkeypatch):
     assert [t.name for t in picked[:2]] == ["fct_daily_features", "ohlcv_daily"] and len(picked) == 8
     assert picked[0].columns == COLUMNS["fct_daily_features"]
     assert len(asked) == 17  # each once
+
+
+def test_a_table_that_was_just_opened_is_not_opened_again_to_find_it(monkeypatch):
+    """Reading 400 tables for each question took longer than the answer. The columns the model gets are read now."""
+
+    class Table:
+        def __init__(self, *names):
+            self.names = names
+
+        def schema(self):
+            return SimpleNamespace(fields=[SimpleNamespace(name=n, field_type="string") for n in self.names])
+
+    opened = []
+
+    class Catalog:
+        def load_table(self, name):
+            opened.append(name)
+            return Table("place", "harvest") if name == "gld_farm.fct_year" else Table("day")
+
+    tables = [("gld_farm", "fct_year"), *((f"gld_a{i}", "fct_day") for i in range(12))]
+    monkeypatch.setattr(assistant, "list_all_tables", lambda: tables)
+    monkeypatch.setattr(catalog, "get_catalog", lambda access: Catalog())
+    catalog.reset_catalog_cache()
+    try:
+        assert assistant.gather_context("harvest of a place", [], 1)[0].fqn.endswith("gld_farm.fct_year")
+        assert len(opened) == 13
+        catalog.remember_columns("gld_farm", "fct_year", Table("place", "harvest", "dropped_since"))
+        opened.clear()
+        picked = assistant.gather_context("harvest of a place", [], 1)
+        assert opened == ["gld_farm.fct_year"]
+        assert [c for c, _ in picked[0].columns] == ["place", "harvest"]
+        catalog.reset_catalog_cache()  # as when a schema becomes restricted
+        assert catalog.recent_columns("gld_farm", "fct_year") is None
+    finally:
+        catalog.reset_catalog_cache()
 
 
 @pytest.mark.parametrize(

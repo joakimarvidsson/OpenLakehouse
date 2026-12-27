@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from .. import checked, integrations, metrics, series_forecast
 from ..config import get_settings
 from ..db import QueryHistory, SavedQuery, get_db, session_scope, utcnow
-from ..lakehouse.catalog import access_for, principal_catalog
+from ..lakehouse.catalog import access_for, principal_catalog, remember_columns
 from ..lakehouse.query import CATALOG_ALIAS, SqlRejected, query_service
 from ..lakehouse.restricted import visible_tables, why_denied
 from ..lakehouse.trino_engine import READ_STATEMENT_TYPES, TrinoFailure, trino_service
@@ -354,10 +354,12 @@ def schema(p: Analyst, environment: str = Query("prod", max_length=16)) -> dict[
 
     def describe(name: tuple[str, ...]) -> dict[str, Any] | None:
         try:
-            fields = cat.load_table(name).schema().fields
+            tbl = cat.load_table(name)
         except Exception:  # noqa: BLE001 — skip unreadable tables in autocomplete
             return None
-        columns = [{"name": f.name, "type": str(f.field_type)} for f in fields]
+        if environment == "prod":
+            remember_columns(".".join(name[:-1]), name[-1], tbl)
+        columns = [{"name": f.name, "type": str(f.field_type)} for f in tbl.schema().fields]
         return {"namespace": ".".join(name[:-1]), "table": name[-1], "columns": columns}
 
     with ThreadPoolExecutor(8) as pool:  # one at a time, a few hundred tables take seconds
