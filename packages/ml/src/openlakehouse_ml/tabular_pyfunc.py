@@ -1,0 +1,119 @@
+"""A yes/no model, or any model with text columns, as an MLflow model from code (ADR-0173).
+
+MLflow copies this file into the logged model and runs it on load, so it imports nothing of the platform. A text value
+is replaced by the average of the target among the rows with that value (learned in training, kept as JSON), so every
+model family can use text. The model itself is stored in the family's own format; nothing is unpickled.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import numpy as np
+import pandas as pd
+from mlflow.models import set_model
+from mlflow.pyfunc import PythonModel
+
+FILES = {
+    "lightgbm": "model.txt",
+    "xgboost": "model.ubj",
+    "catboost": "model.cbm",
+    "sklearn-linear": "model.skops",
+    "random-forest": "model.skops",
+    "pytorch-mlp": "model.npz",
+}
+TRUSTED = ["numpy.dtype", "sklearn.tree._tree.Tree"]
+
+
+def load_native(family: str, task: str, path: str) -> Any:
+    if family == "lightgbm":
+        import lightgbm as lgb
+
+        return lgb.Booster(model_file=path)
+    if family == "xgboost":
+        import xgboost as xgb
+
+        return xgb.Booster(model_file=path)
+    if family == "catboost":
+        from catboost import CatBoostClassifier, CatBoostRegressor
+
+        return (CatBoostClassifier() if task == "classification" else CatBoostRegressor()).load_model(path)
+    if family == "pytorch-mlp":
+        with np.load(path, allow_pickle=False) as f:
+            return {k: f[k] for k in f.files}
+    import skops.io
+
+    return skops.io.load(path, trusted=TRUSTED)
+
+
+def save_native(family: str, model: Any, path: str) -> None:
+    if family == "pytorch-mlp":
+        np.savez(path, **model)
+    elif family in ("sklearn-linear", "random-forest"):
+        import skops.io
+
+        skops.io.dump(model, path)
+    else:
+        model.save_model(path)
+
+
+def _mlp(c: dict[str, Any], weights: dict[str, np.ndarray], X: pd.DataFrame) -> np.ndarray:
+    a = X[c["features"]].to_numpy("float64", copy=True)
+    a = np.where(np.isnan(a), np.asarray(c["median"]), a)
+    h = ((a - np.asarray(c["mean"])) / np.asarray(c["scale"])).astype("float32")
+    layers = sorted({int(k.split(".")[0]) for k in weights})
+    for i in layers:
+        h = h @ weights[f"{i}.weight"].T + weights[f"{i}.bias"]
+        if i != layers[-1]:
+            h = np.maximum(h, 0)
+    return h[:, 0].astype("float64") * float(c["y_scale"]) + float(c["y_mean"])
+
+
+class TabularModel(PythonModel):
+    """``config``: family, task, base (average of the target), columns ``[{name, levels, missing}]`` where ``levels`` is
+    null for a number, and for pytorch-mlp the network's settings under ``mlp``."""
+
+    config: dict[str, Any]
+    native: Any
+
+    @classmethod
+    def of(cls, config: dict[str, Any], native: Any) -> TabularModel:
+        m = cls()
+        m.config, m.native = config, native
+        return m
+
+    def load_context(self, context: Any) -> None:
+        with open(context.artifacts["config"], encoding="utf-8") as f:
+            self.config = json.load(f)
+        self.native = load_native(self.config["family"], self.config["task"], context.artifacts["model"])
+
+    def encode(self, X: pd.DataFrame) -> pd.DataFrame:
+        out = {}
+        for c in self.config["columns"]:
+            v = X[c["name"]]
+            if c["levels"] is None:
+                out[c["name"]] = v.astype("float64")
+            else:  # a value that training never saw says nothing: the average of all rows
+                rate = v.map(c["levels"]).astype("float64").fillna(self.config["base"])
+                out[c["name"]] = rate.mask(v.isna(), c["missing"])
+        return pd.DataFrame(out, index=X.index)
+
+    def predict_encoded(self, Z: pd.DataFrame) -> np.ndarray:
+        family, yes_no = self.config["family"], self.config["task"] == "classification"
+        if family == "pytorch-mlp":
+            raw = _mlp(self.config["mlp"], self.native, Z)
+            return 1 / (1 + np.exp(-raw)) if yes_no else raw
+        if family == "xgboost":
+            import xgboost as xgb
+
+            return np.asarray(self.native.predict(xgb.DMatrix(Z)), dtype="float64")
+        if yes_no and family != "lightgbm":
+            return np.asarray(self.native.predict_proba(Z), dtype="float64")[:, 1]
+        return np.asarray(self.native.predict(Z), dtype="float64")
+
+    def predict(self, context: Any, model_input: pd.DataFrame, params: dict[str, Any] | None = None) -> np.ndarray:
+        return self.predict_encoded(self.encode(pd.DataFrame(model_input)))
+
+
+set_model(TabularModel())

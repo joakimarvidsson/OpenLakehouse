@@ -89,7 +89,8 @@ def select_feature_columns(
     exclude: list[str],
     requested: list[str] | None = None,
 ) -> list[str]:
-    """Feature columns from ``{name: arrow type string}``: the ``requested`` list, or every numeric column.
+    """Feature columns from ``{name: arrow type string}``: the ``requested`` list (numbers, yes/no and text), or every
+    numeric column.
 
     The target, the excluded (identifier/time) columns and label-like columns (``target_*``, ``label_*``,
     ``y_*``) are never features."""
@@ -101,14 +102,18 @@ def select_feature_columns(
         bad = [c for c in requested if c in banned or c.startswith(LABEL_PREFIXES)]
         if bad:
             raise ValueError(f"columns cannot be features (target, identifier or label-like): {bad}")
-        non_numeric = [c for c in requested if not _numeric(columns[c])]
-        if non_numeric:
-            raise ValueError(f"feature columns must be numeric: {non_numeric}")
+        other = [c for c in requested if not _numeric(columns[c]) and not is_text(columns[c])]
+        if other:
+            raise ValueError(f"feature columns must be numeric or text: {other}")
         return list(dict.fromkeys(requested))
     out = [c for c, t in columns.items() if c not in banned and not c.startswith(LABEL_PREFIXES) and _numeric(t)]
     if not out:
         raise ValueError("no numeric feature columns found")
     return out
+
+
+def is_text(arrow_type: str) -> bool:
+    return arrow_type.lower() in ("string", "large_string", "string_view", "utf8")
 
 
 def _numeric(arrow_type: str) -> bool:

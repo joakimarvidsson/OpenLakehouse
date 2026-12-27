@@ -9,6 +9,13 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Added
+- **Models that answer yes or no** (ADR-0173), such as "will this loan fail?". When the target of `train_tabular` is a yes/no column, the model gives a probability, with measures that fit. Text columns can be used,
+  and `where` picks the rows. Every run says which columns the result rests on, and warns when one column gives the answer away because it is filled in afterwards. The Models page shows it.
+
+### Changed
+- `train_tabular` and `batch_inference` read only the columns that they need, not the whole table.
+
 ## [1.36.0] - 2026-12-27
 
 ### Added

@@ -261,15 +261,19 @@ Roles: viewer+ read; analyst+ create, edit/delete their own, refresh any; engine
 ## Machine learning (MLflow, ADR-0022)
 Training and scoring are pipeline runs (`POST /pipelines/{name}/runs`, engineer+):
 - `train_tabular` params: `feature_table` (`<ns>.<table>`, default `gld_markets.fct_daily_features`), `target`
-  (`target_ret_fwd_5d`), `features` (comma list; empty = numeric non-label columns; `target_`/`label_`/`y_` columns are
+  (`target_ret_fwd_5d`), `task` (`auto`: a boolean target gives probabilities; `classification`, `regression`), `where`
+  (rows to use, such as `program = '7a' and is_paid_out = true`; compare columns with values, and/or/not/in/is null),
+  `features` (comma list, text columns too; empty = numeric non-label columns; `target_`/`label_`/`y_` columns are
   never features), `time_column` (`trade_date`), `entity_column` (`symbol`), `model_family`
   (`sklearn-linear`|`random-forest`|`lightgbm`|`xgboost`|`catboost`), `hyperparams` (JSON object, keys allow-listed per
   family), `test_fraction` (0.2), `embargo` (5 periods), `seed` (42), `snapshot_id` (train on that Iceberg snapshot),
   `model_name` (`^[a-z][a-z0-9_]{0,47}$`), `experiment` (default = model name), `register` (true: new version +
   alias `challenger`, snapshot tag `ml_<model>_v<version>`). The step message is JSON
-  `{mlflow_run_id, model_name, model_version, feature_table, feature_snapshot_id, test_ic_mean, test_rmse}`.
+  `{mlflow_run_id, model_name, model_version, feature_table, feature_snapshot_id, test_ic_mean, test_rmse}`; for a yes/no
+  target `test_auc, test_avg_precision, test_base_rate, test_top10_capture` instead of the last two, with `main_columns`
+  (`{column: share}`) and, if one column gives the answer away, `gives_answer_away` (ADR-0173).
 - `batch_inference` params: `model_name`, `alias` (`champion`) or `version`, `feature_table` (default: the one the
-  model was trained on), `snapshot_id`, `since` (date), `output_table` (default `gld_ml.predictions_<model>`).
+  model was trained on), `snapshot_id`, `since` (date), `where`, `output_table` (default `gld_ml.predictions_<model>`).
   Appends `{<entity>, <time>, prediction, model_name, model_version, model_alias, model_run_id, feature_table,
   feature_snapshot_id, scored_at, olh_run_id}`; step message `{model_name, model_version, table, rows}`.
 

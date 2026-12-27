@@ -41,8 +41,11 @@ def resolve_device(requested: str) -> str:
     return requested
 
 
-def fit_mlp(X: pd.DataFrame, y: np.ndarray, hp: dict[str, Any], seed: int) -> tuple[Any, dict[str, Any]]:
-    """Train the MLP; returns the TorchMLP model (from_state) and run info (the device used)."""
+def fit_mlp(
+    X: pd.DataFrame, y: np.ndarray, hp: dict[str, Any], seed: int, yes_no: bool = False
+) -> tuple[Any, dict[str, Any]]:
+    """Train the MLP (``yes_no``: ``y`` is 0 or 1 and the network gives the log odds).
+    Returns the TorchMLP model (from_state) and run info (the device used)."""
     import torch
 
     from .torch_pyfunc import TorchMLP, build_network
@@ -56,8 +59,17 @@ def fit_mlp(X: pd.DataFrame, y: np.ndarray, hp: dict[str, Any], seed: int) -> tu
     scale = a.std(axis=0)
     scale[~(scale > 0)] = 1.0
     y = np.asarray(y, dtype="float64")
-    y_mean = float(y.mean())
-    y_scale = float(y.std()) or 1.0
+    # For yes/no the network starts from the log odds of the average and learns the difference.
+    share = float(np.clip(y.mean(), 1e-6, 1 - 1e-6))
+    y_mean = float(np.log(share / (1 - share))) if yes_no else float(y.mean())
+    y_scale = 1.0 if yes_no else float(y.std()) or 1.0
+    functional = torch.nn.functional
+
+    def loss_of(out: Any, truth: Any) -> Any:
+        if yes_no:
+            return functional.binary_cross_entropy_with_logits(out + y_mean, truth)
+        return functional.mse_loss(out, truth)
+
     config = {
         "features": list(X.columns),
         "hidden_layers": int(hp["hidden_layers"]),
@@ -69,7 +81,7 @@ def fit_mlp(X: pd.DataFrame, y: np.ndarray, hp: dict[str, Any], seed: int) -> tu
         "y_scale": y_scale,
     }
     xs = torch.from_numpy(((a - mean) / scale).astype("float32"))
-    ys = torch.from_numpy(((y - y_mean) / y_scale).astype("float32"))
+    ys = torch.from_numpy((y if yes_no else (y - y_mean) / y_scale).astype("float32"))
     with _lock:
         threads, det = torch.get_num_threads(), torch.are_deterministic_algorithms_enabled()
         try:
@@ -88,7 +100,7 @@ def fit_mlp(X: pd.DataFrame, y: np.ndarray, hp: dict[str, Any], seed: int) -> tu
                 for i in range(0, len(xs), batch):
                     idx = order[i : i + batch]
                     opt.zero_grad()
-                    loss = torch.nn.functional.mse_loss(net(xs_d[idx]).squeeze(-1), ys_d[idx])
+                    loss = loss_of(net(xs_d[idx]).squeeze(-1), ys_d[idx])
                     loss.backward()
                     opt.step()
             state = {k: v.detach().to("cpu") for k, v in net.state_dict().items()}

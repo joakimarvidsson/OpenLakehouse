@@ -1117,7 +1117,7 @@ export interface MlModel {
 export interface MlPredictIn {
   version?: number;
   alias?: string;
-  instances?: Record<string, number | null>[];
+  instances?: Record<string, number | string | null>[];
   lookup?: { entities: string[]; as_of?: string };
 }
 
@@ -1125,6 +1125,8 @@ export interface MlPrediction {
   version: number;
   alias: string | null;
   run_id: string;
+  /** "classification": the prediction is the probability of yes (ADR-0173). */
+  task?: string;
   features: string[];
   feature_table: string | null;
   predictions: (Record<string, string | number | null> & { prediction: number })[];

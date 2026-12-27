@@ -185,6 +185,13 @@ engineers and admins can also change things. The AI gateway, secrets and assista
   template). Each run registers a new version as `@challenger`. Promote on the Models page (engineers; audited
   `ml.promote`). Score: the `batch_inference` pipeline (default `@champion`) appends to `gld_ml.predictions_<model>`;
   schedule it like any pipeline.
+- Yes/no questions (ADR-0173): when `target` is a yes/no column, the model gives the probability of yes. Name text columns
+  in `features` to use them, and pick rows with `where`. Example on the business loans (`loans_medallion`), a minute:
+  `feature_table=gld_loans.fct_loan`, `target=is_charged_off`, `time_column=approved_on`, `entity_column=lender_id`,
+  `features=amount_usd,interest_rate_pct,jobs,industry_code,state_code,business_type`, `embargo=366`,
+  `where=program = '7a' and is_paid_out = true and approved_on >= '2003-01-01' and approved_on < '2017-01-01'`.
+  Recent loans are left out because it is not known yet how they end. A warning names a column that gives the answer
+  away; try it by adding `term_months`.
 - Storage: the backend store is the Postgres `mlflow` database (created by `db-init`). Artefacts are stored at
   `s3://lakehouse/mlflow/<experiment>/...` and written only by the server (`--serve-artifacts`) as the RustFS user
   `olh-mlflow`. That user's policy is limited to the `mlflow/` prefix; the API creates or updates it at every start.

@@ -8,7 +8,8 @@ read credentials), splits it by time with an embargo gap, trains one model famil
 parameters, metrics, the model (signature + input example), the dataset inputs (table + snapshot id) and the
 code version to MLflow, registers a new model version and points the ``challenger`` alias at it. The feature
 snapshot is tagged in Iceberg (``ml_<model>_v<version>``) so snapshot expiry keeps it and the run can be
-reproduced from time travel. Promotion to ``champion`` is a separate, audited engineer action in the API.
+reproduced from time travel. A yes/no target gives a model of probabilities, and text columns can be features
+(ADR-0173, ``tabular``). Promotion to ``champion`` is a separate, audited engineer action in the API.
 
 ``batch_inference`` loads ``models:/<name>@<alias>`` (default ``champion``), scores a feature snapshot and
 appends the predictions with the model version, MLflow run id and score time to ``gld_ml.predictions_<name>``.
@@ -30,10 +31,12 @@ from openlakehouse.pipelines.base import DataQualityError, Param, Pipeline, Step
 from pyiceberg.exceptions import NoSuchTableError
 
 from . import __version__
-from .features import select_feature_columns
-from .metrics import predictions_hash, regression_metrics
-from .models import FAMILIES, fit, library_versions, log_model, parse_hyperparams
+from .features import is_text, select_feature_columns
+from .metrics import predictions_hash, regression_metrics, yes_no_metrics
+from .models import FAMILIES, TASKS, fit, library_versions, log_model, parse_hyperparams
+from .serving import text_inputs
 from .splits import time_split
+from .tabular import column_shares, fit_tabular, gives_answer_away, log_tabular
 from .tracking import IcebergDatasetSource, code_sha256, configure, experiment_id, git_commit
 
 MODEL_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,47}$")
@@ -56,6 +59,25 @@ def _columns_param(raw: str | None) -> list[str]:
     return cols
 
 
+def _row_filter(raw: str | None) -> Any:
+    """The rows to read, as a condition of pyiceberg: ``program = '7a' and is_paid_out = true``."""
+    from pyiceberg.expressions import AlwaysTrue
+    from pyiceberg.expressions.parser import parse
+
+    text = (raw or "").strip()
+    if not text:
+        return AlwaysTrue()
+    if len(text) > 2000:
+        raise ValueError("where is longer than 2,000 characters")
+    try:
+        return parse(text)
+    except Exception as e:  # noqa: BLE001 — pyparsing raises its own family of errors
+        raise ValueError(
+            "where must compare columns with values and join them with and/or, such as "
+            "program = '7a' and is_paid_out = true and approved_on < '2017-01-01'"
+        ) from e
+
+
 def predictions_table(model_name: str) -> str:
     return f"{PREDICTIONS_NAMESPACE}.predictions_{model_name}"
 
@@ -75,6 +97,9 @@ def validate_train(p: dict[str, Any]) -> None:
     if not MODEL_NAME_RE.fullmatch(p.get("model_name") or ""):
         raise ValueError("model_name must match ^[a-z][a-z0-9_]{0,47}$ (it names the predictions table)")
     parse_hyperparams(p.get("model_family") or "", p.get("hyperparams"))
+    if (p.get("task") or "auto") not in ("auto", *TASKS):
+        raise ValueError(f"task must be auto, {' or '.join(TASKS)}")
+    _row_filter(p.get("where"))
     if not 0 < float(p["test_fraction"]) < 1:
         raise ValueError("test_fraction must be between 0 and 1 (exclusive)")
     if not 0 <= int(p["embargo"]) <= 366:
@@ -94,6 +119,7 @@ def validate_inference(p: dict[str, Any]) -> None:
         raise ValueError("feature_table must be <namespace>.<table>")
     if p.get("output_table") and not TABLE_RE.fullmatch(p["output_table"]):
         raise ValueError("output_table must be <namespace>.<table>")
+    _row_filter(p.get("where"))
     if p.get("since"):
         dt.date.fromisoformat(p["since"])
     if p.get("snapshot_id") is not None and int(p["snapshot_id"]) <= 0:
@@ -101,9 +127,9 @@ def validate_inference(p: dict[str, Any]) -> None:
 
 
 # ------------------------------------------------------------------------------------------- reading
-def read_snapshot(ctx: StepContext, table: str, snapshot_id: int | None) -> tuple[pa.Table, int, dict[str, str]]:
-    """The table's rows at ``snapshot_id`` (default: current) via the catalog, with the snapshot id used and
-    the ``{column: arrow type}`` map of that snapshot's schema."""
+def open_snapshot(ctx: StepContext, table: str, snapshot_id: int | None) -> tuple[Any, int, dict[str, str]]:
+    """The table at ``snapshot_id`` (default: current) via the catalog, with the snapshot id used and the
+    ``{column: arrow type}`` map of that snapshot's schema."""
     try:
         tbl = ctx.catalog.load_table(table)
     except NoSuchTableError:
@@ -113,21 +139,64 @@ def read_snapshot(ctx: StepContext, table: str, snapshot_id: int | None) -> tupl
         raise ValueError(
             f"{table} has no snapshot {snapshot_id}" if snapshot_id is not None else f"{table} has no data"
         )
-    scan = tbl.scan(snapshot_id=snap.snapshot_id)
-    types = {f.name: str(f.type) for f in scan.projection().as_arrow()}
-    return scan.to_arrow(), snap.snapshot_id, types
+    types = {f.name: str(f.type) for f in tbl.scan(snapshot_id=snap.snapshot_id).projection().as_arrow()}
+    return tbl, snap.snapshot_id, types
+
+
+def read_columns(tbl: Any, snapshot_id: int, columns: list[str], where: str | None) -> pa.Table:
+    """The given columns of the rows that match ``where``: wide tables are not read in whole."""
+    try:
+        return tbl.scan(
+            row_filter=_row_filter(where), selected_fields=tuple(dict.fromkeys(columns)), snapshot_id=snapshot_id
+        ).to_arrow()
+    except (TypeError, ValueError) as e:  # an unknown column, or a value of another type
+        if (where or "").strip():
+            raise ValueError(f"where does not fit the table: {e}") from e
+        raise
+
+
+def _need_columns(types: dict[str, str], *columns: str) -> None:
+    for c in columns:
+        if c not in types:
+            raise ValueError(f"column {c!r} not in the feature table")
+
+
+def _inputs(df: pd.DataFrame, features: list[str], text: set[str]) -> pd.DataFrame:
+    """The model's inputs: text as it is, everything else (numbers, yes/no) as float64."""
+    return pd.DataFrame({c: df[c].astype(object if c in text else "float64") for c in features}, index=df.index)
 
 
 def _frame(arrow: pa.Table, time_col: str, entity_col: str) -> pd.DataFrame:
-    for c in (time_col, entity_col):
-        if c not in arrow.column_names:
-            raise ValueError(f"column {c!r} not in the feature table")
     df = arrow.to_pandas()
     # Scan order depends on file layout; sort so training and scoring are deterministic.
     return df.sort_values([time_col, entity_col], kind="mergesort").reset_index(drop=True)
 
 
 # ------------------------------------------------------------------------------------------- training
+_YES_NO_RESULT = ("test_auc", "test_avg_precision", "test_base_rate", "test_top10_capture")
+
+
+def _task(asked: str | None, target: str, arrow_type: str, values: pd.Series) -> str:
+    """A yes/no target gives a model of probabilities. A 0/1 number does when asked: it may also be a count."""
+    if is_text(arrow_type):
+        raise ValueError(f"target {target} is text: predict a number or a yes/no column, such as is_late")
+    if (asked or "auto") == "auto":
+        return "classification" if arrow_type == "bool" else "regression"
+    if asked == "classification" and not set(pd.unique(values)) <= {0, 1}:
+        raise ValueError(f"{target} has values other than 0 and 1, so it is no yes/no question")
+    return str(asked)
+
+
+def _signature(features: list[str], text: set[str]) -> Any:
+    from mlflow.models import ModelSignature
+    from mlflow.types.schema import ColSpec, Schema
+
+    return ModelSignature(
+        Schema([ColSpec("string" if f in text else "double", f, required=f not in text) for f in features]),
+        Schema([ColSpec("double")]),
+    )
+
+
 def train(ctx: StepContext) -> StepOutcome:
     p = ctx.params
     s = get_settings()
@@ -136,19 +205,24 @@ def train(ctx: StepContext) -> StepOutcome:
     seed = int(p["seed"])
     hp = parse_hyperparams(family, p.get("hyperparams"))
 
-    arrow, snapshot_id, types = read_snapshot(ctx, table, p.get("snapshot_id"))
-    ctx.log(f"Read {arrow.num_rows} rows of {table} at snapshot {snapshot_id}")
+    where = (p.get("where") or "").strip()
+    tbl, snapshot_id, types = open_snapshot(ctx, table, p.get("snapshot_id"))
+    _need_columns(types, time_col, entity_col)
     if target not in types:
         raise ValueError(f"target column {target!r} not in {table}")
     features = select_feature_columns(
         types, target=target, exclude=[time_col, entity_col], requested=_columns_param(p.get("features")) or None
     )
+    arrow = read_columns(tbl, snapshot_id, [entity_col, time_col, *features, target], where)
+    ctx.log(f"Read {arrow.num_rows} rows of {table} at snapshot {snapshot_id}{f' where {where}' if where else ''}")
     if not p.get("features"):  # a column without any value teaches nothing, and some model families refuse it
         features = [c for c in features if arrow[c].null_count < arrow.num_rows]
         if not features:
             raise ValueError("no feature column has a value")
     df = _frame(arrow, time_col, entity_col)
     labelled = df[df[target].notna()]
+    text = {c for c in features if is_text(types[c])}
+    task = _task(p.get("task"), target, types[target], labelled[target])
     if not ctx.quality(table, "rows with a label", len(labelled) > 0, len(labelled), "> 0"):
         raise DataQualityError(f"no rows with a non-null {target}")
     split = time_split(labelled, time_col, float(p["test_fraction"]), int(p["embargo"]))
@@ -162,14 +236,48 @@ def train(ctx: StepContext) -> StepOutcome:
         raise DataQualityError("invalid time split")
     ctx.log(f"Time split: {split.summary()}; features: {features}")
 
-    X_tr, y_tr = split.train[features].astype("float64"), split.train[target].to_numpy("float64")
-    X_te, y_te = split.test[features].astype("float64"), split.test[target].to_numpy("float64")
-    model = fit(family, X_tr, y_tr, hp, seed)
-    pred_tr, pred_te = model.predict(X_tr), model.predict(X_te)
-    metrics = {
-        **regression_metrics(y_tr, pred_tr, split.train[time_col], prefix="train_"),
-        **regression_metrics(y_te, pred_te, split.test[time_col], prefix="test_"),
-    }
+    X_tr, y_tr = _inputs(split.train, features, text), split.train[target].to_numpy("float64")
+    X_te, y_te = _inputs(split.test, features, text), split.test[target].to_numpy("float64")
+    yes_no, shares, giveaway = task == "classification", {}, None
+    if yes_no and not ctx.quality(
+        table,
+        "both yes and no before and after the split",
+        len(np.unique(y_tr)) == len(np.unique(y_te)) == 2,
+        f"yes: {int(y_tr.sum())} of {len(y_tr)} to learn from, {int(y_te.sum())} of {len(y_te)} to test",
+        "some of each",
+    ):
+        raise DataQualityError(f"{target} has only one answer in the rows to learn from or to test")
+    if yes_no or text:
+        tabular, info = fit_tabular(family, X_tr, y_tr, text, hp, seed, task)
+        pred_tr, pred_te = tabular.predict(None, X_tr), tabular.predict(None, X_te)
+        shares = column_shares(tabular, X_te, y_te, seed)
+    else:
+        model = fit(family, X_tr, y_tr, hp, seed)
+        info = model.info
+        pred_tr, pred_te = model.predict(X_tr), model.predict(X_te)
+    if yes_no:
+        metrics = {**yes_no_metrics(y_tr, pred_tr, "train_"), **yes_no_metrics(y_te, pred_te, "test_")}
+        giveaway = gives_answer_away(metrics["test_auc"], shares)
+        if not ctx.quality(
+            table,
+            "no single column gives the answer away",
+            giveaway is None,
+            f"{giveaway}: {shares[giveaway]:.0%} of a result of {metrics['test_auc']:.3f}" if giveaway else "none",
+            "none",
+            warn_only=True,
+        ):
+            ctx.log(
+                f"The model is very good because of {giveaway}. Is that column filled in once the answer is known? "
+                "Then leave it out: the model would not have it when it is needed.",
+                "WARN",
+            )
+    else:
+        metrics = {
+            **regression_metrics(y_tr, pred_tr, split.train[time_col], prefix="train_"),
+            **regression_metrics(y_te, pred_te, split.test[time_col], prefix="test_"),
+        }
+    if shares:
+        ctx.log("What the result rests on: " + ", ".join(f"{k} {v:.0%}" for k, v in list(shares.items())[:8]))
     pred_hash = predictions_hash(pred_te)
     ctx.log(f"Metrics: {metrics}; test predictions sha256={pred_hash}")
 
@@ -200,6 +308,8 @@ def train(ctx: StepContext) -> StepOutcome:
         "feature_table": table,
         "feature_snapshot_id": snapshot_id,
         "target": target,
+        "task": task,
+        **({"where": where} if where else {}),
         "time_column": time_col,
         "entity_column": entity_col,
         "model_family": family,
@@ -209,7 +319,7 @@ def train(ctx: StepContext) -> StepOutcome:
         "embargo": int(p["embargo"]),
         "seed": seed,
         **{f"hp_{k}": v for k, v in sorted(hp.items())},
-        **{f"train_{k}": v for k, v in sorted(model.info.items())},
+        **{f"train_{k}": v for k, v in sorted(info.items())},
         **{k: v for k, v in split.summary().items() if k != "embargo_periods"},
         **{f"lib_{k.replace('-', '_')}": v for k, v in library_versions().items()},
     }
@@ -222,10 +332,13 @@ def train(ctx: StepContext) -> StepOutcome:
             mlflow.log_input(ds, context=ctx_name)
         example = X_tr.dropna().head(5)
         example = example if len(example) else X_tr.head(5)
-        signature = infer_signature(example, model.predict(example))
-        info = log_model(model, example, signature)
+        if yes_no or text:
+            logged = log_tabular(tabular, example, _signature(features, text))
+        else:
+            logged = log_model(model, example, infer_signature(example, model.predict(example)))
+        summary = {"features": features, "metrics": metrics, "split": split.summary(), "hyperparams": hp}
         mlflow.log_dict(
-            {"features": features, "metrics": metrics, "split": split.summary(), "hyperparams": hp},
+            {**summary, "task": task, **({"column_shares": shares} if shares else {})},
             "olh/training_summary.json",
         )
         mlflow_run_id = run.info.run_id
@@ -233,7 +346,7 @@ def train(ctx: StepContext) -> StepOutcome:
     version = None
     if p.get("register", True):
         mv = mlflow.register_model(
-            info.model_uri,
+            logged.model_uri,
             name,
             tags={
                 "olh.feature_table": table,
@@ -242,6 +355,10 @@ def train(ctx: StepContext) -> StepOutcome:
                 "olh.time_column": time_col,
                 "olh.target": target,
                 "olh.model_family": family,
+                "olh.task": task,
+                **({"olh.where": where} if where else {}),
+                **({"olh.main_columns": json.dumps(dict(list(shares.items())[:5]))} if shares else {}),
+                **({"olh.gives_answer_away": giveaway} if giveaway else {}),
                 "olh.run_id": ctx.run_id,
             },
         )
@@ -264,8 +381,9 @@ def train(ctx: StepContext) -> StepOutcome:
                 "model_version": version,
                 "feature_table": table,
                 "feature_snapshot_id": str(snapshot_id),
-                "test_ic_mean": metrics["test_ic_mean"],
-                "test_rmse": metrics["test_rmse"],
+                **{k: metrics[k] for k in (_YES_NO_RESULT if yes_no else ("test_ic_mean", "test_rmse"))},
+                **({"main_columns": dict(list(shares.items())[:5])} if shares else {}),
+                **({"gives_answer_away": giveaway} if giveaway else {}),
             }
         ),
     )
@@ -305,18 +423,21 @@ def score(ctx: StepContext) -> StepOutcome:
     if schema is None:
         raise ValueError(f"model {name} v{version} has no input signature")
     features = schema.input_names()
+    text = text_inputs(schema)
     ctx.log(f"Loaded {name} version {version}{f' (@{alias})' if alias else ''}, run {mv.run_id}; features {features}")
 
-    arrow, snapshot_id, types = read_snapshot(ctx, table, p.get("snapshot_id"))
+    tbl, snapshot_id, types = open_snapshot(ctx, table, p.get("snapshot_id"))
+    _need_columns(types, time_col, entity_col)
     missing = [c for c in features if c not in types]
     if missing:
         raise ValueError(f"{table} lacks the model's feature columns {missing}")
+    arrow = read_columns(tbl, snapshot_id, [entity_col, time_col, *features], p.get("where"))
     df = _frame(arrow, time_col, entity_col)
     if p.get("since"):
         df = df[pd.to_datetime(df[time_col]) >= pd.Timestamp(p["since"])]
     if not ctx.quality(table, "rows to score", len(df) > 0, len(df), "> 0"):
         raise DataQualityError("nothing to score")
-    pred = np.asarray(model.predict(df[features].astype("float64")), dtype="float64").reshape(-1)
+    pred = np.asarray(model.predict(_inputs(df, features, text)), dtype="float64").reshape(-1)
     finite = int(np.isfinite(pred).sum())
     if not ctx.quality(table, "predictions are finite", finite == len(pred), finite, len(pred)):
         raise DataQualityError("non-finite predictions")
@@ -363,14 +484,18 @@ def score(ctx: StepContext) -> StepOutcome:
 train_tabular = Pipeline(
     name="train_tabular",
     title="ML: train a tabular model",
-    description="Trains a model on a feature table snapshot with a time-based split and embargo, tracks it in "
-    "MLflow (params, metrics, model, dataset snapshot, code version) and registers a new version as "
-    "'challenger'.",
+    description="Trains a model of a number, or of a yes/no question, on a feature table snapshot with a time-based "
+    "split and embargo, tracks it in MLflow (params, metrics, model, dataset snapshot, code version) and "
+    "registers a new version as 'challenger'.",
     domain="ml",
     params=[
         Param("feature_table", "string", DEFAULT_FEATURE_TABLE, "Feature table <namespace>.<table>"),
         Param("target", "string", "target_ret_fwd_5d", "Label column"),
-        Param("features", "string", "", "Comma-separated feature columns (empty: all numeric non-label columns)"),
+        Param(
+            "features", "string", "", "Comma-separated feature columns, text too (empty: all numeric non-label columns)"
+        ),
+        Param("task", "string", "auto", "auto (a yes/no target gives probabilities), classification or regression"),
+        Param("where", "string", "", "Rows to use, such as program = '7a' and is_paid_out = true (empty: all)"),
         Param("time_column", "string", "trade_date", "Time column for the time-based split"),
         Param("entity_column", "string", "symbol", "Entity column (e.g. symbol)"),
         Param("model_family", "string", "lightgbm", f"One of {', '.join(FAMILIES)}"),
@@ -408,6 +533,12 @@ batch_inference = Pipeline(
         Param("feature_table", "string", "", "Feature table (default: the one the model was trained on)"),
         Param("snapshot_id", "integer", None, "Score this Iceberg snapshot (default: current)"),
         Param("since", "date", "", "Only score rows at or after this date"),
+        Param(
+            "where",
+            "string",
+            "",
+            "Rows to score, such as program = '7a' (empty: all, also when training left some out)",
+        ),
         Param("output_table", "string", "", "Output table (default gld_ml.predictions_<model>)"),
     ],
     validate=validate_inference,

@@ -178,6 +178,7 @@ Done (ADR-0169): sums that the assistant works out itself are worked out again. 
 Done (ADR-0170): an alert for the wrong direction is sent back. Tests: `apps/api/tests/test_metric_alerts.py`.
 Done (ADR-0171): every flight inside the USA, one row each. Tests: `domains/flights/tests`, e2e `test_61`, weekly `live-data.yml`.
 Done (ADR-0172): every small business loan that the US government backed since 1991, and how it ended. Tests: `domains/loans/tests`, e2e `test_62`, weekly `live-data.yml`.
+Done (ADR-0173): models that answer yes or no, from text and numbers. Tests: `packages/ml/tests/test_tabular.py`, e2e `test_63`.
 Done (ADR-0157): the assistant notices figures of a whole year that are added up over months. Tests: `apps/api/tests/test_asked.py`.
 Done (ADR-0152): open interest of every coin on Hyperliquid by day, and its funding rate at Binance and Bybit. Tests: `domains/crypto/tests/test_crypto.py`, `tests/e2e/test_34_crypto.py`.
 Done (ADR-0150): the budget and the cash of the US government. Tests: `domains/debt/tests/test_budget.py`, e2e `test_48`, weekly `live-data.yml`.

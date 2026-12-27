@@ -14,6 +14,7 @@ vi.mock("../lib/auth", () => ({
   },
 }));
 
+import { higherIsBetter, mainColumns, shownMetrics } from "../lib/ml";
 import ModelsPage, { buildPredictRequest, computeLine, PredictPanel } from "./Models";
 
 afterEach(() => {
@@ -60,11 +61,11 @@ const MODELS: MlModel[] = [
   },
 ];
 
-function setup() {
+function setup(models: unknown = MODELS) {
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     if (url === "/api/ml/status")
       return Response.json({ configured: true, reachable: true, version: "3.17.1", error: null, ui_path: "/mlflow/", public_url: null, public_port: 8083, can_promote: true });
-    if (url === "/api/ml/models") return Response.json(MODELS);
+    if (url === "/api/ml/models") return Response.json(models);
     if (url.startsWith("/api/ml/runs/compare"))
       return Response.json({
         runs: [
@@ -124,6 +125,34 @@ describe("ModelsPage", () => {
   });
 });
 
+
+describe("models that answer yes or no", () => {
+  it("shows their metrics and the column that gives the answer away", async () => {
+    role.value = "engineer";
+    const [m] = MODELS;
+    const v = {
+      ...m!.versions[0]!,
+      metrics: { test_auc: 0.965, test_top10_capture: 0.826 },
+      tags: { "olh.gives_answer_away": "term_months", "olh.main_columns": '{"term_months": 0.945, "jobs": 0.012}' },
+    };
+    setup([{ ...m, name: "loan_fails", versions: [v] }]);
+    const row = await screen.findByTestId("model-row");
+    expect(row).toHaveTextContent("0.9650");
+    expect(within(row).getByTestId("model-giveaway")).toHaveTextContent("check term_months");
+    expect(within(row).getByTitle("Rests on term_months 95%, jobs 1%")).toBeInTheDocument();
+    const head = screen.getByTestId("models-table");
+    expect(head).toHaveTextContent("Yes in top 10%");
+    expect(head).not.toHaveTextContent("RMSE");
+  });
+  it("shows both kinds side by side and knows what is better", () => {
+    const of = (metrics: Record<string, number>) => ({ versions: [{ ...MODELS[0]!.versions[0]!, metrics }] }) as never;
+    expect(shownMetrics([of({ test_auc: 0.7 }), of({ test_rmse: 1 })]).map((x) => x.key)).toContain("test_rmse");
+    expect(shownMetrics([]).map((x) => x.key)).not.toContain("test_auc");
+    expect(higherIsBetter("test_auc")).toBe(true);
+    expect(higherIsBetter("test_brier")).toBe(false);
+    expect(mainColumns("not json")).toBe("");
+  });
+});
 
 describe("computeLine", () => {
   it("says whether training can use a GPU", () => {

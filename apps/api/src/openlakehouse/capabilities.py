@@ -283,6 +283,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "ml",
+        "Models that answer yes or no, from text and numbers",
+        "implemented",
+        "M9",
+        "train_tabular with a yes/no target gives probabilities in every model family; text columns, a row filter, "
+        "what the result rests on, and a warning about a column that gives the answer away (ADR-0173)",
+    ),
+    _c(
+        "ml",
         "Feature views and point-in-time training sets",
         "implemented",
         "M4",

@@ -8,7 +8,7 @@ import { Icon } from "../components/Icon";
 import { Card, EmptyState, PageHeader, QueryView } from "../components/ui";
 import { hasRole, useUser } from "../lib/auth";
 import { fmtRelative } from "../lib/format";
-import { bestIndex, canPromote, fmtMetric, higherIsBetter, KEY_METRICS, mlflowUrl, runLink } from "../lib/ml";
+import { bestIndex, canPromote, fmtMetric, higherIsBetter, mainColumns, mlflowUrl, runLink, shownMetrics } from "../lib/ml";
 
 type Selected = { model: string; version: number; runId: string };
 
@@ -33,6 +33,7 @@ function openMlflow(sub: string, onError: (msg: string) => void) {
 function VersionRow({
   model,
   v,
+  metrics,
   canEdit,
   selected,
   onToggle,
@@ -40,6 +41,7 @@ function VersionRow({
 }: {
   model: MlModel;
   v: MlModelVersion;
+  metrics: ReturnType<typeof shownMetrics>;
   canEdit: boolean;
   selected: boolean;
   onToggle: () => void;
@@ -51,6 +53,8 @@ function VersionRow({
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["ml-models"] }),
   });
   const family = v.params.model_family ?? v.tags["olh.model_family"] ?? "—";
+  const rests = mainColumns(v.tags["olh.main_columns"]);
+  const giveaway = v.tags["olh.gives_answer_away"];
   const snapshot = v.params.feature_snapshot_id ?? v.tags["olh.feature_snapshot_id"];
   return (
     <tr data-testid="model-row" data-model={model.name} data-version={v.version} data-aliases={v.aliases.join(",")}>
@@ -77,8 +81,19 @@ function VersionRow({
           ))}
         </span>
       </td>
-      <td className="small">{family}</td>
-      {KEY_METRICS.map((m) => (
+      <td className="small" title={rests ? `Rests on ${rests}` : undefined}>
+        {family}
+        {giveaway && (
+          <span
+            className="chip chip-warn"
+            title={`Nearly all of the result comes from ${giveaway}. If it is filled in once the answer is known, train without it.`}
+            data-testid="model-giveaway"
+          >
+            check {giveaway}
+          </span>
+        )}
+      </td>
+      {metrics.map((m) => (
         <td key={m.key} className="mono small num">
           {fmtMetric(v.metrics[m.key])}
         </td>
@@ -228,7 +243,7 @@ export function buildPredictRequest(form: {
     const list = Array.isArray(parsed) ? parsed : [parsed];
     if (list.length === 0 || list.some((x) => typeof x !== "object" || x === null || Array.isArray(x)))
       return "Instances must be an object or a list of objects of feature values";
-    body.instances = list as Record<string, number | null>[];
+    body.instances = list as Record<string, number | string | null>[];
   }
   return body;
 }
@@ -253,6 +268,7 @@ export function PredictPanel({ models }: { models: MlModel[] }) {
     predict.mutate(body);
   };
   const res = predict.data;
+  const yesNo = res?.task === "classification";
   const keys = res ? Object.keys(res.predictions[0] ?? {}).filter((k) => k !== "prediction") : [];
   return (
     <form className="form" onSubmit={submit} data-testid="predict-form">
@@ -328,7 +344,7 @@ export function PredictPanel({ models }: { models: MlModel[] }) {
                   </th>
                 ))}
                 <th scope="col" className="num">
-                  prediction
+                  {yesNo ? "probability of yes" : "prediction"}
                 </th>
               </tr>
             </thead>
@@ -340,7 +356,7 @@ export function PredictPanel({ models }: { models: MlModel[] }) {
                       {String(p[k] ?? "")}
                     </td>
                   ))}
-                  <td className="num mono">{p.prediction.toPrecision(6)}</td>
+                  <td className="num mono">{yesNo ? `${(p.prediction * 100).toFixed(1)}%` : p.prediction.toPrecision(6)}</td>
                 </tr>
               ))}
             </tbody>
@@ -429,8 +445,8 @@ export default function ModelsPage() {
                         <th scope="col">Version</th>
                         <th scope="col">Aliases</th>
                         <th scope="col">Family</th>
-                        {KEY_METRICS.map((m) => (
-                          <th key={m.key} scope="col" className="num" title={m.key}>
+                        {shownMetrics(list).map((m) => (
+                          <th key={m.key} scope="col" className="num" title={m.hint ?? m.key}>
                             {m.label}
                           </th>
                         ))}
@@ -448,6 +464,7 @@ export default function ModelsPage() {
                             key={`${m.name}/${v.version}`}
                             model={m}
                             v={v}
+                            metrics={shownMetrics(list)}
                             canEdit={canEdit}
                             selected={selected.some((s) => s.runId === v.run_id)}
                             onToggle={() => v.run_id && toggle({ model: m.name, version: v.version, runId: v.run_id })}
