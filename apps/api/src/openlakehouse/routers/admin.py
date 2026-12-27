@@ -191,6 +191,11 @@ TEMPLATES = [
         "description": "Strength of national teams, who would win today, and past forecasts (football_medallion).",
     },
     {
+        "name": "conflicts",
+        "title": "War and organized violence",
+        "description": "People killed in conflicts since 1989 by country, parties and place (conflicts_medallion).",
+    },
+    {
         "name": "security-flaws",
         "title": "Security flaws and attacks",
         "description": "Known security flaws by month, maker and kind, and which are used in attacks "

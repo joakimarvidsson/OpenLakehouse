@@ -91,6 +91,7 @@ OLH_BUSINESS_URL=http://synthetic-api:8000/cbp
 OLH_HOMES_URL=http://synthetic-api:8000/bps
 OLH_NONPROFITS_URL=http://synthetic-api:8000/irs-eo
 OLH_FOOTBALL_URL=http://synthetic-api:8000/football
+OLH_CONFLICTS_URL=http://synthetic-api:8000/ucdp
 OLH_AIR_URL=http://synthetic-api:8000/airdata
 OLH_MOVES_URL=http://synthetic-api:8000/irs-soi
 OLH_COLLEGES_URL=http://synthetic-api:8000/scorecard/

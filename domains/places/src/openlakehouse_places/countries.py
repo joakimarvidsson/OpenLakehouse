@@ -46,7 +46,7 @@ GOLD: dict[str, tuple[Schema, str, Any]] = {
             [
                 ("figure", _TEXT, "Name of the figure, and of its column in fct_country_profile"),
                 ("title", _TEXT, "What it says"),
-                ("topic", _TEXT, "people, economy, spending, debt, energy, nature or technology"),
+                ("topic", _TEXT, "people, economy, spending, debt, energy, nature, technology, safety or sport"),
                 ("unit", _TEXT, "Unit of value"),
                 ("better", _TEXT, "high or low, where most people would agree. Else empty"),
                 ("source_table", _TEXT, "Table that it is worked out from"),
@@ -212,9 +212,9 @@ pipeline = Pipeline(
     name="country_profiles",
     title="Country profiles: Gold → Gold",
     description="Puts what the other pipelines know about each country of the world in one row: people, economy, "
-    "spending, debts, interest rates, electricity, CO2 and AI models. Says how each country ranks, and which countries "
-    "are most like it. Loads nothing itself: run countries_medallion first, and those of electricity, emissions, "
-    "credit, central banks, foreign holdings and AI models for all figures.",
+    "spending, debts, interest rates, electricity, CO2, AI models, war and football. Says how each country ranks, and "
+    "which countries are most like it. Loads nothing itself: run countries_medallion first, and those of electricity, "
+    "emissions, credit, central banks, foreign holdings, AI models, conflicts and football for all figures.",
     domain="places",
     example="Which countries are most like Portugal?",
     refresh=Refresh("0 11 * * 5"),

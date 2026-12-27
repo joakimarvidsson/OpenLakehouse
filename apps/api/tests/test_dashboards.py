@@ -329,6 +329,7 @@ def test_template_is_created_on_demand(client):
         "us-homes",
         "us-nonprofits",
         "football",
+        "conflicts",
         "security-flaws",
         "country-profiles",
         "company-profiles",

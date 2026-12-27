@@ -216,6 +216,12 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 ### pytest-xdist (2026-12-27)
 `pytest-xdist` 3.9.0 and its `execnet` are MIT. They run the unit tests side by side, in development and in CI only, and are in no image.
 
+### War and organized violence (2026-12-27, ADR-0215)
+- [Georeferenced Event Dataset 26.1 and Candidate Events](https://ucdp.uu.se/downloads/) of the Uppsala Conflict Data Program: CC BY 4.0, no key. Each table and the dashboard name the source, the licence, what was changed (codes in words, countries of today), and the articles to cite: Davies, Pettersson and Öberg (2026), doi.org/10.1093/jopres/xjag046, and Sundberg and Melander (2013).
+- The files also hold headlines of news agencies, which are not UCDP's. The pipeline never stores them, and they are empty in the test data.
+- 3,652 real events are in the repository for tests (`infra/compose/fixtures/conflicts.zip`).
+- No new dependency: `openlakehouse-conflicts` uses `openlakehouse-api` and `httpx`, already in use.
+
 ### International football (2026-12-27, ADR-0213)
 - [International football results](https://github.com/martj42/international_results) by Mart Jürisoo and contributors: CC0 1.0, no key. The source stands in the comment of each table and on the dashboard, although the licence does not ask for it.
 - 3,332 real matches with their goals and shootouts are in the repository for tests (`infra/compose/fixtures/football.zip`).
