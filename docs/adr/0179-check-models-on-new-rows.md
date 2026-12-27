@@ -28,3 +28,6 @@ ordered them as well as before (AUC 0.62). Four of ten inputs had moved. A versi
 
 ## Rollback
 Do not run the pipeline. Its two tables and the mark on the model version have no effect on anything else.
+
+## Update 2026-12-27
+Home names the models whose last check says `worse` or `challenger better` among its alerts, at most a minute late. Only the version in use counts: the promoted one, else the newest.

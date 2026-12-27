@@ -176,6 +176,13 @@ ASKED = re.compile(
     r"start|suggest|switch|trigger|turn|undo|update|write)\b(?!\s+(?:by|for each|for every|of)\b)",
     re.I,
 )
+# The same for a model, in the words that people use (ADR-0174): "can we use machine learning to ...", "I want a
+# classifier for ...".
+ASKED_TO_TRAIN = re.compile(
+    r"\b(?:re)?train (?:an?|the|our|another|one|it|me)\b|\b(?:use|with|by|through) (?:machine learning|ml)\b"
+    r"|\b(?:want|need|like|build|make|create|get|give me) (?:an? |the )?(?:\w+ ){0,2}(?:classifier|predictor)\b",
+    re.I,
+)
 DO_IT = (
     'My request was: "{question}". I did ask for it, so do it now: call the tool that proposes it. A proposal changes '
     "nothing until I approve it. Only if you have no tool for it, say that you cannot do it."
@@ -1429,7 +1436,7 @@ def _query_hint(p: Principal, error: str, sql: str) -> str:
 def _insist(p: Principal, question: str, otherwise: str) -> str:
     """What to say to an answer that should have been a proposal. Small models take any way out that they are given,
     so a clear request gets none (ADR-0085). Engineers only: others ask for much that they have no tool for."""
-    if not p.has_role("engineer") or not ASKED.search(question):
+    if not p.has_role("engineer") or not (ASKED.search(question) or ASKED_TO_TRAIN.search(question)):
         return otherwise
     return DO_IT.format(question=" ".join(question.split())[:500])
 
