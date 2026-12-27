@@ -813,6 +813,11 @@ delete the tables of `gld_places`.
 run names those that are missing. Industries, tickers and bad news are there for the companies whose details `filings_medallion` loaded (`details`). The weekly refresh is on Friday, after the others. The dashboard
 template is **US company profiles**. To start again, delete the tables of `gld_companies`.
 
+## Country profiles (ADR-0203)
+**Pipelines, Country profiles: Gold → Gold** reads Gold tables of other pipelines and needs no internet. Run `countries_medallion` first. The pipelines for electricity, emissions, credit, central banks, foreign holdings and
+AI models add their figures: the message of a run names those that are missing. The weekly refresh is on Friday, after the others. The dashboard template is **Country profiles**. To start again, delete the tables of
+`gld_country_profiles`.
+
 ## US health (ADR-0189)
 **Pipelines, US health, causes of death and drug overdoses: Bronze → Silver → Gold** loads four data sets from `data.cdc.gov` without a key, 140 MB, in about a minute. The deaths from overdoses change each month,
 those of counties and the death rates each quarter, and the measures of counties each December, as a data set of their own that the pipeline finds by its name. The weekly refresh asks for each data set and loads only

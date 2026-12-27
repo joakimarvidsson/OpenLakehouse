@@ -44,7 +44,11 @@ LOADED = {
     "insiders_medallion": "gld_insiders",
     "offerings_medallion": "gld_offerings",
 }
-TOGETHER = {"county_profiles": "gld_places", "company_profiles": "gld_companies"}  # read the tables of the others
+TOGETHER = {  # read the tables of the others
+    "county_profiles": "gld_places",
+    "company_profiles": "gld_companies",
+    "country_profiles": "gld_country_profiles",
+}
 PARAMS = dict.fromkeys(  # as recorded
     ("contracts_medallion", "grants_medallion", "complaints_medallion"), {"years": 2, "end_year": 2025}
 ) | {

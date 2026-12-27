@@ -166,6 +166,11 @@ TEMPLATES = [
         "description": "Everything about each county together, and counties like it (county_profiles).",
     },
     {
+        "name": "country-profiles",
+        "title": "Country profiles",
+        "description": "Everything about each country of the world together, and countries like it (country_profiles).",
+    },
+    {
         "name": "company-profiles",
         "title": "US company profiles",
         "description": "Everything about each US listed company together, and companies like it (company_profiles).",

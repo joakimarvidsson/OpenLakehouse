@@ -1,7 +1,7 @@
 [project]
 name = "openlakehouse-places"
-version = "1.52.0"
-description = "OpenLakehouse domain plugin: a profile of every US county, from the figures of the other domains"
+version = "1.53.0"
+description = "OpenLakehouse domain plugin: a profile of every US county and of every country, from the figures of the other domains"
 license = "Apache-2.0"
 requires-python = ">=3.12"
 dependencies = [
@@ -10,6 +10,7 @@ dependencies = [
 
 [project.entry-points."openlakehouse.pipelines"]
 county_profiles = "openlakehouse_places.pipeline:pipeline"
+country_profiles = "openlakehouse_places.countries:pipeline"
 
 [build-system]
 requires = ["hatchling==1.32.4"]

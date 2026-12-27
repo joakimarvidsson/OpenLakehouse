@@ -9,6 +9,12 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.53.0] - 2026-12-27
+
+### Added
+- **A profile of every country** (ADR-0203): people, economy, spending, debts, interest rates, electricity, CO2 and AI models of 217 countries in one row each, from the Gold tables of seven pipelines, with ranks, the value five
+  years before and the countries most like each one. Pipeline `country_profiles` and the dashboard template **Country profiles**.
+
 ## [1.52.0] - 2026-12-27
 
 ### Added
