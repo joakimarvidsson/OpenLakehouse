@@ -4,6 +4,7 @@ real tools, and reports per case. A real model runs it with ``./olh assistant ev
 from __future__ import annotations
 
 import json
+import re
 
 import pytest
 from openlakehouse import evals
@@ -1470,6 +1471,25 @@ def test_the_whole_corrected_query_gives_the_right_states(model):  # ADR-0199, A
         ("New York", 21.8),
         ("Texas", 16.1),
     ]
+
+
+def test_a_last_year_counted_from_today_is_corrected_to_the_end_of_the_data(model):  # ADR-0205
+    from openlakehouse import evals
+
+    from_today = re.sub(r"month_end > .* MONTH ", "month_end >= '2025-12-27' ", PRIVATE_RIGHT)
+    assert from_today != PRIVATE_RIGHT
+    model.script.extend(
+        [call("run_sql", {"sql": from_today}), {"content": "California 60.2, New York 19.1, Texas 14.6."}]
+    )
+    assert not evals.run_suite(["private_money"])["results"][0]["passed"]
+    told = next(m["content"] for m in reversed(model.requests[-1]["messages"]) if m["role"] == "tool")
+    assert "ends on 2026-09-30, so this query has 277 days and not the last 12 months" in told
+    whole = told.split("the whole query is: ")[1].splitlines()[0].rstrip(".")
+    lake = evals.Lake(private=True).con
+    assert (
+        lake.execute(whole.replace("lakehouse.", "")).fetchall()
+        == lake.execute(PRIVATE_RIGHT.replace("lakehouse.", "")).fetchall()
+    )
 
 
 def test_a_year_that_is_not_published_in_whole_is_pointed_out(model):  # ADR-0167

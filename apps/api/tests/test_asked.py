@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import duckdb
 import pytest
 from openlakehouse import asked
 
@@ -421,3 +422,68 @@ def test_rows_with_names_or_without_codes_get_none(sql, columns, rows):
 )
 def test_the_name_of_a_code_is_found(table, key, columns, name):
     assert asked._name_column(table, key, [{"name": c, "type": "string"} for c in columns]) == name
+
+
+def ends_early(question: str, sql: str, last: str | None = "2026-09-30") -> str:
+    """With a table whose last day is ``last``, on 27 December 2026."""
+
+    def run(q: str) -> list[list]:
+        con = duckdb.connect()
+        con.execute("ATTACH ':memory:' AS lakehouse; CREATE SCHEMA lakehouse.gld_h")
+        con.execute(f"CREATE TABLE {FACT} (country_code TEXT, month_end DATE)")
+        con.execute(f"INSERT INTO {FACT} VALUES ('SE', '2020-01-31'), ('SE', ?)", [last])
+        return [list(r) for r in con.sql(q.replace("CURRENT_DATE", "DATE '2026-12-27'")).fetchall()]
+
+    return asked.ends_early(question, sql, lambda ns, table: TABLES[table], run)
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        "month_end >= '2025-12-27'",
+        "month_end > CURRENT_DATE - INTERVAL 1 YEAR",
+        "DATE '2025-12-27' <= month_end AND held_usd > 0",
+    ],
+)
+def test_a_last_year_that_the_data_does_not_have_to_its_end(condition):  # ADR-0205
+    """bonsai-2:9b counted the last year from today, in data that ended three months before, and did not say so."""
+    sql = f"SELECT country_code, sum(held_usd) FROM {FACT} WHERE {condition} GROUP BY 1"
+    text = ends_early("Which countries held most in the last year?", sql)
+    assert "ends on 2026-09-30, so this query has 277 days and not the last year" in text
+    whole = text.split("the whole query is: ")[1]
+    assert f"month_end > (SELECT MAX(month_end) FROM {FACT}) - INTERVAL '1' YEAR" in whole
+    assert (
+        "2025-12-27" not in whole
+        and "CURRENT_DATE" not in whole
+        and ("held_usd > 0" in condition) == ("held_usd > 0" in whole)
+    )
+    assert ends_early("Which countries held most in the last year?", whole) == ""
+
+
+@pytest.mark.parametrize(
+    ("question", "sql", "last"),
+    [
+        # Up to a few days ago, the whole of the year before, no period, no such column, and no rows
+        ("in the last year", f"SELECT 1 FROM {FACT} WHERE month_end >= '2025-12-27'", "2026-12-20"),
+        (
+            "in the last year",
+            f"SELECT 1 FROM {FACT} WHERE month_end >= '2025-01-01' AND month_end < '2026-01-01'",
+            None,
+        ),
+        ("since Christmas", f"SELECT 1 FROM {FACT} WHERE month_end >= '2025-12-27'", "2026-09-30"),
+        ("in the last year", f"SELECT 1 FROM {FACT} WHERE held_usd > 5", "2026-09-30"),
+        (
+            "in the last year",
+            f"SELECT 1 FROM {FACT} WHERE month_end > (SELECT max(first_month) FROM {DIM})",
+            "2026-09-30",
+        ),
+        ("in the last year", "SELEC", "2026-09-30"),
+    ],
+)
+def test_a_period_that_the_data_has_gets_no_note(question, sql, last):
+    assert ends_early(question, sql, last or "2026-11-30") == ""
+
+
+def test_two_quarters_of_which_the_data_has_one():
+    text = ends_early("in the last two quarters", f"SELECT 1 FROM {FACT} f WHERE f.month_end > '2026-06-27'")
+    assert "not the last 2 quarters" in text and "INTERVAL 2 QUARTER." in text and "f.month_end > (SELECT" in text

@@ -1,10 +1,11 @@
 """Whether a query answers what was asked (ADR-0151): the last year and not all of them, and those who sold the most and
-not those who bought the most. Small models get both wrong, and the result looks right. Only what the question says in
-so many words is checked, and the answer is a note for the model: the query may be right after all. Figures that cover a
-whole year in each row, and are added up over the months, or are set against a single month, are found without the
-question (ADR-0157), and so are distances reckoned from degrees (ADR-0185), figures of a period that is not published
-in whole (ADR-0167), rows that do not say what they are about (ADR-0190), kinds of rows that must stay apart, and a
-ranking of a few names that the model chose itself (ADR-0199)."""
+not those who bought the most. Small models get both wrong, and the result looks right. Only what the question says
+in so many words is checked, and the answer is a note for the model: the query may be right after all. Figures that
+cover a whole year in each row, and are added up over the months, or are set against a single month, are found
+without the question (ADR-0157), and so are distances reckoned from degrees (ADR-0185), figures of a period that is
+not published in whole (ADR-0167), a last year that is counted from today where the data ends earlier (ADR-0205),
+rows that do not say what they are about (ADR-0190), kinds of rows that must stay apart, and a ranking of a few names
+that the model chose itself (ADR-0199)."""
 
 from __future__ import annotations
 
@@ -57,8 +58,7 @@ def _period(question: str, tree: exp.Expression, tables: dict[str, list[Column]]
         return ""
     if any(_WITH_PERIOD.search(c.name) for c in tree.find_all(exp.Column)):
         return ""
-    n = (m[1] or "1").lower()
-    count = int(n) if n.isdigit() else _NUMBERS.index(n) + 1
+    count = _length(m)
     for name, columns in sorted(tables.items(), key=lambda t: ".fct_" not in t[0]):  # a dimension has other dates
         if dates := [c["name"] for c in columns if _is_date(c)]:
             unit = m[2].upper()
@@ -69,6 +69,12 @@ def _period(question: str, tree: exp.Expression, tables: dict[str, list[Column]]
                 f"and this query counts all the time that {name} has. Add: {condition}"
             )
     return ""
+
+
+def _length(m: re.Match[str]) -> int:
+    """How many of its units the period of a question has: "last two years" has 2."""
+    n = (m[1] or "1").lower()
+    return int(n) if n.isdigit() else _NUMBERS.index(n) + 1
 
 
 def _direction(question: str, tree: exp.Expression, tables: dict[str, list[Column]]) -> str:
@@ -324,6 +330,55 @@ def unfinished(sql: str, result: dict[str, Any], describe: Describe, run: Callab
                 f"compare it with others: add WHERE {COMPLETE} to the query, or say in the answer that {found[0]} "
                 "is not complete"
             )
+    return ""
+
+
+_DAYS = {"year": 365, "quarter": 91, "month": 30, "week": 7, "day": 1}
+_WHOLE = 0.92  # of the period must be in the data: eleven of twelve months are too few, 360 of 365 days are not
+
+
+def _since(tree: exp.Expression) -> list[tuple[exp.Expression, exp.Column, exp.Expression]]:
+    """Conditions that a column is after a fixed time, with the column and the time."""
+    found = []
+    for c in tree.find_all(exp.GT, exp.GTE, exp.LT, exp.LTE):
+        sides = (c.this, c.expression) if isinstance(c, (exp.GT, exp.GTE)) else (c.expression, c.this)
+        if isinstance(sides[0], exp.Column) and not sides[1].find(exp.Column, exp.Query, exp.Subquery):
+            found.append((c, *sides))
+    return found
+
+
+def ends_early(question: str, sql: str, describe: Describe, run: Callable[[str], list[list[Any]]]) -> str:
+    """The question is about the last year, the query counts that from today, and the data ends months ago: the result
+    is of a shorter time and nothing says so. ``run`` asks the table for its last day."""
+    m = PERIOD.search(question)
+    if not m:
+        return ""
+    try:
+        tree = sqlglot.parse_one(sql, read="duckdb")
+    except sqlglot.errors.SqlglotError:
+        return ""
+    count, unit = _length(m), m[2].lower()
+    for t in [t for t in tree.find_all(exp.Table) if t.db][:4]:
+        name, dates = f"lakehouse.{t.db}.{t.name}", {c["name"].lower() for c in describe(t.db, t.name) if _is_date(c)}
+        for condition, column, time in _since(tree):
+            if column.name.lower() not in dates or (column.table and column.table != t.alias_or_name):
+                continue
+            start = f"CAST({time.sql(dialect='duckdb')} AS DATE)"
+            end = f"CAST(max({column.name}) AS DATE)"
+            rows = run(f"SELECT {end}, date_diff('day', {start}, {end}) FROM {name}")  # noqa: S608
+            if not rows or rows[0][0] is None or rows[0][1] is None:
+                continue
+            last, days = str(rows[0][0])[:10], max(int(rows[0][1]), 0)
+            if days >= _WHOLE * _DAYS[unit] * count:
+                continue
+            better = f"{column.sql()} > (SELECT max({column.name}) FROM {name}) - INTERVAL {count} {unit.upper()}"
+            asked_for = f"{f'{count} ' if m[1] else ''}{unit}{'s' if count > 1 else ''}"
+            text = (
+                f"{name} ends on {last}, so this query has {days} days and not the last {asked_for}. Count from the "
+                f"end of the data: {better}. Say in the answer that the data ends on {last}"
+            )
+            condition.replace(sqlglot.parse_one(better, read="duckdb"))
+            return f"{text}; with that, the whole query is: {tree.sql(dialect='duckdb')}"
     return ""
 
 
