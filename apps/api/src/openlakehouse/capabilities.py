@@ -738,7 +738,7 @@ CAPABILITIES: list[dict[str, Any]] = [
         "implemented",
         "M9",
         "ADR-0067: numbers in an answer are compared with the tool results; the model gets one chance to correct, then "
-        "you see a warning",
+        "you see a warning. Sums that it works out itself are worked out again (ADR-0169)",
     ),
     _c(
         "ai",
