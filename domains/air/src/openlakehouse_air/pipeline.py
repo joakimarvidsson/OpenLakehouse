@@ -510,7 +510,7 @@ pipeline = Pipeline(
             "level",
             "year",
             "µg/m³",
-            "pollutant = 'PM2.5' AND since = 2010",
+            "pollutant = 'PM2.5' AND since = 2020",
         ),
     ),
     joins=(
