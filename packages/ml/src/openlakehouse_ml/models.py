@@ -16,7 +16,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-FAMILIES = ("sklearn-linear", "random-forest", "lightgbm", "xgboost", "catboost", "pytorch-mlp")
+FAMILIES = ("sklearn-linear", "random-forest", "lightgbm", "xgboost", "catboost", "pytorch-mlp", "tabicl")
 
 _NUM = (int, float)
 _INT = (int,)
@@ -73,6 +73,7 @@ HYPERPARAMS: dict[str, dict[str, tuple[type, ...]]] = {
         "device": (str,),
         "num_threads": _INT,
     },
+    "tabicl": {"context_rows": _INT, "n_estimators": _INT, "device": (str,), "num_threads": _INT},
 }
 
 DEFAULTS: dict[str, dict[str, Any]] = {
@@ -108,6 +109,8 @@ DEFAULTS: dict[str, dict[str, Any]] = {
         "device": "auto",
         "num_threads": 1,
     },
+    # Nothing is trained: the rows it reads before it answers, and how many times it does so in another order.
+    "tabicl": {"context_rows": 4000, "n_estimators": 1, "device": "auto", "num_threads": 4},
 }
 
 
@@ -137,11 +140,16 @@ def parse_hyperparams(family: str, raw: str | dict[str, Any] | None) -> dict[str
         if isinstance(v, (int, float)) and not isinstance(v, bool) and (not np.isfinite(v) or v < 0):
             raise ValueError(f"hyperparameter {k} must be a finite, non-negative number")
     merged = {**DEFAULTS[family], **given}
-    if family == "pytorch-mlp":
+    if "device" in spec:
         from .torch_mlp import DEVICES
 
         if merged["device"] not in DEVICES:
             raise ValueError(f"hyperparameter device must be one of {', '.join(DEVICES)}")
+    if family == "tabicl":
+        for k, low, high in (("context_rows", 50, 50_000), ("n_estimators", 1, 32), ("num_threads", 1, 64)):
+            if not low <= merged[k] <= high:
+                raise ValueError(f"hyperparameter {k} must be between {low} and {high:,}")
+    if family == "pytorch-mlp":
         for k in ("hidden_layers", "hidden_units", "epochs", "batch_size", "num_threads"):
             if merged[k] < 1:
                 raise ValueError(f"hyperparameter {k} must be at least 1")
@@ -253,7 +261,8 @@ def fit(
 def library_versions() -> dict[str, str]:
     out = {}
     for dist in (
-        "mlflow-skinny", "scikit-learn", "lightgbm", "xgboost-cpu", "catboost", "torch", "numpy", "pandas", "skops",
+        "mlflow-skinny", "scikit-learn", "lightgbm", "xgboost-cpu", "catboost", "torch", "tabicl", "numpy", "pandas",
+        "skops",
     ):  # fmt: skip
         try:
             out[dist] = version(dist)
@@ -272,6 +281,7 @@ def pip_requirements(family: str) -> list[str]:
         "xgboost": ["xgboost-cpu"],
         "catboost": ["catboost"],
         "pytorch-mlp": ["torch"],
+        "tabicl": ["tabicl", "torch"],
     }[family]
     # A local version label (2.15.0+cpu) names the wheel variant; the model runs on any torch 2.15.0 build.
     return reqs + [f"{d}=={v[d].split('+')[0]}" for d in extra if d in v]

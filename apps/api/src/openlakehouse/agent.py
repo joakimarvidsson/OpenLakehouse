@@ -573,6 +573,12 @@ PROPOSE_TRAINING = {
                     "description": "If the table has several dates",
                 },
                 "model_name": {"type": "string", "maxLength": 48},
+                "model_family": {
+                    "type": "string",
+                    "enum": list(train_plan.FAMILIES),
+                    "description": "Only if the user asks for one. tabicl is an open foundation model for tables, good "
+                    "with few rows",
+                },
                 "reason": {"type": "string", "maxLength": 200},
             },
             "required": ["table", "target"],

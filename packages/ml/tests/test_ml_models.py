@@ -13,7 +13,7 @@ def _data():
     return X, df["target_ret_fwd_5d"].to_numpy(), df
 
 
-@pytest.mark.parametrize("family", FAMILIES)
+@pytest.mark.parametrize("family", [f for f in FAMILIES if f != "tabicl"])  # see test_foundation
 def test_training_is_deterministic(family):
     X, y, _ = _data()
     hp = parse_hyperparams(family, {"num_boost_round": 30} if family in ("lightgbm", "xgboost") else None)

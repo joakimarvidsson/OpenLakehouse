@@ -200,6 +200,12 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - Real rows of a selection of years are in the repository for tests (`infra/compose/fixtures/emissions.zip`).
 - No new dependency: `openlakehouse-emissions` uses `openlakehouse-api` and `httpx`, already in use.
 
+### TabICL, a foundation model for tables (2026-12-27, ADR-0177)
+- [tabicl](https://github.com/soda-inria/tabicl) 2.2.1: BSD-3-Clause. The [weights](https://huggingface.co/jingang/TabICL) of version 2 (`tabicl-classifier-v2-20260212.ckpt`, `tabicl-regressor-v2-20260212.ckpt`):
+  BSD-3-Clause, no sign-in and no terms to accept. They are not in the repository or the images; an installation fetches them when they are first used.
+- New transitive packages: einops 0.8.2 and truststore 0.10.5 (MIT), huggingface-hub 2.8.0, hf-xet 1.8.2 and tokenizers 1.0.1 (Apache-2.0), httpx2 and httpcore2 2.18.2 (BSD-3-Clause).
+- Not used: TabPFN 2.5 and 3, whose weights are for non-commercial use only.
+
 ### US election money (2026-12-27, ADR-0176)
 - [Bulk files](https://www.fec.gov/data/browse-data/?tab=bulk-data) of the US Federal Election Commission: works of the US government, without copyright in the USA. No key and no terms to accept. Every table
   names the source.

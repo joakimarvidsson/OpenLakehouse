@@ -1,4 +1,4 @@
-"""A yes/no model, or any model with text columns, as an MLflow model from code (ADR-0173).
+"""A yes/no model, any model with text columns and any TabICL model, as an MLflow model from code (ADR-0173).
 
 MLflow copies this file into the logged model and runs it on load, so it imports nothing of the platform. A text value
 is replaced by the average of the target among the rows with that value (learned in training, kept as JSON), so every
@@ -8,6 +8,7 @@ model family can use text. The model itself is stored in the family's own format
 from __future__ import annotations
 
 import json
+import threading
 from typing import Any
 
 import numpy as np
@@ -22,8 +23,33 @@ FILES = {
     "sklearn-linear": "model.skops",
     "random-forest": "model.skops",
     "pytorch-mlp": "model.npz",
+    "tabicl": "context.npz",
 }
+CHUNK = 2000  # rows that TabICL answers at a time: they all share memory with the rows it reads
+_tabicl = threading.Lock()  # it sets the number of threads of the whole process
 TRUSTED = ["numpy.dtype", "sklearn.tree._tree.Tree"]
+
+
+def tabicl_model(c: dict[str, Any], task: str, context: dict[str, np.ndarray], weights: str) -> Any:
+    """TabICL (ADR-0177) after it has read the rows of ``context``, which it keeps in memory."""
+    import torch
+    from tabicl import TabICLClassifier, TabICLRegressor
+
+    device = c["device"]
+    if device == "auto":
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+    model = (TabICLClassifier if task == "classification" else TabICLRegressor)(
+        n_estimators=c["n_estimators"],
+        kv_cache="kv",
+        model_path=weights,
+        allow_auto_download=False,
+        device=device,
+        random_state=c["seed"],
+        n_jobs=c["num_threads"],
+    )
+    y = context["y"].astype("int64") if task == "classification" else context["y"]
+    with _tabicl:
+        return model.fit(context["X"], y)
 
 
 def load_native(family: str, task: str, path: str) -> Any:
@@ -48,6 +74,9 @@ def load_native(family: str, task: str, path: str) -> Any:
 
 
 def save_native(family: str, model: Any, path: str) -> None:
+    if family == "tabicl":
+        np.savez_compressed(path, X=model["X"], y=model["y"])
+        return
     if family == "pytorch-mlp":
         np.savez(path, **model)
     elif family in ("sklearn-linear", "random-forest"):
@@ -72,7 +101,7 @@ def _mlp(c: dict[str, Any], weights: dict[str, np.ndarray], X: pd.DataFrame) -> 
 
 class TabularModel(PythonModel):
     """``config``: family, task, base (average of the target), columns ``[{name, levels, missing}]`` where ``levels`` is
-    null for a number, and for pytorch-mlp the network's settings under ``mlp``."""
+    null for a number, and the settings of the network under ``mlp`` or of TabICL under ``tabicl``."""
 
     config: dict[str, Any]
     native: Any
@@ -86,6 +115,12 @@ class TabularModel(PythonModel):
     def load_context(self, context: Any) -> None:
         with open(context.artifacts["config"], encoding="utf-8") as f:
             self.config = json.load(f)
+        if self.config["family"] == "tabicl":
+            with np.load(context.artifacts["model"], allow_pickle=False) as f:
+                rows = {k: f[k] for k in f.files}
+            model = tabicl_model(self.config["tabicl"], self.config["task"], rows, context.artifacts["weights"])
+            self.native = {"model": model}
+            return
         self.native = load_native(self.config["family"], self.config["task"], context.artifacts["model"])
 
     def encode(self, X: pd.DataFrame) -> pd.DataFrame:
@@ -104,6 +139,13 @@ class TabularModel(PythonModel):
         if family == "pytorch-mlp":
             raw = _mlp(self.config["mlp"], self.native, Z)
             return 1 / (1 + np.exp(-raw)) if yes_no else raw
+        if family == "tabicl":
+            model, parts = self.native["model"], []
+            for i in range(0, len(Z), CHUNK):
+                rows = Z.iloc[i : i + CHUNK].to_numpy("float32")
+                with _tabicl:
+                    parts.append(model.predict_proba(rows)[:, 1] if yes_no else model.predict(rows))
+            return np.concatenate(parts).astype("float64") if parts else np.empty(0)
         if family == "xgboost":
             import xgboost as xgb
 

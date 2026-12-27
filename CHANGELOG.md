@@ -14,6 +14,10 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   for or against which candidate, with totals by race, party and month. Made-up filings, some of billions of dollars, are marked and not counted, and a campaign with two ids, such as Biden and Harris in
   2024, counts once. Private donors are not loaded. With a dashboard and a project template. No key. New addresses: `www.fec.gov` and the storage it forwards to (`*.s3-us-gov-west-1.amazonaws.com`).
 
+- **An open foundation model for tables** (ADR-0177). `train_tabular` has a new model family, `tabicl`: it was trained on millions of tables before, reads up to 50,000 of your rows and answers, without training
+  or settings. On four real yes/no questions with 500 or 2,000 rows its probabilities were better than the best of four other families in seven of eight cases. With many rows LightGBM is still better, and stays the
+  default. The weights are open (BSD-3-Clause) and fetched from `huggingface.co` when first used, or from a mirror.
+
 ## [1.37.0] - 2026-12-27
 
 ### Added

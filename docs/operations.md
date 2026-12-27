@@ -209,7 +209,14 @@ engineers and admins can also change things. The AI gateway, secrets and assista
 - Training runs inside the API process in lite (a Dagster run worker in full). Each family uses a single thread by
   default (deterministic). Memory grows with the feature table (the snapshot is read into pandas) plus about
   300–400 MiB for the ML libraries.
-- Families: `sklearn-linear`, `random-forest`, `lightgbm`, `xgboost`, `catboost` and `pytorch-mlp` (ADR-0040;
+- `tabicl` (ADR-0177) is an open foundation model for tables. It is not trained: it reads up to `context_rows` rows (4,000)
+  whenever it answers. Try it for yes/no questions with few rows; with many rows `lightgbm` is better. The first run
+  fetches the weights from Hugging Face (110 MB for yes/no, 114 MB for numbers) into `OLH_TABICL_WEIGHTS_DIR` (default
+  `/var/lib/openlakehouse/weights`). In a closed network set `OLH_TABICL_WEIGHTS_URL` to a mirror, or put the file that
+  the error names into that folder. Every version stores its weights, about 105 MB. A loaded model needs about 0.8 GB
+  of memory. Hyperparameters: `context_rows` (50 to 50,000), `n_estimators` (passes over the rows, 1), `num_threads` (4)
+  and `device`.
+- Families: `sklearn-linear`, `random-forest`, `lightgbm`, `xgboost`, `catboost`, `tabicl` and `pytorch-mlp` (ADR-0040;
   hyperparameters `hidden_layers`, `hidden_units`, `epochs`, `batch_size`, `learning_rate`, `weight_decay`,
   `num_threads`, `device` = `auto`|`cpu`|`cuda`). The images are CPU builds (`xgboost-cpu`, torch `+cpu`).
 

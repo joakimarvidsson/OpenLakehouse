@@ -183,6 +183,12 @@ class Settings(BaseSettings):
     # Farm goods by country and year of the US Department of Agriculture (ADR-0122), one zipped file.
     usda_psd_url: str = "https://apps.fas.usda.gov/psdonline/downloads/psd_alldata_csv.zip"
 
+    # The published weights of TabICL, an open foundation model for tables (ADR-0177): fetched from this folder, or a
+    # mirror of it, the first time they are needed, into tabicl_weights_dir (default
+    # <data_dir>/weights). Checksums are fixed.
+    tabicl_weights_url: str = "https://huggingface.co/jingang/TabICL/resolve/4dcd344ece2c00be9e831fdd35bed57b5ad83e19"
+    tabicl_weights_dir: Path | None = None
+
     # Platform backups (ADR-0024): archives are encrypted with OLH_BACKUP_KEY (32 random bytes, urlsafe base64),
     # written to backup_dir (default <data_dir>/backups, a dedicated volume) and the newest backup_retention kept.
     backup_key: SecretStr | None = Field(None, description="Backup encryption key (never backed up with the archives)")

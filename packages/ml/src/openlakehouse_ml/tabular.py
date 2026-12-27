@@ -1,4 +1,6 @@
-"""Training of yes/no models and of models with text columns (ADR-0173); see ``tabular_pyfunc`` for the model itself."""
+"""Training of yes/no models, of models with text columns (ADR-0173) and of TabICL (ADR-0177).
+
+See ``tabular_pyfunc`` for the model itself."""
 
 from __future__ import annotations
 
@@ -53,8 +55,13 @@ def fit_tabular(
                 rate = part.map(lv).astype("float64").fillna(base).mask(part.isna(), miss)
                 own[held] = rate.to_numpy()
         encoded[name] = pd.Series(own, index=X.index)
-    fitted = fit(family, pd.DataFrame(encoded, index=X.index), y, hyperparams, seed, task)
     config: dict[str, Any] = {"family": family, "task": task, "base": base, "columns": columns}
+    if family == "tabicl":
+        from .foundation import fit_context
+
+        native, config["tabicl"], info = fit_context(pd.DataFrame(encoded, index=X.index), y, hyperparams, seed, task)
+        return TabularModel.of(config, native), info
+    fitted = fit(family, pd.DataFrame(encoded, index=X.index), y, hyperparams, seed, task)
     native = fitted.model
     if family == "pytorch-mlp":
         config["mlp"] = native.config
@@ -62,12 +69,14 @@ def fit_tabular(
     return TabularModel.of(config, native), fitted.info
 
 
-def column_shares(model: TabularModel, X: pd.DataFrame, y: np.ndarray, seed: int) -> dict[str, float]:
+def column_shares(
+    model: TabularModel, X: pd.DataFrame, y: np.ndarray, seed: int, most: int = IMPORTANCE_ROWS
+) -> dict[str, float]:
     """What each column adds to the result: how much worse the model orders the rows (yes/no), or how much larger the
     error gets, when that column is shuffled. As shares of 1, largest first."""
     rng = np.random.default_rng(seed)
-    if len(X) > IMPORTANCE_ROWS:
-        rows = np.sort(rng.choice(len(X), IMPORTANCE_ROWS, replace=False))
+    if len(X) > most:
+        rows = np.sort(rng.choice(len(X), most, replace=False))
         X, y = X.iloc[rows], y[rows]
     if model.config["task"] == "classification":
         if len(np.unique(y)) < 2:
@@ -112,10 +121,13 @@ def log_tabular(model: TabularModel, input_example: pd.DataFrame, signature: Any
         native, config = Path(d) / FILES[family], Path(d) / "config.json"
         save_native(family, model.native, str(native))
         config.write_text(json.dumps(model.config), encoding="utf-8")
+        artifacts = {"model": str(native), "config": str(config)}
+        if family == "tabicl":  # the weights go with the model, so it works without a download
+            artifacts["weights"] = model.native["weights"]
         return mlflow.pyfunc.log_model(
             name="model",
             python_model=tabular_pyfunc.__file__,
-            artifacts={"model": str(native), "config": str(config)},
+            artifacts=artifacts,
             signature=signature,
             input_example=input_example,
             pip_requirements=reqs,
