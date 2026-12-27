@@ -139,6 +139,16 @@ TEMPLATES = [
         "(ai_models_medallion).",
     },
     {
+        "name": "fund-holdings",
+        "title": "Fund holdings",
+        "description": "Which US shares large investors hold, and what they buy and sell (holders_medallion).",
+    },
+    {
+        "name": "stock-trading",
+        "title": "Stock trading",
+        "description": "How US stocks and funds are traded: volumes, cancelled and hidden orders (trading_medallion).",
+    },
+    {
         "name": "county-profiles",
         "title": "US county profiles",
         "description": "Everything about each county together, and counties like it (county_profiles).",

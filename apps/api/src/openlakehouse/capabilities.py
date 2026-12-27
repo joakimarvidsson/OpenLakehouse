@@ -670,6 +670,15 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: fund holdings and trading activity from the SEC",
+        "implemented",
+        "M9",
+        "holders_medallion: what every large investor holds, bought and sold by quarter, with investors as a location "
+        "dimension; trading_medallion: volumes, cancelled, hidden and small trades of every US stock and fund since "
+        "2012; both ask with the contact of the installation, two dashboard templates (ADR-0154, ADR-0155)",
+    ),
+    _c(
+        "domains",
         "Real data: a profile of every US county across domains",
         "implemented",
         "M9",

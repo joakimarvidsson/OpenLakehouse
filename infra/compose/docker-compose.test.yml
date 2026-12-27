@@ -15,6 +15,7 @@ services:
       - ./fixtures/noaa_daily.csv:/app/noaa_daily.csv:ro
       - ./fixtures/ecb_rates.csv:/app/ecb_rates.csv:ro
       - ./fixtures/sec_filings.json:/app/sec_filings.json:ro
+      - ./fixtures/sec_market.zip:/app/sec_market.zip:ro
       - ./fixtures/cftc_positions.csv:/app/cftc_positions.csv:ro
       - ./fixtures/world_bank_prices.xlsx:/app/world_bank_prices.xlsx:ro
       - ./fixtures/world_bank_wdi.zip:/app/world_bank_wdi.zip:ro

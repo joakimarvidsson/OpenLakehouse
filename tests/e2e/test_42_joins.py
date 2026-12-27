@@ -49,6 +49,8 @@ PARAMS = dict.fromkeys(  # as recorded
     "air_medallion": {"first_year": 2020},
     "moves_medallion": {"first_year": 2021},
     "colleges_medallion": {"first_year": 2021},
+    "holders_medallion": "gld_holders",
+    "trading_medallion": "gld_trading",
 }
 
 

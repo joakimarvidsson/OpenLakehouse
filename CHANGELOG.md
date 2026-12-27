@@ -13,6 +13,10 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - **AI models, chips and data centers** (ADR-0194). The new pipeline loads 3,900 AI models with maker, size and whether anybody can download them, how able language models are and how far open ones are behind, scores in 14 tests,
   what training took, chips by quarter, the largest data centers and supercomputers with their place, and what is reported about the companies, from Epoch AI. With a dashboard and a project template. No key.
   New address: `epoch.ai`.
+- **What large investors hold** (ADR-0155). The new pipeline **Fund holdings** loads what funds, banks and other large investors report to the SEC each quarter: every holding, what they
+  bought and sold, and who holds a company. Gold has a location dimension of investors with city, state and country. Amendments count, and reports in the wrong unit are corrected.
+- **How US stocks are traded** (ADR-0154). The new pipeline **US stock trading activity** loads shares traded, trades, cancelled and hidden orders of every US stock and exchange-traded
+  fund since 2012 from the SEC. Both have a dashboard and a project template, need `OLH_SEC_CONTACT` ([how](docs/operations.md)), and access to `www.sec.gov`.
 
 ## [1.44.0] - 2026-12-27
 
@@ -204,7 +208,6 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   template. It needs access to `www.consumerfinance.gov`.
 - **The assistant notices figures that must not be added up** (ADR-0157), such as the change since a year before, summed over several months. The model gets a note with the right
   condition.
-
 ## [1.29.0] - 2026-12-26
 
 ### Added

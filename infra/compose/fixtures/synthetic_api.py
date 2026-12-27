@@ -11,6 +11,8 @@ Serves the same 250 generated records through several pagination styles plus two
   /ecb/D.USD+JPY.EUR.SP00.A?startPeriod=&endPeriod=   real ECB rates, recorded in ecb_rates.csv (ADR-0116)
   /sec/api/xbrl/frames/us-gaap/Assets/USD/CY2025Q4I.json, /sec/submissions/CIK0000320193.json
                                         real figures of 13 companies, recorded in sec_filings.json (ADR-0117)
+  /sec-site/files/..., /sec-site/data-research/...   what 22 large investors hold and how 25 US stocks and funds are
+                                        traded, real rows recorded in sec_market.zip (ADR-0154, ADR-0155)
   /cftc?$where=... between '' and ''     real positions in 4 futures markets, recorded in cftc_positions.csv (ADR-0120)
   /worldbank, /worldbank/CMO-Historical-Data-Monthly.xlsx
                                         real prices of 8 commodities, recorded in world_bank_prices.xlsx (ADR-0121)
@@ -69,6 +71,7 @@ N = 250
 NOAA = Path(__file__).with_name("noaa_daily.csv")
 ECB = Path(__file__).with_name("ecb_rates.csv")
 SEC = Path(__file__).with_name("sec_filings.json")
+SEC_SITE = Path(__file__).with_name("sec_market.zip")
 CFTC = Path(__file__).with_name("cftc_positions.csv")
 WORLD_BANK = Path(__file__).with_name("world_bank_prices.xlsx")
 WDI = Path(__file__).with_name("world_bank_wdi.zip")
@@ -419,6 +422,15 @@ class Handler(BaseHTTPRequestHandler):
             if key not in answers:
                 return self._send(404, b"not recorded", "text/plain")
             return self._json(answers[key])
+        if u.path.startswith("/sec-site/"):
+            with zipfile.ZipFile(SEC_SITE) as z:
+                there, name = z.namelist(), u.path.rsplit("/", 1)[1]
+                if name == "form-13f-data-sets":
+                    page = "".join(f'<a href="/sec-site/files/{n}">{n}</a>' for n in there if "form13f" in n)
+                    return self._send(200, page.encode(), "text/html")
+                if name not in there:
+                    return self._send(404, b"not published", "text/plain")
+                return self._send(200, z.read(name), "application/octet-stream")
         if u.path.startswith("/sec/"):
             known = json.loads(SEC.read_text())
             name = u.path.removesuffix(".json")

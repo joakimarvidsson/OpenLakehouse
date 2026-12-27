@@ -317,6 +317,8 @@ def test_template_is_created_on_demand(client):
         "us-regulations",
         "ai-models",
         "county-profiles",
+        "fund-holdings",
+        "stock-trading",
         "farm-goods",
         "food-and-prices",
         "commodities-overview",

@@ -160,8 +160,10 @@ class Settings(BaseSettings):
     # Hedge funds, repo and money market funds, from the US Office of Financial Research (ADR-0158), or a mirror.
     funding_url: str = "https://data.financialresearch.gov"
     # Company filings of the US Securities and Exchange Commission (ADR-0117), or a mirror of them. The SEC wants
-    # programs to say who runs them, so each installation gives its own name and e-mail address. Only sec_url gets it.
+    # programs to say who runs them, so each installation gives its own name and e-mail address. Only these two
+    # addresses get it. The second one has its files of trading activity and fund holdings (ADR-0154).
     sec_url: str = "https://data.sec.gov"
+    sec_files_url: str = "https://www.sec.gov"
     sec_contact: str | None = Field(None, description="Name and e-mail address that the SEC may write to")
     # Public market data of the exchange Hyperliquid (ADR-0118). Only this read-only address is ever called.
     hyperliquid_url: str = "https://api.hyperliquid.xyz/info"
