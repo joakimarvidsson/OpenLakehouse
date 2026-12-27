@@ -9,6 +9,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.38.0] - 2026-12-27
+
 ### Added
 - **The money in US elections** (ADR-0176). The new pipeline loads what every campaign for Congress and President raised and spent since 2008, what PACs, super PACs and parties have, and which of them paid
   for or against which candidate, with totals by race, party and month. Made-up filings, some of billions of dollars, are marked and not counted, and a campaign with two ids, such as Biden and Harris in
