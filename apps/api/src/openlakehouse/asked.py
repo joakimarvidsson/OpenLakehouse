@@ -2,7 +2,7 @@
 not those who bought the most. Small models get both wrong, and the result looks right. Only what the question says in
 so many words is checked, and the answer is a note for the model: the query may be right after all. Figures that cover a
 whole year in each row, and are added up over the months, or are set against a single month, are found without the
-question (ADR-0157)."""
+question (ADR-0157). So are figures of a period that is not published in whole (ADR-0167)."""
 
 from __future__ import annotations
 
@@ -31,6 +31,9 @@ _ROLLING = re.compile(r"(^|_)(change_\d+y|last_\d+[wmy]|so_far|to_date|ytd)(_|$)
 _LAST = re.compile(r"(^|_)last_(\d+[wmy])(_|$)", re.I)
 _NEVER_ADD = re.compile(r"\bnever add\b", re.I)
 _RANGE = (exp.GT, exp.GTE, exp.LT, exp.LTE, exp.Between)
+# Tables with this column say of each period whether all of it is published.
+COMPLETE = "is_complete"
+_PERIOD_KEY = re.compile(r"^(fiscal_year|year)$", re.I)
 BELOW_ZERO = re.compile(r"\b(below zero|negative)\b", re.I)
 
 
@@ -157,3 +160,40 @@ def missed(question: str, sql: str, describe: Describe) -> str:
     if compared := _set_against(tree, tables):
         return compared
     return "; ".join(x for x in (_period(question, tree, tables), _direction(question, tree, tables)) if x)
+
+
+def _open_periods(name: str, period: str, run: Callable[[str], list[list[Any]]]) -> list[str]:
+    q = f"SELECT DISTINCT {period} FROM {name} WHERE NOT {COMPLETE} ORDER BY 1 DESC LIMIT 24"  # noqa: S608
+    return [str(row[0])[:10] for row in run(q)]
+
+
+def unfinished(sql: str, result: dict[str, Any], describe: Describe, run: Callable[[str], list[list[Any]]]) -> str:
+    """The result has a figure of a period that is not published in whole, and the query does not look at the column
+    that says so. Such a year seems to have fallen. ``run`` asks the tables themselves which periods those are."""
+    if COMPLETE in sql.lower():
+        return ""
+    try:
+        tree = sqlglot.parse_one(sql, read="duckdb")
+    except sqlglot.errors.SqlglotError:
+        return ""
+    for t in [t for t in tree.find_all(exp.Table) if t.db][:4]:
+        columns = describe(t.db, t.name)
+        if COMPLETE not in {c["name"].lower() for c in columns}:
+            continue
+        period = next((c["name"] for c in columns if _PERIOD_KEY.search(c["name"]) or _is_date(c)), None)
+        if not period:
+            continue
+        name = f"lakehouse.{t.db}.{t.name}"
+        still_open = _open_periods(name, period, run)
+        shown = {str(v)[:10] for row in result.get("rows") or [] for v in row if v is not None}
+        # In the result, in the text of the query, or picked as the newest one.
+        named = {str(lit.this)[:10] for lit in tree.find_all(exp.Literal) if not lit.find_ancestor(exp.LT, exp.NEQ)}
+        newest = any(period.lower() in {c.name.lower() for c in m.find_all(exp.Column)} for m in tree.find_all(exp.Max))
+        found = [p for p in still_open if p in shown | named] or (still_open[:1] if newest else [])
+        if found:
+            return (
+                f"{period} {found[0]} is not published in whole in {name}, so its figures are too low. Do not "
+                f"compare it with others: add WHERE {COMPLETE} to the query, or say in the answer that {found[0]} "
+                "is not complete"
+            )
+    return ""

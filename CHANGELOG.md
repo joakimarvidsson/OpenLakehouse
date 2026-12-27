@@ -13,6 +13,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - **What the US government gives** (ADR-0166). The new pipeline loads the grants to states, cities, universities and others by agency, programme, recipient, month and place, from USAspending.gov. Medicaid
   is more than half of all grants and hides the rest, so every state also has its sum without it, and for each person. With a location dimension, a dashboard and a project template. Without a key and
   without a new address: it uses `api.usaspending.gov`, like the contracts.
+- **The assistant notices periods that are not published in whole** (ADR-0167). Asked how grants changed in the newest year, it no longer reports a fall of 75% because the largest agency has not
+  published yet: it leaves the year out or says so. This works for every table with a column `is_complete`.
 
 ### Fixed
 - A fiscal year of contracts counts as complete only when every large agency has published it.

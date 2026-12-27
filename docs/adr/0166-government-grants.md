@@ -14,7 +14,7 @@ ADR-0153 left the grants for later. They are larger than the contracts: 1,244 bi
   `fct_place_year` has the sum with it, without it, and both for each person.
 - **One set of steps.** Contracts and grants share `spending.py`. Each says what it asks for and which tables it builds, so a fix helps both. The tables of the contracts stay as they are.
 - **Checks:** agencies, and states with countries, have to add up to the months, and Medicaid by state to what the list of programmes says. Otherwise the run stops, and Gold stays as it was.
-- **A year without a large agency is not complete.** On 2026-12-27 the Department of Health, with two thirds of all grants, had published nothing for 2026. After 90 days the year would have counted as
+- **A year without a large agency is not complete.** On 2026-12-27 the Department of Health, with two thirds of all grants, had published nearly nothing for 2026. After 90 days the year would have counted as
   complete, with 75% less money than the year before. Now a year waits for every agency that had more than 5% of the year before, for contracts too, and the run says which one is missing.
 - Grants to people have no name at the source and are set aside. DUNS numbers are never stored, as in ADR-0153.
 
