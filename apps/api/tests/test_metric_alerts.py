@@ -200,6 +200,28 @@ def test_numbers_do_not_stand_in_for_an_alert(alerts, lake):  # noqa: F811, ADR-
     assert out["answer"] == answer["content"] and out["proposals"] == [] and not lake["local"].script
 
 
+def test_an_alert_for_a_rise_when_the_user_speaks_of_a_fall_is_sent_back(alerts, lake):  # noqa: F811, ADR-0170
+    from test_agent import call as says
+
+    rise = {"metric": "revenue", "measure": "change_pct", "period": "month", "op": "above", "threshold": 20}
+    fall = {**rise, "op": "below", "threshold": -20}
+
+    def proposed(question, *calls):
+        script = [says("propose_metric_alert", c, f"c{i}") for i, c in enumerate(calls)]
+        lake["local"].script = [*script, {"content": "I proposed the alert."}]
+        out = lake["turn"]("analyst", question).json()
+        assert not lake["local"].script
+        return [(x["alert"]["op"], x["alert"]["threshold"]) for x in out["proposals"]]
+
+    question = "Tell me when revenue falls by more than 20% in a month"
+    assert proposed(question, rise, fall) == [("below", -20)]
+    told = [m["content"] for m in lake["local"].requests[-1]["messages"] if m["role"] == "tool"]
+    assert "told of a fall, and this alert is for a rise" in told[0]
+    assert proposed(question, rise, rise) == [("above", 20)]  # the model insists
+    assert proposed("Tell me when revenue rises by more than 20%", fall, rise) == [("above", 20)]
+    assert proposed("Tell me when revenue rises or falls by 20%", rise) == [("above", 20)]
+
+
 @pytest.mark.parametrize(
     ("args", "why"),
     [

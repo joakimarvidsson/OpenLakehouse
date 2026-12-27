@@ -15,6 +15,7 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   the central banks. With a location dimension, a dashboard and a project template.
 - **The assistant's sums are checked** (ADR-0169). Language models do sums by feel: one gave two years to the cent and was 50 million dollars off with the difference. Differences, sums, ratios and
   percentages in an answer are now worked out again from the exact values. A wrong one is corrected before you see it, and a right one no longer gets a warning or costs another step.
+- **No alerts in the wrong direction** (ADR-0170). When you ask to be told of a fall and the model drafts an alert for a rise, which would never come, it has to correct that first.
 
 ## [1.34.0] - 2026-12-27
 
