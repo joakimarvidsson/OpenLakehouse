@@ -23,7 +23,7 @@ teams expect from a lakehouse platform. Last reviewed: 2026-12-14 (before v1.0).
 | AI on rows | A local model labels, extracts or writes from text columns into a new table, incrementally (pipeline `ai_columns`, ADR-0098) | Implemented and tested |
 | Documents as rows | `ingest_file` turns PDF, Word, PowerPoint, HTML, Markdown and text into passages with file and page; scans and pictures are read by a local model when turned on (ADR-0100, 0101) | Implemented and tested |
 | Vector search | Rows found by meaning: local embeddings in an Iceberg table, compared in DuckDB without an index (ADR-0099) | Implemented and tested |
-| Alerts | Limits on a metric or its change, checked on a schedule, on the home page and in the menu (ADR-0097) | Implemented and tested (no e-mail or chat) |
+| Alerts | Limits on a metric or its change, checked on a schedule, on the home page and in the menu (ADR-0097); failed runs and alerts are also told by Slack, Mattermost, ntfy, e-mail or webhook, with a link and without data (ADR-0202) | Implemented and tested |
 | SQL editor | SQL editor: history, saved queries, export, cancel, autocomplete | Implemented and tested (API); UI covered by browser test |
 | SQL warehouses (serverless/distributed) | DuckDB (single node, both profiles); Trino on the same Polaris tables in the full profile, with the same SQL guard (ADR-0018) | Implemented and tested (single-node Trino; no autoscaling) |
 | Spark clusters | Spark 4.1 Connect and `./olh spark-submit` on Polaris tables, read-only and writer catalogs (full profile, ADR-0018) | Implemented and tested (single node; no cluster manager) |

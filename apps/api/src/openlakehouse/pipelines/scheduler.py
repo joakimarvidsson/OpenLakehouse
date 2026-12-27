@@ -246,6 +246,14 @@ class Scheduler:
         self._check_metric_alerts()
         self._explain_failures()
         self._read_new_tables()
+        self._tell_outside()
+
+    @staticmethod
+    def _tell_outside() -> None:
+        """Failed runs and alerts go to the destinations an admin set up (ADR-0202), on their own worker threads."""
+        from ..notify import tell
+
+        tell()
 
     def _read_new_tables(self) -> None:
         """What runs wrote since the last look: the assistant reads the columns now, not with the next question."""

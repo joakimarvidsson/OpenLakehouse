@@ -200,6 +200,7 @@ licensing: [`docs/research/licensing.md`](docs/research/licensing.md).
 | [0199](docs/adr/0199-kinds-that-stay-apart.md) | The assistant is told when its query mixes kinds of rows that must stay apart, or ranks only names that it chose itself | Accepted |
 | [0200](docs/adr/0200-follow-database-changes.md) | Bronze follows new, changed and deleted rows of a PostgreSQL table from the database's own log, without another service | Accepted |
 | [0201](docs/adr/0201-the-whole-corrected-query.md) | When a query misses what the question says, the assistant gets the whole corrected query, not only the condition | Accepted |
+| [0202](docs/adr/0202-tell-people-outside.md) | Failed runs and alerts are told by chat, phone, e-mail or webhook, where an admin sets that up, with a link and without data | Accepted |
 | [0154](docs/adr/0154-trading-activity-of-us-stocks.md) | How US stocks and funds are traded, from the SEC | Accepted |
 | [0155](docs/adr/0155-what-large-investors-hold.md) | What large investors hold, from their reports to the SEC | Accepted |
 | [0044](docs/adr/0044-free-first-open-model-providers.md) | One model provider chain for AI features: local endpoint first, then opted-in free cloud tiers on open-weight models (OpenRouter, Cerebras, Groq, Hugging Face) with fallback on any failure; local tiers by host RAM (bonsai-2:9b, inkling-2-mini:26b-a5b, qwen4:35b-a3b); reasoning off locally by default; Ollama 0.40.24 | Accepted |

@@ -8,6 +8,7 @@ import { ApiTokensTab } from "../components/ApiTokens";
 import { ConnectedAppsTab } from "../components/ConnectedApps";
 import { useCapabilities } from "../components/Capability";
 import { ServiceList } from "../components/Health";
+import { NotifyTargets } from "../components/NotifyTargets";
 import { RestrictedSchemas } from "../components/RestrictedSchemas";
 import { Card, EmptyState, KeyValues, LayerBadge, PageHeader, QueryView, StatusChip, Tabs } from "../components/ui";
 import { hasRole, useUser } from "../lib/auth";
@@ -361,6 +362,7 @@ export default function SettingsPage() {
       ? [
           { id: "users", label: "Users & roles" },
           { id: "audit", label: "Audit log" },
+          { id: "notifications", label: "Notifications" },
         ]
       : []),
     ...(isEngineer ? [{ id: "tokens", label: "API tokens" }] : []),
@@ -378,6 +380,7 @@ export default function SettingsPage() {
       <div role="tabpanel" className="tabpanel">
         {tab === "users" && isAdmin && <UsersTab me={me} />}
         {tab === "audit" && isAdmin && <AuditTab />}
+        {tab === "notifications" && isAdmin && <NotifyTargets />}
         {tab === "tokens" && isEngineer && <ApiTokensTab />}
         {tab === "apps" && <ConnectedAppsTab />}
         {tab === "health" && <HealthTab />}
