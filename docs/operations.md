@@ -773,6 +773,11 @@ the school year begins. "lacks" says that the archive is not whole or has anothe
 `medicare_medallion` and `health_medallion` add their figures: the message of a run names those that are missing. The weekly refresh is on Friday, after the others. The dashboard template is **US county profiles**. To start again,
 delete the tables of `gld_places`.
 
+## US company profiles (ADR-0198)
+**Pipelines, US company profiles: Gold → Gold** reads Gold tables of other pipelines and needs no internet. Run `filings_medallion` first. `trading_medallion` and `insiders_medallion` add their figures: the message of a
+run names those that are missing. Industries, tickers and bad news are there for the companies whose details `filings_medallion` loaded (`details`). The weekly refresh is on Friday, after the others. The dashboard
+template is **US company profiles**. To start again, delete the tables of `gld_companies`.
+
 ## US health (ADR-0189)
 **Pipelines, US health, causes of death and drug overdoses: Bronze → Silver → Gold** loads four data sets from `data.cdc.gov` without a key, 140 MB, in about a minute. The deaths from overdoses change each month,
 those of counties and the death rates each quarter, and the measures of counties each December, as a data set of their own that the pipeline finds by its name. The weekly refresh asks for each data set and loads only

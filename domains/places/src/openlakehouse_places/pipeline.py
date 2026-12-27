@@ -19,6 +19,7 @@ import numpy as np
 import pyarrow as pa
 from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_table
 from openlakehouse.pipelines.base import Join, Pipeline, Refresh, Step, StepContext, StepOutcome
+from openlakehouse.pipelines.profiles import similar as nearest
 from openlakehouse.quality import pa as pandera
 from openlakehouse.quality import validate
 from pyiceberg.schema import Schema
@@ -158,25 +159,7 @@ GOLD: dict[str, tuple[Schema, str, Any]] = {
 
 
 def similar(codes: list[str], ranks: np.ndarray) -> pa.Table:
-    """The nearest counties by percentile. ``ranks`` has a row for each county and a column for each figure, with NaN
-    where a figure is not known: only what both have counts, as the root of the mean square."""
-    known = ~np.isnan(ranks)
-    values = np.where(known, ranks, 0.0)
-    out: dict[str, list[Any]] = {
-        k: [] for k in ("county_code", "place_in_list", "similar_county", "difference", "figures")
-    }
-    for i, code in enumerate(codes):
-        both = known & known[i]
-        count = both.sum(axis=1)
-        squares = (((values - values[i]) ** 2) * both).sum(axis=1)
-        far = np.where(count >= IN_COMMON, np.sqrt(squares / np.maximum(count, 1)), np.inf)
-        far[i] = np.inf
-        # Sorted by difference, then by code, so that a second run gives the same.
-        nearest = np.lexsort((np.arange(len(codes)), far))[:NEIGHBOURS]
-        for place, j in enumerate((j for j in nearest if np.isfinite(far[j])), 1):
-            for name, value in zip(out, (code, place, codes[j], round(float(far[j]), 2), int(count[j])), strict=True):
-                out[name].append(value)
-    return pa.table(out)
+    return nearest(codes, ranks, key="county_code", other="similar_county", neighbours=NEIGHBOURS, in_common=IN_COMMON)
 
 
 def _there(ctx: StepContext) -> list[Figure]:

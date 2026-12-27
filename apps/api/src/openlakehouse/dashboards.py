@@ -606,6 +606,14 @@ _PLACES_GOOD = (
 _AI = "lakehouse.gld_ai"
 _REGULATIONS = "lakehouse.gld_regulations"
 _HEALTH = "lakehouse.gld_health"
+_PROFILES = "lakehouse.gld_companies"
+# Mean percentile of the figures where most people would agree what is better, for companies that have most of them
+_PROFILES_GOOD = (
+    "WITH good AS (SELECT f.company_id, count(*) AS figures, "  # noqa: S608
+    "avg(CASE d.better WHEN 'high' THEN f.percentile ELSE 100 - f.percentile END) AS score "
+    f"FROM {_PROFILES}.fct_company_figure f JOIN {_PROFILES}.dim_figure d USING (figure) WHERE d.better IS NOT NULL "
+    f"GROUP BY 1 HAVING count(*) >= (SELECT 0.6 * count(better) FROM {_PROFILES}.dim_figure))"
+)
 _COLLEGES = "lakehouse.gld_colleges"
 _COLLEGES_NOW = f"year = (SELECT max(year) FROM {_COLLEGES}.fct_usa_year)"  # noqa: S608
 _MOVES = "lakehouse.gld_moves"
@@ -3734,6 +3742,77 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "title": "What the figures are",
                 "sql": "SELECT title, unit, round(median, 1) AS middle_county, year, counties, pipeline "
                 f"FROM {_PLACES}.dim_figure ORDER BY topic, title",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 16, "w": 12, "h": 6},
+            },
+        ],
+    },
+    "company-profiles": {
+        "title": "US company profiles",
+        "pipeline": "company_profiles",
+        "description": "Size, growth, profit, debts, trading, insiders and bad news of every US listed company "
+        "together, from the other pipelines (needs company_profiles, which needs filings_medallion).",
+        "parameters": [],
+        "widgets": [
+            {
+                "title": "Companies",
+                "sql": f"SELECT format('{{:,}}', count(*)) AS companies FROM {_PROFILES}.fct_company_profile",
+                "chart": {"type": "kpi", "y": ["companies"]},
+                "position": {"x": 0, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Sales of the company in the middle",
+                "sql": f"SELECT format('{{:,.0f}} million USD', median / 1e6) AS sales FROM {_PROFILES}.dim_figure "
+                "WHERE figure = 'revenue_usd'",
+                "chart": {"type": "kpi", "y": ["sales"]},
+                "position": {"x": 4, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Companies that made a profit",
+                "sql": "SELECT format('{:.0f}%', 100.0 * count(*) FILTER (value > 0) / nullif(count(*), 0)) AS share "
+                f"FROM {_PROFILES}.fct_company_figure WHERE figure = 'net_margin_pct'",
+                "chart": {"type": "kpi", "y": ["share"]},
+                "position": {"x": 8, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Large companies with good figures (0 to 100)",
+                "sql": f"{_PROFILES_GOOD} SELECT p.company, round(g.score, 1) AS score, g.figures, "
+                "round(p.net_margin_pct, 1) AS net_margin_pct, round(p.revenue_growth_pct, 1) AS growth_pct, "
+                "round(p.revenue_usd / 1e9, 1) AS sales_billion_usd "
+                f"FROM good g JOIN {_PROFILES}.fct_company_profile p USING (company_id) "
+                "WHERE p.revenue_usd >= 10e9 ORDER BY 2 DESC, 1 LIMIT 25",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "Growth and profit of the largest companies (%)",
+                "sql": "SELECT company, round(revenue_growth_pct, 1) AS growth, round(net_margin_pct, 1) AS profit "
+                f"FROM {_PROFILES}.fct_company_profile WHERE net_margin_pct IS NOT NULL "
+                "AND revenue_growth_pct IS NOT NULL ORDER BY revenue_usd DESC, 1 LIMIT 300",
+                "chart": {"type": "scatter", "x": "growth", "y": ["profit"]},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "Large companies most like another one",
+                "sql": "SELECT s.company, s.similar_name AS most_like, s.similar_industry AS its_industry, "
+                f"s.difference FROM {_PROFILES}.fct_similar_company s "
+                f"JOIN {_PROFILES}.fct_company_profile p USING (company_id) "
+                "WHERE s.place_in_list = 1 ORDER BY p.revenue_usd DESC NULLS LAST, 1 LIMIT 50",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "Bad news in the last 12 months",
+                "sql": "SELECT company, bad_news_1y::INT AS reports, round(insiders_net_usd / 1e6, 1) "
+                f"AS insiders_net_million_usd FROM {_PROFILES}.fct_company_profile WHERE bad_news_1y > 0 "
+                "ORDER BY 2 DESC, revenue_usd DESC NULLS LAST, 1 LIMIT 50",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "What the figures are",
+                "sql": "SELECT title, unit, round(median, 1) AS middle_company, year, companies, pipeline "
+                f"FROM {_PROFILES}.dim_figure ORDER BY topic, title",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 16, "w": 12, "h": 6},
             },

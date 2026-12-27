@@ -704,6 +704,14 @@ CAPABILITIES: list[dict[str, Any]] = [
         "county, its ranks, and the counties most like it, dashboard template (ADR-0188)",
     ),
     _c(
+        "domains",
+        "Real data: a profile of every US listed company across pipelines",
+        "implemented",
+        "M9",
+        "company_profiles: size, growth, profit, debts, spending, trading, insiders and bad news in one row for each "
+        "company, its ranks among all and in its industry, and companies like it, dashboard template (ADR-0198)",
+    ),
+    _c(
         "sql",
         "Places join by distance",
         "implemented",

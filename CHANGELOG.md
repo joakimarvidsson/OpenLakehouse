@@ -9,6 +9,13 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Added
+- **US company profiles** (ADR-0198). A new pipeline puts what three others know about each US listed company in one row: size, growth, profit, debts, research, payments to owners, trading, trades of insiders and bad news.
+  It says how each company ranks among all and in its industry, and which ten companies are most like it. It loads nothing itself and leaves out what has not been loaded. With a dashboard and a project template.
+
+### Fixed
+- The full test of the joins now also covers the tables of large investors, trading, insiders, private offerings and the profiles of counties and companies.
+
 ## [1.47.0] - 2026-12-27
 
 ### Added

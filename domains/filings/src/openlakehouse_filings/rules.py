@@ -241,3 +241,36 @@ OFFERING_STATE_MONTH_CONTRACT = pa.DataFrameSchema(
     },
     unique=["month_end", "state_code", "who"],
 )
+
+_SHARE = pa.Check.in_range(0, 100)
+PROFILE_FIGURE_CONTRACT = pa.DataFrameSchema(
+    {
+        "figure": pa.Column(str, nullable=False, unique=True),
+        "companies": pa.Column(None, pa.Check.gt(0), nullable=False),
+    }
+)
+PROFILE_CONTRACT = pa.DataFrameSchema(
+    {
+        "company_id": pa.Column(str, _ID, nullable=False, unique=True),
+        "company": pa.Column(str, nullable=False),
+        "assets_usd": pa.Column(None, pa.Check.ge(0), nullable=True),
+    }
+)
+RANK_CONTRACT = pa.DataFrameSchema(
+    {
+        "company_id": pa.Column(str, _ID, nullable=False),
+        "value": pa.Column(None, nullable=False),
+        "percentile": pa.Column(None, _SHARE, nullable=False),
+    },
+    checks=pa.Check(lambda t: t["rank_of_all"] <= t["companies"], error="a rank is not above the number of companies"),
+    unique=["company_id", "figure"],
+)
+SIMILAR_CONTRACT = pa.DataFrameSchema(
+    {
+        "company_id": pa.Column(str, _ID, nullable=False),
+        "similar_company": pa.Column(str, _ID, nullable=False),
+        "difference": pa.Column(None, _SHARE, nullable=False),
+    },
+    checks=pa.Check(lambda t: t["company_id"] != t["similar_company"], error="a company is not its own neighbour"),
+    unique=["company_id", "similar_company"],
+)
