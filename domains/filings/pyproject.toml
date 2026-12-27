@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-filings"
-version = "1.66.0"
+version = "1.67.0"
 description = "OpenLakehouse domain plugin: filings of US listed companies and the trading of US stocks, from the SEC"
 license = "Apache-2.0"
 requires-python = ">=3.12"

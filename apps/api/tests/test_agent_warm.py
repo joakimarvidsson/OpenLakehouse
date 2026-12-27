@@ -69,7 +69,8 @@ def test_the_instructions_name_only_tools_the_model_is_offered(control_db):  # A
     for role in ("viewer", "analyst", "engineer", "admin"):
         p = Principal(id="1", username="u", role=role)
         for unattended in (False, True):
-            tools = [t for t in agent.tool_specs(p) if not (unattended and t["function"]["name"].startswith("propose"))]
+            tools = agent.tool_specs(p, drafts_too=True)
+            tools = [t for t in tools if not (unattended and t["function"]["name"].startswith("propose"))]
             text = agent._system(p, tools)
             named = agent._all_tool_names() & set(re.findall(r"\w+", text))
             assert named and named <= {t["function"]["name"] for t in tools}, role
@@ -80,9 +81,11 @@ def test_the_instructions_name_only_tools_the_model_is_offered(control_db):  # A
     assert sizes["engineer", True] < sizes["engineer", False]
     full = agent.SYSTEM.format(role="engineer")
     p = Principal("1", "u", "engineer")
-    assert agent._system(
-        p, agent.tool_specs(p, "Define a metric, label the rows, load the file, show the lineage, train a model")
-    ).startswith(full)
+    said = "Define a metric, label the rows, load the file, show the lineage, train a model"
+    everything = agent.tool_specs(p, said, drafts_too=True)
+    rule = "- When the user wants something made, changed or scheduled and you have no tool for it, call "
+    rule += f"{agent.MORE_TOOLS} first.\n"
+    assert agent._system(p, everything).startswith(full.replace(rule, "")) and rule in full
     short = agent._system(p, agent.tool_specs(p, "How many orders?"))  # no rule for either without the words
     for tool in (
         "propose_metric",
@@ -159,3 +162,63 @@ def test_cloud_providers_are_never_warmed(env, monkeypatch):  # noqa: F811
     get_settings.cache_clear()
     assert _warm(env) is False
     assert env["local"].requests == []
+
+
+def test_a_question_does_not_read_the_tools_for_drafts(control_db):  # ADR-0219
+    import json
+
+    from openlakehouse import agent, evals
+    from openlakehouse.security import Principal
+
+    p = Principal("1", "u", "engineer")
+
+    def offered(text):
+        return {t["function"]["name"] for t in agent.tool_specs(p, text)}
+
+    def size(tools):
+        return len(agent._system(p, tools)) + len(json.dumps(tools))
+
+    asked = agent.tool_specs(p, "How many orders?")
+    assert size(asked) < 0.6 * size(agent.tool_specs(p, "", drafts_too=True))
+    assert {"propose_query", "propose_pipeline_run", "run_sql", agent.MORE_TOOLS} <= offered("How many orders?")
+    assert agent.MORE_TOOLS in agent._system(p, asked)
+    # The words of the questions that need them do bring them, and those of most others do not.
+    needed = {
+        "keep_fresh",
+        "schedule",
+        "ask_daily",
+        "add_tests",
+        "describe_column",
+        "draft_model",
+        "edit_model",
+        "undo_edit",
+    }
+    needed |= {"fix_model", "draft_dashboard", "draft_notebook", "add_widget", "change_widget"}
+    seen, long, short = set(), 0, 0
+    for case in evals.CASES:
+        for prompt in case.prompts:
+            drafts = agent.DRAFT_TOOLS <= offered(prompt)
+            if case.id in needed:
+                seen.add(case.id)
+                assert drafts and agent.MORE_TOOLS not in offered(prompt), prompt
+            elif case.category != "proposal":
+                long, short = long + drafts, short + (not drafts)
+    assert seen == needed, needed - seen
+    assert long < short / 5, (long, short)
+
+
+def test_the_model_can_get_the_tools_for_drafts_itself(env):  # noqa: F811
+    from openlakehouse import agent
+
+    names = lambda r: {t["function"]["name"] for t in r["tools"]}  # noqa: E731
+    env["local"].script = [call(agent.MORE_TOOLS, {}), {"content": "Which columns?"}]
+    out = env["turn"]("engineer", "I would like the revenue on a page").json()
+    first, second = env["local"].requests[-2:]
+    assert agent.MORE_TOOLS in names(first) and not agent.DRAFT_TOOLS & names(first)
+    assert agent.DRAFT_TOOLS <= names(second) and agent.MORE_TOOLS not in names(second)
+    assert "call propose_dashboard" in second["messages"][0]["content"]
+    assert out["steps"][0]["ok"] and out["answer"].startswith("Which columns?")
+    # An answer that offers a draft brings them, too.
+    env["local"].script = [{"content": "Shall I propose a dashboard for that?"}, {"content": "Here it is."}]
+    env["turn"]("engineer", "Show the revenue nicely")
+    assert agent.DRAFT_TOOLS <= names(env["local"].requests[-1])

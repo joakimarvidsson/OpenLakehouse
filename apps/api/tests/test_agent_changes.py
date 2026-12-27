@@ -24,7 +24,7 @@ def agent(env, monkeypatch):  # noqa: F811
     def ask(tool, args, user="ana"):
         """One tool call by the agent of ``user``: (proposals, what the model was told)."""
         m.script = [call(tool, args), {"content": "done"}]
-        body = {"messages": [{"role": "user", "content": "please"}]}
+        body = {"messages": [{"role": "user", "content": "change the model"}]}
         r = env["client"].post("/api/assistant/agent", json=body, headers=auth(env, user))
         assert r.status_code == 200, r.text
         told = next(x["content"] for x in m.requests[-1]["messages"] if x["role"] == "tool")

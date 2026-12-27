@@ -123,6 +123,7 @@ Rules:
   dashboard and saved query it returns.
 - When asked where the value of a column comes from or what is computed from it, call column_lineage once. Follow its
   steps to the first table, and name every table and expression on the way.
+- When the user wants something made, changed or scheduled and you have no tool for it, call drafting_tools first.
 - Be brief and concrete: answer in a few sentences or a small table, and say which tables you used.
 - When the user states a lasting preference or fact about their work (units, currencies, the tables or namespaces
   they mean by a name, how they like answers), call propose_memory with one short note; the user decides whether
@@ -829,8 +830,37 @@ those. Leave out rows that do not fit.
 """
 
 
-def tool_specs(p: Principal, about: str = "") -> list[dict[str, Any]]:
-    """The tools for a conversation. ``about`` is what the user said in it."""
+# Drafts of something new or changed. With their rules they are almost half of the prompt, which a small model without a
+# graphics card reads for minutes, and most questions need none of them (ADR-0219).
+DRAFT_TOOLS = {*ENGINEER_DRAFTS, "propose_dashboard", "propose_dashboard_widget", "propose_question_schedule"} - {
+    "propose_metric",
+    "propose_ai_columns",
+}
+SAYS_DRAFT = re.compile(
+    r"\b(dashboards?|widgets?|charts?|plots?|graphs?|notebooks?|models?|schedul\w*|cron|every|hourly|nightly|"
+    r"each ((working |week)?day|morning|week|month|hour)|(at|by) \d{1,2}(:\d\d| ?[ap]m)|from now on|automat\w*|"
+    r"remind\w*|regularly|(keep|stay)\w* [^.?!]{0,40}up[- ]to[- ]date|creat(e|es|ing)|build|draft\w*|write|writing|"
+    r"make (me|a|an|this|it|that|sure)|add(ing)?|edit\w*|modif\w*|rename|replace|remove|leave out|only keep|put back|"
+    r"undo|revert\w*|roll back|restore|fix\w*|repair|tests?|document|documentation|descriptions?|describe|"
+    r"set (up|that up|this up|it up)|change (the|this|my|our|it)|turn [^.?!]{0,40}into|"
+    r"should (also )?(show|have|contain|display))\b",
+    re.I,
+)
+MORE_TOOLS = "drafting_tools"
+DRAFTING_TOOLS = {
+    "type": "function",
+    "function": {
+        "name": MORE_TOOLS,
+        "description": "Get the tools that draft something for the user: a dashboard, chart, notebook, SQL model, data "
+        "test, table description or schedule, new or changed. Not needed to answer a question.",
+        "parameters": {"type": "object", "properties": {}},
+    },
+}
+
+
+def tool_specs(p: Principal, about: str = "", drafts_too: bool = False) -> list[dict[str, Any]]:
+    """The tools for a conversation. ``about`` is what the user said in it. ``drafts_too`` offers the tools for drafts
+    whatever the words are."""
     hidden = NOT_OFFERED if metric_defs.names_for_prompt(1) else NOT_OFFERED | METRIC_TOOLS
     if not ai_columns.searchable(1):
         hidden = hidden | {"search_rows"}
@@ -879,13 +909,15 @@ def tool_specs(p: Principal, about: str = "") -> list[dict[str, Any]]:
             specs.append(PROPOSE_TRAINING)
         if SAYS_FILE.search(about):
             specs.append(PROPOSE_LOAD_FILES)
+    if not (drafts_too or SAYS_DRAFT.search(about)):
+        specs = [t for t in specs if t["function"]["name"] not in DRAFT_TOOLS] + [DRAFTING_TOOLS]
     return specs
 
 
 def _all_tool_names() -> set[str]:
-    return set(mcp.TOOLS) | {
-        t["function"]["name"]
-        for t in tool_specs(Principal("", "", "admin"), "label metric file lineage why alert numbers train")
+    said = "label metric file lineage why alert numbers train"
+    return {MORE_TOOLS, *mcp.TOOLS} | {
+        t["function"]["name"] for t in tool_specs(Principal("", "", "admin"), said, drafts_too=True)
     }
 
 
@@ -1619,7 +1651,9 @@ def run(
     ``unattended`` is for work nobody asked for (ADR-0071): only the local model, and nothing to propose to anyone."""
     s = get_settings()
     said = "\n".join(m["content"] for m in history if m["role"] == "user")
-    tools = [t for t in tool_specs(p, said) if not (unattended and t["function"]["name"].startswith("propose_"))]
+    tools = tool_specs(p, said, drafts_too=unattended)
+    if unattended:
+        tools = [t for t in tools if not t["function"]["name"].startswith("propose_")]
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": _system(p, tools)},
         *({"role": m["role"], "content": m["content"]} for m in history),
@@ -1631,6 +1665,15 @@ def run(
     if fitting := checked.close_to(question, known):
         messages[0]["content"] += CHECKED_HEADER.format(queries=checked.for_prompt(fitting))
     challenged = offered = claimed = told = False
+
+    def offer_drafts() -> None:
+        nonlocal tools, offered_tools
+        if MORE_TOOLS in offered_tools:
+            rest = messages[0]["content"].removeprefix(_system(p, tools))
+            tools = tool_specs(p, said, drafts_too=True)
+            offered_tools = {t["function"]["name"] for t in tools}
+            messages[0]["content"] = _system(p, tools) + rest
+
     # Asked once at most, and not when an alert was tried: then the model knows what it was about.
     alert = "propose_metric_alert" in offered_tools and bool(TELL_ME.search(question))
     empty = 0  # replies without text or a tool call
@@ -1674,6 +1717,7 @@ def run(
                 continue
             if CLAIM.search(text) and not (turn.proposals or last or claimed or empty > 1):
                 claimed = True
+                offer_drafts()
                 messages.append({"role": "assistant", "content": text})
                 messages.append(
                     {"role": "user", "content": NOTHING_DONE if unattended else _insist(p, question, NOTHING_DONE)}
@@ -1690,6 +1734,7 @@ def run(
             proposed = [x for x in turn.proposals if x["kind"] != "memory" or SAYS_NOTE.search(question)]
             if OFFER.search(text) and may_propose and not (proposed or last or offered or empty > 1):
                 offered = True
+                offer_drafts()
                 messages.append({"role": "assistant", "content": text})
                 messages.append({"role": "user", "content": _insist(p, question, PROPOSE_NOW)})
                 continue
@@ -1716,10 +1761,15 @@ def run(
                 text, ok = "You already proposed exactly this. Tell the user about it.", True
             elif len(before) > 1:
                 text, ok = STUCK.format(n=len(before)), before[-1]
+            elif name == MORE_TOOLS and not unattended:
+                offer_drafts()
+                text, ok = "You have these tools now. Call the one that does what the user asked for.", True
             else:
                 text, ok = _call(p, name, args, turn, question)
-                if ok and name == "list_models" and args.get("model") and "propose_model_edit" in offered_tools:
-                    text += EDIT_MODEL
+                if ok and name == "list_models" and args.get("model"):
+                    offer_drafts()
+                    if "propose_model_edit" in offered_tools:
+                        text += EDIT_MODEL
                 if before and ok:
                     text += f"\n{SAME_CALL}"
                 elif before:
