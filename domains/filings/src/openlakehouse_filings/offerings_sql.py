@@ -113,7 +113,8 @@ FROM typed
 # A notice says what was sold since the start of the offering, so later ones must not be added to earlier ones.
 # 1. What a notice adds (raised_usd) is what was sold beyond the most that any earlier notice of the offering said. If
 #    the first notice was not loaded, or came more than a year after the first sale, nobody knows how much is new.
-# 2. An amount is doubtful if the next notice has less than a tenth of it, or if it is larger than any private offering.
+# 2. An amount is doubtful if the next notice has less than a tenth of it, or if it is larger than any private offering,
+#    or if a fund goes from less than a billion to more than 100 billion at once: some write thousands too many.
 # 3. Funds of one family report the same money several times: the same large amount, kind and city in the same quarter.
 FACT_SQL = """
 WITH place AS (
@@ -124,6 +125,7 @@ WITH place AS (
   LEFT JOIN provinces p ON p.code = r.place LEFT JOIN countries c ON c.code = r.place
 ), judged AS (
   SELECT *, coalesce(sold_usd > 1e6 AND lead(sold_usd) OVER w < sold_usd / 10, false)
+    OR coalesce(who = 'Funds' AND sold_usd > 1e11 AND lag(sold_usd) OVER w < 1e9, false)
     OR sold_usd > CASE who WHEN 'Funds' THEN 1e12 ELSE 2e11 END AS is_doubtful
   FROM place WINDOW w AS (PARTITION BY offering_id ORDER BY filed_on, accession)
 ), added AS (
@@ -163,9 +165,12 @@ SELECT company_id, arg_max(company, k) AS name, arg_max(who, k) AS who, arg_max(
 FROM (SELECT *, (filed_on, accession) AS k FROM fact) GROUP BY company_id ORDER BY company_id
 """
 
+# Later notices have more known amounts the more quarters are loaded before them, and those of money market funds count
+# money that comes and goes. So they stand apart: only the money of first notices compares between months.
 _SUMS = """count(*) FILTER (WHERE NOT is_amendment) AS new_offerings, count(*) AS notices,
   count(DISTINCT company_id) AS issuers,
-  coalesce(sum(raised_usd) FILTER (WHERE NOT is_repeat AND NOT is_merger), 0) AS raised_usd,
+  coalesce(sum(raised_usd) FILTER (WHERE NOT is_repeat AND NOT is_merger AND NOT is_amendment), 0) AS raised_usd,
+  coalesce(sum(raised_usd) FILTER (WHERE NOT is_repeat AND NOT is_merger AND is_amendment), 0) AS added_later_usd,
   count(*) FILTER (WHERE raised_usd IS NULL) AS notices_without_amount"""
 
 MONTH_SQL = f"""

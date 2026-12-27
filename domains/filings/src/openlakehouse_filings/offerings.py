@@ -119,7 +119,7 @@ _FIRST: Column = ("first_sale_on", DateType(), "Day of the first sale. Empty: no
 _AMENDS: Column = ("is_amendment", BooleanType(), "A later notice of an offering, which corrects or continues it")
 _MERGER: Column = ("is_merger", BooleanType(), "Paid for a merger or purchase of a company, so no new money")
 _FLAGS: list[Column] = [
-    ("is_doubtful", BooleanType(), "The amount cannot be right: the next notice has less than a tenth of it"),
+    ("is_doubtful", BooleanType(), "The amount cannot be right, such as ten times that of the next notice"),
     ("is_repeat", BooleanType(), "Another fund of the family reported the same large amount. Not for sums"),
 ]
 
@@ -225,8 +225,17 @@ _SUMS: list[Column] = [
     ("new_offerings", LongType(), "Offerings with their first notice in this month"),
     ("notices", LongType(), "All notices, later ones of older offerings included"),
     ("issuers", LongType(), "Companies or funds with a notice"),
-    ("raised_usd", DoubleType(), "New money in US dollars, without mergers and repeated amounts"),
-    ("notices_without_amount", LongType(), "Notices whose new money is not known, so not in raised_usd"),
+    (
+        "raised_usd",
+        DoubleType(),
+        "Raised by new offerings until their first notice, in US dollars, without mergers and repeated amounts",
+    ),
+    (
+        "added_later_usd",
+        DoubleType(),
+        "Added by later notices. Do not compare months: it is known for more of them the more quarters are loaded",
+    ),
+    ("notices_without_amount", LongType(), "Notices whose new money is not known"),
 ]
 MONTH_SCHEMA = _schema([_MONTH, _INDUSTRY, _SECTOR, _WHO, *_SUMS], key=2)
 STATE_MONTH_SCHEMA = _schema([_MONTH, _PLACE[0], _WHO, *_PLACE[1:], *_SUMS], key=3)
@@ -352,13 +361,13 @@ def build_gold(ctx: StepContext) -> StepOutcome:
             MONTH_SCHEMA,
             OFFERING_MONTH_CONTRACT,
             MONTH_SQL,
-            f"New private offerings and money raised by month and industry. Join dim_industry on industry. {what}",
+            f"New private offerings and what they raised by month and industry. Join dim_industry on industry. {what}",
         ),
         STATE_MONTH: (
             STATE_MONTH_SCHEMA,
             OFFERING_STATE_MONTH_CONTRACT,
             STATE_MONTH_SQL,
-            f"New private offerings and money raised by month and US state of the office. {what}",
+            f"New private offerings and the money they raised by month and US state of the office. {what}",
         ),
     }
     data = {ident: con.sql(sql).to_arrow_table() for ident, (_, _, sql, _) in built.items()}

@@ -152,19 +152,31 @@ def test_months_keep_funds_apart_and_leave_out_mergers_and_repeats(sec):
     _, _, run = sec
     ctx = run()
     assert ctx.rows(
-        f"SELECT month_end, sector, who, new_offerings, notices, raised_usd, notices_without_amount "
+        f"SELECT month_end, sector, who, new_offerings, notices, raised_usd, added_later_usd, notices_without_amount "
         f"FROM {GOLD}.fct_month ORDER BY 1, 2"
     ) == [
-        (dt.date(2026, 5, 31), "Funds", "Funds", 2, 2, 250_000_000, 0),
-        (dt.date(2026, 5, 31), "Technology", "Companies", 44, 45, 1_000_000, 3),
-        (dt.date(2026, 7, 31), "Technology", "Companies", 40, 43, 3_500_000, 0),
+        (dt.date(2026, 5, 31), "Funds", "Funds", 2, 2, 250_000_000, 0, 0),
+        (dt.date(2026, 5, 31), "Technology", "Companies", 44, 45, 1_000_000, 0, 3),
+        (dt.date(2026, 7, 31), "Technology", "Companies", 40, 43, 0, 3_500_000, 0),
     ]
     # London is in no state.
     assert ctx.rows(
         f"SELECT state, region, who, sum(raised_usd) FROM {GOLD}.fct_state_month GROUP BY ALL ORDER BY 3"
     ) == [
-        ("Texas", "South", "Companies", 1_500_000),
+        ("Texas", "South", "Companies", 1_000_000),
         ("Texas", "South", "Funds", 250_000_000),
+    ]
+
+
+def test_a_fund_that_grows_a_thousandfold_at_once_is_doubtful(sec):
+    files, _, run = sec
+    files.pop("2026q3")
+    rows = [notice("c1", "01-APR-2026", "5000000", **FUND), notice("c2", "02-JUN-2026", "283000000000", **FUND)]
+    files["2026q2"] = packed([*rows, notice("c3", "03-JUN-2026", "184000000000", "021-9", **FUND)])
+    assert run().rows(f"SELECT accession, is_doubtful FROM {GOLD}.fct_notice ORDER BY 1") == [
+        ("c1", False),
+        ("c2", True),
+        ("c3", False),
     ]
 
 

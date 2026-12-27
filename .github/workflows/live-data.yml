@@ -5,13 +5,14 @@ name: live-data
 # positions (CFTC, ADR-0120), commodities (World Bank, ADR-0121), agriculture (USDA, ADR-0122), yields (US Treasury
 # and European Central Bank, ADR-0123 and ADR-0126), countries (World Bank, ADR-0125), debt (US Treasury, ADR-0127), europe
 # (Eurostat, ADR-0132), electricity (Ember, ADR-0135), centralbanks (Bank for International Settlements, ADR-0137), banks (FDIC, ADR-0140), housing (FHFA, ADR-0143), holdings (US Treasury, ADR-0146), contracts (USAspending.gov, ADR-0153), complaints (CFPB, ADR-0156), funding (Office of Financial Research, ADR-0158), economies (OECD, ADR-0159), hazards (NOAA and US Geological Survey, ADR-0161), counties (BEA, Census Bureau and FHFA, ADR-0162), emissions (Our World in Data, ADR-0163), flights (Bureau of Transportation Statistics, ADR-0171), loans (Small Business Administration, ADR-0172), medicare (Centers for Medicare & Medicaid Services, ADR-0175), elections (Federal Election Commission, ADR-0176), roads (NHTSA, ADR-0181), air (Environmental Protection Agency, ADR-0184), moves (Internal Revenue Service, ADR-0186), colleges (Department of Education, ADR-0187), health (CDC, ADR-0189), regulations (Federal Register, ADR-0193) and aimodels (Epoch AI, ADR-0194). The other tests use answers that were recorded once or written by hand. Not a gate for changes: a service can be down.
+# Every week all of them, on a pull request only those whose own files changed (ADR-0197).
 
 on:
   schedule:
     - cron: "17 5 * * 1"
   workflow_dispatch:
   pull_request:
-    paths: [.github/workflows/live-data.yml, "packages/ml/**/foundation.py", "packages/ml/tests/live.py", "domains/weather/**", "domains/markets/**", "domains/filings/**", "domains/crypto/**", "domains/positions/**", "domains/commodities/**", "domains/agriculture/**", "domains/yields/**", "domains/countries/**", "domains/debt/**", "domains/europe/**", "domains/electricity/**", "domains/centralbanks/**", "domains/banks/**", "domains/housing/**", "domains/holdings/**", "domains/contracts/**", "domains/complaints/**", "domains/funding/**", "domains/economies/**", "domains/hazards/**", "domains/counties/**", "domains/emissions/**", "domains/flights/**", "domains/loans/**", "domains/medicare/**", "domains/elections/**", "domains/roads/**", "domains/air/**", "domains/moves/**", "domains/colleges/**", "domains/health/**", "domains/regulations/**", "domains/aimodels/**"]
+    paths: [.github/workflows/live-data.yml, "packages/ml/**/foundation.py", "packages/ml/tests/live.py", "domains/**"]
 
 permissions:
   contents: read
@@ -21,6 +22,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      domains: ${{ steps.decide.outputs.domains }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2  # the pull request's merge commit and its first parent, the base branch tip
+      - id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = pull_request ]; then
+            git diff --unified=0 HEAD^1 HEAD > /tmp/diff
+            python3 scripts/live_domains.py < /tmp/diff >> "$GITHUB_OUTPUT"
+          else
+            python3 scripts/live_domains.py --all >> "$GITHUB_OUTPUT"
+          fi
+          cat "$GITHUB_OUTPUT"
   # An open model for tables with its published weights (ADR-0177).
   foundation-model:
     runs-on: ubuntu-24.04
@@ -35,10 +58,12 @@ jobs:
       - run: uv sync --frozen
       - run: uv run pytest packages/ml/tests/live.py -q -s
   sources:
+    needs: changes
+    if: needs.changes.outputs.domains != '[]'
     strategy:
       fail-fast: false
       matrix:
-        domain: [weather, markets, filings, crypto, positions, commodities, agriculture, yields, countries, debt, europe, electricity, centralbanks, banks, housing, holdings, contracts, complaints, funding, economies, hazards, counties, emissions, flights, loans, medicare, elections, roads, air, moves, colleges, health, regulations, aimodels]
+        domain: ${{ fromJSON(needs.changes.outputs.domains) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

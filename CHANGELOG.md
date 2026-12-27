@@ -13,8 +13,11 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ### Added
 - **Who raises private money** (ADR-0196). The new pipeline loads the notices of startups, funds, real estate and other companies that raise money in the USA without a public offering, since
-  2008, about 16,000 each quarter. It finds the new money in each notice, keeps funds apart from companies, and adds up months by industry and state. The people named are never stored. With
+  2008, about 16,000 each quarter. It finds the new money in each notice, tells new offerings from what older ones add, keeps funds apart from companies, and adds up months by industry and state. The people named are never stored. With
   a dashboard and a project template. It needs `OLH_SEC_CONTACT`.
+
+### Changed
+- Pull requests ask only the public sources whose own code changed, not all of them for a new version number (ADR-0197). Every week all are asked, as before.
 
 ## [1.46.0] - 2026-12-27
 
