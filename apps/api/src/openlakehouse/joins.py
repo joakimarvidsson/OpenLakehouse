@@ -47,6 +47,17 @@ def known() -> list[Join]:
     return list(out.values())
 
 
+def places(columns: Collection[str]) -> str | None:
+    """How to join a table by distance, if its rows have a place (ADR-0185)."""
+    if not {"latitude", "longitude"} <= {c.lower() for c in columns}:
+        return None
+    return (
+        "Each row has a place. distance_km(a.latitude, a.longitude, b.latitude, b.longitude) gives the kilometers "
+        "between two of them. To find what is near in another table with latitude and longitude, join it ON b.latitude "
+        "BETWEEN a.latitude - 1 AND a.latitude + 1 (1 degree is 111 km), which is fast, and order by the distance."
+    )
+
+
 def of(ident: str, joins: Iterable[Join] | None = None) -> list[dict[str, Any]]:
     """The joins of a table, seen from it: ``column`` is its own. ``matches`` says how many rows of the other table
     one row of it can find. Those that lead to a dimension come first."""

@@ -10,6 +10,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 ## [Unreleased]
 
 ### Added
+- **Tables join by distance** (ADR-0185). `distance_km(latitude, longitude, latitude, longitude)` works in every query, SQL model and dashboard, on DuckDB and Trino, and the assistant knows which tables have
+  places. So it can say which air quality station is closest to an airport, or how many deadly crashes happened near one.
 - **Air quality in the USA** (ADR-0184). The new pipeline loads the air quality index of each county on each day since 1980, 12 million, ozone, particles, NO2, SO2, CO and lead at each station and year
   against the limits, and the place of all 21,000 measuring stations as a location table. How the air changed is told at the same stations in all years. With a dashboard and a project template. No key.
   New address: `aqs.epa.gov`.

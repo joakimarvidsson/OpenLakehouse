@@ -166,7 +166,9 @@ def _describe_table(p: Principal, a: dict[str, Any]) -> Any:
     except Exception:  # a hint is not worth a failed answer
         log.warning("could not look for joins", exc_info=True)
         found = []
-    return ({"joins": found} if found else {}) | table  # first, because a long answer is cut
+    near = joins.places([c["name"] for c in table["schema"]])
+    # First, because a long answer is cut.
+    return ({"joins": found} if found else {}) | ({"places": near} if near else {}) | table
 
 
 def not_loaded(query: str) -> dict[str, Any]:
