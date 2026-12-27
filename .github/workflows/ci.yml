@@ -176,6 +176,7 @@ jobs:
           OLH_ACC_PROFILE: ${{ inputs.acceptance_profile || 'lite' }}
           # The runner is thrown away afterwards; keeping the stack lets the next step collect its logs.
           OLH_ACC_KEEP: "1"
+          OLH_ACC_UNIT_TESTS: "0"  # the job python ran them on this commit
       - name: Known vulnerabilities in the built images (Grype; ADR-0037)
         run: |
           python3 scripts/vuln_scan.py images api=openlakehouse/api:dev web=openlakehouse/web:dev \

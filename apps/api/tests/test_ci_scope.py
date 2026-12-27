@@ -59,3 +59,16 @@ def test_workflow_gates_the_heavy_jobs():
         assert "changes" in jobs[name]["needs"] and "needs.changes.outputs" in jobs[name]["if"], name
     # The fast jobs always run.
     assert "if" not in jobs["python"] and "if" not in jobs["web"]
+
+
+def test_acceptance_leaves_out_unit_tests_only_after_a_job_that_ran_them():
+    everything = "uv run pytest apps domains packages -q -n auto --dist loadfile"
+    assert everything in (ROOT / "scripts/acceptance.sh").read_text()
+    for file, before in (("ci.yml", "python"), ("release.yml", "verify")):
+        jobs = yaml.safe_load((ROOT / ".github/workflows" / file).read_text())["jobs"]
+        runs = [s for s in jobs["acceptance"]["steps"] if s.get("run") == "scripts/acceptance.sh"]
+        assert [s["env"]["OLH_ACC_UNIT_TESTS"] for s in runs] == ["0"]
+        needed = jobs["acceptance"]["needs"]
+        assert before in ([needed] if isinstance(needed, str) else needed)
+        assert everything in [s.get("run") for s in jobs[before]["steps"]]
+        assert "always()" not in str(jobs["acceptance"].get("if", ""))

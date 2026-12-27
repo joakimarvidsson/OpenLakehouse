@@ -115,6 +115,7 @@ jobs:
         env:
           OLH_ACC_PROFILE: full
           OLH_ACC_KEEP: "1"  # so that a failure leaves the logs to collect
+          OLH_ACC_UNIT_TESTS: "0"  # the job verify ran them on this commit
       - name: Collect container logs on failure
         if: failure()
         run: |

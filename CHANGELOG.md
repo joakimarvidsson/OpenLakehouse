@@ -16,6 +16,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - The country profiles know two figures more: people killed in war and organized violence for each 100,000, and the strength of the national football team.
 - The assistant is told when its query ranks by a change in percent although the question asks who has the most (ADR-0216).
 
+### Changed
+- The full test in CI does not repeat the unit tests that the job before it has passed on the same commit. It is 10 to 20 minutes shorter.
+
 ## [1.63.0] - 2026-12-27
 
 ### Added
