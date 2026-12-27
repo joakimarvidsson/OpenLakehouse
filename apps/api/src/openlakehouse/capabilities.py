@@ -291,6 +291,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "ml",
+        "Ask the assistant for a model",
+        "implemented",
+        "M9",
+        "propose_training: name a table and the column with the answer; the columns to learn from are chosen from the "
+        "data, without those that tell the answer, and an engineer starts the run (ADR-0174)",
+    ),
+    _c(
+        "ml",
         "Feature views and point-in-time training sets",
         "implemented",
         "M4",

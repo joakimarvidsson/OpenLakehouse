@@ -81,10 +81,17 @@ def test_the_instructions_name_only_tools_the_model_is_offered(control_db):  # A
     full = agent.SYSTEM.format(role="engineer")
     p = Principal("1", "u", "engineer")
     assert agent._system(
-        p, agent.tool_specs(p, "Define a metric, label the rows, load the file, show the lineage")
+        p, agent.tool_specs(p, "Define a metric, label the rows, load the file, show the lineage, train a model")
     ).startswith(full)
     short = agent._system(p, agent.tool_specs(p, "How many orders?"))  # no rule for either without the words
-    for tool in ("propose_metric", "propose_ai_columns", "propose_load_files", "list_files", "column_lineage"):
+    for tool in (
+        "propose_metric",
+        "propose_ai_columns",
+        "propose_load_files",
+        "list_files",
+        "column_lineage",
+        "propose_training",
+    ):
         assert tool in full and tool not in short
 
 

@@ -24,7 +24,20 @@ from typing import Any
 import sqlglot
 from sqlglot import exp
 
-from . import actions, ai_columns, asked, checked, drafts, grounding, llm, load_files, metric_defs, news, notebook_draft
+from . import (
+    actions,
+    ai_columns,
+    asked,
+    checked,
+    drafts,
+    grounding,
+    llm,
+    load_files,
+    metric_defs,
+    news,
+    notebook_draft,
+    train_plan,
+)
 from .config import get_settings
 from .routers import mcp
 from .security import Principal
@@ -87,6 +100,9 @@ Rules:
   country of a customer, give that table in lookups.
 - When the user wants every row of a table labelled, or values or a short text taken from the text in each row, look at
   the table with describe_table, then call propose_ai_columns. Do not write the labels yourself.
+- When the user wants a model trained, or a prediction for each row (will this loan fail, will this customer leave),
+  find the table and the column that holds the answer for past rows with describe_table, then call propose_training.
+  With where, leave out rows whose answer is not known yet. Tell the user which columns were left out and why.
 - When the user wants uploaded files or documents loaded into a table, look at list_files, then call
   propose_load_files right away with the path. Never ask for a table name: without one, the table is named after the
   file, and the user sees the name before anything is loaded. For all files of a folder, call it once with the folder.
@@ -518,6 +534,51 @@ PROPOSE_AI_COLUMNS = {
         },
     },
 }
+# Likewise for a model that predicts something for each row (ADR-0174).
+SAYS_TRAIN = re.compile(
+    r"\b(train(s|ed|ing)?|machine learning|ml|classifier|predict\w*|probabilit\w*|likelihood|likely to|"
+    r"risk (score|model)|churn|(which|who|whether|what) [^.?!]{0,60}\bwill)\b",
+    re.I,
+)
+PROPOSE_TRAINING = {
+    "type": "function",
+    "function": {
+        "name": "propose_training",
+        "description": "Propose to train a machine learning model that predicts one column of a table for each row, a "
+        "number or a yes/no column. The columns to learn from are chosen for you, without those that tell the answer. "
+        "The user must start it; this call trains nothing.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "table": {"type": "string", "maxLength": 200, "description": "namespace.table with past rows"},
+                "target": {
+                    "type": "string",
+                    "maxLength": 128,
+                    "description": "Column with the answer, such as is_late",
+                },
+                "where": {
+                    "type": "string",
+                    "maxLength": 1000,
+                    "description": "Rows to learn from, if not all, such as is_paid_out AND approved_on < '2020-01-01'",
+                },
+                "leave_out": {
+                    "type": "array",
+                    "maxItems": 60,
+                    "items": {"type": "string"},
+                    "description": "Columns that the descriptions say are filled in after the answer is known",
+                },
+                "time_column": {
+                    "type": "string",
+                    "maxLength": 128,
+                    "description": "If the table has several dates",
+                },
+                "model_name": {"type": "string", "maxLength": 48},
+                "reason": {"type": "string", "maxLength": 200},
+            },
+            "required": ["table", "target"],
+        },
+    },
+}
 # Likewise for files that were uploaded (ADR-0102).
 SAYS_FILE = re.compile(
     r"\b(files?|documents|(this|that|the|a|my|our) document|pdfs?|csvs?|jsonl?|parquet|docx|folders?|landing|upload\w*|"
@@ -776,6 +837,8 @@ def tool_specs(p: Principal, about: str = "") -> list[dict[str, Any]]:
             specs.append(PROPOSE_METRIC)
         if SAYS_TEXT.search(about):
             specs.append(PROPOSE_AI_COLUMNS)
+        if SAYS_TRAIN.search(about):
+            specs.append(PROPOSE_TRAINING)
         if SAYS_FILE.search(about):
             specs.append(PROPOSE_LOAD_FILES)
     return specs
@@ -784,7 +847,7 @@ def tool_specs(p: Principal, about: str = "") -> list[dict[str, Any]]:
 def _all_tool_names() -> set[str]:
     return set(mcp.TOOLS) | {
         t["function"]["name"]
-        for t in tool_specs(Principal("", "", "admin"), "label metric file lineage why alert numbers")
+        for t in tool_specs(Principal("", "", "admin"), "label metric file lineage why alert numbers train")
     }
 
 
@@ -852,6 +915,10 @@ def _propose(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> str:
         except ValueError as e:
             return f"Error: {e}"
         return "Proposed. Nothing is loaded until the user starts the run, or creates the schedule for new files."
+    if name == "propose_training" and p.has_role("engineer"):
+        ok = "Proposed. The model is trained only if the user starts the run."
+        text = _draft(turn, "pipeline_run", lambda: train_plan.plan(p, args), ok)
+        return f"{ok} {turn.proposals[-1]['reason']}" if text == ok else text
     if name in ENGINEER_DRAFTS and p.has_role("engineer"):
         kind, check, ok = ENGINEER_DRAFTS[name]
         return _draft(turn, kind, lambda: check(p, args), ok)
