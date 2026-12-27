@@ -28,7 +28,7 @@ def test_the_column_that_tells_the_answer_is_left_out(lake):
     assert out["pipeline"] == "train_tabular"
     p = train_tabular.resolve_params(out["params"])  # the pipeline accepts it
     assert p["features"] == "state_code,amount_usd,jobs" and p["time_column"] == "approved_on"
-    assert "charged_off_usd (86%)" in out["reason"] and "15.4% of the rows" in out["reason"]
+    assert "charged_off_usd (tells 86% of it)" in out["reason"] and "15.4% of the rows" in out["reason"]
     assert p["model_name"] == "fct_loan_is_charged_off"
 
 

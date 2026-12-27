@@ -558,6 +558,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: what Medicare and Medicaid spend",
+        "implemented",
+        "M9",
+        "medicare_medallion: spending on 5,700 drugs by program, year, maker and newest quarter, and payments, kinds "
+        "of care and hospital use of each state and county since 2014, dashboard template (ADR-0175)",
+    ),
+    _c(
+        "domains",
         "Real data: farm goods by country from the USDA",
         "implemented",
         "M9",

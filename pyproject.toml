@@ -9,7 +9,7 @@ dependencies = []
 package = false
 
 [tool.uv.workspace]
-members = ["apps/api", "domains/markets", "domains/numerai", "domains/weather", "domains/filings", "domains/crypto", "domains/positions", "domains/commodities", "domains/agriculture", "domains/yields", "domains/countries", "domains/debt", "domains/europe", "domains/electricity", "domains/centralbanks", "domains/banks", "domains/housing", "domains/holdings", "domains/contracts", "domains/complaints", "domains/funding", "domains/economies", "domains/hazards", "domains/counties", "domains/flights", "domains/loans", "domains/emissions", "packages/sdk-python", "packages/connectors", "packages/orchestration-dagster", "packages/notebooks", "packages/ml"]
+members = ["apps/api", "domains/markets", "domains/numerai", "domains/weather", "domains/filings", "domains/crypto", "domains/positions", "domains/commodities", "domains/agriculture", "domains/yields", "domains/countries", "domains/debt", "domains/europe", "domains/electricity", "domains/centralbanks", "domains/banks", "domains/housing", "domains/holdings", "domains/contracts", "domains/complaints", "domains/funding", "domains/economies", "domains/hazards", "domains/counties", "domains/flights", "domains/loans", "domains/medicare", "domains/emissions", "packages/sdk-python", "packages/connectors", "packages/orchestration-dagster", "packages/notebooks", "packages/ml"]
 
 [dependency-groups]
 dev = [
@@ -42,6 +42,7 @@ dev = [
   "openlakehouse-counties",
   "openlakehouse-flights",
   "openlakehouse-loans",
+  "openlakehouse-medicare",
   "openlakehouse-emissions",
   "openlakehouse-countries",
   "openlakehouse-connectors",
@@ -85,6 +86,7 @@ openlakehouse-hazards = { workspace = true }
 openlakehouse-counties = { workspace = true }
 openlakehouse-flights = { workspace = true }
 openlakehouse-loans = { workspace = true }
+openlakehouse-medicare = { workspace = true }
 openlakehouse-emissions = { workspace = true }
 openlakehouse-countries = { workspace = true }
 openlakehouse-connectors = { workspace = true }
@@ -132,6 +134,7 @@ testpaths = [
   "domains/counties/tests",
   "domains/flights/tests",
   "domains/loans/tests",
+  "domains/medicare/tests",
   "domains/emissions/tests",
   "domains/countries/tests",
   "packages/sdk-python/tests",

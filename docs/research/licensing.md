@@ -200,6 +200,15 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - Real rows of a selection of years are in the repository for tests (`infra/compose/fixtures/emissions.zip`).
 - No new dependency: `openlakehouse-emissions` uses `openlakehouse-api` and `httpx`, already in use.
 
+### Medicare and Medicaid (2026-12-27, ADR-0175)
+- Datasets of the US [Centers for Medicare & Medicaid Services](https://data.cms.gov/): the catalogue gives each of them as a [work of the US government](https://www.usa.gov/government-works), without
+  copyright in the USA. No key and no terms to accept. Every table names the source.
+- Two parts of the files are not kept, because others may have rights in them: the text on what a drug is used for, which looks like that of a commercial drug database, and the codes and descriptions of
+  procedures, some of which belong to the American Medical Association (CPT).
+- Real rows are in the repository for tests (`infra/compose/fixtures/us_medicare.zip`), without these two parts and without columns that the pipeline does not read.
+- No new dependency: `openlakehouse-medicare` uses `openlakehouse-api` and `httpx`, already in use.
+
+
 ### US small business loans (2026-12-27, ADR-0172)
 - [7(a) & 504 FOIA](https://data.sba.gov/) of the US Small Business Administration: the catalogue gives the licence as [public domain](https://www.usa.gov/publicdomain/label/1.0/). No key. Every table names
   the source.

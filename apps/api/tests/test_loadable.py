@@ -79,6 +79,8 @@ def installed(monkeypatch):
         ("Which airport cancels the most flights?", "flights_medallion"),
         ("In which industries do small business loans fail the most often?", "loans_medallion"),
         ("Which franchises pay back their SBA loans?", "loans_medallion"),
+        ("Which drugs does Medicare spend the most on?", "medicare_medallion"),
+        ("Which prescription drugs became more expensive?", "medicare_medallion"),
         ("How far did home prices fall after 2007?", "house_prices_medallion"),
     ],
 )
