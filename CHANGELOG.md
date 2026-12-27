@@ -9,6 +9,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.34.0] - 2026-12-27
+
 ### Added
 - **What the US government gives** (ADR-0166). The new pipeline loads the grants to states, cities, universities and others by agency, programme, recipient, month and place, from USAspending.gov. Medicaid
   is more than half of all grants and hides the rest, so every state also has its sum without it, and for each person. With a location dimension, a dashboard and a project template. Without a key and
