@@ -12,6 +12,8 @@ Read `PROGRESS.md` first: it is the resume point (what is verified, what is next
   container images by full tag). Verify licenses before adding a dependency; record notable
   ones in `docs/research/licensing.md`.
 - Significant decisions get an ADR in `docs/adr/` and a row in `DECISIONS.md`.
+- If the kinds of rows of a table must not be added up or ranked together, say so in the description of the column that
+  names the kind: "never add up", "never mix", "choose one" or "filter on it before you rank". The assistant is told by it.
 
 ## Layout
 ```
