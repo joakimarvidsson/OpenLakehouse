@@ -1,0 +1,23 @@
+[project]
+name = "openlakehouse-air"
+version = "1.41.0"
+description = "OpenLakehouse domain plugin: air quality in the USA by county and day, and its measuring stations"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+dependencies = [
+  "openlakehouse-api",
+  "httpx==0.29.0",
+]
+
+[project.entry-points."openlakehouse.pipelines"]
+air_medallion = "openlakehouse_air.pipeline:pipeline"
+
+[build-system]
+requires = ["hatchling==1.32.4"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/openlakehouse_air"]
+
+[tool.uv.sources]
+openlakehouse-api = { workspace = true }

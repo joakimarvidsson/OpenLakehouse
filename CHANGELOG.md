@@ -9,6 +9,11 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Added
+- **Air quality in the USA** (ADR-0184). The new pipeline loads the air quality index of each county on each day since 1980, 12 million, ozone, particles, NO2, SO2, CO and lead at each station and year
+  against the limits, and the place of all 21,000 measuring stations as a location table. How the air changed is told at the same stations in all years. With a dashboard and a project template. No key.
+  New address: `aqs.epa.gov`.
+
 ## [1.41.0] - 2026-12-27
 
 ### Added

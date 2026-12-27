@@ -107,6 +107,11 @@ TEMPLATES = [
         "description": "Who dies on US roads, when and why, and which vehicles are recalled (roads_medallion).",
     },
     {
+        "name": "air-quality",
+        "title": "Air quality in the USA",
+        "description": "Where and when the air is bad, what is in it, and how it changed since 1980 (air_medallion).",
+    },
+    {
         "name": "countries",
         "title": "Countries of the world",
         "description": "Population, economy, health and energy of every country since 1960 (countries_medallion).",

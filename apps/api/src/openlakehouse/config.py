@@ -132,6 +132,8 @@ class Settings(BaseSettings):
     elections_url: str = "https://www.fec.gov"
     # Deadly crashes on US roads and vehicle recalls (ADR-0181), or a mirror with the same paths.
     roads_url: str = "https://static.nhtsa.gov"
+    # Air quality by US county and day, and measuring stations (ADR-0184), or a mirror with the same files.
+    air_url: str = "https://aqs.epa.gov/aqsweb/airdata"
     # What Medicare and Medicaid spend in the USA (ADR-0175), or a mirror with the same paths.
     medicare_url: str = "https://data.cms.gov"
     # US small business loans (ADR-0172), or a mirror with the same paths.

@@ -33,6 +33,7 @@ LOADED = {
     "medicare_medallion": "gld_medicare",
     "elections_medallion": "gld_elections",
     "roads_medallion": "gld_roads",
+    "air_medallion": "gld_air",
 }
 PARAMS = dict.fromkeys(  # as recorded
     ("contracts_medallion", "grants_medallion", "complaints_medallion"), {"years": 2, "end_year": 2025}
@@ -40,6 +41,7 @@ PARAMS = dict.fromkeys(  # as recorded
     "flights_medallion": {"months": 2, "end_month": "2026-10"},
     "elections_medallion": {"first_cycle": 2022},
     "roads_medallion": {"first_year": 2021},
+    "air_medallion": {"first_year": 2020},
 }
 
 
@@ -141,6 +143,8 @@ def test_every_join_finds_its_rows(users, loaded):
         ("gld_elections.fct_candidate_cycle", "gld_us_banks.dim_state"),
         ("gld_roads.fct_recalled_model", "gld_roads.fct_recall"),
         ("gld_roads.fct_crash", "gld_us_banks.dim_state"),
+        ("gld_air.fct_county_day", "gld_air.dim_station"),
+        ("gld_air.fct_station_year", "gld_air.dim_pollutant"),
         ("gld_complaints.fct_state_quarter", "gld_complaints.dim_state"),
         ("gld_complaints.dim_state", "gld_us_banks.dim_state"),
     } <= checked

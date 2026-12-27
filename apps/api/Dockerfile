@@ -38,6 +38,7 @@ COPY domains/loans/pyproject.toml domains/loans/pyproject.toml
 COPY domains/medicare/pyproject.toml domains/medicare/pyproject.toml
 COPY domains/elections/pyproject.toml domains/elections/pyproject.toml
 COPY domains/roads/pyproject.toml domains/roads/pyproject.toml
+COPY domains/air/pyproject.toml domains/air/pyproject.toml
 COPY domains/emissions/pyproject.toml domains/emissions/pyproject.toml
 COPY domains/countries/pyproject.toml domains/countries/pyproject.toml
 COPY packages/sdk-python/pyproject.toml packages/sdk-python/pyproject.toml
@@ -73,6 +74,7 @@ COPY domains/loans/src domains/loans/src
 COPY domains/medicare/src domains/medicare/src
 COPY domains/elections/src domains/elections/src
 COPY domains/roads/src domains/roads/src
+COPY domains/air/src domains/air/src
 COPY domains/emissions/src domains/emissions/src
 COPY domains/countries/src domains/countries/src
 COPY packages/sdk-python/src packages/sdk-python/src
@@ -106,6 +108,7 @@ RUN uv sync --frozen --no-dev --no-editable --package openlakehouse-api --packag
       --package openlakehouse-medicare \
       --package openlakehouse-elections \
       --package openlakehouse-roads \
+      --package openlakehouse-air \
       --package openlakehouse-emissions \
       --package openlakehouse-countries \
       --package openlakehouse-sdk --package openlakehouse-connectors --package openlakehouse-orchestration-dagster \

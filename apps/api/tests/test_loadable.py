@@ -84,6 +84,8 @@ def installed(monkeypatch):
         ("Which Senate race cost the most?", "elections_medallion"),
         ("In which states are the most pedestrians killed?", "roads_medallion"),
         ("Which car makers have the most vehicle recalls?", "roads_medallion"),
+        ("Which counties had the most days of unhealthy air last year?", "air_medallion"),
+        ("Did ozone go down since 1990?", "air_medallion"),
         ("Which prescription drugs became more expensive?", "medicare_medallion"),
         ("How far did home prices fall after 2007?", "house_prices_medallion"),
     ],

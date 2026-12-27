@@ -729,3 +729,10 @@ years of crashes. The weekly refresh asks for every file, and the site sends onl
 spring of the second year after it. In a closed network, set `OLH_ROADS_URL` to a mirror with the same paths. "The files do not fit together" says that a file is not complete: Gold keeps the last good load.
 The dashboard template is **Road deaths and recalls**. Two things to know when you read the figures: only crashes in which somebody died are in the source, and the number of units of a recall stands for all its
 models together. To start again, delete the tables of `brz_roads`, `slv_roads` and `gld_roads`.
+
+## US air quality (ADR-0184)
+**Pipelines, US air quality: Bronze → Silver → Gold** loads 95 files, together 210 MB, from `aqs.epa.gov`, without a key, in about three minutes. `first_year` (default 1980) loads fewer years. The source
+publishes new files about twice a year, in summer and in December. The weekly refresh asks for each file and loads only those that changed. In a closed network, set `OLH_AIR_URL` to a mirror with the same
+files. The dashboard template is **Air quality in the USA**. "does not fit to the categories of the source any more" says that the EPA changed the index: look at its categories before you change ours. "name
+stations that are not in the file of stations" can happen while the source is replacing its files: run it again a day later. Gold keeps the last good load in both cases. To compare years, use `fct_trend` with
+one value of `since`, because stations came and went. To start again, delete the tables of `brz_air`, `slv_air` and `gld_air`.

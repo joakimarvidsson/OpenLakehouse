@@ -41,6 +41,7 @@ Serves the same 250 generated records through several pagination styles plus two
   /cms/<file>  spending of Medicare and Medicaid on drugs and care, editions of 2026 (ADR-0175)
   /fec/files/bulk-downloads/<file>  money in US election campaigns, 2022 to 2026 (ADR-0176)
   /nhtsa/<file>  deadly crashes in four small US states, and vehicle recalls (ADR-0181)
+  /airdata/<file>  air quality in four small US states (ADR-0184)
   POST /usaspending/search/...          contracts and grants of the US government, from USAspending.gov (ADR-0153)
   POST /hyperliquid                     coins, open interest, candles and funding, a few written by hand (ADR-0118)
   POST /numerai, /numerai-files/v6.0/   Numerai's API and files, a few rows written by hand (ADR-0119)
@@ -81,6 +82,7 @@ OFR = Path(__file__).with_name("ofr_funding.zip")
 OECD = Path(__file__).with_name("oecd_economies.zip")
 EMISSIONS = Path(__file__).with_name("emissions.zip")
 COUNTIES = Path(__file__).with_name("us_counties.zip")
+AIR = Path(__file__).with_name("us_air.zip")
 ROADS = Path(__file__).with_name("us_roads.zip")
 ELECTIONS = Path(__file__).with_name("us_elections.zip")
 MEDICARE = Path(__file__).with_name("us_medicare.zip")
@@ -284,6 +286,11 @@ class Handler(BaseHTTPRequestHandler):
         if u.path in ("/ofr/v1/series/dataset", "/ofr/hf/v1/series/dataset"):
             with zipfile.ZipFile(OFR) as z:
                 return self._send(200, z.read(f"{q['dataset']}.json"), "application/json")
+        if u.path.startswith("/airdata/"):
+            with zipfile.ZipFile(AIR) as z:
+                if u.path[1:] not in z.namelist():
+                    return self._send(404, b"", "text/plain")
+                return self._send(200, z.read(u.path[1:]), "application/zip")
         if u.path.startswith("/nhtsa/"):
             with zipfile.ZipFile(ROADS) as z:
                 if u.path[7:] not in z.namelist():

@@ -622,6 +622,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: US air quality and measuring stations",
+        "implemented",
+        "M9",
+        "air_medallion: the index of each county and day since 1980, 12 million, 21,000 measuring stations with their "
+        "place, seven pollutants against their limits, change at the same stations, dashboard template (ADR-0184)",
+    ),
+    _c(
+        "domains",
         "Real data: farm goods by country from the USDA",
         "implemented",
         "M9",
