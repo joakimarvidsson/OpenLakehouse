@@ -9,6 +9,15 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Added
+- **What the US government gives** (ADR-0166). The new pipeline loads the grants to states, cities, universities and others by agency, programme, recipient, month and place, from USAspending.gov. Medicaid
+  is more than half of all grants and hides the rest, so every state also has its sum without it, and for each person. With a location dimension, a dashboard and a project template. Without a key and
+  without a new address: it uses `api.usaspending.gov`, like the contracts.
+
+### Fixed
+- A fiscal year of contracts counts as complete only when every large agency has published it.
+- The contracts of the US government load in October too. The source gives twelve months of zero for a fiscal year that has just begun, and the run stopped there.
+
 ## [1.33.0] - 2026-12-26
 
 ### Added

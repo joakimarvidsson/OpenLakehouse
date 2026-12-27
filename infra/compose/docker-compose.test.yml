@@ -28,6 +28,7 @@ services:
       - ./fixtures/fhfa_house_prices.zip:/app/fhfa_house_prices.zip:ro
       - ./fixtures/treasury_holdings.zip:/app/treasury_holdings.zip:ro
       - ./fixtures/us_contracts.zip:/app/us_contracts.zip:ro
+      - ./fixtures/us_grants.zip:/app/us_grants.zip:ro
       - ./fixtures/cfpb_complaints.zip:/app/cfpb_complaints.zip:ro
       - ./fixtures/ofr_funding.zip:/app/ofr_funding.zip:ro
       - ./fixtures/oecd_economies.zip:/app/oecd_economies.zip:ro

@@ -518,6 +518,11 @@ _CONTRACT_PLACES = (
     "FROM lakehouse.gld_contracts.fct_place_year f JOIN lakehouse.gld_contracts.dim_place d USING (place_code) "
     f"WHERE f.fiscal_year = {_CONTRACT_YEAR}"
 )
+_GRANT_YEAR = "(SELECT max(fiscal_year) FROM lakehouse.gld_grants.fct_agency_year WHERE is_complete)"
+_GRANT_PLACES = (
+    "FROM lakehouse.gld_grants.fct_place_year f JOIN lakehouse.gld_grants.dim_place d USING (place_code) "
+    f"WHERE f.fiscal_year = {_GRANT_YEAR}"
+)
 _COMPLAINTS_NOW = "(SELECT max(quarter_end) FROM lakehouse.gld_complaints.fct_product_quarter)"
 _COMPLAINTS_YEAR = f"quarter_end > {_COMPLAINTS_NOW} - INTERVAL 1 YEAR"
 _FUNDS_NOW = "(SELECT max(quarter_end) FROM lakehouse.gld_funding.fct_strategy_quarter)"
@@ -1695,6 +1700,104 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "round(f.stocks_held_by_us_usd / 1e9, 1) AS its_stocks_held_by_americans, "
                 "round(f.government_bonds_held_by_us_usd / 1e9, 1) AS its_debt_held_by_americans "
                 f"{_HOLDERS} WHERE NOT d.is_group AND {_LAST_HOLDINGS} ORDER BY 3 DESC NULLS LAST, 1",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 20, "w": 12, "h": 6},
+            },
+        ],
+    },
+    "government-grants": {
+        "title": "US government grants",
+        "pipeline": "grants_medallion",
+        "description": "Which states, programmes and recipients get federal money, in the newest fiscal year that is "
+        "published in whole, from USAspending.gov (needs the grants_medallion pipeline).",
+        "parameters": [],
+        "widgets": [
+            {
+                "title": "Fiscal year",
+                "sql": f"SELECT 'FY ' || {_GRANT_YEAR} AS fiscal_year",
+                "chart": {"type": "kpi", "y": ["fiscal_year"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Grants (bn $)",
+                "sql": "SELECT round(sum(amount_usd) / 1e9) AS billions FROM lakehouse.gld_grants.fct_agency_year "
+                f"WHERE fiscal_year = {_GRANT_YEAR}",
+                "chart": {"type": "kpi", "y": ["billions"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Change in a year (%)",
+                "sql": "SELECT round(100 * (sum(amount_usd) FILTER (fiscal_year = y) "
+                "/ sum(amount_usd) FILTER (fiscal_year = y - 1) - 1), 1) AS percent "
+                f"FROM lakehouse.gld_grants.fct_agency_year, (SELECT {_GRANT_YEAR} AS y)",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Medicaid (% of all)",
+                "sql": "SELECT round(share_pct, 1) AS percent FROM lakehouse.gld_grants.fct_program_year "
+                f"WHERE program_code = '93.778' AND fiscal_year = {_GRANT_YEAR}",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Grants without Medicaid, $ for each person",
+                "sql": f"SELECT d.state_code, round(f.other_usd_per_person) AS usd_per_person {_GRANT_PLACES} "
+                "AND d.kind = 'state' AND d.state_code <> 'DC' ORDER BY 2 DESC",
+                "chart": {"type": "map", "places": "us_states", "x": "state_code", "y": ["usd_per_person"]},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "Medicaid, $ for each person in the state",
+                "sql": "SELECT d.state_code, round(f.medicaid_usd / d.population) AS usd_per_person "
+                f"{_GRANT_PLACES} AND d.kind = 'state' ORDER BY 2 DESC",
+                "chart": {"type": "map", "places": "us_states", "x": "state_code", "y": ["usd_per_person"]},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "Medicaid and all other grants (bn $)",
+                "sql": "SELECT CAST(fiscal_year AS VARCHAR) AS fiscal_year, "
+                "round(sum(medicaid_usd) / 1e9) AS medicaid, round(sum(other_usd) / 1e9) AS other "
+                "FROM lakehouse.gld_grants.fct_place_year "
+                "WHERE is_complete GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "bar", "x": "fiscal_year", "y": ["medicaid", "other"]},
+                "position": {"x": 0, "y": 8, "w": 6, "h": 6},
+            },
+            {
+                "title": "Grants used abroad (million $)",
+                "sql": f"SELECT d.country_code, round(f.amount_usd / 1e6) AS millions {_GRANT_PLACES} "
+                "AND d.kind = 'country' AND f.amount_usd > 0 ORDER BY 2 DESC",
+                "chart": {"type": "map", "places": "countries", "x": "country_code", "y": ["millions"]},
+                "position": {"x": 6, "y": 8, "w": 6, "h": 6},
+            },
+            {
+                "title": "The largest programmes",
+                "sql": "SELECT round(f.amount_usd / 1e9, 1) AS billions, "
+                "round(f.change_1y_pct, 1) AS change_1y_pct, d.program_name "
+                "FROM lakehouse.gld_grants.fct_program_year f "
+                "JOIN lakehouse.gld_grants.dim_program d USING (program_code) "
+                f"WHERE f.fiscal_year = {_GRANT_YEAR} ORDER BY 1 DESC LIMIT 30",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 14, "w": 6, "h": 6},
+            },
+            {
+                "title": "Programmes that lost the most (bn $)",
+                "sql": "SELECT round((f.amount_usd - p.amount_usd) / 1e9, 1) AS change_bn, "
+                "round(f.amount_usd / 1e9, 1) AS billions, d.program_name "
+                "FROM lakehouse.gld_grants.fct_program_year f "
+                "JOIN lakehouse.gld_grants.fct_program_year p ON p.program_code = f.program_code "
+                "AND p.fiscal_year = f.fiscal_year - 1 "
+                "JOIN lakehouse.gld_grants.dim_program d ON d.program_code = f.program_code "
+                f"WHERE f.fiscal_year = {_GRANT_YEAR} ORDER BY f.amount_usd - p.amount_usd LIMIT 30",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 14, "w": 6, "h": 6},
+            },
+            {
+                "title": "Who gets the most",
+                "sql": "SELECT round(f.amount_usd / 1e9, 1) AS billions, "
+                "round(f.change_1y_pct, 1) AS change_1y_pct, d.recipient_name "
+                "FROM lakehouse.gld_grants.fct_recipient_year f JOIN lakehouse.gld_grants.dim_recipient d USING (uei) "
+                f"WHERE f.fiscal_year = {_GRANT_YEAR} ORDER BY f.amount_usd DESC LIMIT 50",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 20, "w": 12, "h": 6},
             },

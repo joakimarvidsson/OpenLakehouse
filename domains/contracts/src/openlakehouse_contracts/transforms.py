@@ -25,25 +25,35 @@ SELECT *, CASE
     WHEN amount_usd IS NULL OR NOT isfinite(amount_usd) THEN 'not a number'
     WHEN code IS NULL THEN 'no code'
     WHEN dataset = 'month' AND NOT coalesce(try_cast(code AS INTEGER) BETWEEN 1 AND 12, false) THEN 'unknown month'
-    WHEN dataset = 'state' AND NOT regexp_full_match(code, '[A-Z]{2}') THEN 'unknown state'
+    WHEN dataset IN ('state', 'medicaid') AND NOT regexp_full_match(code, '[A-Z]{2}') THEN 'unknown state'
     WHEN dataset <> 'month' AND name = '' THEN 'no name'
 END AS reason FROM typed
 """
 
 # ``sums`` has one row for each dataset, year and code. ``years`` has the total of each fiscal year. The armed forces
-# publish 90 days late, so a year is whole 90 days after its end.
+# publish 90 days late, so a year is whole 90 days after its end. ``late`` are agencies with more than 5% of the year
+# before that have less than a tenth of it now: they have not published, and without them a year looks like a cut. The
+# Department of Health, with two thirds of all grants, had published nothing for 2026 three months after its end.
 SUMS_SQL = """
 CREATE TABLE sums AS
 SELECT dataset, fiscal_year, code, sum(amount_usd) AS amount_usd, arg_max(name, abs(amount_usd)) AS name,
        max(population) AS population
 FROM observations GROUP BY ALL;
+CREATE TABLE late AS
+SELECT p.fiscal_year + 1 AS fiscal_year, string_agg(p.name, ', ' ORDER BY p.amount_usd DESC) AS agencies
+FROM (SELECT *, sum(amount_usd) OVER (PARTITION BY fiscal_year) AS total_usd FROM sums WHERE dataset = 'agency') p
+LEFT JOIN sums s ON s.dataset = 'agency' AND s.code = p.code AND s.fiscal_year = p.fiscal_year + 1
+WHERE p.amount_usd > 0.05 * p.total_usd AND coalesce(s.amount_usd, 0) < 0.1 * p.amount_usd
+    AND p.fiscal_year + 1 IN (SELECT fiscal_year FROM sums)
+GROUP BY 1;
 CREATE TABLE years AS
 SELECT fiscal_year, sum(amount_usd) FILTER (dataset = 'month') AS total_usd,
        sum(amount_usd) FILTER (dataset = 'agency') AS agencies_usd,
        sum(amount_usd) FILTER (dataset = 'state') AS states_usd,
        sum(amount_usd) FILTER (dataset = 'country') AS countries_usd,
        sum(amount_usd) FILTER (dataset = 'country' AND code = 'USA') AS usa_usd,
-       max(make_date(fiscal_year, 9, 30) + 90 < CAST(timezone('UTC', _ingested_at) AS DATE)) AS is_complete
+       max(make_date(fiscal_year, 9, 30) + 90 < CAST(timezone('UTC', _ingested_at) AS DATE))
+           AND fiscal_year NOT IN (SELECT fiscal_year FROM late) AS is_complete
 FROM observations GROUP BY 1;
 CREATE TABLE changes AS
 SELECT s.*, y.is_complete, CASE WHEN y.total_usd > 0 THEN round(100 * s.amount_usd / y.total_usd, 4) END AS share_pct,
@@ -59,6 +69,15 @@ SELECT count(*), count_if(NOT coalesce(abs(agencies_usd - total_usd) <= 0.01 * a
        count_if(NOT coalesce(abs(countries_usd - total_usd) <= 0.02 * abs(total_usd), false)
                 OR NOT coalesce(abs(states_usd - usa_usd) <= 0.02 * abs(usa_usd), false))
 FROM years WHERE total_usd > 0
+"""
+
+# The sums of one programme by state have to be what the list of programmes says of it.
+PROGRAM_CHECK_SQL = """
+SELECT count(*) FROM (
+    SELECT coalesce(sum(amount_usd) FILTER (dataset = $part), 0) AS by_state,
+           coalesce(sum(amount_usd) FILTER (dataset = 'program' AND code = $code), 0) AS listed
+    FROM sums GROUP BY fiscal_year
+) WHERE abs(by_state - listed) > 0.02 * abs(listed)
 """
 
 _NAMED = (
@@ -77,11 +96,6 @@ SELECT CASE dataset WHEN 'state' THEN 'US-' || code ELSE code END AS place_code,
        CASE dataset WHEN 'state' THEN code END AS state_code,
        CASE dataset WHEN 'state' THEN 'USA' ELSE code END AS country_code, population, first_year, last_year
 FROM named ORDER BY 1
-"""
-
-DIM_AGENCY_SQL = f"""
-SELECT code AS agency_code, name AS agency_name, first_year, last_year
-FROM ({_NAMED} FROM sums WHERE dataset = 'agency' GROUP BY code) ORDER BY 1
 """
 
 DIM_INDUSTRY_SQL = f"""
@@ -113,12 +127,35 @@ SELECT CASE dataset WHEN 'state' THEN 'US-' || code ELSE code END AS place_code,
 FROM changes WHERE dataset = 'state' OR (dataset = 'country' AND code <> 'USA') ORDER BY 1, 2
 """
 
-FACT_COMPANY_SQL = """
-SELECT code AS uei, fiscal_year, amount_usd, share_pct,
-       CAST(rank() OVER (PARTITION BY fiscal_year ORDER BY amount_usd DESC) AS INTEGER) AS size_rank,
-       change_1y_pct, is_complete
-FROM changes WHERE dataset = 'company' ORDER BY 1, 2
+# Medicaid, the health insurance for people with low incomes, is more than half of all grants, and hides the others.
+FACT_GRANTS_PLACE_SQL = """
+SELECT CASE c.dataset WHEN 'state' THEN 'US-' || c.code ELSE c.code END AS place_code, c.fiscal_year, c.amount_usd,
+       c.share_pct, CASE WHEN c.population > 0 THEN round(c.amount_usd / c.population, 2) END AS usd_per_person,
+       CASE c.dataset WHEN 'state' THEN coalesce(m.amount_usd, 0) END AS medicaid_usd,
+       c.amount_usd - coalesce(m.amount_usd, 0) AS other_usd,
+       CASE WHEN c.population > 0 THEN round((c.amount_usd - coalesce(m.amount_usd, 0)) / c.population, 2) END
+           AS other_usd_per_person,
+       c.change_1y_pct, c.is_complete
+FROM changes c LEFT JOIN sums m
+    ON c.dataset = 'state' AND m.dataset = 'medicaid' AND m.code = c.code AND m.fiscal_year = c.fiscal_year
+WHERE c.dataset = 'state' OR (c.dataset = 'country' AND c.code <> 'USA') ORDER BY 1, 2
 """
+
+
+def ranked_sql(dataset: str, key: str) -> str:
+    return (
+        f"SELECT code AS {key}, fiscal_year, amount_usd, share_pct, CAST(rank() OVER (PARTITION BY fiscal_year "  # noqa: S608
+        f"ORDER BY amount_usd DESC) AS INTEGER) AS size_rank, change_1y_pct, is_complete "
+        f"FROM changes WHERE dataset = '{dataset}' ORDER BY 1, 2"
+    )
+
+
+def dim_sql(dataset: str, key: str, label: str) -> str:
+    return (
+        f"SELECT code AS {key}, name AS {label}, first_year, last_year "  # noqa: S608
+        f"FROM ({_NAMED} FROM sums WHERE dataset = '{dataset}' GROUP BY code) ORDER BY 1"
+    )
+
 
 # Month 1 of a fiscal year is October of the calendar year before.
 FACT_MONTH_SQL = """
@@ -128,6 +165,6 @@ WITH months AS (
     FROM sums WHERE dataset = 'month'
 )
 SELECT month, fiscal_year, amount_usd, sum(amount_usd) OVER (PARTITION BY fiscal_year ORDER BY month) AS so_far_usd,
-       last_day(month) + 90 < $loaded AS is_complete
+       last_day(month) + 90 < $loaded AND fiscal_year NOT IN (SELECT fiscal_year FROM late) AS is_complete
 FROM months WHERE month <= $loaded ORDER BY 1
 """

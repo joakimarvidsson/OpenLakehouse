@@ -51,6 +51,8 @@ def installed(monkeypatch):
         ("What was the yield at the last treasury auction?", "debt_medallion"),
         ("Which companies got the most government contracts?", "contracts_medallion"),
         ("What does the Pentagon buy, and from whom?", "contracts_medallion"),
+        ("Which states get the most federal grants per person?", "grants_medallion"),
+        ("How much does Medicaid cost in Texas?", "grants_medallion"),
         ("Which foreign holders of treasuries sold the most?", "foreign_holdings_medallion"),
         ("Which countries hold the most US government debt?", "foreign_holdings_medallion"),
         ("How much US debt does China hold? Which country holds the most?", "foreign_holdings_medallion"),

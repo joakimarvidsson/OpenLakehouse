@@ -134,6 +134,11 @@ TEMPLATES = [
         "description": "What the US government buys, from which companies, in which states (contracts_medallion).",
     },
     {
+        "name": "government-grants",
+        "title": "US government grants",
+        "description": "Which states and programmes get federal money, with and without Medicaid (grants_medallion).",
+    },
+    {
         "name": "farm-goods",
         "title": "Farm goods",
         "description": "Harvests, trade and stocks by country from the US Department of Agriculture "

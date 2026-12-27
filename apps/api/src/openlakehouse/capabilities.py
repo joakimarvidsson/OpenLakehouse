@@ -510,6 +510,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: grants of the US government",
+        "implemented",
+        "M9",
+        "grants_medallion: by state, agency, programme and recipient since 2008, with and without Medicaid, "
+        "gld_grants.dim_place, dashboard template (ADR-0166)",
+    ),
+    _c(
+        "domains",
         "Real data: farm goods by country from the USDA",
         "implemented",
         "M9",

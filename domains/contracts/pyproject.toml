@@ -1,7 +1,7 @@
 [project]
 name = "openlakehouse-contracts"
 version = "1.33.0"
-description = "OpenLakehouse domain plugin: what the US government buys, from whom and where, from USAspending"
+description = "OpenLakehouse domain plugin: what the US government buys and gives, to whom and where, from USAspending"
 license = "Apache-2.0"
 requires-python = ">=3.12"
 dependencies = [
@@ -11,6 +11,7 @@ dependencies = [
 
 [project.entry-points."openlakehouse.pipelines"]
 contracts_medallion = "openlakehouse_contracts.pipeline:pipeline"
+grants_medallion = "openlakehouse_contracts.grants:pipeline"
 
 [build-system]
 requires = ["hatchling==1.32.4"]
