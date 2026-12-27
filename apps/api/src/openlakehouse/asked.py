@@ -6,7 +6,8 @@ without the question (ADR-0157), and so are distances reckoned from degrees (ADR
 not published in whole (ADR-0167), a last year that is counted from today where the data ends earlier (ADR-0205),
 rows that are counted where a figure was to be added up (ADR-0208), rows that do not say what they are about
 (ADR-0190), kinds of rows that must stay apart, and a ranking of a few names
-that the model chose itself (ADR-0199)."""
+that the model chose itself (ADR-0199). A ranking by a change in percent, where the question asks who has the most,
+is found too (ADR-0216)."""
 
 from __future__ import annotations
 
@@ -45,6 +46,14 @@ RANKING = re.compile(
 _RANGE = (exp.GT, exp.GTE, exp.LT, exp.LTE, exp.Between)
 # Tables with this column say of each period whether all of it is published.
 COMPLETE = "is_complete"
+# A change set against what was there before, such as homes_change_pct: a place that went from 1 to 9 is first in it.
+_RELATIVE = re.compile(r"(^|_)(change|growth)(_\w+)?_(pct|percent)$|(^|_)growth(_rate)?$", re.I)
+_ASKS_CHANGE = re.compile(
+    r"\b(chang\w+|gr[eo]w\w*|growth|increas\w+|ris(e|es|en|ing)|rose|gain\w*|fast\w*|slow\w*|jump\w*|surg\w+|climb\w*|"
+    r"improv\w+|wors\w+|better|up|down|percent\w*|rates?|than|trend\w*|decreas\w+|declin\w+|drop\w*|perform\w*|returns?|"
+    r"shr[aiu]nk\w*|fall\w*|boom\w*|recover\w*|inflation|dearer|cheaper)\b|%",
+    re.I,
+)
 _PERIOD_KEY = re.compile(r"^(fiscal_year|year)$", re.I)
 BELOW_ZERO = re.compile(r"\b(below zero|negative)\b", re.I)
 
@@ -78,20 +87,44 @@ def _length(m: re.Match[str]) -> int:
     return int(n) if n.isdigit() else _NUMBERS.index(n) + 1
 
 
+def _highest_first(tree: exp.Expression) -> exp.Expression | None:
+    """What the query puts the highest of first, with the name or number of a column of the result looked up."""
+    order = tree.args.get("order")
+    if not (order and isinstance(tree, exp.Select) and order.expressions[0].args.get("desc")):
+        return None
+    by: exp.Expression = order.expressions[0].this
+    if isinstance(by, exp.Literal) and by.is_int and int(by.this) <= len(tree.expressions):
+        return tree.expressions[int(by.this) - 1]
+    if isinstance(by, exp.Column) and not by.table:
+        return next((e for e in tree.expressions if e.alias_or_name.lower() == by.name.lower()), by)
+    return by
+
+
+def _by_change(question: str, tree: exp.Expression, tables: dict[str, list[Column]]) -> str:
+    """Who has the most, ranked by the change in percent. A small model was asked where most new homes were allowed, and
+    named counties that went from one home to nine."""
+    if not MOST.search(question) or _ASKS_CHANGE.search(question) or LESS.search(question):
+        return ""
+    by = _highest_first(tree)
+    known = {c["name"].lower() for columns in tables.values() for c in columns}
+    for c in by.find_all(exp.Column) if by is not None else ():
+        name = c.name.lower()
+        if name in known and (m := _RELATIVE.search(name)):
+            figure = name[: m.start()]
+            better = f"Order by {figure}" if figure in known else "Order by the figure itself"
+            return (
+                f"the question asks for the most, and this query puts the highest {c.name} first, which is a change "
+                f"and is highest where there was very little before. {better}"
+            )
+    return ""
+
+
 def _direction(question: str, tree: exp.Expression, tables: dict[str, list[Column]]) -> str:
     less = LESS.search(question)
-    order = tree.args.get("order")
-    if not (less and MOST.search(question) and order and isinstance(tree, exp.Select)):
+    if not (less and MOST.search(question)):
         return ""
-    first = order.expressions[0]
-    if not first.args.get("desc"):
-        return ""
-    by = first.this
-    if isinstance(by, exp.Literal) and by.is_int and int(by.this) <= len(tree.expressions):
-        by = tree.expressions[int(by.this) - 1]
-    elif isinstance(by, exp.Column) and not by.table:
-        by = next((e for e in tree.expressions if e.alias_or_name.lower() == by.name.lower()), by)
-    if by.find(exp.Abs, exp.Neg):
+    by = _highest_first(tree)
+    if by is None or by.find(exp.Abs, exp.Neg):
         return ""
     signed = {c["name"].lower() for cs in tables.values() for c in cs if BELOW_ZERO.search(str(c.get("doc") or ""))}
     for c in by.find_all(exp.Column):
@@ -288,6 +321,7 @@ def missed(question: str, sql: str, describe: Describe) -> str:
     checked = (
         _period(question, tree, tables, edits),
         _direction(question, tree, tables),
+        _by_change(question, tree, tables),
         _own_choice(question, tree, edits),
         _kept_apart(question, tree, tables, edits),
     )
