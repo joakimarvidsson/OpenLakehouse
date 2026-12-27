@@ -7,9 +7,11 @@ import datetime as dt
 import json
 from pathlib import Path
 
+import numpy as np
 import pyarrow as pa
 import pytest
 from openlakehouse.lakehouse.tables import conform
+from openlakehouse.pipelines.profiles import similar
 from openlakehouse_filings import insiders, trading
 from openlakehouse_filings import profiles as mod
 from openlakehouse_filings.profile_figures import COMPANIES, FIGURES, NEEDED
@@ -176,6 +178,30 @@ def test_a_share_of_nearly_no_revenue_says_nothing(build, catalog):
     ctx = build()
     assert value(ctx, APPLE, "revenue_usd") == 900_000 and value(ctx, APPLE, "net_margin_pct") is None
     assert value(ctx, APPLE, "revenue_growth_pct") is None and value(ctx, APPLE, "equity_pct") is not None
+
+
+def test_values_that_cannot_be_are_left_out(build, catalog):
+    """The SEC's real files have a loss of 3,500 billion dollars and equity of five times the assets."""
+    table = catalog.load_table(NEEDED)
+    known = table.scan().to_arrow()
+    rows = known.to_pylist()
+    for r in rows:
+        if r["company_id"] == APPLE:
+            r["net_income"], r["equity"] = -3.5e12, 5 * r["assets"]
+        if r["company_id"] == NVIDIA:
+            r["equity"] = 1000.0
+    table.overwrite(pa.Table.from_pylist(rows, schema=known.schema))
+    ctx = build()
+    assert [value(ctx, APPLE, f) for f in ("net_margin_pct", "return_on_equity_pct", "equity_pct")] == [None] * 3
+    assert value(ctx, APPLE, "operating_margin_pct") > 20 and value(ctx, NVIDIA, "return_on_equity_pct") is None
+
+
+def test_a_company_that_reports_little_is_not_like_everybody():
+    ranks = np.array([[50.0] * 8, [60.0] * 8, [50.0] * 5 + [np.nan] * 3])
+    how = {"key": "a", "other": "b", "neighbours": 5, "in_common": 5}
+    assert similar(["x", "y", "z"], ranks, **how).to_pylist()[0]["b"] == "z"
+    found = similar(["x", "y", "z"], ranks, **how, share=0.75).to_pylist()
+    assert [(r["a"], r["b"]) for r in found] == [("x", "y"), ("y", "x"), ("z", "x"), ("z", "y")]
 
 
 def test_every_table_joins_the_companies_and_has_their_names(build):

@@ -6,7 +6,8 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
-LEAST_REVENUE = 1_000_000  # USD. Below it, a share of the revenue says nothing: many a young company sells nearly none.
+LEAST = 1_000_000  # USD. A share of less says nothing: many a young company sells nearly nothing, and some own nothing.
+MOST = 1_000_000_000_000  # USD. No company earned, lost or spent as much in a year: the report has the wrong unit.
 NEEDED = "gld_filings.fct_company_year"
 COMPANIES = "gld_filings.dim_company"
 TABLES = {
@@ -39,7 +40,7 @@ def _year(figure: str, title: str, topic: str, unit: str, better: str, value: st
 
 def _of_revenue(figure: str, title: str, topic: str, better: str, amount: str) -> Figure:
     share = f"100.0 * {amount} / revenue"
-    return _year(figure, title, topic, "% of revenue", better, share, f"revenue >= {LEAST_REVENUE}")
+    return _year(figure, title, topic, "% of revenue", better, share, f"revenue >= {LEAST} AND abs({amount}) < {MOST}")
 
 
 FIGURES = (
@@ -53,7 +54,7 @@ FIGURES = (
         "%",
         "high",
         "100.0 * revenue_growth",
-        f"revenue / nullif(1 + revenue_growth, 0) >= {LEAST_REVENUE}",
+        f"revenue >= 0 AND revenue / nullif(1 + revenue_growth, 0) >= {LEAST}",
     ),
     _of_revenue("net_margin_pct", "Profit after everything", "profit", "high", "net_income"),
     _of_revenue("operating_margin_pct", "Profit before interest and taxes", "profit", "high", "operating_income"),
@@ -64,7 +65,7 @@ FIGURES = (
         "% of equity",
         "high",
         "100.0 * net_income / equity",
-        "equity > 0",
+        f"equity >= {LEAST} AND abs(net_income) < {MOST}",
     ),
     _of_revenue("free_cash_flow_pct", "Cash left after equipment and buildings", "money", "high", "free_cash_flow"),
     _of_revenue("research_pct", "Spent on research and development", "spending", "", "research_and_development"),
@@ -83,7 +84,8 @@ FIGURES = (
         "% of assets",
         "",
         "100.0 * equity / assets",
-        "assets > 0",
+        # Nobody can own more of it than there is.
+        f"assets >= {LEAST} AND equity <= assets",
     ),
     Figure(
         "trading_change_1y_pct",

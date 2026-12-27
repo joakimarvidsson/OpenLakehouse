@@ -16,6 +16,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   It says how each company ranks among all and in its industry, and which ten companies are most like it. It loads nothing itself and leaves out what has not been loaded. With a dashboard and a project template.
 
 ### Fixed
+- Company filings: profit and equity are there for more companies, because those that report them only together with the other owners of their subsidiaries count, too. The link of a year or quarter goes to the filing that
+  most of its figures are from. Before, it could go to another one, and change from run to run.
 - The full test of the joins now also covers the tables of large investors, trading, insiders, private offerings and the profiles of counties and companies.
 
 ## [1.47.0] - 2026-12-27
