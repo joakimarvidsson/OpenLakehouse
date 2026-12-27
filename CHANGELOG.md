@@ -13,6 +13,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - **What households, companies and governments owe** (ADR-0168). The new pipeline loads the debt of 43 countries, the euro area and four other groups by quarter, as % of GDP and in dollars, what
   households and companies pay for it, and the credit gap that warns of banking crises. From the Bank for International Settlements, without a key and without a new address: it uses `data.bis.org`, like
   the central banks. With a location dimension, a dashboard and a project template.
+- **The assistant's sums are checked** (ADR-0169). Language models do sums by feel: one gave two years to the cent and was 50 million dollars off with the difference. Differences, sums, ratios and
+  percentages in an answer are now worked out again from the exact values. A wrong one is corrected before you see it, and a right one no longer gets a warning or costs another step.
 
 ## [1.34.0] - 2026-12-27
 

@@ -180,6 +180,11 @@ CHECK_NUMBERS = (
     "out from tool results, repeat your answer and say how. If there is no such data, say so."
 )
 
+# And when it worked one out from two others and got it wrong (ADR-0169).
+CHECK_SUMS = (
+    "You worked out {numbers} yourself, and it is not right: {sums}. Give the whole answer again with the right number."
+)
+
 # For everyone who is not offered the engineer's tools (ADR-0079).
 NO_ENGINEER = (
     "You cannot start or schedule pipelines, or draft SQL models or notebooks, for this user (role: {role}). When "
@@ -1508,11 +1513,18 @@ def run(
                     messages.append({"role": "user", "content": missing})
                     continue
             used = any(x["ok"] for x in turn.steps)
-            turn.unverified = grounding.not_looked_up(text, sources, used)
-            if turn.unverified and not last and not challenged and empty < 2:
+            unknown, wrong = grounding.check(text, sources, used)
+            turn.unverified = [*unknown, *(f"{w.shown} (correct: {w.sum})" for w in wrong)]
+            # A wrong sum comes with the right one, so the model needs no tool to correct it.
+            if (wrong or (unknown and empty < 2)) and not last and not challenged:
                 challenged = True
+                asks = [CHECK_NUMBERS.format(numbers=", ".join(unknown))] if unknown and empty < 2 else []
+                if wrong:
+                    numbers, sums = ", ".join(w.shown for w in wrong), "; ".join(w.sum for w in wrong)
+                    asks.append(CHECK_SUMS.format(numbers=numbers, sums=sums))
+                    sources.append(sums)
                 messages.append({"role": "assistant", "content": text})
-                messages.append({"role": "user", "content": CHECK_NUMBERS.format(numbers=", ".join(turn.unverified))})
+                messages.append({"role": "user", "content": " ".join(asks)})
                 continue
             if CLAIM.search(text) and not (turn.proposals or last or claimed or empty > 1):
                 claimed = True

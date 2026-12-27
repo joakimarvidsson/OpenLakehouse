@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from openlakehouse.grounding import not_looked_up
+from openlakehouse.grounding import check, not_looked_up
 from test_agent import call, env  # noqa: F401 — the agent test fixture
 
 ROWS = '{"rows": [["ann", 14.5], ["bob", 1234567.891], ["share", 0.2534]]}'
@@ -58,3 +58,61 @@ def test_a_result_without_values_is_pointed_out_to_the_model(env, monkeypatch): 
     env["local"].script = [call("run_sql", {"sql": "SELECT 1 AS n"}), {"content": "There is no such data."}]
     env["turn"]("analyst", "Refunds?")
     assert "holds no values" in env["local"].requests[-1]["messages"][-1]["content"]
+
+
+# Two sums of real grants, as USAspending.gov has them for 2024 and 2025.
+GRANTS = '{"rows": [[2024, 1211428989367.64], [2025, 1244452327389.11]], "share": 0.535}'
+SAID = "Grants were $1,211,428,989,367.64 in 2024 and $1,244,452,327,389.11 in 2025"
+
+
+@pytest.mark.parametrize(
+    ("more", "unknown", "wrong"),
+    [
+        (", $33,023,338,021.47 more.", [], []),
+        (", about 33.02 billion more.", [], []),
+        (", 2.73% more.", [], []),
+        (", 2.72% more.", [], []),  # cut off
+        (", 97.3% of it in the year before.", [], []),
+        # What a small model answered on 2026-12-27
+        (
+            ", an increase of $32,973,338,021.47.",
+            [],
+            [("32,973,338,021.47", "1,244,452,327,389.11 - 1,211,428,989,367.64 = 33,023,338,021.47")],
+        ),
+        (
+            ", 33.15 billion more.",
+            [],
+            [("33.15 billion", "1,244,452,327,389.11 - 1,211,428,989,367.64 = 33,023,338,021")],
+        ),
+        (", 3.61% more.", ["3.61%"], []),  # not close to anything
+        (", 3% more.", ["3%"], []),  # too short to tell
+    ],
+)
+def test_a_number_that_was_worked_out_is_worked_out_again(more, unknown, wrong):
+    assert check(SAID + more, [GRANTS], used_tools=True) == (unknown, wrong)
+
+
+def test_rounded_numbers_are_worked_out_from_the_exact_ones():
+    said = "Grants were 1,211.4 billion, then 1,244.5 billion: {} billion more."
+    assert check(said.format("33.02"), [GRANTS], used_tools=True) == ([], [])
+
+
+def test_a_long_table_is_not_searched_for_sums():
+    rows = [100 + 7 * i for i in range(13)]
+    assert not_looked_up(f"{', '.join(map(str, rows))} and 7.07% more", [str(rows)], used_tools=True) == ["7.07%"]
+
+
+def test_a_wrong_sum_is_corrected_even_after_the_model_got_stuck(env, monkeypatch):  # noqa: F811
+    from openlakehouse import agent
+
+    monkeypatch.setattr(agent, "_call", lambda *a: (GRANTS, True))
+    again = call("run_sql", {"sql": "SELECT 1"})
+    wrong, right = f"{SAID}, $32,973,338,021.47 more.", f"{SAID}, $33,023,338,021.47 more."
+    env["local"].script = [again, again, again, again, {"content": wrong}, {"content": right}]
+    out = env["turn"]("analyst", "How much more?").json()
+    assert (out["answer"], out["unverified"]) == (right, [])
+    assert "= 33,023,338,021.47" in env["local"].requests[-1]["messages"][-1]["content"]
+    assert not env["local"].requests[-1].get("tools")
+    env["local"].script = [again, {"content": wrong}, {"content": wrong}]
+    (left,) = env["turn"]("analyst", "How much more?").json()["unverified"]
+    assert left.startswith("32,973,338,021.47 (correct: ") and left.endswith("= 33,023,338,021.47)")

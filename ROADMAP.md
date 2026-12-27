@@ -174,6 +174,7 @@ Done (ADR-0165): forecast any series, not only metrics. Tests: `apps/api/tests/t
 Done (ADR-0166): grants of the US government by state, agency, programme and recipient. Tests: `domains/contracts/tests/test_grants.py`, e2e `test_59`, weekly `live-data.yml`.
 Done (ADR-0167): the assistant notices figures of a period that is not published in whole. Tests: `apps/api/tests/test_asked.py`, `test_evals.py`.
 Done (ADR-0168): what households, companies and governments of 43 countries owe. Tests: `domains/centralbanks/tests/test_credit.py`, e2e `test_60`, weekly `live-data.yml`.
+Done (ADR-0169): sums that the assistant works out itself are worked out again. Tests: `apps/api/tests/test_grounding.py`.
 Done (ADR-0157): the assistant notices figures of a whole year that are added up over months. Tests: `apps/api/tests/test_asked.py`.
 Done (ADR-0152): open interest of every coin on Hyperliquid by day, and its funding rate at Binance and Bybit. Tests: `domains/crypto/tests/test_crypto.py`, `tests/e2e/test_34_crypto.py`.
 Done (ADR-0150): the budget and the cash of the US government. Tests: `domains/debt/tests/test_budget.py`, e2e `test_48`, weekly `live-data.yml`.
