@@ -17,7 +17,7 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 ### Fixed
 - "Where do most refugees come from?" no longer brings the tool for the lineage of columns, which made a local model read all instructions again (ADR-0219).
 - The assistant could give the change from 2023 to 2024 as the one from 2024 to 2025. It is now told between which years a change lies when it reads the rows of an older year (ADR-0220).
-- The assistant could answer from a result that it had been told not to use, such as refugees added up over all years. Population, employees, deposits and the like are now recognized as figures that must not be added up over years in any table. The corrected query now runs when a model repeats a wrong one, and an answer that still rests on such a result has a note that says why (ADR-0221).
+- The assistant could answer from a result that it had been told not to use, such as refugees added up over all years. Population, employees, deposits and the like are now recognized as figures that must not be added up over years in any table. It also notices when a query takes a number for the name of a country or the like. The corrected query now runs when a model repeats a wrong one, and an answer that still rests on such a result has a note that says why (ADR-0221).
 
 ## [1.66.0] - 2026-12-27
 

@@ -65,6 +65,10 @@ _PERIOD_KEY = re.compile(r"^(fiscal_year|year)$", re.I)
 BELOW_ZERO = re.compile(r"\b(below zero|negative)\b", re.I)
 
 
+def _is_number(c: Column) -> bool:
+    return str(c.get("type", "")).lower().startswith(("int", "long", "bigint", "float", "double", "decimal"))
+
+
 def _is_date(c: Column) -> bool:
     return str(c.get("type", "")).lower().startswith(("date", "timestamp"))
 
@@ -351,6 +355,30 @@ def reason(why: str) -> str:
     return re.split(r"\. |; |: ", why, maxsplit=1)[0].rstrip(".")
 
 
+def _number_as_name(tree: exp.Expression, tables: dict[str, list[Column]]) -> tuple[str, exp.Expression] | None:
+    """The query groups by a number and calls it a country. A small model took ``hosted``, the people whom a country
+    hosts, for the country that hosts them. Returns what is wrong, and the query with the right column."""
+    if not isinstance(tree, exp.Select) or not tree.args.get("group") or len(tables) != 1:
+        return None
+    ((_, columns),) = tables.items()
+    numbers = {c["name"].lower() for c in columns if _is_number(c) and not _PERIOD_KEY.search(c["name"])}
+    texts = {c["name"].lower(): c["name"] for c in columns if str(c.get("type", "")).lower() in ("string", "varchar")}
+    grouped = {c.name.lower() for c in tree.args["group"].find_all(exp.Column)}
+    by_place = {int(e.this) for e in tree.args["group"].expressions if isinstance(e, exp.Literal) and e.is_int}
+    for place, e in enumerate(tree.expressions, 1):
+        if not (isinstance(e, exp.Alias) and isinstance(e.this, exp.Column) and e.this.name.lower() in numbers):
+            continue
+        number = e.this.name
+        right = next((texts[w] for w in e.alias.lower().split("_") if w in texts), None)
+        if right and (place in by_place or grouped & {number.lower(), e.alias.lower()}):
+            new = tree.copy()
+            for c in list(new.find_all(exp.Column)):
+                if c.name.lower() == number.lower() and not c.find_ancestor(exp.AggFunc):
+                    c.set("this", exp.to_identifier(right))
+            return f"{number} is a number, not the name of a {right}. The name is in the column {right}", new
+    return None
+
+
 def missed(question: str, sql: str, describe: Describe) -> str:
     """What the query does otherwise than the question says. Empty: nothing that we can tell."""
     try:
@@ -361,6 +389,11 @@ def missed(question: str, sql: str, describe: Describe) -> str:
         return flat
     used = {f"lakehouse.{t.db}.{t.name}": (t.db, t.name) for t in tree.find_all(exp.Table) if t.db}
     tables = {name: describe(*t) for name, t in list(used.items())[:4]}
+    if found_number := _number_as_name(tree, tables):
+        wrong, new = found_number
+        right = new.sql(dialect="duckdb")
+        rest = missed(question, right, describe)
+        return "; ".join(x for x in (wrong, reason(rest), f"{WHOLE}{better(rest) or right}") if x)
     edits: Edits = []
     if added := _added_up(tree, tables, edits):  # its condition is the period, too
         whole = _corrected(tree, edits)
@@ -416,6 +449,10 @@ def older_change(question: str, sql: str, describe: Describe, run: Callable[[str
     )
 
 
+def _is_stock(c: Column, name: str) -> bool:
+    return bool((_STOCK.search(c["name"]) and _BY_PERIOD.search(name)) or _NEVER_ADD.search(str(c.get("doc") or "")))
+
+
 def _open_periods(name: str, period: str, run: Callable[[str], list[list[Any]]]) -> list[str]:
     q = f"SELECT DISTINCT {period} FROM {name} WHERE NOT {COMPLETE} ORDER BY 1 DESC LIMIT 24"  # noqa: S608
     return [str(row[0])[:10] for row in run(q)]
@@ -438,6 +475,11 @@ def unfinished(sql: str, result: dict[str, Any], describe: Describe, run: Callab
         if not period:
             continue
         name = f"lakehouse.{t.db}.{t.name}"
+        # The people who are there on 30 June are not too few because the year is not over.
+        kinds = {c["name"].lower(): _is_stock(c, name) for c in columns if _is_number(c) and c["name"] != period}
+        asked_for = {c.name.lower() for c in tree.find_all(exp.Column)} & set(kinds)
+        if asked_for and all(kinds[c] for c in asked_for):
+            continue
         still_open = _open_periods(name, period, run)
         shown = {str(v)[:10] for row in result.get("rows") or [] for v in row if v is not None}
         # In the result, in the text of the query, or picked as the newest one.
@@ -445,10 +487,14 @@ def unfinished(sql: str, result: dict[str, Any], describe: Describe, run: Callab
         newest = any(period.lower() in {c.name.lower() for c in m.find_all(exp.Column)} for m in tree.find_all(exp.Max))
         found = [p for p in still_open if p in shown | named] or (still_open[:1] if newest else [])
         if found:
+            add = (
+                f"take {period} = (SELECT max({period}) FROM {name} WHERE {COMPLETE})"
+                if newest  # with WHERE is_complete alone, the newest one and a complete one exclude each other
+                else f"add WHERE {COMPLETE} to the query"
+            )
             return (
                 f"{period} {found[0]} is not published in whole in {name}, so its figures are too low. Do not "
-                f"compare it with others: add WHERE {COMPLETE} to the query, or say in the answer that {found[0]} "
-                "is not complete"
+                f"compare it with others: {add}, or say in the answer that {found[0]} is not complete"
             )
     return ""
 
