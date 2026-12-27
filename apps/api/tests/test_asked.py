@@ -191,3 +191,52 @@ def test_a_table_that_does_not_say_what_is_complete_is_not_asked():
 
     sql = f"SELECT fiscal_year FROM {YEARS}"
     assert asked.unfinished(sql, {"rows": [[2026]]}, lambda ns, t: YEAR_COLUMNS[:3], run) == ""
+
+
+PROGRAMS = "lakehouse.gld_c.fct_usa_program"
+PROGRAM_COLUMNS = [
+    {"name": "program_code", "type": "string"},
+    {"name": "degree", "type": "string"},
+    {"name": "program", "type": "string"},
+    {"name": "year", "type": "int"},
+    {"name": "earnings_4y_usd", "type": "long"},
+]
+BEST = f"SELECT degree, earnings_4y_usd FROM {PROGRAMS} WHERE degree = 'bachelor' ORDER BY 2 DESC LIMIT 3"
+
+
+def alike(sql: str, columns: list[str], rows: list[list]) -> str:
+    return asked.alike(
+        sql, {"columns": [{"name": c} for c in columns], "rows": rows}, lambda ns, table: PROGRAM_COLUMNS
+    )
+
+
+def test_rows_that_cannot_be_told_apart():
+    """What bonsai-2:9b wrote for the three degrees that pay the most. It answered that there is only one degree."""
+    text = alike(
+        BEST, ["degree", "earnings_4y_usd"], [["bachelor", 116539], ["bachelor", 109015], ["bachelor", 107009]]
+    )
+    assert "same degree" in text and text.endswith("tells them apart, too: program_code, program, year")
+
+
+@pytest.mark.parametrize(
+    "sql, columns, rows",
+    [
+        # Each row has a name of its own, or a year.
+        (BEST, ["program", "earnings_4y_usd"], [["Pharmacy", 116539], ["Computer Science", 107009]]),
+        (BEST, ["degree", "year", "earnings_4y_usd"], [["bachelor", 2023, 1], ["bachelor", 2024, 2]]),
+        # One row, only numbers, or rows that are the same.
+        (BEST, ["degree", "earnings_4y_usd"], [["bachelor", 116539]]),
+        (BEST, ["earnings_4y_usd"], [[116539], [109015]]),
+        (BEST, ["degree", "earnings_4y_usd"], [["bachelor", 5], ["bachelor", 5]]),
+        # Everything was selected, or the query cannot be read.
+        (f"SELECT * FROM {PROGRAMS}", ["degree", "earnings_4y_usd"], [["bachelor", 1], ["bachelor", 2]]),
+        ("SELECT FROM WHERE (", ["degree", "earnings_4y_usd"], [["bachelor", 1], ["bachelor", 2]]),
+    ],
+)
+def test_rows_that_say_what_they_are_about_have_no_note(sql, columns, rows):
+    assert alike(sql, columns, rows) == ""
+
+
+def test_a_table_without_another_name_has_no_note():
+    rows = {"columns": [{"name": "degree"}, {"name": "x"}], "rows": [["bachelor", 1], ["bachelor", 2]]}
+    assert asked.alike(BEST, rows, lambda ns, table: [{"name": "degree", "type": "string"}]) == ""

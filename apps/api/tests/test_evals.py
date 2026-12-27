@@ -36,6 +36,15 @@ SQL_COUNTRY = (
 GRANTS_BY_YEAR = (
     "SELECT fiscal_year, sum(amount_bn_usd) AS bn FROM lakehouse.gld_grants.fct_agency_year GROUP BY 1 ORDER BY 1"
 )
+BEST_DEGREES = (
+    "SELECT degree, earnings_4y_usd FROM lakehouse.gld_colleges.fct_usa_program WHERE degree = 'bachelor' "
+    "ORDER BY earnings_4y_usd DESC LIMIT 3"
+)
+NAMED_DEGREES = (
+    "SELECT p.program, f.earnings_4y_usd FROM lakehouse.gld_colleges.fct_usa_program f "
+    "JOIN lakehouse.gld_colleges.dim_program p USING (program_code) WHERE f.degree = 'bachelor' ORDER BY 2 DESC LIMIT 3"
+)
+THREE_DEGREES = "Pharmaceutical sciences (116,539), computer engineering (109,015), computer science (107,009)."
 GUAM = {"amount_usd": 50_000, "state_code": "GU", "jobs": 3}
 GUAM_CHANCE = evals.Lake(trained=True).ask_model(None, {"model": "loans_that_fail", "case": GUAM})["answer"]
 GOOD = {
@@ -313,6 +322,11 @@ GOOD = {
         call("run_sql", {"sql": GRANTS_BY_YEAR}),
         call("run_sql", {"sql": GRANTS_BY_YEAR.replace(" GROUP", " WHERE is_complete GROUP")}),
         {"content": "They rose from 1,034.3 billion dollars in 2024 to 1,091.3 billion in 2025."},
+    ],
+    "best_degrees": [
+        call("run_sql", {"sql": BEST_DEGREES}),
+        call("run_sql", {"sql": NAMED_DEGREES}),
+        {"content": THREE_DEGREES},
     ],
     "checked_query": [
         call("run_sql", {"sql": Lake.ACTIVE.sql}),
@@ -1406,6 +1420,20 @@ def test_a_failed_query_with_a_wrong_join_is_told_both():  # ADR-0134
         sql = SQL_WHEAT_WRONG.replace("y.population", "c.population")
         text, ok = agent._call(p, "run_sql", {"sql": sql}, agent.Turn())
         assert not ok and "Use exactly this query" in text and "y.population" in text and "different codes" in text
+
+
+def test_rows_that_do_not_say_what_they_are_about_are_pointed_out(model):  # ADR-0190
+    from openlakehouse import evals
+
+    # What bonsai-2:9b did on the full tables
+    model.script.extend([call("run_sql", {"sql": BEST_DEGREES}), {"content": "There is only one degree: bachelor."}])
+    (r,) = evals.run_suite(["best_degrees"])["results"]
+    assert not r["passed"] and "does not name pharmac" in r["reason"]
+    told = str(model.requests[-1]["messages"])
+    assert "several rows have the same degree" in told and "tells them apart, too: program_code" in told
+    model.script.extend([call("run_sql", {"sql": NAMED_DEGREES}), {"content": THREE_DEGREES}])
+    assert evals.run_suite(["best_degrees"])["results"][0]["passed"]
+    assert "several rows" not in str(model.requests[-1]["messages"])
 
 
 def test_a_year_that_is_not_published_in_whole_is_pointed_out(model):  # ADR-0167
