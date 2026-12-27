@@ -13,7 +13,7 @@ def nonprofits(users) -> dict:
 
 def test_the_largest_nonprofit(users, nonprofits):
     sql = (
-        "SELECT o.name, a.field FROM lakehouse.gld_nonprofits.dim_organization o "
+        "SELECT o.name, a.field FROM lakehouse.gld_nonprofits.fct_organization o "
         "JOIN lakehouse.gld_nonprofits.dim_activity a USING (activity_code) "
         "ORDER BY o.revenue_usd DESC NULLS LAST LIMIT 1"
     )
@@ -22,7 +22,7 @@ def test_the_largest_nonprofit(users, nonprofits):
 
 
 def test_the_tables_say_what_they_hold(users, nonprofits):
-    table = str(users["analyst"].ok("GET", "/catalog/tables/gld_nonprofits/dim_organization"))
+    table = str(users["analyst"].ok("GET", "/catalog/tables/gld_nonprofits/fct_organization"))
     assert "Internal Revenue Service" in table and "Not the same for all" in table and "street" not in table
 
 

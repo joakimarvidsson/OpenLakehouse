@@ -745,6 +745,15 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: international football with a rating and a measured forecast",
+        "implemented",
+        "M9",
+        "football_medallion: every match of men's national teams since 1872 (CC0), strength of each team, forecast "
+        "of each match from earlier ones only and its error in each year, record of each two teams, scorers, dashboard "
+        "template (ADR-0213)",
+    ),
+    _c(
+        "domains",
         "Real data: security flaws of software and which are used in attacks",
         "implemented",
         "M9",

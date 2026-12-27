@@ -186,6 +186,11 @@ TEMPLATES = [
         "description": "Charities, foundations and unions with revenue and assets (nonprofits_medallion).",
     },
     {
+        "name": "football",
+        "title": "International football",
+        "description": "Strength of national teams, who would win today, and past forecasts (football_medallion).",
+    },
+    {
         "name": "security-flaws",
         "title": "Security flaws and attacks",
         "description": "Known security flaws by month, maker and kind, and which are used in attacks "

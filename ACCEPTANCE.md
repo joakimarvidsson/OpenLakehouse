@@ -299,6 +299,8 @@ screenshot is never evidence. Test locations are relative to the repo root.
 | Businesses, jobs and wages of every US county by industry since 2012, and what each county is known for, from real files of the Census Bureau (ADR-0210) | ✅ | `domains/businesses/tests/test_businesses.py`, `tests/e2e/test_81_businesses.py` |
 | New homes in every US county since 1990 and state since 1980, and this year so far, from real files of the Census Bureau (ADR-0211) | ✅ | `domains/homes/tests/test_homes.py`, `tests/e2e/test_82_new_homes.py` |
 | Every nonprofit of the USA with field, revenue and assets, from the real list of the IRS without contact persons and streets (ADR-0212) | ✅ | `domains/nonprofits/tests/test_nonprofits.py`, `tests/e2e/test_83_nonprofits.py` |
+| Every international football match since 1872 with a strength rating and a forecast that only knows earlier matches and is measured (ADR-0213) | ✅ | `domains/football/tests/test_football.py`, `tests/e2e/test_84_football.py` |
+| Better descriptions of a new version reach tables that are there, and those of a person stay (ADR-0214) | ✅ | `apps/api/tests/test_table_descriptions.py` |
 | Real data: debt of households, companies and governments of 43 countries by quarter, as % of GDP and in dollars, with what it costs, the credit gap and a location dimension; the parts have to add up to the totals of the BIS, or the run stops and Gold stays as it was (ADR-0168) | ✅ | `domains/centralbanks/tests/test_credit.py`, `tests/e2e/test_60_credit.py`; weekly against the BIS itself: `live-data.yml` |
 | Real data: every flight of the large US airlines, one row each, with delays, causes and cancellations, a location dimension of airports with coordinates, and the same figures by day, month, airline, airport and route; every flight has to be in every one of them once, and the causes of a delay have to add up to it, or the run stops and Gold stays as it was; only months that are new or changed are downloaded (ADR-0171) | ✅ | `domains/flights/tests/test_flights.py`, `tests/e2e/test_61_flights.py`; weekly against the source itself: `live-data.yml` |
 | Real data: every loan that the US Small Business Administration backed since 1991, one row each, with industry, state, lender, franchise, interest rate and outcome; the same figures by each of them, where every loan has to be there once; the share that had failed after the same number of years, only for years that are old enough; name and address of the borrower are in no table; a new edition replaces the old one in one commit, and a missing or unknown file stops the run and leaves Gold as it was (ADR-0172) | ✅ | `domains/loans/tests/test_loans.py`, `tests/e2e/test_62_loans.py`; weekly against the source itself: `live-data.yml` |
@@ -369,7 +371,7 @@ configuration; explicit permissions; immutable audit records. Tests will assert 
 ## How to run
 ```bash
 uv sync                          # dev tools + packages
-uv run pytest apps domains packages -q    # unit tests (no services needed)
+uv run pytest apps domains packages -q -n auto --dist loadfile    # unit tests (no services needed)
 ./olh up                         # deploy
 scripts/test-e2e.sh              # e2e + security suites (containerised runner on the platform network)
 uv run pytest tests/browser      # browser E2E (needs Chromium; see tests/browser/README)

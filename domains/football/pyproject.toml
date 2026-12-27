@@ -1,0 +1,23 @@
+[project]
+name = "openlakehouse-football"
+version = "1.63.0"
+description = "OpenLakehouse domain plugin: every international football match since 1872, with a rating of each team and a forecast"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+dependencies = [
+  "openlakehouse-api",
+  "httpx==0.29.0",
+]
+
+[project.entry-points."openlakehouse.pipelines"]
+football_medallion = "openlakehouse_football.pipeline:pipeline"
+
+[build-system]
+requires = ["hatchling==1.32.4"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/openlakehouse_football"]
+
+[tool.uv.sources]
+openlakehouse-api = { workspace = true }

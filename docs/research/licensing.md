@@ -213,6 +213,15 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - Real rows of 2015, 2022 and 2023 are in the repository for tests (`infra/compose/fixtures/us_businesses.zip`). The files of states and the country lack there the columns by size of business, which are not used.
 - No new dependency: `openlakehouse-businesses` uses `openlakehouse-api` and `httpx`, already in use.
 
+### pytest-xdist (2026-12-27)
+`pytest-xdist` 3.9.0 and its `execnet` are MIT. They run the unit tests side by side, in development and in CI only, and are in no image.
+
+### International football (2026-12-27, ADR-0213)
+- [International football results](https://github.com/martj42/international_results) by Mart Jürisoo and contributors: CC0 1.0, no key. The source stands in the comment of each table and on the dashboard, although the licence does not ask for it.
+- 3,332 real matches with their goals and shootouts are in the repository for tests (`infra/compose/fixtures/football.zip`).
+- The weights of the [World Football Elo Ratings](https://en.wikipedia.org/wiki/World_Football_Elo_Ratings) are a published method. No rating of that site is copied.
+- No new dependency: `openlakehouse-football` uses `openlakehouse-api` and `httpx`, already in use.
+
 ### US nonprofits (2026-12-27, ADR-0212)
 - [Exempt Organizations Business Master File](https://www.irs.gov/charities-non-profits/exempt-organizations-business-master-file-extract-eo-bmf) of the Internal Revenue Service: a work of the US government, public domain, without a key. The source stands in the comment of each table and on the dashboard.
 - `activities.csv` has the names of fields and activities as the guide of the IRS to these files prints them.

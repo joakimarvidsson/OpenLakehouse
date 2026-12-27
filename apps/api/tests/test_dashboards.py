@@ -328,6 +328,7 @@ def test_template_is_created_on_demand(client):
         "us-jobs",
         "us-homes",
         "us-nonprofits",
+        "football",
         "security-flaws",
         "country-profiles",
         "company-profiles",

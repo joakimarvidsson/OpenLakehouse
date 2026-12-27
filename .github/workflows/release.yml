@@ -64,7 +64,7 @@ jobs:
           echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
       - run: uv sync --frozen
       - run: uv run ruff check apps domains packages tests
-      - run: uv run pytest apps domains packages -q
+      - run: uv run pytest apps domains packages -q -n auto --dist loadfile
       - name: Supply-chain checks
         run: scripts/supply-chain.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -96,7 +96,7 @@ jobs:
   acceptance:
     needs: verify
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 120  # the full run needs 80 to 90 minutes, and GitHub's machines differ by a fifth
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:

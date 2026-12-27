@@ -7,7 +7,7 @@ Tables (all Iceberg, catalog-managed by Polaris):
   streets
 * ``slv_nonprofits.organizations``       typed, one row for each organization
 * ``gld_nonprofits.dim_activity``        what organizations do: 26 fields and 640 activities
-* ``gld_nonprofits.dim_organization``    each organization with names in place of codes
+* ``gld_nonprofits.fct_organization``    each organization with names in place of codes
 * ``gld_nonprofits.fct_state_field``     organizations, revenue and assets by state and field
 * ``gld_nonprofits.fct_field_year``      organizations of today by the year they were recognized
 """
@@ -41,7 +41,7 @@ from . import transforms as sql
 
 RAW, ORGANIZATIONS = "brz_nonprofits.organizations_raw", "slv_nonprofits.organizations"
 ACTIVITY, ORGANIZATION, STATE_FIELD, FIELD_YEAR = (
-    f"gld_nonprofits.{name}" for name in ("dim_activity", "dim_organization", "fct_state_field", "fct_field_year")
+    f"gld_nonprofits.{name}" for name in ("dim_activity", "fct_organization", "fct_state_field", "fct_field_year")
 )
 SOURCE = "https://www.irs.gov/charities-non-profits/exempt-organizations-business-master-file-extract-eo-bmf"
 CREDIT = "Source: Internal Revenue Service, Exempt Organizations Business Master File"
@@ -168,7 +168,7 @@ GOLD: dict[str, tuple[Schema, str, Any]] = {
                 *_MONEY,
             ],
             1,
-            "Every nonprofit (tax-exempt organization) of the USA of today, such as charities, churches, foundations, "
+            "Each nonprofit (tax-exempt organization) of the USA by name: charities, churches, private foundations, "
             "unions and clubs, with its newest revenue and assets. Many small churches are not in the list",
             rules.ORGANIZATION,
         ),
@@ -176,7 +176,8 @@ GOLD: dict[str, tuple[Schema, str, Any]] = {
             STATE_FIELD,
             [("state_code", _TEXT, "State such as TX, or DC. Joins to dim_state"), *_FIELD, *_LARGEST],
             2,
-            "Nonprofits of today by state and field, with revenue and assets. Add up the fields for a state",
+            "Totals of nonprofits of today by state and field. Add up the fields for a state. Single organizations, "
+            "such as the largest foundations, are in fct_organization",
             rules.STATE_FIELD,
         ),
         (

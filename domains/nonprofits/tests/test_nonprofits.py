@@ -88,13 +88,13 @@ def test_from_download_to_gold(loaded):
     (their,) = [r for r in ROWS if r["NAME"] == KAISER]
     ((state, field, activity, kind, deductible, year, ends, revenue, assets),) = ctx.rows(
         "SELECT state_code, field, activity, kind, gifts_are_deductible, recognized_year, tax_year_end::VARCHAR, "
-        f"revenue_usd, assets_usd FROM {GOLD}.dim_organization WHERE name = '{KAISER}'"
+        f"revenue_usd, assets_usd FROM {GOLD}.fct_organization WHERE name = '{KAISER}'"
     )
     assert (state, field) == ("CA", "Health Care") and activity.startswith("Group Health Practice")
     assert kind == "Charity, church, school or foundation" and deductible is True
     assert (year, ends) == (int(their["RULING"][:4]), "2025-12-31") and their["TAX_PERIOD"] == "202512"
     assert (revenue, assets) == (int(their["REVENUE_AMT"]), int(their["ASSET_AMT"]))
-    assert ctx.rows(f"SELECT count(*) FROM {GOLD}.dim_organization") == [(len(ROWS),)]
+    assert ctx.rows(f"SELECT count(*) FROM {GOLD}.fct_organization") == [(len(ROWS),)]
 
 
 def test_persons_and_streets_are_never_stored(loaded):
@@ -103,7 +103,7 @@ def test_persons_and_streets_are_never_stored(loaded):
     for table in (
         "brz_nonprofits.organizations_raw",
         "slv_nonprofits.organizations",
-        "gld_nonprofits.dim_organization",
+        "gld_nonprofits.fct_organization",
     ):
         columns = {f.name for f in ctx.catalog.load_table(table).schema().fields}
         assert not columns & {*source.PRIVATE, "street", "ico", "address", "contact"}
@@ -116,7 +116,7 @@ def test_a_number_that_is_not_told_is_empty(loaded):
     zero = sum(r["REVENUE_AMT"] == "0" for r in ROWS)
     assert empty and zero
     assert loaded.rows(
-        f"SELECT count(*) FILTER (revenue_usd IS NULL), count(*) FILTER (revenue_usd = 0) FROM {GOLD}.dim_organization"
+        f"SELECT count(*) FILTER (revenue_usd IS NULL), count(*) FILTER (revenue_usd = 0) FROM {GOLD}.fct_organization"
     ) == [(empty, zero)]
 
 
@@ -126,7 +126,7 @@ def test_each_has_a_field(loaded):
     known = {a["activity_code"]: a for a in source.activities()}
     assert len([c for c in known if len(c) == 1]) == 26 and known["B43"]["activity"].startswith("University")
     (odd, *_) = [r for r in ROWS if r["NTEE_CD"][:1] in known and r["NTEE_CD"][:3] not in known]
-    fields = dict(ctx.rows(f"SELECT ein, activity_code || ' ' || field FROM {GOLD}.dim_organization"))
+    fields = dict(ctx.rows(f"SELECT ein, activity_code || ' ' || field FROM {GOLD}.fct_organization"))
     letter = odd["NTEE_CD"][0]
     assert fields[odd["EIN"]] == f"{letter} {known[letter]['field']}"
     nothing = next(r for r in ROWS if not r["NTEE_CD"])
@@ -141,7 +141,7 @@ def test_totals_by_state_and_field(loaded):
     )
     assert (n, revenue) == (len(vermont), sum(int(r["REVENUE_AMT"] or 0) for r in vermont))
     # Islands and other countries are in the list, and not a state.
-    ((places,),) = ctx.rows(f"SELECT count(*) FROM {GOLD}.dim_organization WHERE state_code IS NULL")
+    ((places,),) = ctx.rows(f"SELECT count(*) FROM {GOLD}.fct_organization WHERE state_code IS NULL")
     assert places == sum(
         r["STATE"] in ("", "PR", "VI", "GU", "MP", "AS", "AP", "AE", "AA", "FM", "MH", "PW") for r in ROWS
     )
@@ -150,7 +150,7 @@ def test_totals_by_state_and_field(loaded):
 
 
 def test_kinds_of_charities(loaded):
-    kinds = dict(loaded.rows(f"SELECT ein, charity_type FROM {GOLD}.dim_organization"))
+    kinds = dict(loaded.rows(f"SELECT ein, charity_type FROM {GOLD}.fct_organization"))
     for wanted, subsection, foundation in (
         ("church", "03", "10"),
         ("private foundation", "03", "04"),
@@ -170,7 +170,7 @@ def test_a_list_is_loaded_once_and_again_when_it_is_new(run):
     run.site.written = "Mon, 11 Jan 2027"
     head, *rows = run.site.files["eo4.csv"].splitlines(keepends=True)
     run.site.files["eo4.csv"] = head + b"".join(rows[1:])  # one organization ended
-    assert run().rows(f"SELECT count(*) FROM {GOLD}.dim_organization") == [(len(ROWS) - 1,)]
+    assert run().rows(f"SELECT count(*) FROM {GOLD}.fct_organization") == [(len(ROWS) - 1,)]
 
 
 def test_a_list_that_lost_a_part_or_has_one_twice_stops_the_run(run):
@@ -183,7 +183,7 @@ def test_a_list_that_lost_a_part_or_has_one_twice_stops_the_run(run):
     run.site.files["eo2.csv"] = FILES["eo2.csv"] + FILES["eo2.csv"].splitlines(keepends=True)[1]
     with pytest.raises(DataQualityError, match="1 of them twice"):
         run()
-    assert Ctx(run.catalog).rows(f"SELECT count(*) FROM {GOLD}.dim_organization") == [(len(ROWS),)]
+    assert Ctx(run.catalog).rows(f"SELECT count(*) FROM {GOLD}.fct_organization") == [(len(ROWS),)]
 
 
 def test_another_format_says_so(run):

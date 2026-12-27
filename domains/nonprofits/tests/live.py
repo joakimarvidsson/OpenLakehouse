@@ -14,6 +14,6 @@ def test_the_whole_list(tmp_path):
         step.fn(ctx)
     assert all(ctx.checks.values()), ctx.checks
     ((n, revenue, told),) = ctx.rows(
-        f"SELECT count(*), sum(revenue_usd) / 1e12, avg((field_code <> 'Z')::INT) FROM {GOLD}.dim_organization"
+        f"SELECT count(*), sum(revenue_usd) / 1e12, avg((field_code <> 'Z')::INT) FROM {GOLD}.fct_organization"
     )
     assert n > 1_700_000 and 3 < revenue < 10 and told > 0.6
