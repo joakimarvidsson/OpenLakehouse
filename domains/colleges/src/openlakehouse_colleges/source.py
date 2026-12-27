@@ -12,10 +12,10 @@ import re
 import tempfile
 import time
 import zipfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import duckdb
 import httpx
@@ -28,6 +28,9 @@ LINK = re.compile(
     r"""href=["']([^"']*/College_Scorecard_Raw_Data_\d{8}\.zip|College_Scorecard_Raw_Data_\d{8}\.zip)["']"""
 )
 FILES_HOST = "ed-public-download.scorecard.network"  # The page links to files there. Files of a mirror are next to it.
+PAGE_HOST = "collegescorecard.ed.gov"
+# What the page linked to on 2026-12-27. The page has answered 403 to a network from which the files can be downloaded.
+LAST_KNOWN = "College_Scorecard_Raw_Data_11022026.zip"
 YEAR_FILE = re.compile(r"^MERGED(\d{4})_\d{2}_PP\.csv$")
 NEWEST, PROGRAMS = "Most-Recent-Cohorts-Institution.csv", "Most-Recent-Cohorts-Field-of-Study.csv"
 LARGEST = 3_000_000_000  # bytes of the archive; today 562 million
@@ -101,9 +104,21 @@ class Edition(NamedTuple):
     years: dict[int, str]  # the file of each school year, by the year in which it begins
 
 
-def link(http: httpx.Client, url: str, wait_s: float = 1.0) -> str:
-    """The address of the newest archive. Only one on the known host or next to the page is followed."""
-    page = ask(http, url, f"the page of {WHO}", wait_s, follow_redirects=True)
+def link(
+    http: httpx.Client, url: str, wait_s: float = 1.0, stored: str | None = None, say: Callable[[str], Any] = print
+) -> str:
+    """The address of the newest archive. Only one on the known host or next to the page is followed.
+
+    When the page of the Department itself does not answer, it is the archive of the version ``stored``, or else the one
+    that was the newest when this was written."""
+    try:
+        page = ask(http, url, f"the page of {WHO}", wait_s, follow_redirects=True)
+    except SourceError as e:
+        if httpx.URL(url).host != PAGE_HOST:
+            raise
+        name = (stored or LAST_KNOWN).split(" ")[0]
+        say(f"{' '.join(str(e).split())[:200]}. Using the archive {name}; there may be a newer one")
+        return f"https://{FILES_HOST}/downloads/{name}"
     if not (found := LINK.search(page.text)):
         raise SourceError(f"The page of {WHO} has no link to the raw data")
     target = page.url.join(found[1])
@@ -140,9 +155,17 @@ def _save(http: httpx.Client, url: str, known: str | None, target: Path, wait_s:
 
 
 @contextmanager
-def edition(http: httpx.Client, url: str, known: str | None = None, wait_s: float = 1.0) -> Iterator[Edition | None]:
-    """The newest archive while the block runs, or nothing when it is still the version ``known``."""
-    address = link(http, url, wait_s)
+def edition(
+    http: httpx.Client,
+    url: str,
+    known: str | None = None,
+    wait_s: float = 1.0,
+    stored: str | None = None,
+    say: Callable[[str], Any] = print,
+) -> Iterator[Edition | None]:
+    """The newest archive while the block runs, or nothing when it is still the version ``known``.
+    ``stored`` is a version that was loaded before, perhaps not completely."""
+    address = link(http, url, wait_s, stored, say)
     with tempfile.TemporaryDirectory() as folder:
         saved = Path(folder) / "colleges.zip"
         version = _save(http, address, known, saved, wait_s)

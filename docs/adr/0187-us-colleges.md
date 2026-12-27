@@ -17,6 +17,8 @@ file that are about another year than the file.
   them back. Without this, the newest price after grants of a college would stand next to tuition of a year later.
 - **Prices of a year and of a whole program are not mixed.** Career schools tell the price of the whole program. `price_is_for` says which one it is, and the means leave whole programs out.
 - **The newest archive is found on the page of the source**, because its name has a date. Only a link to the known host, or one next to the page of a mirror, is followed.
+- **A page that refuses the network does not stop the load.** On the day of this decision the page answered 403 to a machine of GitHub. The run then takes the archive that it loaded before, or else the newest one of that day,
+  and says in its log that there may be a newer one.
 - The run stops if the archive lacks a year, a file or a column, if the newest file has much fewer colleges than the last year, or if a program has two figures for the whole country.
 - **Tables of facts have the name of the college and of the subject**, not only their codes. A small model that was asked for the best paid degrees found "bachelor" and stopped.
 
