@@ -4409,8 +4409,9 @@ TEMPLATES: dict[str, dict[str, Any]] = {
         "title": "Prices of medicines in US pharmacies",
         "pipeline": "medicines_medallion",
         "description": "What US pharmacies pay for each medicine, since November 2013 (needs medicines_medallion). "
-        "Averages before discounts, and not the prices for patients. Source: National Average Drug Acquisition Cost, "
-        "US Centers for Medicare & Medicaid Services.",
+        "Averages before discounts, and not the prices for patients. From April 2024 to March 2025 the lists "
+        "jumped from month to month. Source: National Average Drug Acquisition Cost, US Centers for Medicare & "
+        "Medicaid Services.",
         "parameters": [
             {"name": "name", "label": "Medicine", "type": "string", "default": "Ozempic"},
         ],
@@ -4429,21 +4430,21 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "position": {"x": 3, "y": 0, "w": 3, "h": 2},
             },
             {
-                "title": "Half of the brands cost at least this many times their generic",
+                "title": "Brands: times the generic",
                 "sql": "SELECT round(median(times_generic_price), 1) AS times "
                 f"FROM {_MEDICINES}.dim_medicine WHERE is_current",
                 "chart": {"type": "kpi", "y": ["times"]},
                 "position": {"x": 6, "y": 0, "w": 3, "h": 2},
             },
             {
-                "title": "Medicines that became cheaper in a year",
+                "title": "Cheaper than a year ago",
                 "sql": "SELECT format('{:.0f} %', 100 * avg((change_1y_pct < 0)::INTEGER)) AS share "
                 f"FROM {_MEDICINES}.dim_medicine WHERE is_current AND change_1y_pct IS NOT NULL",
                 "chart": {"type": "kpi", "y": ["share"]},
                 "position": {"x": 9, "y": 0, "w": 3, "h": 2},
             },
             {
-                "title": "Brands that cost most compared with their generic: how many times its price",
+                "title": "Brands that cost most times their generic",
                 "sql": f"SELECT medicine, times_generic_price FROM {_MEDICINES}.dim_medicine "
                 "WHERE is_current AND times_generic_price IS NOT NULL ORDER BY 2 DESC, 1 LIMIT 12",
                 "chart": {"type": "bar", "x": "medicine", "y": ["times_generic_price"]},
