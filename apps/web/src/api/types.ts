@@ -1133,6 +1133,42 @@ export interface MlPrediction {
   inference_ms: number;
 }
 
+/** What a model reads, for a form about one case (ADR-0180). */
+export interface MlInput {
+  name: string;
+  kind: "number" | "text" | "yes_no";
+  values?: string[];
+  low?: number;
+  typical?: number;
+  high?: number;
+}
+
+export interface MlInputs {
+  model: string;
+  version: number;
+  predicts: string;
+  yes_no: boolean;
+  how_good: string;
+  inputs: MlInput[];
+}
+
+export interface MlAnswer {
+  model: string;
+  version: number;
+  predicts: string;
+  yes_no: boolean;
+  answer: number;
+  usual: number;
+  /** Where the answer lies depending on what was not given; null when all is known. */
+  low: number | null;
+  high: number | null;
+  effects: { input: string; value: string; change: number }[];
+  not_given: string[];
+  how_good: string;
+  notes: string[];
+  summary: string;
+}
+
 export interface MlCompare {
   runs: MlRun[];
   metrics: string[];

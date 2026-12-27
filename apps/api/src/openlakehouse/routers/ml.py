@@ -16,10 +16,11 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from .. import ask_model
 from ..config import get_settings
 from ..db import get_db
 from ..lakehouse.query import SqlRejected, query_service
-from ..ml import COOKIE, COOKIE_PATH, MlflowRest, mlflow_access, mlflow_health, model_summary, run_summary
+from ..ml import COOKIE, COOKIE_PATH, NAME_RE, MlflowRest, mlflow_access, mlflow_health, model_summary, run_summary
 from ..security import (
     ML_TOKEN_TYPE,
     Analyst,
@@ -37,7 +38,6 @@ SessionViewer = Annotated[Principal, Depends(require_session("viewer"))]
 SessionEngineer = Annotated[Principal, Depends(require_session("engineer"))]
 DB = Annotated[Session, Depends(get_db)]
 
-NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-]{0,127}$")
 RUN_ID_RE = re.compile(r"^[0-9a-f]{32}$")
 ALIAS_RE = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
 
@@ -229,6 +229,44 @@ async def predict(name: str, body: PredictIn, p: Analyst) -> dict[str, Any]:
         f"model {name}",
         f"v{out['version']} {len(out['predictions'])} prediction(s) from {'lookup' if body.lookup else 'instances'}",
     )
+    return out
+
+
+def _to_ask(name: str, version: int | None) -> ask_model.Trained:
+    try:
+        return ask_model.one(_name(name), version)
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from None
+    except ValueError as e:
+        raise HTTPException(503, str(e)) from None
+
+
+@router.get("/models/{name}/inputs")
+def model_inputs(name: str, p: Analyst, version: int | None = Query(None, ge=1)) -> dict[str, Any]:
+    """What a model reads (ADR-0180), with the common values of each input, from its table as the caller sees it."""
+    t = _to_ask(name, version)
+    try:
+        return {**ask_model.overview(t), "yes_no": t.yes_no, "inputs": ask_model.inputs(t, ask_model.reader(p))}
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None
+
+
+class AskIn(BaseModel):
+    case: dict[str, str | float | bool | None] = Field(min_length=1, max_length=500)
+    version: int | None = Field(None, ge=1)
+
+
+@router.post("/models/{name}/ask")
+def ask(name: str, body: AskIn, p: Analyst) -> dict[str, Any]:
+    """The answer of a model for one case, of which only some inputs need to be known (ADR-0180): the average over
+    real rows for the rest, and how much each given input moved it."""
+    t = _to_ask(name, body.version)
+    try:
+        out = ask_model.ask(t, dict(body.case), ask_model.reader(p), ask_model.predictor(t))
+    except ValueError as e:
+        audit("ml.ask", "denied", p.username, f"model {name}", str(e)[:400])
+        raise HTTPException(422, str(e)) from None
+    audit("ml.ask", "allowed", p.username, f"model {name}", f"v{t.version} from {len(out['effects'])} input(s)")
     return out
 
 

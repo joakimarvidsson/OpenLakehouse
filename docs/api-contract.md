@@ -296,6 +296,11 @@ Routes (MLflow not configured → 503; MLflow errors: not found → 404, invalid
 - `POST /ml/models/{name}/promote` `{version, alias?:"champion", reason?}` (engineer+, interactive login token only;
   notebook tokens → 403) → `{name, alias, version, previous_version}`; version not READY → 409; audited `ml.promote`
   (`champion: v<prev|-> -> v<n>`), version tag `olh.promoted_to_<alias>_by`.
+- `GET /ml/models/{name}/inputs?version=` (analyst+) → `{model, version, promoted, predicts, learned_from, how_good,
+  last_check, yes_no, inputs:[{name, kind:"number"|"text"|"yes_no", values? (text), low?, typical?, high? (number)}]}`
+- `POST /ml/models/{name}/ask` `{case:{<input>: value}, version?}` (analyst+, ADR-0180) → `{model, version, promoted,
+  predicts, yes_no, answer, usual, low, high, effects:[{input, value, change}], not_given, how_good, notes, summary}`.
+  What is not given is averaged over real rows, read as the caller. Unknown inputs or texts → 422; audited `ml.ask`.
 - `POST /ml/ui-session` (viewer+, interactive login token only) → sets the `olh_ml` cookie (HttpOnly,
   SameSite=Strict, Path=/mlflow; token type `ml`, refused as a bearer token) → `{path:"/mlflow/", url, port,
   expires_in, can_write}`. Open `url`, or `<scheme>://<host>:<port><path>` (the ML origin served by the web container).

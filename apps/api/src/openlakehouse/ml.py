@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import math
+import re
 from typing import Any, Literal
 
 import httpx
@@ -21,6 +22,7 @@ COOKIE = "olh_ml"
 COOKIE_PATH = "/mlflow"
 UI_PREFIX = "/mlflow"
 API = "/api/2.0/mlflow"
+NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-]{0,127}$")
 
 # Metrics shown in model/run summaries (others stay available in MLflow).
 KEY_METRICS = (
@@ -42,6 +44,7 @@ KEY_PARAMS = (
     "feature_snapshot_id",
     "target",
     "task",
+    "features",
     "where",
     "n_features",
     "embargo",

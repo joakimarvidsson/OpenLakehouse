@@ -50,6 +50,8 @@ import type {
   LoginResponse,
   MlCompare,
   MlModel,
+  MlAnswer,
+  MlInputs,
   MlPredictIn,
   MlPrediction,
   MlPromoteResult,
@@ -411,6 +413,9 @@ export const api = {
     request<MlPromoteResult>(`/ml/models/${enc(name)}/promote`, { method: "POST", body }),
   mlPredict: (name: string, body: MlPredictIn) =>
     request<MlPrediction>(`/ml/models/${enc(name)}/predict`, { method: "POST", body }),
+  mlInputs: (name: string) => request<MlInputs>(`/ml/models/${enc(name)}/inputs`),
+  mlAsk: (name: string, given: Record<string, string>) =>
+    request<MlAnswer>(`/ml/models/${enc(name)}/ask`, { method: "POST", body: { case: given } }),
   mlUiSession: () => request<MlUiSession>("/ml/ui-session", { method: "POST" }),
   endMlUiSession: () => request<void>("/ml/ui-session", { method: "DELETE", anonymous: true }),
 

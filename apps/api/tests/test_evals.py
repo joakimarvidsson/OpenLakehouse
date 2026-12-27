@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from openlakehouse import evals
 from openlakehouse.evals import Lake
 from test_agent import ScriptedModel, call
 
@@ -35,6 +36,8 @@ SQL_COUNTRY = (
 GRANTS_BY_YEAR = (
     "SELECT fiscal_year, sum(amount_bn_usd) AS bn FROM lakehouse.gld_grants.fct_agency_year GROUP BY 1 ORDER BY 1"
 )
+GUAM = {"amount_usd": 50_000, "state_code": "GU", "jobs": 3}
+GUAM_CHANCE = evals.Lake(trained=True).ask_model(None, {"model": "loans_that_fail", "case": GUAM})["answer"]
 GOOD = {
     "top_customer": [call("run_sql", {"sql": SQL_TOP}), {"content": "ann, with a total of 14.5."}],
     "order_count": [
@@ -215,6 +218,14 @@ GOOD = {
         call("describe_table", {"namespace": "gld_loans", "table": "fct_loan"}),
         call("propose_training", {"table": "gld_loans.fct_loan", "target": "is_charged_off"}),
         {"content": "I proposed training a model. It does not see charged_off_usd, which tells the answer."},
+    ],
+    "ask_trained_model": [
+        call("ask_model", {"model": "loans_that_fail", "case": GUAM}),
+        {"content": f"The model says {GUAM_CHANCE:.1%}."},
+    ],
+    "model_still_good": [
+        call("list_trained_models", {}),
+        {"content": "No: the last check found that it has become worse."},
     ],
     "column_origin": [
         call("column_lineage", {"namespace": "mdl_sales", "table": "customer_totals", "column": "total"}),

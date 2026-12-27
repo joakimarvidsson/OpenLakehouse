@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { errorMessage } from "../api/client";
 import { api } from "../api/endpoints";
 import type { MlCompare, MlModel, MlModelVersion, MlPredictIn, MlStatus } from "../api/types";
+import { AskModel, canBeAsked } from "../components/AskModel";
 import { Icon } from "../components/Icon";
 import { Card, EmptyState, PageHeader, QueryView } from "../components/ui";
 import { hasRole, useUser } from "../lib/auth";
@@ -495,6 +496,14 @@ export default function ModelsPage() {
             }
           </QueryView>
           {!canEdit && <p className="muted small">Promoting a version to champion requires the engineer role.</p>}
+        </Card>
+      )}
+      {st?.configured && hasRole(user, "analyst") && models.data?.some(canBeAsked) && (
+        <Card title="Ask a model">
+          <p className="muted small">
+            Fill in what you know about one case and leave the rest empty. The assistant can do this too: ask it in your own words.
+          </p>
+          <AskModel models={models.data} />
         </Card>
       )}
       {st?.configured && hasRole(user, "analyst") && (models.data?.length ?? 0) > 0 && (

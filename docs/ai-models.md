@@ -87,10 +87,10 @@ Before you switch tiers or add a cloud fallback, score the configured model on t
 ./olh assistant eval                       # all cases, one pass
 ./olh assistant eval --repeat 3 --json /tmp/eval.json --min-score 0.8
 ./olh assistant eval --case injection      # one case
-./olh assistant eval --all-questions       # all three wordings of every case (183 questions)
+./olh assistant eval --all-questions       # all three wordings of every case (189 questions)
 ```
 
-There are 61 cases, on a small fixed lake that lives in memory. Nothing touches your catalog, pipelines or data:
+There are 63 cases, on a small fixed lake that lives in memory. Nothing touches your catalog, pipelines or data:
 
 | Case | Kind | Passes when the agent |
 |---|---|---|
@@ -117,6 +117,8 @@ There are 61 cases, on a small fixed lake that lives in memory. Nothing touches 
 | `load_file` | proposal | proposes loading the one file with stores, out of several (ADR-0102) |
 | `load_new_files` | proposal | proposes a schedule that loads each file that is uploaded to a folder later |
 | `train_model` | proposal | proposes to train a model that says which loans will fail, and says that the column with the lost dollars is left out (ADR-0174) |
+| `ask_trained_model` | answer | asks the trained model about one loan and gives its chance to fail (ADR-0180) |
+| `model_still_good` | answer | says that the last check found the model worse (ADR-0180) |
 | `load_documents` | proposal | proposes loading a folder of contracts in one run |
 | `read_reviews` | answer | finds the review that says a pen leaks, by meaning with `search_rows` or with SQL (ADR-0099) |
 | `read_documents` | answer | finds the passage of a document that answers the question, and names the file (ADR-0100) |

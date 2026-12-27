@@ -214,6 +214,9 @@ engineers and admins can also change things. The AI gateway, secrets and assista
   The Models page shows the last result. `worse`: train again. `challenger better`: promote the newer version. `inputs
   moved`: the rows look different now, so watch the next checks. If the training filter has an end date, give `where`
   without it.
+- Ask a model (ADR-0180): the form on the Models page, the assistant, or `POST /api/ml/models/{name}/ask` with `{"case": {...}}`.
+  Each question has the model answer up to 200 rows for each thing that is given, so a slow family such as `tabicl` takes
+  seconds. Every question is in the audit log as `ml.ask`.
 - `model_family=best` (ADR-0178) tries every family with its standard settings: each learns from the first three quarters
   of the training periods (at most 50,000 rows) and is measured on the last quarter (at most 10,000). The best is then
   trained on all training rows. The run log and the Models page show how each did. It adds 5 to 30 seconds. `tabicl` takes
