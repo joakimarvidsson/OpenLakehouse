@@ -15,14 +15,14 @@ PAIR = pa.DataFrameSchema(
         "year": _YEAR,
         "origin": _TEXT,
         "origin_code": pa.Column(str, _CODE, nullable=True),
-        "asylum": _TEXT,
-        "asylum_code": pa.Column(str, _CODE, nullable=True),
+        "host": _TEXT,
+        "host_code": pa.Column(str, _CODE, nullable=True),
         "people_fled": _COUNT,
         "refugees": _COUNT,
         "asylum_seekers": _COUNT,
         "protection_rate_pct": _SHARE,
     },
-    unique=["year", "origin", "asylum"],
+    unique=["year", "origin", "host"],
 )
 COUNTRY_YEAR = pa.DataFrameSchema(
     {

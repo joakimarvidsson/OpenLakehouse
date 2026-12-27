@@ -4387,7 +4387,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Where people from the chosen country are",
-                "sql": "SELECT asylum, people_fled, refugees, asylum_seekers, others_in_need "
+                "sql": "SELECT host, people_fled, refugees, asylum_seekers, others_in_need "
                 f"FROM {_REFUGEES}.fct_origin_asylum WHERE origin = $country AND year = {_REFUGEES_YEAR} "
                 "AND people_fled > 0 ORDER BY 2 DESC, 1 LIMIT 100",
                 "chart": {"type": "table"},

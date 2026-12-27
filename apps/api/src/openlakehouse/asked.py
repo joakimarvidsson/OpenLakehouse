@@ -151,7 +151,7 @@ def _one_period(c: exp.Column) -> bool:
     return limit is None or bool(limit.find(exp.Subquery) and not limit.find(exp.Interval))
 
 
-def _added_up(tree: exp.Expression, tables: dict[str, list[Column]]) -> str:
+def _added_up(tree: exp.Expression, tables: dict[str, list[Column]], edits: Edits) -> str:
     for total in tree.find_all(exp.Sum):
         added = {c.name.lower() for c in total.find_all(exp.Column)}
         for name, columns in tables.items():
@@ -174,9 +174,11 @@ def _added_up(tree: exp.Expression, tables: dict[str, list[Column]]) -> str:
             used = [c for c in tree.find_all(exp.Column) if c.name.lower() in {p.lower() for p in periods}]
             if any(_one_period(c) for c in used):
                 continue
+            condition = f"{periods[0]} = (SELECT max({periods[0]}) FROM {name})"
+            edits.append(condition)
             return (
                 f"{rolling[0]} must not be added up over time, and this query adds the rows of every {periods[0]}. "
-                f"Take the newest one: {periods[0]} = (SELECT max({periods[0]}) FROM {name})"
+                f"Take the newest one: {condition}"
             )
     return ""
 
@@ -316,6 +318,21 @@ def _corrected(tree: exp.Expression, edits: Edits) -> str:
     return new.sql(dialect="duckdb")
 
 
+WHOLE = "with that, the whole query is: "
+_BETTER = re.compile(r": ((?:SELECT|WITH)\b.*)$", re.I | re.S)
+
+
+def better(why: str) -> str:
+    """The corrected query in what ``missed`` said, or nothing."""
+    m = _BETTER.search(why)
+    return m[1].strip() if m else ""
+
+
+def reason(why: str) -> str:
+    """What is wrong, for people: without what the model should do about it."""
+    return re.split(r"\. |; |: ", why, maxsplit=1)[0].rstrip(".")
+
+
 def missed(question: str, sql: str, describe: Describe) -> str:
     """What the query does otherwise than the question says. Empty: nothing that we can tell."""
     try:
@@ -326,11 +343,12 @@ def missed(question: str, sql: str, describe: Describe) -> str:
         return flat
     used = {f"lakehouse.{t.db}.{t.name}": (t.db, t.name) for t in tree.find_all(exp.Table) if t.db}
     tables = {name: describe(*t) for name, t in list(used.items())[:4]}
-    if added := _added_up(tree, tables):  # its condition is the period, too
-        return added
+    edits: Edits = []
+    if added := _added_up(tree, tables, edits):  # its condition is the period, too
+        whole = _corrected(tree, edits)
+        return added + (f"; {WHOLE}{whole}" if whole else "")
     if compared := _set_against(tree, tables):
         return compared
-    edits: Edits = []
     checked = (
         _period(question, tree, tables, edits),
         _direction(question, tree, tables),
@@ -340,7 +358,7 @@ def missed(question: str, sql: str, describe: Describe) -> str:
     )
     found = [x for x in checked if x]
     if len(found) == len(edits) and edits and (whole := _corrected(tree, edits)):
-        found.append(f"with that, the whole query is: {whole}")
+        found.append(f"{WHOLE}{whole}")
     return "; ".join(found)
 
 

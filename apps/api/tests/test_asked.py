@@ -646,3 +646,15 @@ def test_the_change_of_an_older_year_is_not_the_newest_one():  # ADR-0220
     assert older("SELECT county, homes FROM lakehouse.gld_homes.fct_county_year WHERE year = 2024") == ""
     assert older(ask.replace("change_pct", "change_5y_pct").format("year = 2024")) == ""
     assert older("SELECT nothing FROM") == older("SELECT 1") == ""
+
+
+def test_the_corrected_query_can_be_read_from_what_was_said():  # ADR-0221
+    why = missed("How much is on deposit?", f"SELECT country_code, sum(deposits_usd) FROM {FACT} GROUP BY 1")
+    fixed = asked.better(why)
+    assert fixed.startswith("SELECT country_code") and "WHERE month_end = (SELECT MAX(month_end)" in fixed
+    assert missed("How much is on deposit?", fixed) == ""
+    assert asked.reason(why) == (
+        "deposits_usd must not be added up over time, and this query adds the rows of every month_end"
+    )
+    joined = missed("How much is on deposit?", f"SELECT c.country_name, sum(f.deposits_usd) {JOIN} GROUP BY 1")
+    assert joined and asked.better(joined) == ""  # with two tables it is not clear where the condition belongs
