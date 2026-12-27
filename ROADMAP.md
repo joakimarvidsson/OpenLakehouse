@@ -201,6 +201,8 @@ Done (ADR-0209): the county profiles know the climate. Tests: `domains/places/te
 Done (ADR-0210): businesses, jobs and wages of every US county by industry. Tests: `domains/businesses/tests/test_businesses.py`, `tests/e2e/test_81_businesses.py`.
 Done (ADR-0211): new homes in every US county and state. Tests: `domains/homes/tests/test_homes.py`, `tests/e2e/test_82_new_homes.py`.
 Done (ADR-0212): every nonprofit of the USA. Tests: `domains/nonprofits/tests/test_nonprofits.py`, `tests/e2e/test_83_nonprofits.py`.
+Done (ADR-0213): international football with a measured forecast. Tests: `domains/football/tests/test_football.py`, `tests/e2e/test_84_football.py`.
+Done (ADR-0214): descriptions of tables follow the version. Tests: `apps/api/tests/test_table_descriptions.py`.
 Done (ADR-0206): pages about all tables stay fast with hundreds of them. Tests: `apps/api/tests/test_outline.py`, e2e `test_26`.
 Done (ADR-0204): publicly known security flaws and attacks. Tests: `domains/vulnerabilities/tests/test_vulnerabilities.py`, e2e `test_79`.
 Done (ADR-0207): the climate of every US county since 1895. Tests: `domains/climate/tests/test_climate.py`, e2e `test_80`.

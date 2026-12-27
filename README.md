@@ -62,7 +62,7 @@ More in [docs/operations.md](docs/operations.md); when something breaks, [docs/r
 
 ```bash
 uv sync                                  # Python workspace + dev tools (uv 0.11)
-uv run pytest apps domains packages -q            # unit tests
+uv run pytest apps domains packages -q -n auto --dist loadfile            # unit tests
 cd apps/web && npm ci && npm test        # web unit tests
 ./olh up && scripts/test-e2e.sh          # end-to-end + security tests against the running stack
 scripts/acceptance.sh                    # full acceptance from scratch: deploy, e2e, browser, restart,

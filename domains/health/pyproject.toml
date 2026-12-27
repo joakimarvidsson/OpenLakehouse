@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-health"
-version = "1.62.0"
+version = "1.63.0"
 description = "OpenLakehouse domain plugin: health of the people of the USA by county, causes of death and drug overdoses"
 license = "Apache-2.0"
 requires-python = ">=3.12"

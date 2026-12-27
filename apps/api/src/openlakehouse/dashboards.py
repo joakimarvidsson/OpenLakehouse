@@ -615,6 +615,7 @@ _PLACES_GOOD = (
 _AI = "lakehouse.gld_ai"
 _CLIMATE = "lakehouse.gld_climate"
 _NONPROFITS = "lakehouse.gld_nonprofits"
+_FOOTBALL = "lakehouse.gld_football"
 _HOMES = "lakehouse.gld_homes"
 _JOBS = "lakehouse.gld_business"
 _JOBS_YEAR = f"(SELECT max(year) FROM {_JOBS}.fct_usa_year)"  # noqa: S608
@@ -4042,28 +4043,28 @@ TEMPLATES: dict[str, dict[str, Any]] = {
             {
                 "title": "Organizations",
                 "sql": "SELECT format('{:.2f} million', count(*) / 1e6) AS organizations "
-                f"FROM {_NONPROFITS}.dim_organization",
+                f"FROM {_NONPROFITS}.fct_organization",
                 "chart": {"type": "kpi", "y": ["organizations"]},
                 "position": {"x": 0, "y": 0, "w": 3, "h": 2},
             },
             {
                 "title": "Revenue in a year",
                 "sql": "SELECT format('{:.2f} trillion USD', sum(revenue_usd) / 1e12) AS revenue "
-                f"FROM {_NONPROFITS}.dim_organization",
+                f"FROM {_NONPROFITS}.fct_organization",
                 "chart": {"type": "kpi", "y": ["revenue"]},
                 "position": {"x": 3, "y": 0, "w": 3, "h": 2},
             },
             {
                 "title": "Assets",
                 "sql": "SELECT format('{:.2f} trillion USD', sum(assets_usd) / 1e12) AS assets "
-                f"FROM {_NONPROFITS}.dim_organization",
+                f"FROM {_NONPROFITS}.fct_organization",
                 "chart": {"type": "kpi", "y": ["assets"]},
                 "position": {"x": 6, "y": 0, "w": 3, "h": 2},
             },
             {
                 "title": "Private foundations",
                 "sql": "SELECT format('{:,}', count(*)) AS foundations "
-                f"FROM {_NONPROFITS}.dim_organization WHERE charity_type = 'private foundation'",
+                f"FROM {_NONPROFITS}.fct_organization WHERE charity_type = 'private foundation'",
                 "chart": {"type": "kpi", "y": ["foundations"]},
                 "position": {"x": 9, "y": 0, "w": 3, "h": 2},
             },
@@ -4084,7 +4085,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
             {
                 "title": "Largest by revenue",
                 "sql": "SELECT name, state_code, field, round(revenue_usd / 1e9, 2) AS revenue_bn, "
-                f"round(assets_usd / 1e9, 2) AS assets_bn FROM {_NONPROFITS}.dim_organization "
+                f"round(assets_usd / 1e9, 2) AS assets_bn FROM {_NONPROFITS}.fct_organization "
                 "WHERE revenue_usd > 0 ORDER BY revenue_usd DESC, 1 LIMIT 50",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 9, "w": 6, "h": 7},
@@ -4092,7 +4093,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
             {
                 "title": "Largest private foundations by assets",
                 "sql": "SELECT name, state_code, round(assets_usd / 1e9, 2) AS assets_bn, recognized_year "
-                f"FROM {_NONPROFITS}.dim_organization WHERE charity_type = 'private foundation' AND assets_usd > 0 "
+                f"FROM {_NONPROFITS}.fct_organization WHERE charity_type = 'private foundation' AND assets_usd > 0 "
                 "ORDER BY assets_usd DESC, 1 LIMIT 50",
                 "chart": {"type": "table"},
                 "position": {"x": 6, "y": 9, "w": 6, "h": 7},
@@ -4107,10 +4108,108 @@ TEMPLATES: dict[str, dict[str, Any]] = {
             {
                 "title": "Organizations with the chosen words",
                 "sql": "SELECT name, city, state_code, revenue_usd, assets_usd, tax_year_end "
-                f"FROM {_NONPROFITS}.dim_organization WHERE contains(name, upper($words)) "
+                f"FROM {_NONPROFITS}.fct_organization WHERE contains(name, upper($words)) "
                 "ORDER BY revenue_usd DESC NULLS LAST, 1 LIMIT 50",
                 "chart": {"type": "table"},
                 "position": {"x": 6, "y": 16, "w": 6, "h": 7},
+            },
+        ],
+    },
+    "football": {
+        "title": "International football",
+        "pipeline": "football_medallion",
+        "description": "How strong each men's national team is, who would win today, and how good the forecasts were "
+        "(needs football_medallion). Source: Mart Jürisoo and contributors, International football results (CC0). "
+        "Goals of players are those in competitions, without friendlies.",
+        "parameters": [
+            {"name": "team", "label": "Team", "type": "string", "default": "Brazil"},
+            {"name": "opponent", "label": "Opponent", "type": "string", "default": "France"},
+        ],
+        "widgets": [
+            {
+                "title": "Matches since 1872",
+                "sql": f"SELECT format('{{:,}}', count(*)) AS matches FROM {_FOOTBALL}.fct_match",
+                "chart": {"type": "kpi", "y": ["matches"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Strongest team today",
+                "sql": f"SELECT team FROM {_FOOTBALL}.dim_team WHERE place = 1 ORDER BY team LIMIT 1",
+                "chart": {"type": "kpi", "y": ["team"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Forecasts that were right, last 10 years",
+                "sql": "SELECT format('{:.0f}%', sum(forecast_right_pct * matches) / sum(matches)) AS forecast_right "
+                f"FROM {_FOOTBALL}.fct_year WHERE year > (SELECT max(year) FROM {_FOOTBALL}.fct_year) - 10",
+                "chart": {"type": "kpi", "y": ["forecast_right"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Always naming the first team",
+                "sql": "SELECT format('{:.0f}%', sum(first_team_right_pct * matches) / sum(matches)) AS right_too "
+                f"FROM {_FOOTBALL}.fct_year WHERE year > (SELECT max(year) FROM {_FOOTBALL}.fct_year) - 10",
+                "chart": {"type": "kpi", "y": ["right_too"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Strongest teams today (rating)",
+                "sql": f"SELECT team, rating FROM {_FOOTBALL}.dim_team WHERE place <= 20 ORDER BY place, team",
+                "chart": {"type": "bar", "x": "team", "y": ["rating"]},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "Strength of each country",
+                "sql": "SELECT country_code, max(rating) AS rating "
+                f"FROM {_FOOTBALL}.dim_team WHERE place IS NOT NULL AND country_code IS NOT NULL GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "map", "places": "countries", "x": "country_code", "y": ["rating"]},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "Who would win today at a neutral place (%)",
+                "sql": "SELECT unnest(['1. ' || team || ' wins', '2. Draw', '3. ' || opponent || ' wins']) AS outcome, "
+                f"unnest([win_pct, draw_pct, loss_pct]) AS chance FROM {_FOOTBALL}.fct_pair "
+                "WHERE team = $team AND opponent = $opponent ORDER BY 1",
+                "chart": {"type": "bar", "x": "outcome", "y": ["chance"]},
+                "position": {"x": 0, "y": 9, "w": 4, "h": 6},
+            },
+            {
+                "title": "Strength of the two teams at the end of each year",
+                "sql": "SELECT year, team, arg_max(rating_after, (date, match_id)) AS rating "
+                f"FROM {_FOOTBALL}.fct_team_match WHERE team IN ($team, $opponent) GROUP BY ALL ORDER BY 1, 2",
+                "chart": {"type": "line", "x": "year", "y": ["rating"], "series": "team"},
+                "position": {"x": 4, "y": 9, "w": 8, "h": 6},
+            },
+            {
+                "title": "Matches of the two teams against each other",
+                "sql": "SELECT date, tournament, venue, goals_for, goals_against, result, penalties, win_pct "
+                f"FROM {_FOOTBALL}.fct_team_match WHERE team = $team AND opponent = $opponent ORDER BY date DESC",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 15, "w": 6, "h": 7},
+            },
+            {
+                "title": "Greatest surprises at World Cups",
+                "sql": "SELECT date, home_team, away_team, home_goals, away_goals, happened_pct "
+                f"FROM {_FOOTBALL}.fct_match WHERE kind = 'World Cup' AND happened_pct IS NOT NULL "
+                "ORDER BY happened_pct, date LIMIT 50",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 15, "w": 6, "h": 7},
+            },
+            {
+                "title": "Most goals in competitions, without friendlies",
+                "sql": "SELECT scorer, team, goals, world_cup_goals, penalties, last_goal "
+                f"FROM {_FOOTBALL}.fct_scorer ORDER BY goals DESC, scorer LIMIT 50",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 22, "w": 6, "h": 7},
+            },
+            {
+                "title": "When it said so many %, how often did it happen? (since 2000)",
+                "sql": "SELECT 10 * floor(least(home_win_pct, 99.9) / 10)::INTEGER AS said, "
+                "round(avg(home_win_pct), 1) AS forecast, "
+                "round(100 * avg((home_goals > away_goals)::INTEGER), 1) AS happened "
+                f"FROM {_FOOTBALL}.fct_match WHERE year >= 2000 AND home_goals IS NOT NULL GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "line", "x": "said", "y": ["forecast", "happened"]},
+                "position": {"x": 6, "y": 22, "w": 6, "h": 7},
             },
         ],
     },

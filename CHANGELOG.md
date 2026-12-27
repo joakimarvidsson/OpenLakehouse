@@ -9,6 +9,17 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.63.0] - 2026-12-27
+
+### Added
+- **International football** (ADR-0213): every match of men's national teams since 1872 with goals and penalty shootouts, how strong each team is, the record of each two teams, and a forecast of each match that only knows the matches before it. The dashboard shows how often the forecasts were right. Run the pipeline `football_medallion`.
+
+### Fixed
+- Better descriptions of tables and columns in a new version now reach tables that are there already, with the next run of the pipeline (ADR-0214). Before, they were written only with a new table, so the assistant kept reading the old text. What a person has written stays.
+
+### Changed
+- Unit tests run side by side.
+
 ## [1.62.0] - 2026-12-27
 
 ### Added

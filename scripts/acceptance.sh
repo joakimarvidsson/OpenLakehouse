@@ -31,7 +31,7 @@ cleanup() {
 trap cleanup EXIT
 
 log "unit tests"
-uv run pytest apps domains packages -q
+uv run pytest apps domains packages -q -n auto --dist loadfile
 
 log "fresh deploy ($OLH_PROJECT, profile $ACC_PROFILE)"
 cleanup
@@ -90,6 +90,7 @@ OLH_CLIMATE_URL=http://synthetic-api:8000/climdiv
 OLH_BUSINESS_URL=http://synthetic-api:8000/cbp
 OLH_HOMES_URL=http://synthetic-api:8000/bps
 OLH_NONPROFITS_URL=http://synthetic-api:8000/irs-eo
+OLH_FOOTBALL_URL=http://synthetic-api:8000/football
 OLH_AIR_URL=http://synthetic-api:8000/airdata
 OLH_MOVES_URL=http://synthetic-api:8000/irs-soi
 OLH_COLLEGES_URL=http://synthetic-api:8000/scorecard/

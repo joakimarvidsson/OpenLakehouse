@@ -44,6 +44,7 @@ services:
       - ./fixtures/us_businesses.zip:/app/us_businesses.zip:ro
       - ./fixtures/us_building_permits.zip:/app/us_building_permits.zip:ro
       - ./fixtures/us_nonprofits.zip:/app/us_nonprofits.zip:ro
+      - ./fixtures/football.zip:/app/football.zip:ro
       - ./fixtures/us_air.zip:/app/us_air.zip:ro
       - ./fixtures/us_moves.zip:/app/us_moves.zip:ro
       - ./fixtures/us_colleges.zip:/app/us_colleges.zip:ro

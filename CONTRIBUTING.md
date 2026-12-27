@@ -15,7 +15,7 @@ Requirements: Docker Engine 24+ with Compose v2, Python 3.12+, [uv](https://docs
 ```bash
 uv sync                                         # Python workspace and dev tools
 uv run ruff check apps domains packages tests   # lint (uv run ruff format to format)
-uv run pytest apps domains packages -q          # unit tests, no services needed
+uv run pytest apps domains packages -q -n auto --dist loadfile          # unit tests, no services needed
 cd apps/web && npm ci && npm test && npm run build
 ./olh up && scripts/test-e2e.sh                 # end-to-end and security tests against a running stack
 scripts/acceptance.sh                           # full acceptance from scratch (lite profile, about 40 minutes)
