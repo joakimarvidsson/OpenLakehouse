@@ -15,6 +15,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - **The assistant gets the whole corrected query** (ADR-0201). When its query leaves out the period or the kind of rows that the question names, or ranks a list of names it chose, the note has the finished query, because
   small models sent the same query again when they were told only which condition to add.
 
+### Fixed
+- The first question after a start no longer waits until the columns of several hundred tables are read. They are read ahead in the background, and old ones are renewed behind a question.
+
 ## [1.50.0] - 2026-12-27
 
 ### Added

@@ -48,9 +48,14 @@ def remember_columns(namespace: str, table: str, tbl: Table) -> list[tuple[str, 
     return columns
 
 
-def recent_columns(namespace: str, table: str) -> list[tuple[str, str]] | None:
+def known_columns(namespace: str, table: str) -> list[tuple[str, str]] | None:
     hit = _columns.get((namespace, table))
-    return hit[1] if hit and time.monotonic() - hit[0] < _COLUMNS_TTL else None
+    return hit[1] if hit else None
+
+
+def is_recent(namespace: str, table: str) -> bool:
+    hit = _columns.get((namespace, table))
+    return bool(hit) and time.monotonic() - hit[0] < _COLUMNS_TTL
 
 
 def _properties(credential: str, scope: str, environment: str) -> dict[str, str]:
