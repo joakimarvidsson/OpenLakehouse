@@ -31,6 +31,7 @@ from openlakehouse.pipelines.base import DataQualityError, Param, Pipeline, Step
 from pyiceberg.exceptions import NoSuchTableError
 
 from . import __version__
+from .choose import BEST, choose
 from .features import is_text, select_feature_columns
 from .foundation import SCORED_ROWS, SHUFFLED_ROWS
 from .metrics import predictions_hash, regression_metrics, yes_no_metrics
@@ -97,7 +98,11 @@ def validate_train(p: dict[str, Any]) -> None:
         raise ValueError("the target cannot be a feature")
     if not MODEL_NAME_RE.fullmatch(p.get("model_name") or ""):
         raise ValueError("model_name must match ^[a-z][a-z0-9_]{0,47}$ (it names the predictions table)")
-    parse_hyperparams(p.get("model_family") or "", p.get("hyperparams"))
+    if p.get("model_family") == BEST:
+        if (p.get("hyperparams") or "{}").strip() not in ("", "{}"):
+            raise ValueError("hyperparams belong to one family; model_family=best compares standard settings")
+    else:
+        parse_hyperparams(p.get("model_family") or "", p.get("hyperparams"))
     if (p.get("task") or "auto") not in ("auto", *TASKS):
         raise ValueError(f"task must be auto, {' or '.join(TASKS)}")
     _row_filter(p.get("where"))
@@ -204,7 +209,7 @@ def train(ctx: StepContext) -> StepOutcome:
     family, table, target = p["model_family"], p["feature_table"], p["target"]
     time_col, entity_col, name = p["time_column"], p["entity_column"], p["model_name"]
     seed = int(p["seed"])
-    hp = parse_hyperparams(family, p.get("hyperparams"))
+    hp = {} if family == BEST else parse_hyperparams(family, p.get("hyperparams"))
 
     where = (p.get("where") or "").strip()
     tbl, snapshot_id, types = open_snapshot(ctx, table, p.get("snapshot_id"))
@@ -248,6 +253,30 @@ def train(ctx: StepContext) -> StepOutcome:
         "some of each",
     ):
         raise DataQualityError(f"{target} has only one answer in the rows to learn from or to test")
+    choice = None
+    if family == BEST:
+        choice = choose(
+            split.train,
+            lambda rows: _inputs(rows, features, text),
+            target,
+            time_col,
+            text,
+            task,
+            seed,
+            int(p["embargo"]),
+            ctx.log,
+        )
+        family, hp = choice.family, parse_hyperparams(choice.family, None)
+        ctx.log(f"The best is {family}: " + ", ".join(f"{k} {v}" for k, v in choice.scores.items()))
+        if not ctx.quality(
+            table,
+            "a model is better than always the average",
+            choice.useful,
+            f"{family} {choice.scores[family]}, average {choice.scores['average']} ({choice.measure}, lower is better)",
+            "lower than the average",
+            warn_only=True,
+        ):
+            ctx.log("No family beats always giving the average, so these columns may say nothing about it.", "WARN")
     reads_rows = family == "tabicl"  # it was trained elsewhere, and answers from a sample of the rows (ADR-0177)
     as_tabular = yes_no or bool(text) or reads_rows
     scored = split.test
@@ -354,7 +383,12 @@ def train(ctx: StepContext) -> StepOutcome:
             logged = log_model(model, example, infer_signature(example, model.predict(example)))
         summary = {"features": features, "metrics": metrics, "split": split.summary(), "hyperparams": hp}
         mlflow.log_dict(
-            {**summary, "task": task, **({"column_shares": shares} if shares else {})},
+            {
+                **summary,
+                "task": task,
+                **({"column_shares": shares} if shares else {}),
+                **({"compared": choice.scores, "compared_by": choice.measure} if choice else {}),
+            },
             "olh/training_summary.json",
         )
         mlflow_run_id = run.info.run_id
@@ -375,6 +409,7 @@ def train(ctx: StepContext) -> StepOutcome:
                 **({"olh.where": where} if where else {}),
                 **({"olh.main_columns": json.dumps(dict(list(shares.items())[:5]))} if shares else {}),
                 **({"olh.gives_answer_away": giveaway} if giveaway else {}),
+                **({"olh.compared": choice.as_json()} if choice else {}),
                 "olh.run_id": ctx.run_id,
             },
         )
@@ -400,6 +435,7 @@ def train(ctx: StepContext) -> StepOutcome:
                 **{k: metrics[k] for k in (_YES_NO_RESULT if yes_no else ("test_ic_mean", "test_rmse"))},
                 **({"main_columns": dict(list(shares.items())[:5])} if shares else {}),
                 **({"gives_answer_away": giveaway} if giveaway else {}),
+                **({"model_family": family, "compared": choice.scores} if choice else {}),
             }
         ),
     )
@@ -514,7 +550,7 @@ train_tabular = Pipeline(
         Param("where", "string", "", "Rows to use, such as program = '7a' and is_paid_out = true (empty: all)"),
         Param("time_column", "string", "trade_date", "Time column for the time-based split"),
         Param("entity_column", "string", "symbol", "Entity column (e.g. symbol)"),
-        Param("model_family", "string", "lightgbm", f"One of {', '.join(FAMILIES)}"),
+        Param("model_family", "string", "lightgbm", f"One of {', '.join(FAMILIES)}, or best: try them all"),
         Param("hyperparams", "string", "{}", "JSON object of hyperparameters (validated per family)"),
         Param("test_fraction", "number", 0.2, "Share of the most recent time periods used for testing"),
         Param("embargo", "integer", 5, "Time periods dropped between train and test (>= label horizon)"),

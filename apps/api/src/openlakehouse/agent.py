@@ -576,8 +576,8 @@ PROPOSE_TRAINING = {
                 "model_family": {
                     "type": "string",
                     "enum": list(train_plan.FAMILIES),
-                    "description": "Only if the user asks for one. tabicl is an open foundation model for tables, good "
-                    "with few rows",
+                    "description": "Only if the user asks for one; else all are tried. tabicl is an open foundation "
+                    "model for tables, good with few rows",
                 },
                 "reason": {"type": "string", "maxLength": 200},
             },

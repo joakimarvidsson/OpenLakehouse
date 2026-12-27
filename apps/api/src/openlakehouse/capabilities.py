@@ -299,6 +299,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "ml",
+        "Automatic choice of the kind of model",
+        "implemented",
+        "M9",
+        "model_family=best compares all families on the later training rows, trains the best and shows the comparison; "
+        "the assistant proposes it (ADR-0178)",
+    ),
+    _c(
+        "ml",
         "Ask the assistant for a model",
         "implemented",
         "M9",

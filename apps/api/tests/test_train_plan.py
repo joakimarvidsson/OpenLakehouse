@@ -89,7 +89,8 @@ def test_what_cannot_work_is_said(lake, change, why):
 def test_the_foundation_model_when_asked(lake):
     asked = plan(model_family="tabicl")
     assert asked["params"]["model_family"] == "tabicl" and "not trained" in asked["reason"]
-    assert "model_family" not in plan()["params"]
+    usual = plan()
+    assert usual["params"]["model_family"] == "best" and "Tries every kind of model" in usual["reason"]
     with pytest.raises(ValueError, match="model_family must be one of"):
         plan(model_family="gpt")
 

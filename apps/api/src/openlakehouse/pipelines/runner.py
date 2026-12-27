@@ -309,8 +309,15 @@ class PipelineRunner:
     def _execute_guarded(self, run_id: str) -> None:
         try:
             self.execution.execute(run_id, executor="inprocess")
-        except Exception:  # noqa: BLE001 — never let a worker thread die silently
+        except Exception as e:  # noqa: BLE001 — never let a worker thread die silently
             log.exception("run %s crashed outside step handling", run_id)
+            # Such as a catalog that refuses the platform before the first step. Without this the run stays "running".
+            err = f"the run could not start or finish: {type(e).__name__}: {e}"[:2000]
+            changed, retry_id, note = self.execution.fail_and_maybe_retry(run_id, err, only_if_active=True)
+            if changed:
+                self._run_log(run_id, err, "ERROR")
+                if retry_id:
+                    self._run_log(run_id, note, "WARN")
         finally:
             with self._lock:
                 self._active.discard(run_id)
