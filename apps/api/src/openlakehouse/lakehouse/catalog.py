@@ -36,6 +36,22 @@ _lock = threading.Lock()
 _cache: dict[tuple[str, Access, str, bool], tuple[float, Catalog]] = {}
 _TTL = 20 * 60
 
+# The columns of tables of "prod" that somebody just opened. Only good for finding tables that fit a question: a
+# question about hundreds of tables would otherwise open each of them first. Read a table itself for its columns.
+_columns: dict[tuple[str, str], tuple[float, list[tuple[str, str]]]] = {}
+_COLUMNS_TTL = 10 * 60
+
+
+def remember_columns(namespace: str, table: str, tbl: Table) -> list[tuple[str, str]]:
+    columns = [(f.name, str(f.field_type)) for f in tbl.schema().fields]
+    _columns[(namespace, table)] = (time.monotonic(), columns)
+    return columns
+
+
+def recent_columns(namespace: str, table: str) -> list[tuple[str, str]] | None:
+    hit = _columns.get((namespace, table))
+    return hit[1] if hit and time.monotonic() - hit[0] < _COLUMNS_TTL else None
+
 
 def _properties(credential: str, scope: str, environment: str) -> dict[str, str]:
     s = get_settings()
@@ -105,6 +121,7 @@ def forget_owner(owner_id: str) -> None:
 def reset_catalog_cache() -> None:
     with _lock:
         _cache.clear()
+    _columns.clear()
 
 
 def _register() -> None:

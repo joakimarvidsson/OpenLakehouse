@@ -23,6 +23,13 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   against the limits, and the place of all 21,000 measuring stations as a location table. How the air changed is told at the same stations in all years. With a dashboard and a project template. No key.
   New address: `aqs.epa.gov`.
 
+### Fixed
+- The first question to the assistant took longer with every table, up to several seconds with 400 of them, because it
+  read the columns of all tables each time. It now remembers the columns of tables that were opened in the last ten
+  minutes to find the right ones, and still reads the columns of those it uses.
+- A widget added to a dashboard while a refresh was running stayed at "Not refreshed yet". A new widget now computes
+  itself.
+
 ## [1.41.0] - 2026-12-27
 
 ### Added
