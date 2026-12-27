@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-markets"
-version = "1.67.0"
+version = "1.68.0"
 description = "OpenLakehouse domain plugin: daily exchange rates of the European Central Bank"
 license = "Apache-2.0"
 requires-python = ">=3.12"
