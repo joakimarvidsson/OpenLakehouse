@@ -221,6 +221,7 @@ licensing: [`docs/research/licensing.md`](docs/research/licensing.md).
 | [0220](docs/adr/0220-the-change-of-an-older-year.md) | The assistant is told between which years a change lies when it reads one of an older year | Accepted |
 | [0221](docs/adr/0221-no-answer-from-a-rejected-result.md) | The corrected query runs when the model repeats a wrong one, and an answer from a rejected result is questioned and marked | Accepted |
 | [0222](docs/adr/0222-look-before-saying-no.md) | The assistant searches the tables itself before it says that there is no data | Accepted |
+| [0223](docs/adr/0223-the-column-with-the-whole-value.md) | A filter without a match is sent to the column that has the whole value, before similar values | Accepted |
 | [0154](docs/adr/0154-trading-activity-of-us-stocks.md) | How US stocks and funds are traded, from the SEC | Accepted |
 | [0155](docs/adr/0155-what-large-investors-hold.md) | What large investors hold, from their reports to the SEC | Accepted |
 | [0044](docs/adr/0044-free-first-open-model-providers.md) | One model provider chain for AI features: local endpoint first, then opted-in free cloud tiers on open-weight models (OpenRouter, Cerebras, Groq, Hugging Face) with fallback on any failure; local tiers by host RAM (bonsai-2:9b, inkling-2-mini:26b-a5b, qwen4:35b-a3b); reasoning off locally by default; Ollama 0.40.24 | Accepted |

@@ -1279,10 +1279,15 @@ def _written_otherwise(p: Principal, sql: str) -> list[str]:
             continue
         name = exp.table_(table.name, db=table.db, catalog=table.catalog or "lakehouse", quoted=True).sql("duckdb")
         col, lit = exp.column(column.name, quoted=True).sql("duckdb"), exp.Literal.string(text.lower()).sql("duckdb")
-        like = f"SELECT DISTINCT {col} AS v FROM {name} WHERE contains(lower(CAST({col} AS VARCHAR)), {lit}) LIMIT 6"
+        like = f"SELECT {col} AS v FROM {name} WHERE contains(lower(CAST({col} AS VARCHAR)), {lit}) GROUP BY 1"
+        like += f" ORDER BY length(CAST({col} AS VARCHAR)), 1 LIMIT 6"  # the nearest first
         res = mcp.call_tool(p, {"name": "run_sql", "arguments": {"sql": like, "limit": 6}})
         values = [] if res["isError"] else [str(r[0]) for r in res["structuredContent"]["rows"]]
-        if values and not {t for c, t in asked if c == column} & set(values):
+        same = text.lower() in {v.lower() for v in values}
+        if values and not same and (whole := _in_another_column(p, table, column.name, text, whole=True)):
+            # What another column has as it is comes before what this one has in part (ADR-0223).
+            out.append(whole)
+        elif values and not {t for c, t in asked if c == column} & set(values):
             out.append(f"{column.sql('duckdb')} has {', '.join(map(repr, sorted(values)))}, and not {text!r}")
         elif not values and (codes := _codes_for(p, table, column.name, text)):
             out.append(f"{column.sql('duckdb')} holds codes: {', '.join(codes)}")
@@ -1306,8 +1311,9 @@ def _rows_of(p: Principal, sql: str) -> list[list[Any]]:
     return [] if res["isError"] else [list(row) for row in res["structuredContent"]["rows"]]
 
 
-def _in_another_column(p: Principal, table: exp.Table, column: str, text: str) -> str:
-    """The text is in another column of the same table (ADR-0151): 10-Year is a term, and no key of a security."""
+def _in_another_column(p: Principal, table: exp.Table, column: str, text: str, whole: bool = False) -> str:
+    """The text is in another column of the same table (ADR-0151): 10-Year is a term, and no key of a security.
+    ``whole``: only where it is all of the value."""
     others = [
         exp.column(c["name"], quoted=True).sql("duckdb")
         for c in _columns(p, table.db, table.name)
@@ -1317,7 +1323,9 @@ def _in_another_column(p: Principal, table: exp.Table, column: str, text: str) -
         return ""
     name = exp.table_(table.name, db=table.db, catalog=table.catalog or "lakehouse", quoted=True).sql("duckdb")
     lit = exp.Literal.string(text.lower()).sql("duckdb")
-    found = [f"min({c}) FILTER (contains(lower({c}), {lit})) AS {c}" for c in others]
+    found = [
+        f"min({c}) FILTER ({f'lower({c}) = {lit}' if whole else f'contains(lower({c}), {lit})'}) AS {c}" for c in others
+    ]
     res = mcp.call_tool(p, {"name": "run_sql", "arguments": {"sql": f"SELECT {', '.join(found)} FROM {name}"}})
     if res["isError"] or not res["structuredContent"]["rows"]:
         return ""
