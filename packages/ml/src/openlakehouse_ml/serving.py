@@ -43,6 +43,13 @@ class ServingError(ValueError):
         self.status = status
 
 
+def text_inputs(schema: Any) -> set[str]:
+    """The text columns among a model's inputs, from its MLflow signature."""
+    from mlflow.types import DataType
+
+    return {c.name for c in schema.inputs if c.type == DataType.string}
+
+
 @dataclass(frozen=True)
 class LoadedModel:
     name: str
@@ -53,6 +60,12 @@ class LoadedModel:
     entity_column: str
     time_column: str
     model: Any
+    text: frozenset[str] = frozenset()  # features that are text (ADR-0173)
+    task: str = "regression"
+
+
+def _typed(df: pd.DataFrame, m: LoadedModel) -> pd.DataFrame:
+    return pd.DataFrame({f: df[f].astype(object if f in m.text else "float64") for f in m.features})
 
 
 # (sql, params) -> list of row dicts; supplied by the API so lookups run as the caller.
@@ -124,6 +137,8 @@ class ModelServer:
             entity_column=tags.get("olh.entity_column", "symbol"),
             time_column=tags.get("olh.time_column", "trade_date"),
             model=model,
+            text=frozenset(text_inputs(schema)),
+            task=tags.get("olh.task", "regression"),
         )
         with self._lock:
             self._models[key] = loaded
@@ -148,6 +163,11 @@ class ModelServer:
             row = []
             for f in m.features:
                 v = inst[f]
+                if f in m.text:
+                    if v is not None and not isinstance(v, str):
+                        raise ServingError(f"instances[{i}].{f} must be text or null")
+                    row.append(v)
+                    continue
                 if v is None:  # missing value: NaN, exactly what batch scoring passes for a null feature
                     row.append(math.nan)
                     continue
@@ -155,7 +175,7 @@ class ModelServer:
                     raise ServingError(f"instances[{i}].{f} must be a finite number or null")
                 row.append(float(v))
             rows.append(row)
-        return pd.DataFrame(rows, columns=m.features, dtype="float64")
+        return _typed(pd.DataFrame(rows, columns=m.features, dtype=object), m)
 
     @staticmethod
     def lookup_sql(m: LoadedModel) -> str:
@@ -202,7 +222,7 @@ class ModelServer:
                 raise ServingError("No feature rows for those entities at that date", 404)
             df = pd.DataFrame(rows)
             keys = [{m.entity_column: r[m.entity_column], m.time_column: r[m.time_column]} for r in rows]
-            df = df[m.features].astype("float64")
+            df = _typed(df, m)
         t0 = time.perf_counter()
         pred = np.asarray(m.model.predict(df[m.features]), dtype="float64").reshape(-1)
         if not np.isfinite(pred).all():
@@ -217,6 +237,7 @@ class ModelServer:
             "version": m.version,
             "alias": None if version is not None else (alias or "champion"),
             "run_id": m.run_id,
+            "task": m.task,
             "features": m.features,
             "feature_table": m.feature_table,
             "predictions": out,

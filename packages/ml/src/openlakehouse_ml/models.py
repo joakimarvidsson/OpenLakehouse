@@ -172,33 +172,47 @@ class FittedModel:
         return np.asarray(self.model.predict(X), dtype="float64")
 
 
-def fit(family: str, X: pd.DataFrame, y: np.ndarray, hyperparams: dict[str, Any], seed: int) -> FittedModel:
-    """Train one model deterministically. ``X`` holds float64 feature columns (NaN allowed)."""
+TASKS = ("regression", "classification")
+
+
+def fit(
+    family: str, X: pd.DataFrame, y: np.ndarray, hyperparams: dict[str, Any], seed: int, task: str = "regression"
+) -> FittedModel:
+    """Train one model deterministically. ``X`` holds float64 feature columns (NaN allowed). For ``classification``,
+    ``y`` is 0 or 1 and the model gives the probability of 1 (used by ``tabular``, which also predicts and logs it)."""
+    yes_no = task == "classification"
     X = X.astype("float64")
     y = np.asarray(y, dtype="float64")
     hp = dict(hyperparams)
     if family == "sklearn-linear":
         from sklearn.impute import SimpleImputer
-        from sklearn.linear_model import Ridge
+        from sklearn.linear_model import LogisticRegression, Ridge
         from sklearn.pipeline import Pipeline
         from sklearn.preprocessing import StandardScaler
 
+        alpha, intercept = float(hp["alpha"]), bool(hp["fit_intercept"])
+        linear = (
+            LogisticRegression(C=1 / alpha if alpha > 0 else np.inf, fit_intercept=intercept, max_iter=1000)
+            if yes_no
+            else Ridge(alpha=alpha, fit_intercept=intercept)
+        )
         model = Pipeline(
             [
                 ("impute", SimpleImputer(strategy="median", keep_empty_features=True)),
                 ("scale", StandardScaler()),
-                ("model", Ridge(alpha=float(hp["alpha"]), fit_intercept=bool(hp["fit_intercept"]))),
+                ("model", linear),
             ]
         ).fit(X, y)
     elif family == "random-forest":
-        from sklearn.ensemble import RandomForestRegressor
+        from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
         from sklearn.impute import SimpleImputer
         from sklearn.pipeline import Pipeline
 
+        forest = RandomForestClassifier if yes_no else RandomForestRegressor
         model = Pipeline(
             [
                 ("impute", SimpleImputer(strategy="median", keep_empty_features=True)),
-                ("model", RandomForestRegressor(random_state=seed, **hp)),
+                ("model", forest(random_state=seed, **hp)),
             ]
         ).fit(X, y)
     elif family == "lightgbm":
@@ -206,7 +220,7 @@ def fit(family: str, X: pd.DataFrame, y: np.ndarray, hyperparams: dict[str, Any]
 
         rounds = int(hp.pop("num_boost_round"))
         params = {
-            "objective": "regression",
+            "objective": "binary" if yes_no else "regression",
             "seed": seed,
             "deterministic": True,
             "force_row_wise": True,
@@ -218,18 +232,18 @@ def fit(family: str, X: pd.DataFrame, y: np.ndarray, hyperparams: dict[str, Any]
         import xgboost as xgb
 
         rounds = int(hp.pop("num_boost_round"))
-        params = {"objective": "reg:squarederror", "tree_method": "hist", "seed": seed, "verbosity": 0, **hp}
+        objective = "binary:logistic" if yes_no else "reg:squarederror"
+        params = {"objective": objective, "tree_method": "hist", "seed": seed, "verbosity": 0, **hp}
         model = xgb.train(params, xgb.DMatrix(X, label=y), num_boost_round=rounds)
     elif family == "catboost":
-        from catboost import CatBoostRegressor
+        from catboost import CatBoostClassifier, CatBoostRegressor
 
-        model = CatBoostRegressor(
-            loss_function="RMSE", random_seed=seed, verbose=False, allow_writing_files=False, **hp
-        ).fit(X, y)
+        boost, loss = (CatBoostClassifier, "Logloss") if yes_no else (CatBoostRegressor, "RMSE")
+        model = boost(loss_function=loss, random_seed=seed, verbose=False, allow_writing_files=False, **hp).fit(X, y)
     elif family == "pytorch-mlp":
         from .torch_mlp import fit_mlp
 
-        model, info = fit_mlp(X, y, hp, seed)
+        model, info = fit_mlp(X, y, hp, seed, yes_no)
         return FittedModel(family, model, list(X.columns), dict(hyperparams), info)
     else:
         raise ValueError(f"unknown model family {family!r}")

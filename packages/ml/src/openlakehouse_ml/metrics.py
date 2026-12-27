@@ -46,6 +46,26 @@ def regression_metrics(
     return {f"{prefix}{k}": round(v, 12) for k, v in out.items()}
 
 
+def yes_no_metrics(y: np.ndarray, probability: np.ndarray, prefix: str = "") -> dict[str, float]:
+    """How well probabilities order the rows and how far they are from the truth. ``y`` holds both 0 and 1."""
+    from sklearn.metrics import average_precision_score, brier_score_loss, log_loss, roc_auc_score
+
+    y = np.asarray(y, dtype="float64")
+    p = np.asarray(probability, dtype="float64")
+    top = np.argsort(-p, kind="stable")[: max(1, len(p) // 10)]
+    out = {
+        "auc": roc_auc_score(y, p),
+        "avg_precision": average_precision_score(y, p),
+        "log_loss": log_loss(y, np.clip(p, 1e-15, 1 - 1e-15)),
+        "brier": brier_score_loss(y, np.clip(p, 0, 1)),
+        "base_rate": y.mean(),  # share of yes; compare it with mean_prediction and avg_precision
+        "mean_prediction": p.mean(),
+        "top10_capture": y[top].sum()
+        / y.sum(),  # share of all yes among the tenth of the rows with the highest probability
+    }
+    return {f"{prefix}{k}": round(float(v), 12) for k, v in out.items()}
+
+
 def predictions_hash(pred: np.ndarray, decimals: int = 12) -> str:
     """Stable SHA-256 of a prediction vector (rounded, so the hash ignores float noise below 1e-12)."""
     arr = np.round(np.asarray(pred, dtype="float64"), decimals) + 0.0  # + 0.0 folds -0.0 into 0.0

@@ -1,12 +1,44 @@
 import type { MlModel, MlModelVersion, MlUiSession } from "../api/types";
 
+type Metric = { key: string; label: string; higherIsBetter: boolean; hint?: string };
+
 /** Metrics shown in the models table, in order (all metrics are in the compare view and MLflow). */
-export const KEY_METRICS: { key: string; label: string; higherIsBetter: boolean }[] = [
+export const KEY_METRICS: Metric[] = [
   { key: "test_ic_mean", label: "IC (test)", higherIsBetter: true },
   { key: "test_ic_ir", label: "IC IR", higherIsBetter: true },
   { key: "test_hit_rate", label: "Hit rate", higherIsBetter: true },
   { key: "test_rmse", label: "RMSE", higherIsBetter: false },
 ];
+
+/** The same for models that answer yes or no (ADR-0173). */
+export const YES_NO_METRICS: Metric[] = [
+  { key: "test_auc", label: "AUC", higherIsBetter: true, hint: "How well it puts yes before no: 0.5 is guessing, 1 is perfect" },
+  {
+    key: "test_top10_capture",
+    label: "Yes in top 10%",
+    higherIsBetter: true,
+    hint: "Share of all yes among the tenth of the rows with the highest probability: 0.1 is guessing",
+  },
+];
+
+/** The columns worth showing: those of the kinds of models that are there. */
+export function shownMetrics(models: Pick<MlModel, "versions">[]): Metric[] {
+  const has = (list: Metric[]) => models.some((m) => m.versions.some((v) => list.some((x) => v.metrics[x.key] != null)));
+  const yesNo = has(YES_NO_METRICS);
+  return [...(yesNo ? YES_NO_METRICS : []), ...(has(KEY_METRICS) || !yesNo ? KEY_METRICS : [])];
+}
+
+/** What a model's result rests on, largest share first: "interest_rate_pct 41%, industry_code 26%". */
+export function mainColumns(tag: string | undefined): string {
+  if (!tag) return "";
+  try {
+    return Object.entries(JSON.parse(tag) as Record<string, number>)
+      .map(([k, v]) => `${k} ${Math.round(v * 100)}%`)
+      .join(", ");
+  } catch {
+    return "";
+  }
+}
 
 /**
  * Where to open the MLflow UI. It lives on the ML origin (same host, its own port, ADR-0022) unless the API
@@ -45,9 +77,9 @@ export function bestIndex(values: (number | null | undefined)[], higherIsBetter:
 }
 
 export function higherIsBetter(metric: string): boolean {
-  const known = KEY_METRICS.find((m) => m.key === metric);
+  const known = [...KEY_METRICS, ...YES_NO_METRICS].find((m) => m.key === metric);
   if (known) return known.higherIsBetter;
-  return !/(rmse|mae|loss|error)/i.test(metric);
+  return !/(rmse|mae|loss|error|brier)/i.test(metric);
 }
 
 /** Versions that can be promoted: ready and not already holding the alias. */

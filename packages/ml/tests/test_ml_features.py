@@ -126,7 +126,10 @@ def test_select_requested_features_validated():
         (["target_ret_fwd_5d"], "cannot be features"),
         (["label_other"], "cannot be features"),
         (["nope"], "unknown"),
-        (["symbol"], "numeric"),
     ):
         with pytest.raises(ValueError, match=msg):
             select_feature_columns(TYPES, target="target_ret_fwd_5d", exclude=["trade_date"], requested=bad)
+    # Text may be a feature when it is named (ADR-0173); a date may not.
+    assert select_feature_columns(TYPES, target="target_ret_fwd_5d", exclude=[], requested=["symbol"]) == ["symbol"]
+    with pytest.raises(ValueError, match="numeric or text"):
+        select_feature_columns(TYPES, target="target_ret_fwd_5d", exclude=[], requested=["trade_date"])

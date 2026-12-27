@@ -24,6 +24,10 @@ API = "/api/2.0/mlflow"
 
 # Metrics shown in model/run summaries (others stay available in MLflow).
 KEY_METRICS = (
+    "test_auc",
+    "test_top10_capture",
+    "test_avg_precision",
+    "test_base_rate",
     "test_ic_mean",
     "test_ic_ir",
     "test_rmse",
@@ -37,6 +41,8 @@ KEY_PARAMS = (
     "feature_table",
     "feature_snapshot_id",
     "target",
+    "task",
+    "where",
     "n_features",
     "embargo",
     "seed",
