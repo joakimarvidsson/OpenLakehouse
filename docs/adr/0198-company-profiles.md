@@ -23,6 +23,10 @@ only loaded for some companies. ADR-0188 solved the same for counties.
 - The comparison is one function for counties and companies (`openlakehouse.pipelines.profiles`).
 - **Profit and equity with other owners** (`ProfitLoss`, and equity including noncontrolling interests) are used in `filings_medallion` where a company reports only these. The first run on all companies missed the profit of Ford and the equity of UnitedHealth.
 
+## Checked
+On 2026-12-27, on the SEC's own files without trading: about 6,100 companies with 12 figures. The first run had a loss of 3,500 billion dollars, equity of five times the assets, and companies with six figures as neighbours of the
+largest. After the corrections the companies most like Microsoft are Alphabet, Netflix and Intuit, and those most like Costco are Walmart, Dollar General and BJ's Wholesale Club. The company in the middle keeps 1.8% of its sales as profit.
+
 ## What it cannot say
 - Whether a share is cheap: there is no price in it. The SEC has none, and prices have licences.
 - Which year ends when: the year is the calendar year that the financial year is mostly in.
