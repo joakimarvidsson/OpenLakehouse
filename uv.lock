@@ -54,6 +54,7 @@ members = [
     "openlakehouse-markets",
     "openlakehouse-medicare",
     "openlakehouse-ml",
+    "openlakehouse-moves",
     "openlakehouse-notebooks",
     "openlakehouse-numerai",
     "openlakehouse-orchestration-dagster",
@@ -3112,6 +3113,21 @@ requires-dist = [
 ]
 
 [[package]]
+name = "openlakehouse-moves"
+version = "1.41.0"
+source = { editable = "domains/moves" }
+dependencies = [
+    { name = "httpx" },
+    { name = "openlakehouse-api" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = "==0.29.0" },
+    { name = "openlakehouse-api", editable = "apps/api" },
+]
+
+[[package]]
 name = "openlakehouse-notebooks"
 version = "1.41.0"
 source = { editable = "packages/notebooks" }
@@ -3279,6 +3295,7 @@ dev = [
     { name = "openlakehouse-markets" },
     { name = "openlakehouse-medicare" },
     { name = "openlakehouse-ml" },
+    { name = "openlakehouse-moves" },
     { name = "openlakehouse-notebooks" },
     { name = "openlakehouse-numerai" },
     { name = "openlakehouse-orchestration-dagster" },
@@ -3325,6 +3342,7 @@ dev = [
     { name = "openlakehouse-markets", editable = "domains/markets" },
     { name = "openlakehouse-medicare", editable = "domains/medicare" },
     { name = "openlakehouse-ml", editable = "packages/ml" },
+    { name = "openlakehouse-moves", editable = "domains/moves" },
     { name = "openlakehouse-notebooks", editable = "packages/notebooks" },
     { name = "openlakehouse-numerai", editable = "domains/numerai" },
     { name = "openlakehouse-orchestration-dagster", editable = "packages/orchestration-dagster" },

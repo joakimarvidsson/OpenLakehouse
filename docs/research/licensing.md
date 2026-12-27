@@ -206,6 +206,14 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - New transitive packages: einops 0.8.2 and truststore 0.10.5 (MIT), huggingface-hub 2.8.0, hf-xet 1.8.2 and tokenizers 1.0.1 (Apache-2.0), httpx2 and httpcore2 2.18.2 (BSD-3-Clause).
 - Not used: TabPFN 2.5 and 3, whose weights are for non-commercial use only.
 
+### US moves and incomes (2026-12-27, ADR-0186)
+- Statistics of Income of the US Internal Revenue Service: migration data and county income data. The service [says](https://www.irs.gov/about-irs/use-of-content-from-irsgov) that content made by federal employees has
+  no copyright and may be copied freely, and asks to be named, which every table does. No key.
+- The source leaves out or merges groups with few tax returns, so nobody can be found in it. Those figures stay empty here.
+- Real rows are in the repository for tests (`infra/compose/fixtures/us_moves.zip`: the state files since 2021 as they are, and the county files of five states).
+- No new dependency: `openlakehouse-moves` uses `openlakehouse-api` and `httpx`, already in use.
+
+
 ### US air quality (2026-12-27, ADR-0184)
 - AirData files of the US Environmental Protection Agency. The agency [says](https://www.epa.gov/outdoor-air-quality-data/do-i-need-request-permission-use-monitoring-data-and-graphics-airdata) that the monitoring data
   are public domain and may be used freely without a request. No key. It asks to be named, which every table does: US Environmental Protection Agency, Air Quality System Data Mart.

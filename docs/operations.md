@@ -736,3 +736,10 @@ publishes new files about twice a year, in summer and in December. The weekly re
 files. The dashboard template is **Air quality in the USA**. "does not fit to the categories of the source any more" says that the EPA changed the index: look at its categories before you change ours. "name
 stations that are not in the file of stations" can happen while the source is replacing its files: run it again a day later. Gold keeps the last good load in both cases. To compare years, use `fct_trend` with
 one value of `since`, because stations came and went. To start again, delete the tables of `brz_air`, `slv_air` and `gld_air`.
+
+## US moves and incomes (ADR-0186)
+**Pipelines, US moves and incomes: Bronze → Silver → Gold** loads 72 files, together 480 MB, from `www.irs.gov`, without a key, in about three minutes. `first_year` (default 2012) loads fewer years. The
+Internal Revenue Service adds a year about once a year, two to three years after its end. The weekly refresh asks for each file and loads only those that changed. A year is loaded when all its files are
+there. In a closed network, set `OLH_MOVES_URL` to a mirror with the same files. The dashboard template is **Moves and incomes in the USA**. "do not add up", "differ" and "does not know" say that the source
+changed its files: Gold keeps the last good load. `year` is the year of the second of two tax returns for a move, and the year in which the money was earned for an income. To start again, delete the tables
+of `brz_moves`, `slv_moves` and `gld_moves`.

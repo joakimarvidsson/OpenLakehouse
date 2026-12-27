@@ -629,6 +629,14 @@ CAPABILITIES: list[dict[str, Any]] = [
         "place, seven pollutants against their limits, change at the same stations, dashboard template (ADR-0184)",
     ),
     _c(
+        "domains",
+        "Real data: moves in the USA and incomes by county",
+        "implemented",
+        "M9",
+        "moves_medallion: who moved from each county and state to each other one since 2012, with their income, age "
+        "and income groups, and what people in each county earn, from tax returns, dashboard template (ADR-0186)",
+    ),
+    _c(
         "sql",
         "Places join by distance",
         "implemented",
