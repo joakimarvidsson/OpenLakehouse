@@ -7,6 +7,7 @@ from dataclasses import replace
 import pytest
 from openlakehouse import agent, ask_model, evals
 from openlakehouse.security import Principal
+from test_agent import env  # noqa: F401 — the agent test fixture
 
 ANALYST = Principal(id="1", username="ana", role="analyst")
 
@@ -148,3 +149,32 @@ def test_the_assistant_asks_only_when_there_is_a_model(monkeypatch, lake, contro
 def test_without_mlflow_there_is_none(monkeypatch):
     monkeypatch.setattr(ask_model, "_seen", (0.0, []))
     assert ask_model.known() == []
+
+
+def test_home_names_the_models_that_became_worse(monkeypatch, lake, env):  # noqa: F811
+    from openlakehouse.routers import platform
+
+    checks = {
+        "fine": {"status": "fine"},
+        "old": {"status": "worse", "advice": "Train it again.", "checked_at": "2026-12-27T05:00:00+00:00"},
+        "beaten": {"status": "challenger better", "advice": "Look at it and promote it."},
+        "never": {},
+    }
+    monkeypatch.setattr(
+        ask_model, "known", lambda: [replace(lake.LOAN_MODEL, name=n, check=c) for n, c in checks.items()]
+    )
+    monkeypatch.setattr(platform, "principal_catalog", lambda p: type("C", (), {"list_namespaces": lambda s: []})())
+    for state, wanted in (
+        (
+            "up",
+            [
+                ("warning", "Model old does worse on new rows: Train it again.", "/models"),
+                ("info", "Model beaten has a better version: Look at it and promote it.", "/models"),
+            ],
+        ),
+        ("down", []),
+    ):
+        service = {"name": "mlflow", "status": state, "detail": "gone"}
+        monkeypatch.setattr(platform, "service_health", lambda service=service: [service])
+        got = env["req"]("GET", "/overview", "viewer").json()["alerts"]
+        assert [(a["level"], a["message"], a["link"]) for a in got if a.get("link")] == wanted

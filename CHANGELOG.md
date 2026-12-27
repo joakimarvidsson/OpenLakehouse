@@ -13,6 +13,11 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - **Road deaths and vehicle recalls in the USA** (ADR-0181). The new pipeline loads every deadly crash since 1975, 1.9 million, with place, hour, light, weather, alcohol and speed, and every recall of a vehicle,
   tire or child seat since 1966 with its models and defect. Codes that changed over 50 years have one meaning. With figures by year, month, state, county, road user, age and maker, a dashboard and a project
   template. No key. New address: `static.nhtsa.gov`.
+- **Home says when a model became worse.** A model in use that does worse on new rows, or that a newer version beats, stands among the alerts on Home with what to do, after `check_model` has looked at it (ADR-0179).
+
+### Changed
+- Home and the SQL editor open twice as fast when there are many tables: Home with 285 of them in two seconds instead of four.
+- The assistant takes "can we use machine learning to ..." and "I want a classifier for ..." as a request, and proposes the training instead of only describing it.
 
 ## [1.39.0] - 2026-12-27
 

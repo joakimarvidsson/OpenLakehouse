@@ -162,6 +162,18 @@ def overview(t: Trained) -> dict[str, Any]:
     }
 
 
+def alerts() -> list[dict[str, Any]]:
+    """For Home: the models in use that no longer do what they did, or that a newer version beats (ADR-0179)."""
+    say = {"worse": ("warning", "does worse on new rows"), "challenger better": ("info", "has a better version")}
+    found = []
+    for t in known():
+        if t.check.get("status") in say:
+            level, what = say[t.check["status"]]
+            text = f"Model {t.name} {what}: {t.check.get('advice', '')}".rstrip(": ")
+            found.append({"level": level, "message": text[:300], "at": t.check.get("checked_at"), "link": "/models"})
+    return found
+
+
 def for_prompt(t: Trained) -> str:
     return f"{t.name}: {t.predicts}, for a row of {t.table}. Inputs: {', '.join(t.inputs)}"
 

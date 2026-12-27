@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Annotated, Any, Literal
 
 import duckdb
@@ -349,19 +350,16 @@ async def export(body: ExportIn, p: Analyst) -> Response:
 @router.get("/schema")
 def schema(p: Analyst, environment: str = Query("prod", max_length=16)) -> dict[str, Any]:
     cat = principal_catalog(p, _environment(environment))
-    tables = []
-    for ns_t in cat.list_namespaces():
-        ns = ".".join(ns_t)
-        for t in visible_tables(cat, ns):
-            try:
-                sch = cat.load_table(t).schema()
-            except Exception:  # noqa: BLE001,S112 — skip unreadable tables in autocomplete
-                continue
-            tables.append(
-                {
-                    "namespace": ns,
-                    "table": t[-1],
-                    "columns": [{"name": f.name, "type": str(f.field_type)} for f in sch.fields],
-                }
-            )
+    names = [t for ns in cat.list_namespaces() for t in visible_tables(cat, ".".join(ns))]
+
+    def describe(name: tuple[str, ...]) -> dict[str, Any] | None:
+        try:
+            fields = cat.load_table(name).schema().fields
+        except Exception:  # noqa: BLE001 — skip unreadable tables in autocomplete
+            return None
+        columns = [{"name": f.name, "type": str(f.field_type)} for f in fields]
+        return {"namespace": ".".join(name[:-1]), "table": name[-1], "columns": columns}
+
+    with ThreadPoolExecutor(8) as pool:  # one at a time, a few hundred tables take seconds
+        tables = [t for t in pool.map(describe, names) if t]
     return {"catalog": CATALOG_ALIAS, "environment": environment, "tables": tables}

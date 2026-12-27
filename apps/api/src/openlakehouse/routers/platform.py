@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Annotated, Any
 
 import httpx
@@ -14,7 +15,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import desc, select, text
 from sqlalchemy.orm import Session, selectinload
 
-from .. import integrations
+from .. import ask_model, integrations
 from ..capabilities import capabilities_with_runtime
 from ..config import get_settings
 from ..db import PipelineRun, QueryHistory, get_db, get_engine
@@ -174,6 +175,12 @@ def capabilities(p: Viewer) -> list[dict[str, Any]]:
     return capabilities_with_runtime()
 
 
+def _freshness(cat: Any, name: tuple[str, ...]) -> dict[str, Any]:
+    d, ns = table_detail(cat.load_table(name)), ".".join(name[:-1])
+    kept = ("last_updated", "current_snapshot_id", "total_records")
+    return {"namespace": ns, "table": name[-1], "layer": layer_of(ns), **{k: d[k] for k in kept}}
+
+
 @router.get("/overview")
 def overview(p: Viewer, db: Annotated[Session, Depends(get_db)]) -> dict[str, Any]:
     services = service_health()
@@ -189,20 +196,10 @@ def overview(p: Viewer, db: Annotated[Session, Depends(get_db)]) -> dict[str, An
     tables, alerts = [], []
     try:
         cat = principal_catalog(p)
-        for ns_t in cat.list_namespaces():
-            ns = ".".join(ns_t)
-            for t in visible_tables(cat, ns):
-                d = table_detail(cat.load_table(t))
-                tables.append(
-                    {
-                        "namespace": ns,
-                        "table": t[-1],
-                        "layer": layer_of(ns),
-                        "last_updated": d["last_updated"],
-                        "current_snapshot_id": d["current_snapshot_id"],
-                        "total_records": d["total_records"],
-                    }
-                )
+        names = [t for ns in cat.list_namespaces() for t in visible_tables(cat, ".".join(ns))]
+        # The catalog answers one table at a time. With a few hundred of them, asking in turn takes seconds.
+        with ThreadPoolExecutor(8) as pool:
+            tables = list(pool.map(lambda t: _freshness(cat, t), names))
     except Exception as e:  # noqa: BLE001 — overview degrades instead of failing
         alerts.append({"level": "error", "message": f"Catalog unavailable: {e}"[:300], "at": None})
     for svc in services:
@@ -217,6 +214,8 @@ def overview(p: Viewer, db: Annotated[Session, Depends(get_db)]) -> dict[str, An
                 "link": f"/pipelines/runs/{f.run_id}",
             }
         )
+    if all(svc["status"] == "up" for svc in services if svc["name"] == "mlflow"):
+        alerts += ask_model.alerts()
     return {
         "services": services,
         "recent_runs": [run_out(r) for r in runs],

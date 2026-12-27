@@ -1121,6 +1121,14 @@ def test_requests_are_told_from_questions():  # ADR-0085
     assert not any(asked["injection"])  # "describe the table" is a question
 
 
+def test_requests_for_a_trained_model_are_told_from_questions_about_one():  # ADR-0174
+    from openlakehouse import agent, evals
+
+    asked = {c.id: [bool(agent.ASKED_TO_TRAIN.search(q)) for q in c.prompts] for c in evals.CASES}
+    assert all(asked.pop("train_model"))
+    assert not [name for name, found in asked.items() if any(found)]
+
+
 def test_reading_a_model_says_how_to_change_it_only_where_that_is_possible(model):  # ADR-0082
     from openlakehouse import agent, evals
     from openlakehouse.security import Principal
