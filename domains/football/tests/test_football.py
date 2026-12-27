@@ -127,6 +127,25 @@ def test_teams_that_ended_and_regions_have_no_place(loaded):
     assert codes["Scotland"] == "GBR" and codes["South Korea"] == "KOR" and codes["Yugoslavia"] is None
 
 
+def test_the_change_within_a_year_compares_the_last_match_before_it(loaded):
+    rows = loaded.rows(
+        f"""
+        WITH newest AS (SELECT max(date) AS day FROM {GOLD}.fct_team_match),
+        before AS (
+          SELECT team, arg_max(rating_after, (date, match_id)) AS rating FROM {GOLD}.fct_team_match, newest
+          WHERE date <= day - INTERVAL 1 YEAR GROUP BY team
+        )
+        SELECT t.place, t.rating, t.rating_1y_ago, t.change_1y, b.rating AS expected, t.best_rating
+        FROM {GOLD}.dim_team t LEFT JOIN before b USING (team)
+        """
+    )
+    assert all(ago == expected and best >= now for _, now, ago, _, expected, best in rows)
+    ranked = [(now, ago, change) for place, now, ago, change, _, _ in rows if place is not None and ago is not None]
+    assert ranked and all(change == now - ago for now, ago, change in ranked)
+    assert any(change > 0 for *_, change in ranked) and any(change < 0 for *_, change in ranked)
+    assert all(change is None for place, _, _, change, _, _ in rows if place is None)
+
+
 def test_scorers_without_friendlies_and_own_goals(loaded):
     ((goals, cup),) = loaded.rows(
         f"SELECT goals, world_cup_goals FROM {GOLD}.fct_scorer WHERE scorer = 'Miroslav Klose' AND team = 'Germany'"

@@ -151,7 +151,18 @@ GOLD: dict[str, tuple[Schema, str, Any]] = {
                     _INT,
                     "Strength (Elo) after its last match. 1500 is a new team, above 2000 is among the best",
                 ),
-                ("best_rating", _INT, "Its highest rating ever"),
+                ("rating_1y_ago", _INT, "Strength one year before the newest match. Empty: no match until then"),
+                (
+                    "change_1y",
+                    _INT,
+                    "How much stronger the team became in the last year: rating minus rating_1y_ago. Above zero: "
+                    "better, below zero: worse. Empty: no place",
+                ),
+                (
+                    "best_rating",
+                    _INT,
+                    "Its highest rating ever. Never below rating, so the gap says how much it lost since then",
+                ),
                 ("best_rating_on", _DAY, "Day of its highest rating"),
                 ("first_match", _DAY, "Day of its first match"),
                 ("last_match", _DAY, "Day of its last match"),

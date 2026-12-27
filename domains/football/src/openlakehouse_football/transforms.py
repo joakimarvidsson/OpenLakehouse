@@ -81,10 +81,12 @@ WITH teams AS (
   SELECT team, min(date) AS first_match, max(date) AS last_match, {_TALLY},
     count(*) FILTER (kind = 'World Cup') AS world_cup_matches,
     count(*) FILTER (kind = 'World Cup' AND result = 'won') AS world_cup_won,
-    arg_max(rating_after, (date, match_id)) AS rating, max(rating_after) AS best_rating,
+    arg_max(rating_after, (date, match_id)) AS rating,
+    arg_max(rating_after, (date, match_id)) FILTER (date <= newest - INTERVAL 1 YEAR) AS rating_1y_ago,
+    max(rating_after) AS best_rating,
     arg_max(date, rating_after) AS best_rating_on,
     max(date) FILTER (tournament IN ('FIFA World Cup', 'FIFA World Cup qualification')) AS last_official
-  FROM team_matches GROUP BY team
+  FROM team_matches, (SELECT max(date) AS newest FROM team_matches) GROUP BY team
 ), marked AS (
   -- Regions play among themselves, so their ratings say nothing against those of countries.
   SELECT *, last_match > max(last_match) OVER () - INTERVAL 3 YEAR
@@ -93,6 +95,7 @@ WITH teams AS (
 )
 SELECT m.team, c.country_code,
   CASE WHEN is_ranked THEN rank() OVER (PARTITION BY is_ranked ORDER BY rating DESC) END::INTEGER AS place, rating,
+  rating_1y_ago, CASE WHEN is_ranked THEN rating - rating_1y_ago END AS change_1y,
   best_rating, best_rating_on, first_match, last_match, matches, won, drawn, lost, goals_for, goals_against,
   world_cup_matches, world_cup_won
 FROM marked m LEFT JOIN countries c USING (team) ORDER BY team
