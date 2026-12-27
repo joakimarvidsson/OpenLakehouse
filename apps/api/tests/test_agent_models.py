@@ -32,7 +32,7 @@ GOOD = "SELECT customer, sum(amount) AS revenue FROM {{ ref('stg_orders') }} GRO
 def test_only_engineers_get_the_tool(env):  # noqa: F811
     for role, has in (("analyst", False), ("engineer", True)):
         env["local"].script = [{"content": "ok"}]
-        env["turn"](role, "hi")
+        env["turn"](role, "Draft a model")
         names = {t["function"]["name"] for t in env["local"].requests[-1]["tools"]}
         assert ("propose_model" in names) is has
     env["local"].script = [

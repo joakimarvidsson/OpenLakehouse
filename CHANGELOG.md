@@ -9,6 +9,11 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.67.0] - 2026-12-27
+
+### Changed
+- A local model reads about 40% fewer instructions before it answers a question (ADR-0219): the tools for drafting dashboards, notebooks, SQL models, tests, descriptions and schedules come only when something is to be made or changed, or when the model asks for them. Without a graphics card that saves minutes after each start of the model.
+
 ## [1.66.0] - 2026-12-27
 
 ### Fixed
