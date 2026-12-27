@@ -393,6 +393,13 @@ ALERT_NOW = (
     "If I asked to be told when this happens from now on, call propose_metric_alert now, with what I said about the "
     "limit. If I asked about the past, repeat your answer."
 )
+FALLS = re.compile(r"\b(falls?|drops?|declines?|decreases?|sinks?|shrinks?|goes? down)\b", re.I)
+RISES = re.compile(r"\b(rises?|grows?|increases?|jumps?|climbs?|goes? up)\b", re.I)
+# A small model took "fall by more than 20%" for above 20: an alert that never comes (ADR-0170).
+OTHER_WAY = (
+    "the user wants to be told of a {asked}, and this alert is for a {got}. For a fall of over 20%, op is below "
+    "and threshold is -20; for a rise, op is above and threshold is 20"
+)
 ALERT_ARGS = {"op", "threshold", "measure", "cron"}
 PROPOSE_ALERT = {
     "type": "function",
@@ -789,6 +796,16 @@ def _args(call: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     except (ValueError, TypeError):
         args = {}
     return str(fn.get("name") or ""), args if isinstance(args, dict) else {}
+
+
+def _other_way(question: str, args: dict[str, Any]) -> str | None:
+    """What is wrong with an alert for a change in the other direction than the user speaks of."""
+    falls = bool(FALLS.search(question))
+    if args.get("measure") != "change_pct" or falls == bool(RISES.search(question)):
+        return None  # not about a change, or the question names both directions or none
+    if args.get("op") != ("above" if falls else "below"):
+        return None
+    return OTHER_WAY.format(asked="fall" if falls else "rise", got="rise" if falls else "fall")
 
 
 def _propose(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> str:
@@ -1350,6 +1367,9 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn, question: s
     if name == "propose_query" and {"tool": name, "arguments": args, "ok": False} not in turn.steps:
         if other := _not_the_model(p, question, turn) or _asked_group(p, question, sql) or mcp.join_note(p, sql):
             return f"Error: {other}. If this is right as it is, propose exactly the same query again", False
+    if name == "propose_metric_alert" and {"tool": name, "arguments": args, "ok": False} not in turn.steps:
+        if other := _other_way(question, args):
+            return f"Error: {other}. If this is right as it is, propose exactly the same alert again", False
     if name.startswith("propose_"):
         text = _propose(p, name, args, turn)
         ok = not text.startswith("Error")
