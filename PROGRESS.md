@@ -250,6 +250,7 @@ Step 174 (ADR-0211): new homes by county and state, and `conform()` stops on a c
 Step 175 (ADR-0212): US nonprofits. `domains/nonprofits/tests`, e2e `test_83_nonprofits.py`, `test_42_joins.py`.
 Step 176 (ADR-0213, ADR-0214): international football, and descriptions that follow the version. `domains/football/tests`, `test_table_descriptions.py`, e2e `test_84_football.py`, `test_42_joins.py`.
 Step 177 (ADR-0215): war and organized violence. `domains/conflicts/tests`, e2e `test_85_conflicts.py`, `test_42_joins.py`.
+Step 178 (ADR-0216): the assistant is told when it ranks by a change in percent although the question asks for the most. `test_asked.py`; none of the 505 queries of the dashboards gets the note.
 Step 151 (ADR-0189): `health_medallion`, 114,609 health measures of 3,144 counties, 59,000 rows of overdoses by state and 235,650 by county (to July and March 2026), 21 causes of death, in a minute on 2026-12-27. `domains/health/tests`, e2e `test_72`, weekly `live-data.yml`.
 Step 150 (ADR-0188): `county_profiles`, 3,115 counties with 13 figures of eight pipelines, their ranks and similar counties, in 3 seconds on 2026-12-27. `domains/places/tests`, e2e `test_71`.
 Step 149 (ADR-0187): `colleges_medallion`, 12,533 colleges, 209,000 college years (1996 to 2025) and 205,000 programs of colleges in a minute on 2026-12-27. `domains/colleges/tests`, e2e `test_70`, weekly `live-data.yml`.

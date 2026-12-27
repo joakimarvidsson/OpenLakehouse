@@ -12,8 +12,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 ## [1.64.0] - 2026-12-27
 
 ### Added
-- **War and organized violence** (ADR-0215): every known event since 1989 with day, place, parties and an estimate of the people killed, from the Uppsala Conflict Data Program, up to last month. Events of this year are marked as preliminary. With totals by country, year and parties, and a dashboard with a map of the places. Run the pipeline `conflicts_medallion`.
+- **War and organized violence** (ADR-0215): every known event since 1989 with day, place, parties and an estimate of the people killed, from the Uppsala Conflict Data Program, up to last month. Each event has the country of today, so Gaza and South Sudan stand for themselves. Events of this year are marked as preliminary. With totals by country, year and parties, and a dashboard with a map of the places. Run the pipeline `conflicts_medallion`.
 - The country profiles know two figures more: people killed in war and organized violence for each 100,000, and the strength of the national football team.
+- The assistant is told when its query ranks by a change in percent although the question asks who has the most (ADR-0216).
 
 ## [1.63.0] - 2026-12-27
 

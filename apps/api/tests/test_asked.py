@@ -543,3 +543,39 @@ def test_what_may_be_counted(select):
 
 def test_a_count_without_groups_or_a_text_that_is_no_query():
     assert counted(f"SELECT count(flaws) AS n FROM {MAKERS}", ["n"], [[1]]) == counted("SELEC") == ""
+
+
+HOMES = [
+    {"name": "county_name", "type": "string", "doc": ""},
+    {"name": "homes", "type": "bigint", "doc": "New homes that were allowed"},
+    {"name": "homes_change_pct", "type": "double", "doc": "Against the year before"},
+    {"name": "value_usd_growth", "type": "double", "doc": "Against the year before"},
+]
+
+
+def ranked(question: str, order: str) -> str:
+    sql = f"SELECT county_name, homes, homes_change_pct AS c FROM lakehouse.gld_h.fct_county ORDER BY {order} LIMIT 5"
+    return asked.missed(question, sql, lambda ns, table: HOMES)
+
+
+@pytest.mark.parametrize("order", ["homes_change_pct DESC", "c DESC", "3 DESC", "homes_change_pct DESC NULLS LAST"])
+def test_the_most_is_not_the_highest_change(order):  # ADR-0216
+    """What a small model wrote: its first county went from 1 home to 9."""
+    text = ranked("Which counties allowed the most new homes?", order)
+    assert "homes_change_pct" in text and text.endswith("Order by homes")
+    assert ranked("Which are the top counties for homes?", "value_usd_growth DESC").endswith("the figure itself")
+
+
+@pytest.mark.parametrize(
+    "question, order",
+    [
+        ("Which counties allowed the most new homes?", "homes DESC"),
+        ("Which counties allowed the most new homes?", "homes_change_pct"),
+        ("Where did new homes grow the most?", "homes_change_pct DESC"),
+        ("Which counties had the biggest increase in homes?", "homes_change_pct DESC"),
+        ("Which counties allowed the most homes compared with the year before, in percent?", "homes_change_pct DESC"),
+        ("List the counties by change", "homes_change_pct DESC"),
+    ],
+)
+def test_a_ranking_by_change_that_was_asked_for(question, order):
+    assert ranked(question, order) == ""
