@@ -46,6 +46,7 @@ from ..lakehouse.catalog import (
     table_detail,
     user_principals_enabled,
 )
+from ..lakehouse.outline import Outline, outlines
 from ..lakehouse.polaris import PolarisAdmin
 from ..lakehouse.query import CATALOG_ALIAS, query_service
 from ..lakehouse.restricted import visible_tables
@@ -903,23 +904,20 @@ def search(p: Viewer, env: Env, q: str = Query(min_length=1, max_length=100)) ->
     needle = q.lower()
     cat = principal_catalog(p, env)
     hits: list[dict[str, Any]] = []
-    for ns_t in cat.list_namespaces():
-        ns = ".".join(ns_t)
+    known: dict[str, list[Outline]] = {".".join(ns): [] for ns in cat.list_namespaces()}
+    for t in outlines(cat):
+        known.setdefault(t.namespace, []).append(t)
+    for ns, tables in known.items():
         if needle in ns:
             hits.append({"kind": "namespace", "namespace": ns})
-        for t in visible_tables(cat, ns):
-            name = t[-1]
-            if needle in name:
-                hits.append({"kind": "table", "namespace": ns, "table": name})
-            try:
-                schema = cat.load_table(f"{ns}.{name}").schema()
-            except Exception:  # noqa: BLE001,S112 — a single unreadable table must not break search
-                continue
-            for f in schema.fields:
-                if needle in f.name.lower() or (f.doc and needle in f.doc.lower()):
-                    hits.append(
-                        {"kind": "column", "namespace": ns, "table": name, "column": f.name, "type": str(f.field_type)}
-                    )
+        for t in tables:
+            if needle in t.name:
+                hits.append({"kind": "table", "namespace": ns, "table": t.name})
+            hits += [
+                {"kind": "column", "namespace": ns, "table": t.name, "column": name, "type": kind}
+                for name, kind, doc in t.columns
+                if needle in name.lower() or needle in doc.lower()
+            ]
             if len(hits) > 200:
                 return hits
     return hits

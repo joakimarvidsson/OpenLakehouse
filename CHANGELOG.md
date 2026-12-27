@@ -9,6 +9,12 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.56.0] - 2026-12-27
+
+### Changed
+- **Faster with hundreds of tables** (ADR-0206). The start page, the search and the table list of the SQL editor read only tables that changed since the last time. With 430 tables that takes 0.8 seconds instead of 2 to 6. Each table is
+  still asked for with the rights of the person who looks.
+
 ## [1.55.0] - 2026-12-27
 
 ### Fixed

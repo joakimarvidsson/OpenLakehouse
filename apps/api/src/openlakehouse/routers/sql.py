@@ -3,7 +3,6 @@ from __future__ import annotations
 import io
 import re
 import time
-from concurrent.futures import ThreadPoolExecutor
 from typing import Annotated, Any, Literal
 
 import duckdb
@@ -20,8 +19,9 @@ from .. import checked, integrations, metrics, series_forecast
 from ..config import get_settings
 from ..db import QueryHistory, SavedQuery, get_db, session_scope, utcnow
 from ..lakehouse.catalog import access_for, principal_catalog, remember_columns
+from ..lakehouse.outline import outlines
 from ..lakehouse.query import CATALOG_ALIAS, SqlRejected, query_service
-from ..lakehouse.restricted import visible_tables, why_denied
+from ..lakehouse.restricted import why_denied
 from ..lakehouse.trino_engine import READ_STATEMENT_TYPES, TrinoFailure, trino_service
 from ..schemas import QueryHistoryOut, history_out
 from ..security import Analyst, Engineer, audit
@@ -350,18 +350,12 @@ async def export(body: ExportIn, p: Analyst) -> Response:
 @router.get("/schema")
 def schema(p: Analyst, environment: str = Query("prod", max_length=16)) -> dict[str, Any]:
     cat = principal_catalog(p, _environment(environment))
-    names = [t for ns in cat.list_namespaces() for t in visible_tables(cat, ".".join(ns))]
-
-    def describe(name: tuple[str, ...]) -> dict[str, Any] | None:
-        try:
-            tbl = cat.load_table(name)
-        except Exception:  # noqa: BLE001 — skip unreadable tables in autocomplete
-            return None
+    tables = []
+    for t in outlines(cat):
+        columns = [(name, kind) for name, kind, _ in t.columns]
         if environment == "prod":
-            remember_columns(".".join(name[:-1]), name[-1], tbl)
-        columns = [{"name": f.name, "type": str(f.field_type)} for f in tbl.schema().fields]
-        return {"namespace": ".".join(name[:-1]), "table": name[-1], "columns": columns}
-
-    with ThreadPoolExecutor(8) as pool:  # one at a time, a few hundred tables take seconds
-        tables = [t for t in pool.map(describe, names) if t]
+            remember_columns(t.namespace, t.name, columns)
+        tables.append(
+            {"namespace": t.namespace, "table": t.name, "columns": [{"name": n, "type": k} for n, k in columns]}
+        )
     return {"catalog": CATALOG_ALIAS, "environment": environment, "tables": tables}

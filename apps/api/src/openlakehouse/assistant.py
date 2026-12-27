@@ -143,7 +143,8 @@ def list_all_tables() -> list[tuple[str, str]]:
 def load_columns(namespace: str, table: str) -> list[tuple[str, str]]:
     from .lakehouse.catalog import get_catalog, remember_columns
 
-    return remember_columns(namespace, table, get_catalog("read").load_table(f"{namespace}.{table}"))
+    tbl = get_catalog("read").load_table(f"{namespace}.{table}")
+    return remember_columns(namespace, table, [(f.name, str(f.field_type)) for f in tbl.schema().fields])
 
 
 def gather_context(question: str, pinned: list[str], k: int) -> list[TableContext]:

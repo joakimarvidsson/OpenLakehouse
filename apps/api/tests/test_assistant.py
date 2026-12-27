@@ -87,7 +87,7 @@ def test_a_table_that_was_just_opened_is_not_opened_again_to_find_it(monkeypatch
     try:
         assert assistant.gather_context("harvest of a place", [], 1)[0].fqn.endswith("gld_farm.fct_year")
         assert len(opened) == 13
-        catalog.remember_columns("gld_farm", "fct_year", Table("place", "harvest", "dropped_since"))
+        catalog.remember_columns("gld_farm", "fct_year", [(c, "string") for c in ("place", "harvest", "dropped_since")])
         opened.clear()
         picked = assistant.gather_context("harvest of a place", [], 1)
         assert opened == ["gld_farm.fct_year"]
