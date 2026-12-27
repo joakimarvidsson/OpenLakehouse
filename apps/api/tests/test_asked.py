@@ -96,6 +96,30 @@ def test_a_ranking_of_names_that_the_model_chose_and_kinds_that_stay_apart():  #
     )
     assert "California, Texas, New York" in text and "Take this condition out" in text
     assert "mixes its rows. The question is about Companies. Add: who = 'Companies'" in text
+    whole = text.split("the whole query is: ")[1]
+    assert whole == (
+        f"SELECT state, SUM(raised_usd) AS total FROM {STATES} WHERE who = 'Companies' "
+        "GROUP BY state ORDER BY total DESC LIMIT 3"
+    )
+    assert of_offerings(RAISED, whole) == ""
+
+
+def test_the_whole_query_with_all_that_was_missing():  # ADR-0201
+    question = RAISED.replace("private money", "private money in the last 12 months")
+    names = "state IN ('California', 'Texas', 'New York')"
+    ask = f"SELECT state, SUM(raised_usd) FROM {STATES} WHERE {{}} GROUP BY 1 ORDER BY 2 DESC LIMIT 3"
+    for where in (names, f"{names} AND raised_usd > 0", f"raised_usd > 0 AND {names}"):
+        whole = of_offerings(question, ask.format(where)).split("the whole query is: ")[1]
+        assert "INTERVAL '12' MONTH" in whole and "who = 'Companies'" in whole and "California" not in whole
+        assert ("raised_usd > 0" in whole) == ("raised_usd > 0" in where)
+        assert of_offerings(question, whole) == ""
+    # Where it is not clear, only the notes: another table, a list that is one of two choices, and nothing to add.
+    two = f"SELECT state, SUM(raised_usd) FROM {STATES} JOIN lakehouse.gld_x.dim_y USING (state) GROUP BY 1"
+    either = ask.format(f"raised_usd > 0 OR {names}")
+    neither = f"SELECT state, SUM(raised_usd) FROM {STATES} GROUP BY 1"
+    for q, sql in ((question, two), (question, either), ("How much was raised by state?", neither)):
+        text = of_offerings(q, sql)
+        assert text and "whole query" not in text
 
 
 @pytest.mark.parametrize(

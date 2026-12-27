@@ -9,6 +9,12 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.51.0] - 2026-12-27
+
+### Added
+- **The assistant gets the whole corrected query** (ADR-0201). When its query leaves out the period or the kind of rows that the question names, or ranks a list of names it chose, the note has the finished query, because
+  small models sent the same query again when they were told only which condition to add.
+
 ## [1.50.0] - 2026-12-27
 
 ### Added
