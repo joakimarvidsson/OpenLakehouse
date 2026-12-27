@@ -9,6 +9,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.46.0] - 2026-12-27
+
 ### Added
 - **What insiders buy and sell** (ADR-0195). The new pipeline loads the trades of directors, officers and large owners of US companies with shares of their own company since 2006, from
   their reports to the SEC. It tells purchases and sales at the market from pay, tax and gifts, applies corrections, leaves out doubtful prices and repeated reports, and never stores where
