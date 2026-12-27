@@ -117,6 +117,9 @@ def test_a_measure_of_a_county_is_the_one_of_the_source(run):
         )
     ]
     assert year == int(by_age["year"])
+    for fact in ("fct_county_measure", "fct_county_overdose_month"):
+        other = f"JOIN {GOLD}.dim_county d USING (county_code) WHERE f.place <> d.place"
+        assert ctx.rows(f"SELECT DISTINCT f.place, d.place FROM {GOLD}.{fact} f {other}") == []
     ((place, latitude, longitude, people),) = ctx.rows(
         f"SELECT place, latitude, longitude, population FROM {GOLD}.dim_county WHERE county_code = '48453'"
     )

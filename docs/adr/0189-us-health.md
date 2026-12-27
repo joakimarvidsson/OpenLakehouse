@@ -15,6 +15,7 @@ Counties had people, money, air, roads and what Medicare pays, but nothing about
 - **`deaths` has the estimate of the CDC** for deaths that are not reported yet, `reported_deaths` has what is known. The newest reported numbers are always too low: they would show a fall that is not there.
 - **New York has its city in it.** The source tells the city of New York as if it were a state and leaves it out of the state.
 - **Names that say what they are**: `smoking` and `uninsured` in place of `CSMOKING` and `ACCESS2`. A measure that is new keeps the name of the source.
+- **Facts of counties have the name of the place**, not only its code, so that a small model does not have to find the join.
 - **Numbers of 1 to 9 stay hidden.** The source keeps them back to protect people. They are marked, never guessed or worked out from other tables.
 - **Places are compared by shares as if ages were the same** (`pct`), against the mean of all counties. The figure of the CDC for the whole country is from the survey itself and is up to 5 points away from the counties,
   which are estimates.

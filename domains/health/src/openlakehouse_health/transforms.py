@@ -226,7 +226,8 @@ GROUP BY measure ORDER BY measure
 """  # noqa: S608
 _MEAN = "SELECT measure, sum(pct * adults) / sum(adults) AS mean_pct FROM {measures} WHERE pct IS NOT NULL GROUP BY 1"
 COUNTY_MEASURE_SQL = f"""
-SELECT county_code, measure, year, state_code, pct, low_pct, high_pct, crude_pct, pct - mean_pct AS above_mean,
+SELECT county_code, measure, county || ', ' || state AS place, year, state_code,
+    pct, low_pct, high_pct, crude_pct, pct - mean_pct AS above_mean,
     rank() OVER (PARTITION BY measure ORDER BY pct DESC) AS rank_highest,
     count(*) OVER (PARTITION BY measure) AS counties
 FROM {{measures}} JOIN ({_MEAN}) USING (measure) WHERE pct IS NOT NULL ORDER BY measure, county_code
@@ -272,7 +273,7 @@ FROM usa WINDOW w AS (PARTITION BY drug ORDER BY month_end) ORDER BY month_end, 
 """  # noqa: S608
 COUNTY_OVERDOSE_SQL = f"""
 SELECT * FROM (
-    SELECT county_code, month_end, state_code, deaths, is_1_to_9,{_CHANGE}
+    SELECT county_code, month_end, county || ', ' || state AS place, state_code, deaths, is_1_to_9,{_CHANGE}
     FROM {{county_overdoses}} WINDOW w AS (PARTITION BY county_code ORDER BY month_end)
 ) WHERE deaths IS NOT NULL OR is_1_to_9 ORDER BY month_end, county_code
 """  # noqa: S608

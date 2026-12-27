@@ -100,6 +100,7 @@ RAW_SCHEMAS = {
 
 _COUNTY: Column = ("county_code", _TEXT, "Number of the county (FIPS), five digits. Joins to dim_county")
 _STATE: Column = ("state_code", _TEXT, "State such as TX or DC. Joins to dim_state")
+_PLACE: Column = ("place", _TEXT, "County and state, such as Travis, Texas")
 _MEASURE: Column = ("measure", _TEXT, "Such as diabetes, obesity, smoking or uninsured. Joins to dim_measure")
 _YEAR: Column = ("year", _INT, "Year of the survey")
 _MONTH: Column = ("month_end", _DATE, "Last day of the 12 months that are counted. Never add months up")
@@ -230,7 +231,7 @@ GOLD: dict[str, tuple[Schema, str, Any, str]] = {
             COUNTY,
             [
                 _COUNTY,
-                ("place", _TEXT, "County and state, such as Travis, Texas"),
+                _PLACE,
                 ("county", _TEXT, "Name of the county"),
                 _STATE,
                 ("state", _TEXT, "Name of the state"),
@@ -282,6 +283,7 @@ GOLD: dict[str, tuple[Schema, str, Any, str]] = {
             [
                 _COUNTY,
                 _MEASURE,
+                _PLACE,
                 _YEAR,
                 _STATE,
                 _PCT,
@@ -368,6 +370,7 @@ GOLD: dict[str, tuple[Schema, str, Any, str]] = {
             [
                 _COUNTY,
                 _MONTH,
+                _PLACE,
                 _STATE,
                 ("deaths", _LONG, "Deaths reported in 12 months, by where people lived. Empty: 1 to 9"),
                 ("is_1_to_9", _BOOL, "The source keeps the number back because it is 1 to 9, to protect people"),
