@@ -9,6 +9,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.42.0] - 2026-12-27
+
 ### Added
 - **Moves and incomes in the USA** (ADR-0186). The new pipeline loads how many people moved from each county and state to each other one, year by year since 2012, with the income they took along and their
   age and income groups, and what people in each county earn from wages, business and investments, all from tax returns. With a dashboard and a project template. No key. New address: `www.irs.gov`.
