@@ -143,6 +143,12 @@ SAME_CALL = (
 
 # In place of the result of a call made for the third time (ADR-0076): seeing it again keeps a small model repeating it.
 STUCK = "You made exactly this call {n} times before; its result is above. Do something else."
+# The same for a query whose result was not to be used (ADR-0221). Small models send it again as it was.
+SAME_WRONG = "\nYou made exactly this call before, and its result is wrong for the same reason. Change the query."
+RAN_INSTEAD = "The same query would give the same wrong result, so this one ran instead: {sql}\n"
+HAVE_IT = "The corrected query ran already, and its result is above. Answer from that one."
+DOUBT = "Your answer uses a result that you were told not to use: {why}. Run a corrected query, then answer again."
+DOUBTED = "Note from OpenLakehouse: check this answer before you use it, because {why}."
 MAX_SAME_CALL = 4  # then the model has to answer from what it has
 
 # An answer that only offers to propose something, or tells the user to call a tool (ADR-0078).
@@ -742,6 +748,9 @@ class Turn:
     passages: list[tuple[str, str]] = field(default_factory=list)  # text and source of the passages that were read
     unverified: list[str] = field(default_factory=list)  # numbers in the answer that were not looked up (ADR-0067)
 
+    # Queries whose result does not answer the question, with the reason, and the reason of the last one (ADR-0221)
+    doubts: dict[str, str] = field(default_factory=dict)
+    doubt: str = ""
     missing: list[str] = field(default_factory=list)  # pipelines that would load what was searched for (ADR-0124)
     checked: list[dict[str, str]] = field(default_factory=list)  # checked queries that were run as they are (ADR-0113)
 
@@ -1545,13 +1554,17 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn, question: s
             text += f"\nThese rows do not say which {', '.join(lost)} they are for: add it to the SELECT list."
         if other := _asked_group(p, question, sql):
             text += f"\nNote: {other}."
+        turn.doubt = ""
         if other := asked.missed(question, sql, lambda ns, table: _columns(p, ns, table)):
+            turn.doubt = turn.doubts[sql] = other
             text += f"\nDo not answer from this result yet: {other}."
         elif other := asked.ends_early(
             question, sql, lambda ns, table: _columns(p, ns, table), lambda q: _rows_of(p, q)
         ):
+            turn.doubt = turn.doubts[sql] = other
             text += f"\nDo not answer from this result yet: {other}."
         elif other := asked.counted(sql, res["structuredContent"], lambda ns, table: _columns(p, ns, table)):
+            turn.doubt = turn.doubts[sql] = other
             text += f"\nDo not answer from this result yet: {other}."
         elif other := asked.alike(sql, res["structuredContent"], lambda ns, table: _columns(p, ns, table)):
             text += f"\nNote: {other}."
@@ -1671,7 +1684,7 @@ def run(
     known = checked.everything() if "run_sql" in offered_tools else []
     if fitting := checked.close_to(question, known):
         messages[0]["content"] += CHECKED_HEADER.format(queries=checked.for_prompt(fitting))
-    challenged = offered = claimed = told = False
+    challenged = offered = claimed = told = doubted = False
 
     def offer_drafts() -> None:
         nonlocal tools, offered_tools
@@ -1708,6 +1721,11 @@ def run(
                     messages.append({"role": "assistant", "content": text})
                     messages.append({"role": "user", "content": missing})
                     continue
+            if text and turn.doubt and not (doubted or last or empty > 1):
+                doubted = True
+                messages.append({"role": "assistant", "content": text})
+                messages.append({"role": "user", "content": DOUBT.format(why=turn.doubt)})
+                continue
             used = any(x["ok"] for x in turn.steps)
             unknown, wrong = grounding.check(text, sources, used)
             turn.unverified = [*unknown, *(f"{w.shown} (correct: {w.sum})" for w in wrong)]
@@ -1747,6 +1765,8 @@ def run(
                 continue
             if CLAIM.search(text) and not turn.proposals:
                 text += f"\n\n{NOT_CHANGED}"
+            if text and turn.doubt:
+                text += f"\n\n{DOUBTED.format(why=asked.reason(turn.doubt))}"
             if text and "propose_pipeline_run" in offered_tools:
                 text = _propose_load(p, question, text, turn) or text
             if text and not unattended:
@@ -1771,6 +1791,13 @@ def run(
             elif name == MORE_TOOLS and not unattended:
                 offer_drafts()
                 text, ok = "You have these tools now. Call the one that does what the user asked for.", True
+            elif any(before) and name == "run_sql" and (sql := asked.better(turn.doubts.get(str(args.get("sql")), ""))):
+                args = {**args, "sql": sql}
+                if {"tool": name, "arguments": args, "ok": True} in turn.steps:
+                    text, ok = HAVE_IT, True
+                else:
+                    text, ok = _call(p, name, args, turn, question)
+                    text = RAN_INSTEAD.format(sql=sql) + text
             else:
                 text, ok = _call(p, name, args, turn, question)
                 if ok and name == "list_models" and args.get("model"):
@@ -1778,7 +1805,7 @@ def run(
                     if "propose_model_edit" in offered_tools:
                         text += EDIT_MODEL
                 if before and ok:
-                    text += f"\n{SAME_CALL}"
+                    text += SAME_WRONG if str(args.get("sql")) in turn.doubts else f"\n{SAME_CALL}"
                 elif before:
                     text += "\nYou made exactly this call before and it failed the same way. Change the arguments."
             turn.steps.append({"tool": name, "arguments": args, "ok": ok})

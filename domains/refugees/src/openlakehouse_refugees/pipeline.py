@@ -110,9 +110,14 @@ _PAIR: list[Column] = [
         "ISO code of three letters of the country that people fled from. Joins to dim_country. Empty for stateless "
         "people and those whose origin is not known",
     ),
-    ("origin", _TEXT, "Country that people fled from, such as Syria. Stateless and Not known are not countries"),
-    ("asylum_code", _TEXT, "ISO code of the country where they are. Joins to dim_country"),
-    ("asylum", _TEXT, "Country where they are, such as Germany"),
+    (
+        "origin",
+        _TEXT,
+        "Country that people fled from, such as Syria, not the one that hosts them. Stateless and Not known are not "
+        "countries",
+    ),
+    ("host_code", _TEXT, "ISO code of the country that hosts them. Joins to dim_country"),
+    ("host", _TEXT, "Country that hosts them, such as Germany"),
 ]
 _DECIDED: list[Column] = [
     ("recognized", _BIG, "Decisions in the year that someone is a refugee"),
@@ -203,7 +208,7 @@ GOLD: dict[str, tuple[Schema, str, Any]] = {
                 ("asylum_seekers_from", _BIG, "Of fled_from, people who wait for a decision on asylum"),
                 ("others_in_need_from", _BIG, f"Of fled_from, others. {_OTHERS}"),
                 ("fled_from_change_1y", _BIG, "fled_from compared with the year before. Below zero: fewer"),
-                ("main_asylum", _TEXT, "Country where most of fled_from are"),
+                ("main_host", _TEXT, "Country where most of fled_from are"),
                 (
                     "displaced_inside",
                     _BIG,
@@ -286,7 +291,7 @@ def refine(ctx: StepContext) -> StepOutcome:
     con.execute(f"CREATE TABLE pairs AS {sql.SILVER_SQL}", {"last_complete": last_complete(dt.date.today())})
     ((n, strangers, refugees),) = con.sql(
         "SELECT count(*), (SELECT string_agg(DISTINCT code, ', ') FROM (SELECT origin_unhcr AS code FROM pairs "
-        "WHERE origin IS NULL UNION SELECT asylum_unhcr FROM pairs WHERE asylum IS NULL)), "
+        "WHERE origin IS NULL UNION SELECT asylum_unhcr FROM pairs WHERE host IS NULL)), "
         "sum(refugees) - (SELECT sum(refugees::BIGINT) FROM raw_population) FROM pairs"
     ).fetchall()
     checks = [
@@ -347,7 +352,7 @@ pipeline = Pipeline(
     joins=(
         Join(COUNTRY_YEAR, _COUNTRY_DIM, "country_code"),
         Join(PAIR, _COUNTRY_DIM, "origin_code", "country_code"),
-        Join(PAIR, _COUNTRY_DIM, "asylum_code", "country_code"),
+        Join(PAIR, _COUNTRY_DIM, "host_code", "country_code"),
     ),
     topics=("refugees", "refugee", "asylum", "asylum seekers", "fled", "displaced", "displacement", "stateless"),
     steps=[

@@ -42,7 +42,7 @@ WITH population AS (
 )
 SELECT k.year::INT AS year, k.origin_unhcr, k.asylum_unhcr,
   o.country AS origin, o.country_code AS origin_code, o.continent AS origin_continent,
-  t.country AS asylum, t.country_code AS asylum_code, t.continent AS asylum_continent,
+  t.country AS host, t.country_code AS host_code, t.continent AS asylum_continent,
   CASE WHEN k.year::INT <= $last_complete THEN make_date(k.year::INT, 12, 31)
        ELSE make_date(k.year::INT, 6, 30) END AS as_of_date,
   k.year::INT <= $last_complete AS is_complete,
@@ -61,7 +61,7 @@ LEFT JOIN population p USING (year, origin_unhcr, asylum_unhcr)
 LEFT JOIN solutions s USING (year, origin_unhcr, asylum_unhcr)
 LEFT JOIN applications a USING (year, origin_unhcr, asylum_unhcr)
 LEFT JOIN decided d USING (year, origin_unhcr, asylum_unhcr)
-ORDER BY year, origin, asylum
+ORDER BY year, origin, host
 """  # noqa: S608
 
 _FLED = "refugees + asylum_seekers + coalesce(others_in_need, 0)"
@@ -71,7 +71,8 @@ _RATE = (
 
 # People displaced or stateless inside a country are in the figures of that country.
 PAIR_SQL = f"""
-SELECT year, as_of_date, is_complete, origin_code, origin, asylum_code, asylum, ({_FLED})::BIGINT AS people_fled,
+SELECT year, as_of_date, is_complete, origin_code, origin, host_code, host,
+  ({_FLED})::BIGINT AS people_fled,
   refugees, asylum_seekers, others_in_need, returned_refugees, resettled, naturalised,
   new_applications, later_applications, recognized, other_protection, rejected, closed, decisions,
   CASE WHEN recognized + other_protection + rejected >= 100
@@ -80,7 +81,7 @@ SELECT year, as_of_date, is_complete, origin_code, origin, asylum_code, asylum, 
 FROM pairs
 WHERE {_FLED} + returned_refugees + resettled + naturalised + coalesce(new_applications, 0)
   + coalesce(later_applications, 0) + coalesce(decisions, 0) > 0
-ORDER BY year, origin, asylum
+ORDER BY year, origin, host
 """  # noqa: S608
 
 COUNTRY_SQL = f"""
@@ -89,16 +90,16 @@ WITH left_ AS (
     sum(asylum_seekers) AS asylum_seekers_from, sum(others_in_need) AS others_in_need_from,
     sum(displaced_inside) AS displaced_inside, sum(returned_refugees) AS returned_refugees,
     sum(returned_inside) AS returned_inside, sum(new_applications) AS new_applications_from,
-    arg_max(asylum, {_FLED}) FILTER ({_FLED} > 0 AND asylum_code IS NOT NULL) AS main_asylum
+    arg_max(host, {_FLED}) FILTER ({_FLED} > 0 AND host_code IS NOT NULL) AS main_host
   FROM pairs WHERE origin_code IS NOT NULL GROUP BY 1, 2
 ), came AS (
-  SELECT asylum_code AS country_code, year, sum({_FLED}) AS hosted, sum(refugees) AS refugees_hosted,
+  SELECT host_code AS country_code, year, sum({_FLED}) AS hosted, sum(refugees) AS refugees_hosted,
     sum(asylum_seekers) AS asylum_seekers_hosted, sum(others_in_need) AS others_in_need_hosted,
     sum(stateless) AS stateless, sum(resettled) AS resettled_here, sum(naturalised) AS naturalised_here,
     sum(new_applications) AS new_applications_here, sum(decisions) AS decisions_here,
     {_RATE} AS protection_rate_pct,
     arg_max(origin, {_FLED}) FILTER ({_FLED} > 0 AND origin_code IS NOT NULL) AS main_origin
-  FROM pairs WHERE asylum_code IS NOT NULL GROUP BY 1, 2
+  FROM pairs WHERE host_code IS NOT NULL GROUP BY 1, 2
 ), years AS (SELECT DISTINCT year, as_of_date, is_complete FROM pairs),
 joined AS (
   SELECT country_code, year, coalesce(fled_from, 0) AS fled_from, coalesce(hosted, 0) AS hosted,
@@ -112,7 +113,7 @@ SELECT j.country_code, j.year, n.country, n.continent, y.as_of_date, y.is_comple
   j.fled_from::BIGINT AS fled_from,
   {", ".join(f"coalesce(j.{c}, 0)::BIGINT AS {c}" for c in ("refugees_from", "asylum_seekers_from"))},
   CASE WHEN j.year >= 2018 THEN coalesce(j.others_in_need_from, 0) END::BIGINT AS others_in_need_from,
-  (j.fled_from - coalesce(b.fled_from, 0))::BIGINT AS fled_from_change_1y, j.main_asylum,
+  (j.fled_from - coalesce(b.fled_from, 0))::BIGINT AS fled_from_change_1y, j.main_host,
   coalesce(j.displaced_inside, 0)::BIGINT AS displaced_inside,
   j.hosted::BIGINT AS hosted,
   {", ".join(f"coalesce(j.{c}, 0)::BIGINT AS {c}" for c in ("refugees_hosted", "asylum_seekers_hosted"))},

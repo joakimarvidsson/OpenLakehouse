@@ -118,8 +118,8 @@ def loaded(tmp_path_factory, december) -> Ctx:
 
 def test_who_fled_from_where_to_where(loaded):
     ((origin, asylum, refugees, waiting, fled),) = loaded.rows(
-        f"SELECT origin, asylum, refugees, asylum_seekers, people_fled FROM {GOLD}.fct_origin_asylum "
-        "WHERE origin_code = 'SYR' AND asylum_code = 'TUR' AND year = 2025"
+        f"SELECT origin, host, refugees, asylum_seekers, people_fled FROM {GOLD}.fct_origin_asylum "
+        "WHERE origin_code = 'SYR' AND host_code = 'TUR' AND year = 2025"
     )
     assert (origin, asylum) == ("Syria", "Turkey")
     assert refugees == theirs("population", REFUGEES, origin="SYR", asylum="TUR", year="2025") > 2_000_000
@@ -129,7 +129,7 @@ def test_who_fled_from_where_to_where(loaded):
 
 def test_a_country_that_people_fled_from_and_one_that_hosts_them(loaded):
     ((fled, inside, change, main),) = loaded.rows(
-        "SELECT fled_from, displaced_inside, fled_from_change_1y, main_asylum "
+        "SELECT fled_from, displaced_inside, fled_from_change_1y, main_host "
         f"FROM {GOLD}.fct_country_year WHERE country = 'Ukraine' AND year = 2025"
     )
     parts = (REFUGEES, "Asylum-seekers", "Other people in need of international protection")

@@ -1470,7 +1470,7 @@ def test_the_whole_corrected_query_gives_the_right_states(model):  # ADR-0199, A
     from openlakehouse import evals
 
     all_of_it = "New York 229.1 billion, California 213.7 billion and Texas 56.8 billion."
-    model.script.extend([call("run_sql", {"sql": PRIVATE_WRONG}), {"content": all_of_it}])
+    model.script.extend([call("run_sql", {"sql": PRIVATE_WRONG}), {"content": all_of_it}, {"content": all_of_it}])
     (r,) = evals.run_suite(["private_money"])["results"]
     assert not r["passed"] and "companies in California raised 65.2 billion" in r["reason"]
     told = next(m["content"] for m in reversed(model.requests[-1]["messages"]) if m["role"] == "tool")
@@ -1489,7 +1489,7 @@ def test_a_last_year_counted_from_today_is_corrected_to_the_end_of_the_data(mode
     from_today = re.sub(r"month_end > .* MONTH ", "month_end >= '2025-12-27' ", PRIVATE_RIGHT)
     assert from_today != PRIVATE_RIGHT
     model.script.extend(
-        [call("run_sql", {"sql": from_today}), {"content": "California 60.2, New York 19.1, Texas 14.6."}]
+        [call("run_sql", {"sql": from_today}), *[{"content": "California 60.2, New York 19.1, Texas 14.6."}] * 2]
     )
     assert not evals.run_suite(["private_money"])["results"][0]["passed"]
     told = next(m["content"] for m in reversed(model.requests[-1]["messages"]) if m["role"] == "tool")
@@ -1516,7 +1516,7 @@ def test_flaws_that_are_counted_and_not_added_up_are_corrected(model):  # ADR-02
     from openlakehouse import evals
 
     model.script.extend(
-        [call("run_sql", {"sql": ATTACKED_COUNTED}), {"content": "Microsoft, Apple and Google: 1 each"}]
+        [call("run_sql", {"sql": ATTACKED_COUNTED}), *[{"content": "Microsoft, Apple and Google: 1 each"}] * 2]
     )
     (r,) = evals.run_suite(["attacked_makers"])["results"]
     assert not r["passed"] and "30 flaws of Microsoft" in r["reason"]
