@@ -613,3 +613,36 @@ def test_people_who_are_counted_each_year_are_not_added_up_over_years():  # ADR-
         f"sum(applications) {table} WHERE year >= 2020 GROUP BY 1",
     ):
         assert people(fine) == ""
+
+
+HOMES_OF_YEARS = [
+    {"name": "county", "type": "string", "doc": "County"},
+    {"name": "year", "type": "int", "doc": "Year"},
+    {"name": "homes", "type": "long", "doc": "New homes"},
+    {
+        "name": "homes_change_pct",
+        "type": "double",
+        "doc": "homes against the year before, %. Large where few were built",
+    },
+    {"name": "homes_change_5y_pct", "type": "double", "doc": "homes against five years before, %"},
+]
+HOW_CHANGED = "Which counties built the most new homes this year, and how did that change?"
+
+
+def older(sql: str, question: str = HOW_CHANGED) -> str:
+    return asked.older_change(question, sql, lambda ns, t: HOMES_OF_YEARS, lambda q: [[2025]])
+
+
+def test_the_change_of_an_older_year_is_not_the_newest_one():  # ADR-0220
+    """What bonsai-2:9b did on the real figures: it gave the changes from 2023 to 2024 as those from 2024 to 2025."""
+    ask = "SELECT county, homes_change_pct, year FROM lakehouse.gld_homes.fct_county_year WHERE {} ORDER BY homes DESC"
+    text = older(ask.format("year = 2024"))
+    assert "homes_change_pct in the rows of 2024 is the change from 2023 to 2024" in text
+    assert "from 2024 to 2025 is in the rows with year = 2025" in text
+    assert "2023 to 2024" in older(ask.format("fct_county_year.year = 2024 AND homes > 5"))
+    for where in ("year = 2025", "year IN (2024, 2025)", "year >= 2024", "year = 2024 OR year = 2025", "homes = 2024"):
+        assert older(ask.format(where)) == "", where
+    assert older(ask.format("year = 2024"), "How did building change in 2024?") == ""  # the question names it
+    assert older("SELECT county, homes FROM lakehouse.gld_homes.fct_county_year WHERE year = 2024") == ""
+    assert older(ask.replace("change_pct", "change_5y_pct").format("year = 2024")) == ""
+    assert older("SELECT nothing FROM") == older("SELECT 1") == ""

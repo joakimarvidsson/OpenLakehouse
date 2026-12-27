@@ -1556,6 +1556,10 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn, question: s
             sql, res["structuredContent"], lambda ns, table: _columns(p, ns, table), lambda q: _rows_of(p, q)
         ):
             text += f"\nNote: {other}."
+        if other := asked.older_change(
+            question, sql, lambda ns, table: _columns(p, ns, table), lambda q: _rows_of(p, q)
+        ):
+            text += f"\nNote: {other}."
         if names := asked.meanings(
             sql, res["structuredContent"], lambda ns, table: _about(p, ns, table), lambda q: _rows_of(p, q)
         ):

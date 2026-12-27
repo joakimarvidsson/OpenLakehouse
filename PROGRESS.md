@@ -254,6 +254,7 @@ Step 178 (ADR-0216): the assistant is told when it ranks by a change in percent 
 Step 179 (ADR-0217): refugees and asylum. `domains/refugees/tests`, e2e `test_86_refugees.py`, `test_42_joins.py`, `test_asked.py` (people counted each year are not added up over years).
 Step 180 (ADR-0218): the search by meaning keeps its vectors after a restart, and learns new tables in the background. `test_semantic.py`.
 Step 181 (ADR-0219): the tools for drafts are offered when needed, so the prompt of a question is 42% shorter. `test_agent_warm.py`.
+Step 182 (ADR-0220): the assistant is told between which years a change lies when it reads one of an older year. `test_asked.py`; found by asking bonsai-2:9b on the real tables.
 Step 151 (ADR-0189): `health_medallion`, 114,609 health measures of 3,144 counties, 59,000 rows of overdoses by state and 235,650 by county (to July and March 2026), 21 causes of death, in a minute on 2026-12-27. `domains/health/tests`, e2e `test_72`, weekly `live-data.yml`.
 Step 150 (ADR-0188): `county_profiles`, 3,115 counties with 13 figures of eight pipelines, their ranks and similar counties, in 3 seconds on 2026-12-27. `domains/places/tests`, e2e `test_71`.
 Step 149 (ADR-0187): `colleges_medallion`, 12,533 colleges, 209,000 college years (1996 to 2025) and 205,000 programs of colleges in a minute on 2026-12-27. `domains/colleges/tests`, e2e `test_70`, weekly `live-data.yml`.
