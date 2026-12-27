@@ -1162,7 +1162,8 @@ CAPABILITIES: list[dict[str, Any]] = [
         "search, /api/catalog/semantic-search, MCP find_tables. Vectors are kept in the control database and "
         "made in the background, and new tables are found by their words until then (ADR-0218). "
         "The tools for drafts are read only when something is to be made or changed (ADR-0219). An answer "
-        "does not rest on a rejected result (ADR-0221), nor say no before a look at the tables (ADR-0222)",
+        "does not rest on a rejected result (ADR-0221), nor say no before a look at the tables (ADR-0222), "
+        "and makes what it promises (ADR-0224). A count taken for a yes or no is explained (ADR-0225)",
     ),
 ]
 

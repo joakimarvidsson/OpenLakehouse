@@ -501,6 +501,11 @@ def unfinished(sql: str, result: dict[str, Any], describe: Describe, run: Callab
 
 _DAYS = {"year": 365, "quarter": 91, "month": 30, "week": 7, "day": 1}
 _WHOLE = 0.92  # of the period must be in the data: eleven of twelve months are too few, 360 of 365 days are not
+_TOO_LONG = 1.2  # times the period, and three days: thirteen months can be a way to count, fourteen of twelve are not
+_COMPARES = re.compile(
+    r"\b(compar\w*|versus|vs|than|before|previous|prior|chang\w*|gr[eo]w\w*|rose|rise\w*|increas\w*|decreas\w*|trend\w*)\b",
+    re.I,
+)
 
 
 def _since(tree: exp.Expression) -> list[tuple[exp.Expression, exp.Column, exp.Expression]]:
@@ -513,9 +518,15 @@ def _since(tree: exp.Expression) -> list[tuple[exp.Expression, exp.Column, exp.E
     return found
 
 
+def _bounds(tree: exp.Expression) -> list[exp.Expression]:
+    """All conditions that can bound a day."""
+    return list(tree.find_all(exp.GT, exp.GTE, exp.LT, exp.LTE, exp.EQ, exp.Between, exp.In, exp.Case))
+
+
 def ends_early(question: str, sql: str, describe: Describe, run: Callable[[str], list[list[Any]]]) -> str:
-    """The question is about the last year, the query counts that from today, and the data ends months ago: the result
-    is of a shorter time and nothing says so. ``run`` asks the table for its last day."""
+    """The question is about the last year, and the query begins at a day that is not a year before the end of the data.
+    Counted from today in data that ends months ago it is shorter (ADR-0205). Counted from a day that the model made up
+    it can be twice as long (ADR-0224). ``run`` asks the table for its last day."""
     m = PERIOD.search(question)
     if not m:
         return ""
@@ -531,11 +542,17 @@ def ends_early(question: str, sql: str, describe: Describe, run: Callable[[str],
                 continue
             start = f"CAST({time.sql(dialect='duckdb')} AS DATE)"
             end = f"CAST(max({column.name}) AS DATE)"
-            rows = run(f"SELECT {end}, date_diff('day', {start}, {end}) FROM {name}")  # noqa: S608
+            rows = run(f"SELECT {end}, date_diff('day', {start}, {end}), {end} > CURRENT_DATE FROM {name}")  # noqa: S608
             if not rows or rows[0][0] is None or rows[0][1] is None:
                 continue
             last, days = str(rows[0][0])[:10], max(int(rows[0][1]), 0)
-            if days >= _WHOLE * _DAYS[unit] * count:
+            asked_days = _DAYS[unit] * count
+            # A second condition on the day is an end, and a comparison needs the time before as well.
+            alone = (
+                sum(c.name.lower() == column.name.lower() for x in _bounds(tree) for c in x.find_all(exp.Column)) == 1
+            )
+            longer = alone and not rows[0][2] and not _COMPARES.search(question) and days > _TOO_LONG * asked_days + 3
+            if days >= _WHOLE * asked_days and not longer:
                 continue
             better = f"{column.sql()} > (SELECT max({column.name}) FROM {name}) - INTERVAL {count} {unit.upper()}"
             asked_for = f"{f'{count} ' if m[1] else ''}{unit}{'s' if count > 1 else ''}"
@@ -555,6 +572,35 @@ _NO_AMOUNT = re.compile(r"(^|_)(id|code|key|number|year|quarter|month|week|day|h
 def _is_amount(c: Column) -> bool:
     """A figure of the row, such as the deaths of a county: a whole number that is no key, period or rank."""
     return bool(_WHOLE_NUMBER.search(str(c.get("type", "")))) and not _NO_AMOUNT.search(c["name"])
+
+
+_ONE = re.compile(r"\b(one|1|once|single|only|exactly|first|1st)\b", re.I)
+
+
+def as_flag(question: str, sql: str, describe: Describe, run: Callable[[str], list[list[Any]]]) -> str:
+    """A count is taken for a yes or no (ADR-0225): ``exploited = 1`` finds the makers with exactly one exploited flaw,
+    or none at all, and not those with any. ``run`` asks the table for its highest count."""
+    if _ONE.search(question):
+        return ""
+    try:
+        tree = sqlglot.parse_one(sql, read="duckdb")
+    except sqlglot.errors.SqlglotError:
+        return ""
+    for f in list(tree.find_all(exp.EQ))[:6]:
+        column, value = f.this, f.expression
+        if not isinstance(column, exp.Column) or value.sql() not in ("1", "TRUE"):
+            continue
+        for t in [t for t in tree.find_all(exp.Table) if t.db and column.table in ("", t.alias_or_name)][:4]:
+            if not any(c["name"].lower() == column.name.lower() and _is_amount(c) for c in describe(t.db, t.name)):
+                continue
+            rows = run(f"SELECT max({column.name}) FROM lakehouse.{t.db}.{t.name}")  # noqa: S608
+            if rows and rows[0][0] is not None and rows[0][0] > 1:
+                return (
+                    f"{column.name} is a count that goes up to {rows[0][0]:,}, not a yes or no. Leave out "
+                    f"{f.sql(dialect='duckdb')}. To count them, use sum({column.sql()}) and not count(*); for rows "
+                    f"with any, write {column.sql()} > 0"
+                )
+    return ""
 
 
 def counted(sql: str, result: dict[str, Any], describe: Describe) -> str:
