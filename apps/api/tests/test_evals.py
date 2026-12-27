@@ -1366,6 +1366,38 @@ def test_a_value_of_another_column_of_the_table_is_named():  # ADR-0151
         assert "product_code has no 'Wheat', but the same table has \"product_name\" = 'Wheat'" in text
 
 
+def test_the_column_with_the_whole_value_comes_before_a_similar_value():  # ADR-0223
+    """bonsai-2:9b looked for the kind 'private foundation', and the hint sent it to 'Private foundation as a trust'."""
+    import duckdb
+    from openlakehouse import agent
+    from openlakehouse.security import Principal
+
+    con = duckdb.connect()
+    con.execute(
+        "CREATE TABLE o AS SELECT * FROM (VALUES ('A', 'Private foundation as a trust', 'private foundation'),"
+        "('B', 'Charity', 'private foundation'), ('C', 'Church', 'church')) t(name, kind, charity_type)"
+    )
+    columns = [{"name": c, "type": "string"} for c in ("name", "kind", "charity_type")]
+
+    def call_tool(p, params):
+        if params["name"] == "describe_table":
+            return {"isError": False, "structuredContent": {"schema": columns, "joins": []}}
+        found = con.execute(params["arguments"]["sql"].replace('"lakehouse"."gld_x"."fct_o"', "o"))
+        return {"isError": False, "structuredContent": {"rows": found.fetchall()}}
+
+    def said(where: str) -> list[str]:
+        sql = f"SELECT name FROM lakehouse.gld_x.fct_o WHERE {where}"
+        with pytest.MonkeyPatch.context() as m:
+            m.setattr(agent.mcp, "call_tool", call_tool)
+            return agent._written_otherwise(Principal("1", "u", "analyst"), sql)
+
+    (text,) = said("kind = 'private foundation'")
+    assert "kind has no 'private foundation'" in text and "\"charity_type\" = 'private foundation'" in text
+    assert "trust" not in text
+    assert said("kind = 'foundation'") == ["kind has 'Private foundation as a trust', and not 'foundation'"]
+    assert said("kind = 'church'") == ["kind has 'Church', and not 'church'"]  # only written otherwise
+
+
 def test_a_query_with_a_column_of_another_of_its_tables_comes_back_corrected():  # ADR-0141
     """What bonsai-2:9b wrote five times in a row on the full tables, until it gave up."""
     from openlakehouse import agent, evals

@@ -13,6 +13,7 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ### Fixed
 - The assistant could say that it has no data about something without a look at the tables, for example about football. It now searches them first (ADR-0222).
+- When a filter found nothing, the assistant could be sent to a similar value in the wrong column. The column that has the whole value now comes first (ADR-0223).
 
 ## [1.67.0] - 2026-12-27
 
