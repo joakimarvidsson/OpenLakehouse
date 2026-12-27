@@ -94,6 +94,10 @@ def test_a_profile_has_the_newest_figures_of_the_other_domains(run):
         f"WHERE county_code = '{MIAMI}' AND year = 2024"
     )
     assert value(ctx, MIAMI, "medicare_per_person_usd") == pytest.approx(care)
+    assert [(value(ctx, MIAMI, f"{m}_pct"),) for m in ("poor_health", "uninsured")] == ask(
+        "SELECT pct FROM gld_health__fct_county_measure "
+        f"WHERE county_code = '{MIAMI}' AND measure IN ('poor_health', 'uninsured') ORDER BY measure"
+    )
     ((years,),) = ctx.rows(f"SELECT list(DISTINCT year ORDER BY year) FROM {GOLD}.dim_figure")
     assert min(years) >= 2023  # 2026 has air for a part of the year only and is not taken
 

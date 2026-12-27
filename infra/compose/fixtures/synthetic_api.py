@@ -44,6 +44,7 @@ Serves the same 250 generated records through several pagination styles plus two
   /airdata/<file>  air quality in four small US states (ADR-0184)
   /irs-soi/<file>  moves and incomes in five US states, from tax returns (ADR-0186)
   /scorecard/<file>  colleges of five US states and what they teach (ADR-0187)
+  /cdc/<path>  health of four US states and a few counties, causes of death and overdoses (ADR-0189)
   POST /usaspending/search/...          contracts and grants of the US government, from USAspending.gov (ADR-0153)
   POST /hyperliquid                     coins, open interest, candles and funding, a few written by hand (ADR-0118)
   POST /numerai, /numerai-files/v6.0/   Numerai's API and files, a few rows written by hand (ADR-0119)
@@ -84,6 +85,7 @@ OFR = Path(__file__).with_name("ofr_funding.zip")
 OECD = Path(__file__).with_name("oecd_economies.zip")
 EMISSIONS = Path(__file__).with_name("emissions.zip")
 COUNTIES = Path(__file__).with_name("us_counties.zip")
+HEALTH = Path(__file__).with_name("us_health.zip")
 COLLEGES = Path(__file__).with_name("us_colleges.zip")
 MOVES = Path(__file__).with_name("us_moves.zip")
 AIR = Path(__file__).with_name("us_air.zip")
@@ -290,6 +292,12 @@ class Handler(BaseHTTPRequestHandler):
         if u.path in ("/ofr/v1/series/dataset", "/ofr/hf/v1/series/dataset"):
             with zipfile.ZipFile(OFR) as z:
                 return self._send(200, z.read(f"{q['dataset']}.json"), "application/json")
+        if u.path.startswith("/cdc/"):
+            name = "catalog.json" if u.path == "/cdc/api/catalog/v1" else u.path.rpartition("/")[2]
+            with zipfile.ZipFile(HEALTH) as z:
+                if name not in z.namelist():
+                    return self._send(404, {"code": "dataset.missing"})
+                return self._send(200, z.read(name), "application/json" if name.endswith("json") else "text/csv")
         if u.path == "/scorecard/":
             page = b'<a href="College_Scorecard_Raw_Data_11022026.zip">All data</a>'
             return self._send(200, page, "text/html")

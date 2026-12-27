@@ -751,6 +751,13 @@ keeps fewer years. In a closed network, set `OLH_COLLEGES_URL` to a page on a mi
 the school year begins. "lacks" says that the archive is not whole or has another format: Gold keeps the last good load. To start again, delete the tables of `brz_colleges`, `slv_colleges` and `gld_colleges`.
 
 ## US county profiles (ADR-0188)
-**Pipelines, US county profiles: Gold → Gold** reads Gold tables of other pipelines and needs no internet. Run `us_counties_medallion` first. `moves_medallion`, `air_medallion`, `roads_medallion`, `hazards_medallion`
-and `medicare_medallion` add their figures: the message of a run names those that are missing. The weekly refresh is on Friday, after the others. The dashboard template is **US county profiles**. To start again,
+**Pipelines, US county profiles: Gold → Gold** reads Gold tables of other pipelines and needs no internet. Run `us_counties_medallion` first. `moves_medallion`, `air_medallion`, `roads_medallion`, `hazards_medallion`,
+`medicare_medallion` and `health_medallion` add their figures: the message of a run names those that are missing. The weekly refresh is on Friday, after the others. The dashboard template is **US county profiles**. To start again,
 delete the tables of `gld_places`.
+
+## US health (ADR-0189)
+**Pipelines, US health, causes of death and drug overdoses: Bronze → Silver → Gold** loads four data sets from `data.cdc.gov` without a key, 140 MB, in about a minute. The deaths from overdoses change each month,
+those of counties and the death rates each quarter, and the measures of counties each December, as a data set of their own that the pipeline finds by its name. The weekly refresh asks for each data set and loads only
+what changed. In a closed network, set `OLH_CDC_URL` to a mirror with the same paths: `/api/catalog/v1` and `/resource/<id>.csv`. The dashboard template is **Health in the USA**.
+"indicators that are not known" says that the CDC renamed or added a drug: Gold keeps the last good load, and `DRUGS` in `domains/health` needs the new name. To start again, delete the tables of `brz_health`,
+`slv_health` and `gld_health`.

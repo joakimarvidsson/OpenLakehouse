@@ -36,6 +36,7 @@ LOADED = {
     "air_medallion": "gld_air",
     "moves_medallion": "gld_moves",
     "colleges_medallion": "gld_colleges",
+    "health_medallion": "gld_health",
 }
 PARAMS = dict.fromkeys(  # as recorded
     ("contracts_medallion", "grants_medallion", "complaints_medallion"), {"years": 2, "end_year": 2025}
@@ -152,6 +153,8 @@ def test_every_join_finds_its_rows(users, loaded):
         ("gld_moves.fct_county_year", "gld_moves.dim_county"),
         ("gld_moves.fct_state_move", "gld_us_banks.dim_state"),
         ("gld_colleges.fct_college", "gld_colleges.dim_college"),
+        ("gld_health.fct_county_measure", "gld_health.dim_county"),
+        ("gld_health.fct_usa_overdose_month", "gld_health.dim_drug"),
         ("gld_colleges.fct_usa_program", "gld_colleges.dim_program"),
         ("gld_complaints.fct_state_quarter", "gld_complaints.dim_state"),
         ("gld_complaints.dim_state", "gld_us_banks.dim_state"),

@@ -646,6 +646,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: health of US counties, causes of death and drug overdoses",
+        "implemented",
+        "M9",
+        "health_medallion: 40 health measures of every county, death rates by cause, sex, age and state, and overdose "
+        "deaths by month, drug, state and county, dashboard template (ADR-0189)",
+    ),
+    _c(
+        "domains",
         "Real data: a profile of every US county across domains",
         "implemented",
         "M9",

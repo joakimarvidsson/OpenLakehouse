@@ -45,6 +45,7 @@ domains/air         US air quality plugin (index of each county and day, measuri
 domains/moves       US moves plugin (who moves from which county and state to which, with ages and incomes, from tax returns)
 domains/colleges    US colleges plugin (place, students, price, debt and earnings of each college and program, from the College Scorecard)
 domains/places      US county profiles plugin (figures of the other domains in one row for each county, ranks, similar counties)
+domains/health      US health plugin (health measures by county, causes of death and drug overdoses by month, from the CDC)
 domains/emissions   Emissions of countries plugin (Global Carbon Budget, location dimension of countries and groups)
 domains/countries   Countries plugin (real yearly figures of the World Bank, location dimension)
 domains/filings     Company filings plugin (real yearly and quarterly figures from the SEC, company dimension)

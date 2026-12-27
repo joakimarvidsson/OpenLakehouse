@@ -138,6 +138,8 @@ class Settings(BaseSettings):
     moves_url: str = "https://www.irs.gov/pub/irs-soi"
     # Colleges of the USA: the page that links to the raw data of the College Scorecard (ADR-0187), or a mirror.
     colleges_url: str = "https://collegescorecard.ed.gov/data/"
+    # Health data of the USA: the open data site of the CDC (ADR-0189), or a mirror of its data sets.
+    cdc_url: str = "https://data.cdc.gov"
     # What Medicare and Medicaid spend in the USA (ADR-0175), or a mirror with the same paths.
     medicare_url: str = "https://data.cms.gov"
     # US small business loans (ADR-0172), or a mirror with the same paths.

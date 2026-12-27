@@ -1,4 +1,4 @@
-"""County profiles: one row for each US county with figures of seven other pipelines, how it ranks, and which counties
+"""County profiles: one row for each US county with figures of eight other pipelines, how it ranks, and which counties
 are most like it (ADR-0188). It loads nothing itself: it reads Gold tables that are there, and says which are missing.
 
 Tables (all Iceberg, catalog-managed by Polaris):

@@ -49,6 +49,7 @@ members = [
     "openlakehouse-flights",
     "openlakehouse-funding",
     "openlakehouse-hazards",
+    "openlakehouse-health",
     "openlakehouse-holdings",
     "openlakehouse-housing",
     "openlakehouse-loans",
@@ -3014,6 +3015,21 @@ requires-dist = [
 ]
 
 [[package]]
+name = "openlakehouse-health"
+version = "1.42.0"
+source = { editable = "domains/health" }
+dependencies = [
+    { name = "httpx" },
+    { name = "openlakehouse-api" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = "==0.29.0" },
+    { name = "openlakehouse-api", editable = "apps/api" },
+]
+
+[[package]]
 name = "openlakehouse-holdings"
 version = "1.42.0"
 source = { editable = "domains/holdings" }
@@ -3318,6 +3334,7 @@ dev = [
     { name = "openlakehouse-flights" },
     { name = "openlakehouse-funding" },
     { name = "openlakehouse-hazards" },
+    { name = "openlakehouse-health" },
     { name = "openlakehouse-holdings" },
     { name = "openlakehouse-housing" },
     { name = "openlakehouse-loans" },
@@ -3367,6 +3384,7 @@ dev = [
     { name = "openlakehouse-flights", editable = "domains/flights" },
     { name = "openlakehouse-funding", editable = "domains/funding" },
     { name = "openlakehouse-hazards", editable = "domains/hazards" },
+    { name = "openlakehouse-health", editable = "domains/health" },
     { name = "openlakehouse-holdings", editable = "domains/holdings" },
     { name = "openlakehouse-housing", editable = "domains/housing" },
     { name = "openlakehouse-loans", editable = "domains/loans" },

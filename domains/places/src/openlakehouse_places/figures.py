@@ -23,7 +23,7 @@ class Figure(NamedTuple):
     pipeline: str
 
 
-_COUNTIES, _MOVES, _INCOMES, _AIR, _ROADS, _HEALTH, _STORMS = (
+_COUNTIES, _MOVES, _INCOMES, _AIR, _ROADS, _MEDICARE, _STORMS, _HEALTH = (
     "gld_us_counties.fct_county_year",
     "gld_moves.fct_county_year",
     "gld_moves.fct_county_income_year",
@@ -31,12 +31,20 @@ _COUNTIES, _MOVES, _INCOMES, _AIR, _ROADS, _HEALTH, _STORMS = (
     "gld_roads.fct_county_year",
     "gld_medicare.fct_county_year",
     "gld_hazards.fct_storm_month",
+    "gld_health.fct_county_measure",
 )
 _OF_AREA = "FROM source JOIN areas USING (county_code)"
 
 
 def _as_it_is(column: str) -> str:
     return f"SELECT county_code AS area_code, year, {column}::DOUBLE AS value FROM source"  # noqa: S608
+
+
+def _share(measure: str) -> str:
+    return (
+        "SELECT area_code, max(year) AS year, sum(pct * people) / sum(people) AS value "
+        f"FROM source JOIN areas USING (county_code) WHERE measure = '{measure}' GROUP BY 1"  # noqa: S608
+    )
 
 
 def _for_each_person(what: str, rows: str, years: int, last_year: str, times: float) -> str:
@@ -166,11 +174,31 @@ FIGURES = (
         "health",
         "USD",
         "",
-        _HEALTH,
+        _MEDICARE,
         "SELECT area_code, year, "
         "sum(per_person_same_price_usd * people_original) FILTER (per_person_same_price_usd > 0) "
         f"/ sum(people_original) FILTER (per_person_same_price_usd > 0) AS value {_OF_AREA} GROUP BY ALL",
         "medicare_medallion",
+    ),
+    Figure(
+        "poor_health_pct",
+        "Adults who say that their health is fair or poor, as if ages were the same everywhere",
+        "health",
+        "% of adults",
+        "low",
+        _HEALTH,
+        _share("poor_health"),
+        "health_medallion",
+    ),
+    Figure(
+        "uninsured_pct",
+        "Adults aged 18 to 64 without health insurance",
+        "health",
+        "% of adults",
+        "low",
+        _HEALTH,
+        _share("uninsured"),
+        "health_medallion",
     ),
 )
 NEEDED = "gld_us_counties.dim_county"

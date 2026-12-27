@@ -122,6 +122,11 @@ TEMPLATES = [
         "description": "What colleges cost, who finishes, and which degrees pay (colleges_medallion).",
     },
     {
+        "name": "us-health",
+        "title": "Health in the USA",
+        "description": "Drug overdoses by month, causes of death, and the health of every county (health_medallion).",
+    },
+    {
         "name": "county-profiles",
         "title": "US county profiles",
         "description": "Everything about each county together, and counties like it (county_profiles).",
