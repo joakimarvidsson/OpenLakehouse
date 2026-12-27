@@ -96,6 +96,8 @@ def installed(monkeypatch):
         ("How did deaths from fentanyl change in the last year?", "health_medallion"),
         ("Which counties have the most diabetes?", "health_medallion"),
         ("What are the leading causes of death?", "health_medallion"),
+        ("Which proposed rules can people still comment on?", "regulations_medallion"),
+        ("How many executive orders did each president sign?", "regulations_medallion"),
         ("What are the best counties to live in?", "county_profiles"),
         ("Which prescription drugs became more expensive?", "medicare_medallion"),
         ("How far did home prices fall after 2007?", "house_prices_medallion"),

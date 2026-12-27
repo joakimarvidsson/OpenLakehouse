@@ -127,6 +127,12 @@ TEMPLATES = [
         "description": "Drug overdoses by month, causes of death, and the health of every county (health_medallion).",
     },
     {
+        "name": "us-regulations",
+        "title": "Rules of the US government",
+        "description": "New rules and what is planned, by agency, and executive orders by president "
+        "(regulations_medallion).",
+    },
+    {
         "name": "county-profiles",
         "title": "US county profiles",
         "description": "Everything about each county together, and counties like it (county_profiles).",

@@ -654,6 +654,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: rules and executive orders of the US government",
+        "implemented",
+        "M9",
+        "regulations_medallion: every rule and proposed rule since 2015 with agency, summary and dates, every "
+        "presidential document since 1994, counts by agency, month and president, dashboard template (ADR-0193)",
+    ),
+    _c(
+        "domains",
         "Real data: a profile of every US county across domains",
         "implemented",
         "M9",

@@ -314,6 +314,7 @@ def test_template_is_created_on_demand(client):
         "moves-and-incomes",
         "colleges",
         "us-health",
+        "us-regulations",
         "county-profiles",
         "farm-goods",
         "food-and-prices",

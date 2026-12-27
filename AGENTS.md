@@ -46,6 +46,7 @@ domains/moves       US moves plugin (who moves from which county and state to wh
 domains/colleges    US colleges plugin (place, students, price, debt and earnings of each college and program, from the College Scorecard)
 domains/places      US county profiles plugin (figures of the other domains in one row for each county, ranks, similar counties)
 domains/health      US health plugin (health measures by county, causes of death and drug overdoses by month, from the CDC)
+domains/regulations US regulations plugin (rules, proposed rules and executive orders, from the Federal Register)
 domains/emissions   Emissions of countries plugin (Global Carbon Budget, location dimension of countries and groups)
 domains/countries   Countries plugin (real yearly figures of the World Bank, location dimension)
 domains/filings     Company filings plugin (real yearly and quarterly figures from the SEC, company dimension)
