@@ -246,6 +246,7 @@ Step 170 (ADR-0207): `climate_medallion`, temperature, rain and drought of 3,142
 Step 171 (ADR-0208): the assistant notices `COUNT(deaths)` where `SUM(deaths)` is meant. `test_asked.py`, `test_evals.py` (`attacked_makers`).
 Step 172 (ADR-0209): climate in the county profiles. `test_places_profiles.py`, e2e `test_71_county_profiles.py`.
 Step 173 (ADR-0210): businesses, jobs and wages by county and industry. `domains/businesses/tests`, e2e `test_81_businesses.py`, `test_42_joins.py`.
+Step 174 (ADR-0211): new homes by county and state, and `conform()` stops on a column under another name. `domains/homes/tests`, `test_conform.py`, e2e `test_82_new_homes.py`, `test_42_joins.py`, `test_71_county_profiles.py`.
 Step 151 (ADR-0189): `health_medallion`, 114,609 health measures of 3,144 counties, 59,000 rows of overdoses by state and 235,650 by county (to July and March 2026), 21 causes of death, in a minute on 2026-12-27. `domains/health/tests`, e2e `test_72`, weekly `live-data.yml`.
 Step 150 (ADR-0188): `county_profiles`, 3,115 counties with 13 figures of eight pipelines, their ranks and similar counties, in 3 seconds on 2026-12-27. `domains/places/tests`, e2e `test_71`.
 Step 149 (ADR-0187): `colleges_medallion`, 12,533 colleges, 209,000 college years (1996 to 2025) and 205,000 programs of colleges in a minute on 2026-12-27. `domains/colleges/tests`, e2e `test_70`, weekly `live-data.yml`.

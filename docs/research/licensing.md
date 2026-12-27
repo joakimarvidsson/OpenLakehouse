@@ -213,6 +213,11 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - Real rows of 2015, 2022 and 2023 are in the repository for tests (`infra/compose/fixtures/us_businesses.zip`). The files of states and the country lack there the columns by size of business, which are not used.
 - No new dependency: `openlakehouse-businesses` uses `openlakehouse-api` and `httpx`, already in use.
 
+### New homes in the USA (2026-12-27, ADR-0211)
+- [Building Permits Survey](https://www.census.gov/construction/bps/) of the US Census Bureau: a work of the US government, public domain. The files of `www2.census.gov` need no key, and the terms of the Bureau's API do not apply. The source stands in the comment of each table and on the dashboard.
+- Real files of 1980, 2010, 2024, 2025 and 2026 are in the repository for tests (`infra/compose/fixtures/us_building_permits.zip`), without changes.
+- No new dependency: `openlakehouse-homes` uses `openlakehouse-api` and `httpx`, already in use.
+
 ### US climate (2026-12-27, ADR-0207)
 - [NOAA Monthly U.S. Climate Divisional Database (nClimDiv)](https://catalog.data.gov/dataset/noaa-monthly-u-s-climate-divisional-database-nclimdiv): CC0 1.0 in the catalog of the US government. The agency asks to be
   [cited](https://www.ncei.noaa.gov/metadata/geoportal/rest/metadata/item/gov.noaa.ncdc:C00005/html): Vose, R. S. and others (2014), NOAA Monthly U.S. Climate Divisional Database (NClimDiv), counties and states, NOAA National Climatic

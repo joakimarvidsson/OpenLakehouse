@@ -17,7 +17,7 @@ from typing import NamedTuple
 import duckdb
 import httpx
 import pyarrow as pa
-from openlakehouse.pipelines.download import SourceError, ask, client
+from openlakehouse.pipelines.download import SourceError, ask, client, listing
 
 FIRST_YEAR = 2012  # before, industries were numbered in another way and more numbers were kept secret
 WHO = "the US Census Bureau"
@@ -35,7 +35,6 @@ _LEVELS = {
 }
 _PLACE = {"county": "fipstate || fipscty", "state": "fipstate", "usa": "'US'"}
 COLUMNS = ("place", "naics", "emp_nf", "emp", "ap_nf", "ap", "est")
-_ROW = re.compile(r'href="([^"/?]+)/?"[^>]*>[^<]*</a>\s*</td>\s*<td[^>]*>\s*(\d{4}-\d\d-\d\d \d\d:\d\d)?')
 
 
 class File(NamedTuple):
@@ -45,18 +44,12 @@ class File(NamedTuple):
     version: str  # the name, and when the Bureau wrote it
 
 
-def _folder(http: httpx.Client, url: str, wait_s: float) -> dict[str, str]:
-    """Names in a folder, and when each was written."""
-    page = ask(http, f"{url}/", f"the list of files of {WHO}", wait_s, follow_redirects=True).text
-    return dict(_ROW.findall(page))
-
-
 def files(http: httpx.Client, url: str, first_year: int, wait_s: float = 1.0) -> list[File]:
     """The three files of each year since ``first_year``. A year without all three is not ready yet."""
-    years = sorted(int(n) for n in _folder(http, f"{url}/{DATA}", wait_s) if re.fullmatch(r"\d{4}", n))
+    years = sorted(int(n) for n in listing(http, f"{url}/{DATA}", WHO, wait_s) if re.fullmatch(r"\d{4}", n))
     found = []
     for year in (y for y in years if y >= first_year):
-        names = _folder(http, f"{url}/{DATA}/{year}", wait_s)
+        names = listing(http, f"{url}/{DATA}/{year}", WHO, wait_s)
         wanted = {area: f"cbp{year % 100:02}{ending}.zip" for area, ending in AREAS.items()}
         if all(name in names for name in wanted.values()):
             found += [
@@ -98,7 +91,7 @@ def names(http: httpx.Client, url: str, wait_s: float = 1.0) -> list[dict[str, s
     found: list[dict[str, str | int]] = []
     for kind, (folder, pattern) in LISTS.items():
         lists = {}
-        for name in _folder(http, f"{url}/{folder}", wait_s):
+        for name in listing(http, f"{url}/{folder}", WHO, wait_s):
             if m := re.fullmatch(pattern, name):
                 lists[int(m[1]) if len(m[1]) == 4 else 2000 + int(m[1])] = name
         for since, name in sorted(lists.items()):

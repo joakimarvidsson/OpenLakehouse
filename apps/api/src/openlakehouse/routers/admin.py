@@ -176,6 +176,11 @@ TEMPLATES = [
         "description": "Jobs, wages and industries by county, and what each is known for (businesses_medallion).",
     },
     {
+        "name": "us-homes",
+        "title": "New homes in the USA",
+        "description": "Building permits of houses and apartments by county, state and year (homes_medallion).",
+    },
+    {
         "name": "security-flaws",
         "title": "Security flaws and attacks",
         "description": "Known security flaws by month, maker and kind, and which are used in attacks "

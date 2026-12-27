@@ -614,6 +614,7 @@ _PLACES_GOOD = (
 )
 _AI = "lakehouse.gld_ai"
 _CLIMATE = "lakehouse.gld_climate"
+_HOMES = "lakehouse.gld_homes"
 _JOBS = "lakehouse.gld_business"
 _JOBS_YEAR = f"(SELECT max(year) FROM {_JOBS}.fct_usa_year)"  # noqa: S608
 _FLAWS = "lakehouse.gld_vulnerabilities"
@@ -3938,6 +3939,92 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "WHERE lower(industry) = lower($industry) ORDER BY 1",
                 "chart": {"type": "area", "x": "year", "y": ["establishments"]},
                 "position": {"x": 6, "y": 16, "w": 6, "h": 7},
+            },
+        ],
+    },
+    "us-homes": {
+        "title": "New homes in the USA",
+        "pipeline": "homes_medallion",
+        "description": "Homes that got a building permit, by county, state and year, and this year so far (needs "
+        "homes_medallion). Source: US Census Bureau, Building Permits Survey. Counties without an office for permits "
+        "are not in it.",
+        "parameters": [
+            {"name": "county", "label": "County, such as Cook, Illinois", "type": "string", "default": "Travis, Texas"},
+        ],
+        "widgets": [
+            {
+                "title": "This year until",
+                "sql": f"SELECT strftime(month_end, '%B %Y') AS until FROM {_HOMES}.fct_usa_this_year",
+                "chart": {"type": "kpi", "y": ["until"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "New homes (a year before)",
+                "sql": "SELECT format('{:,} ({:+.1f} %)', homes, homes_change_pct) AS homes "
+                f"FROM {_HOMES}.fct_usa_this_year",
+                "chart": {"type": "kpi", "y": ["homes"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "In buildings of 5 or more",
+                "sql": f"SELECT format('{{:.0f}} %', apartments_pct) AS apartments FROM {_HOMES}.fct_usa_this_year",
+                "chart": {"type": "kpi", "y": ["apartments"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Cost of a home without land",
+                "sql": f"SELECT format('{{:,.0f}} USD', value_per_home_usd) AS cost FROM {_HOMES}.fct_usa_this_year",
+                "chart": {"type": "kpi", "y": ["cost"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "New homes in the USA by year (thousand)",
+                "sql": "SELECT year, round(single_homes / 1e3, 1) AS houses, round(homes_2_to_4 / 1e3, 1) "
+                f"AS two_to_four, round(apartments / 1e3, 1) AS apartments FROM {_HOMES}.fct_usa_year ORDER BY 1",
+                "chart": {
+                    "type": "bar",
+                    "x": "year",
+                    "y": ["houses", "two_to_four", "apartments"],
+                    "stacked": True,
+                },
+                "position": {"x": 0, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "New homes this year by county",
+                "sql": f"SELECT county_code, homes FROM {_HOMES}.fct_county_this_year WHERE homes > 0 ORDER BY 1",
+                "chart": {"type": "map", "places": "us_counties", "x": "county_code", "y": ["homes"]},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "Counties with the most new homes this year",
+                "sql": "SELECT county, homes, homes_change_pct, apartments_pct, value_per_home_usd::BIGINT "
+                f"AS cost_per_home_usd FROM {_HOMES}.fct_county_this_year ORDER BY homes DESC, 1 LIMIT 50",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "New homes this year against the year before by state (%)",
+                "sql": f"SELECT state_code, homes_change_pct FROM {_HOMES}.fct_state_this_year ORDER BY 1",
+                "chart": {
+                    "type": "map",
+                    "places": "us_states",
+                    "x": "state_code",
+                    "y": ["homes_change_pct"],
+                    "middle": 0,
+                },
+                "position": {"x": 6, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "The chosen county by year",
+                "sql": f"SELECT year, single_homes AS houses, homes_2_to_4 AS two_to_four, apartments "
+                f"FROM {_HOMES}.fct_county_year WHERE lower(county) = lower($county) ORDER BY 1",
+                "chart": {
+                    "type": "bar",
+                    "x": "year",
+                    "y": ["houses", "two_to_four", "apartments"],
+                    "stacked": True,
+                },
+                "position": {"x": 0, "y": 16, "w": 12, "h": 7},
             },
         ],
     },

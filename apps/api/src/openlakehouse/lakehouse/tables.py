@@ -61,8 +61,17 @@ def ensure_table(
 
 
 def conform(arrow: pa.Table, tbl: Table) -> pa.Table:
-    """Cast/reorder an Arrow table to the Iceberg table's schema (fails loudly on missing columns)."""
+    """Cast/reorder an Arrow table to the Iceberg table's schema (fails loudly on missing columns). A column that may be
+    empty can lack, as after a new version added it. When the data has a column that the table does not know as well,
+    it is more likely the same one under another name, and its values would be lost without a word."""
     target = tbl.schema().as_arrow()
+    lacking = [name for name in target.names if name not in arrow.column_names]
+    unknown = [name for name in arrow.column_names if name not in target.names]
+    if lacking and unknown:
+        raise ValueError(
+            f"the data for {tbl.name()} has {', '.join(map(repr, unknown[:5]))}, which the table does not know, and "
+            f"lacks {', '.join(map(repr, lacking[:5]))}"
+        )
     cols = []
     for f in target:
         if f.name not in arrow.column_names:

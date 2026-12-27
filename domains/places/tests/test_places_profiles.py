@@ -128,6 +128,23 @@ def test_pay_and_jobs_of_businesses(run):
     assert value(ctx, TETON, "jobs_change_5y_pct") == pytest.approx(change)
 
 
+def test_new_homes_of_five_years_for_the_people_of_today(run):
+    ctx = run()
+    ((homes, people),) = ask(
+        "SELECT sum(homes), any_value(population) FROM gld_homes__fct_county_year "
+        f"JOIN gld_us_counties__dim_county USING (county_code) WHERE county_code = '{TETON}' AND year >= 2021"
+    )
+    assert value(ctx, TETON, "new_homes_per_1k_people") == pytest.approx(1000 * homes / people)
+
+
+def test_the_columns_say_what_mild_is(run):
+    """A small model took every county above 25 degrees for one with a mild summer, also Loving, Texas with 37."""
+    table = run().catalog.load_table("gld_places.fct_county_profile").schema()
+    assert "below 28 is a mild summer" in table.find_field("july_high_c").doc
+    assert "above 3 is a mild winter" in table.find_field("january_low_c").doc
+    assert table.find_field("precipitation_mm").doc.endswith(")")
+
+
 def test_the_climate_is_the_mean_of_ten_years(run):
     ctx = run()
     for figure, column, month in (("july_high_c", "high_c", 7), ("january_low_c", "low_c", 1)):
