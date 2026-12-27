@@ -657,3 +657,9 @@ tables of `brz_currencies`, `slv_currencies` and `gld_currencies`.
 newest three only. `years`, `end_year`, `is_complete` and `OLH_USASPENDING_URL` work as for the contracts. Amounts are what was promised in the year, and below zero where more was taken back than
 promised. Compare states with `other_usd_per_person`: most of the grants of a state are its Medicaid. Recipients are there since 2023. "2026 is not complete" in
 the log names a large agency that has not published: the dashboard stays at the year before. "The sums by month, agency and place do not fit together" says that an answer is not complete: Gold keeps the last good load, and the next run asks again. The dashboard template is **US government grants**.
+
+## What countries owe (ADR-0168)
+**Pipelines, What countries owe: Bronze → Silver → Gold** loads three files, 2 MB, from `data.bis.org`, without a key, in a few seconds. The BIS updates them four times a year, about five months after
+the end of a quarter, and a file that is loaded already is not stored again. `OLH_BIS_URL` works as for the central banks. Leave groups such as the euro area out of a ranking with
+`dim_country.is_group`. "The debts of the sectors do not fit together" says that a file is not complete: Gold keeps the last good load. The dashboard template is **What countries owe**. To start again,
+delete the tables of `brz_credit`, `slv_credit` and `gld_credit`.

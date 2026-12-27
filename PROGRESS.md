@@ -222,6 +222,7 @@ Step 98 (ADR-0134): pipelines and metrics name their joins. `test_joins.py`, `Ta
 Step 102 (ADR-0138): a table search of the assistant brings columns and joins. `test_evals.py`.
 Step 103 (ADR-0139): a query that mixes the rows of every year is noticed. `test_joins.py`, `test_evals.py`.
 Step 104 (ADR-0140): `us_banks_medallion` loads 27,845 banks, 241,765 bank quarters and 4,120 failures from the FDIC (2026-12-26). `domains/banks/tests` (14), e2e `test_45`, weekly `live-data.yml`.
+Step 130 (ADR-0168): `credit_medallion`, debt of households, companies and governments of 43 countries (134,020 values, 10,319 quarters on 2026-12-27). `domains/centralbanks/tests/test_credit.py`, e2e `test_60`, weekly `live-data.yml`.
 Step 129 (ADR-0167): the assistant notices figures of a period that is not published in whole. `test_asked.py`, `test_evals.py` (`open_year`).
 Step 128 (ADR-0166): `grants_medallion`, grants of the US government with and without Medicaid (8,944 sums of 9 fiscal years, 960 programmes, 268 places on 2026-12-27). It shares its steps with the contracts in `spending.py`. `domains/contracts/tests/test_grants.py`, e2e `test_59`, weekly `live-data.yml`.
 Step 127 (ADR-0165): what comes next in the rows of a query, in the SQL editor, as the tool `forecast_series` and in the API. `test_series_forecast.py`, `test_evals.py`, `SeriesForecast.test.tsx`, e2e `test_58`.

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import datetime as dt
 
-from openlakehouse_centralbanks import currencies
+from openlakehouse_centralbanks import credit, currencies
 from openlakehouse_centralbanks import pipeline as mod
 from pyiceberg.catalog.sql import SqlCatalog
 from test_centralbanks import GOLD, Ctx
@@ -47,3 +47,15 @@ def test_every_currency_from_the_bis(tmp_path):
     assert countries > 60 and today - newest < dt.timedelta(days=100)
     ((aside,),) = ctx.rows("SELECT count(*) FROM lakehouse.slv_currencies.rejects")
     assert aside < 100
+
+
+def test_what_every_country_owes_from_the_bis(tmp_path):
+    ctx = Ctx(SqlCatalog("t", uri=f"sqlite:///{tmp_path}/c.db", warehouse=f"file://{tmp_path}/wh"), {})
+    for step in credit.pipeline.steps:
+        step.fn(ctx)
+    assert all(ctx.checks.values()), ctx.checks
+    ((countries, quarter),) = ctx.rows(
+        "SELECT count(DISTINCT country_code), max(quarter_end) FROM lakehouse.gld_credit.fct_country_quarter"
+    )
+    assert countries > 40 and dt.date.today() - quarter < dt.timedelta(days=290)
+    assert ctx.rows("SELECT count(*) FROM lakehouse.slv_credit.rejects") == [(0,)]

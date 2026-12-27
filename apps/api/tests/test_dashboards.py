@@ -304,6 +304,7 @@ def test_template_is_created_on_demand(client):
         "us-counties",
         "emissions",
         "currencies",
+        "credit",
         "farm-goods",
         "food-and-prices",
         "commodities-overview",

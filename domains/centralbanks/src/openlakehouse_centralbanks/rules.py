@@ -5,7 +5,8 @@ from __future__ import annotations
 
 from openlakehouse.quality import pa
 
-from .countries import ISO3
+from .countries import CREDIT_GROUPS, ISO3
+from .credit_sql import MEASURES
 
 ITEMS = [
     "policy_rate_day",
@@ -84,4 +85,25 @@ CURRENCY_MONTH_CONTRACT = pa.DataFrameSchema(
 COUNTRY_MONEY_CONTRACT = pa.DataFrameSchema(
     {"country_code": _COUNTRY, "real_index": pa.Column(float, pa.Check.gt(0), nullable=True)},
     unique=["country_code", "month"],
+)
+_BORROWER = pa.Column(str, pa.Check.isin(sorted([*ISO3.values(), *(g[0] for g in CREDIT_GROUPS.values())])))
+CREDIT_CONTRACT = pa.DataFrameSchema(
+    {
+        "item": pa.Column(str, pa.Check.isin([m[0] for m in MEASURES]), nullable=False),
+        "country_code": _BORROWER,
+        "value": pa.Column(float, nullable=False),
+    },
+    unique=["item", "country_code", "quarter_start"],
+)
+_SHARE = pa.Column(float, pa.Check.in_range(0, 100), nullable=True)
+CREDIT_QUARTER_CONTRACT = pa.DataFrameSchema(
+    {
+        "country_code": _BORROWER,
+        **{
+            c: pa.Column(float, pa.Check.in_range(0, 1500), nullable=True) for c in ("private_pct_gdp", "total_pct_gdp")
+        },
+        "private_service_pct": _SHARE,
+        "banks_share_pct": _SHARE,
+    },
+    unique=["country_code", "quarter_end"],
 )

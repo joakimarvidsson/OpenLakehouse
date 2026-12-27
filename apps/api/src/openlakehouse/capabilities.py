@@ -518,6 +518,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: what households, companies and governments owe",
+        "implemented",
+        "M9",
+        "credit_medallion: 43 countries by quarter, as % of GDP and in dollars, what the debt costs, the credit gap, "
+        "gld_credit.dim_country, dashboard template (ADR-0168)",
+    ),
+    _c(
+        "domains",
         "Real data: farm goods by country from the USDA",
         "implemented",
         "M9",
