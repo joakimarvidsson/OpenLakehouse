@@ -47,6 +47,7 @@ domains/colleges    US colleges plugin (place, students, price, debt and earning
 domains/places      US county profiles plugin (figures of the other domains in one row for each county, ranks, similar counties)
 domains/health      US health plugin (health measures by county, causes of death and drug overdoses by month, from the CDC)
 domains/regulations US regulations plugin (rules, proposed rules and executive orders, from the Federal Register)
+domains/aimodels    AI models plugin (models, benchmarks, chips, data centers and companies, from Epoch AI)
 domains/emissions   Emissions of countries plugin (Global Carbon Budget, location dimension of countries and groups)
 domains/countries   Countries plugin (real yearly figures of the World Bank, location dimension)
 domains/filings     Company filings plugin (real yearly and quarterly figures from the SEC, company dimension)

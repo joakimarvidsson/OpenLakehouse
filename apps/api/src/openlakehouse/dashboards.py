@@ -569,6 +569,7 @@ _PLACES_GOOD = (
     f"FROM {_PLACES}.fct_county_figure f JOIN {_PLACES}.dim_figure d USING (figure) WHERE d.better IS NOT NULL "
     f"GROUP BY 1 HAVING count(*) >= (SELECT 0.7 * count(better) FROM {_PLACES}.dim_figure))"
 )
+_AI = "lakehouse.gld_ai"
 _REGULATIONS = "lakehouse.gld_regulations"
 _HEALTH = "lakehouse.gld_health"
 _COLLEGES = "lakehouse.gld_colleges"
@@ -3531,6 +3532,105 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "ORDER BY 1 DESC, 3 LIMIT 100",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 16, "w": 12, "h": 7},
+            },
+        ],
+    },
+    "ai-models": {
+        "title": "AI models and data centers",
+        "pipeline": "ai_models_medallion",
+        "description": "How able open and closed AI models are, what they need, and the data centers behind them. "
+        "Source: Epoch AI, CC BY 4.0 (needs the ai_models_medallion pipeline).",
+        "parameters": [],
+        "widgets": [
+            {
+                "title": "Best open model",
+                "sql": f"SELECT model FROM {_AI}.dim_model WHERE access = 'open' AND rank_in_access = 1 "
+                "ORDER BY 1 LIMIT 1",
+                "chart": {"type": "kpi", "y": ["model"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Open behind closed",
+                "sql": "SELECT format('{:.1f} months', months_behind_closed) AS behind "
+                f"FROM {_AI}.fct_frontier_month WHERE access = 'open' ORDER BY month DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["behind"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Power of AI data centers",
+                "sql": f"SELECT format('{{:.1f}} GW', power_mw / 1000) AS power FROM {_AI}.fct_data_center_month "
+                "WHERE NOT is_planned ORDER BY month DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["power"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "AI chips in the last quarter",
+                "sql": f"SELECT format('{{:.1f}} million', sum(chips) / 1e6) AS chips FROM {_AI}.fct_chip_quarter "
+                "GROUP BY quarter HAVING bool_and(is_complete) ORDER BY quarter DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["chips"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "The best open and the best closed model",
+                "sql": f"SELECT month, access, capability_index FROM {_AI}.fct_frontier_month ORDER BY 1, 2",
+                "chart": {"type": "line", "x": "month", "y": ["capability_index"], "series": "access"},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "Open models that a single computer can run",
+                "sql": "SELECT model, organization, round(parameters / 1e9, 1) AS billion_parameters, "
+                f"round(capability_index, 1) AS capability_index, published_on FROM {_AI}.dim_model "
+                "WHERE access = 'open' AND parameters <= 40e9 AND capability_index IS NOT NULL "
+                "ORDER BY 4 DESC, 1 LIMIT 50",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "AI chips by quarter, as many H100 chips",
+                "sql": "SELECT quarter, designer, round(sum(h100_equivalents))::BIGINT AS h100_equivalents "
+                f"FROM {_AI}.fct_chip_quarter WHERE is_complete GROUP BY 1, 2 ORDER BY 1, 2",
+                "chart": {
+                    "type": "bar",
+                    "x": "quarter",
+                    "y": ["h100_equivalents"],
+                    "series": "designer",
+                    "stacked": True,
+                },
+                "position": {"x": 0, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "Power of AI data centers and plans (MW)",
+                "sql": "SELECT month, round(max(power_mw) FILTER (NOT is_planned)) AS working, "
+                "round(max(power_mw) FILTER (is_planned)) AS planned "
+                f"FROM {_AI}.fct_data_center_month WHERE month >= DATE '2022-01-01' GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "line", "x": "month", "y": ["working", "planned"]},
+                "position": {"x": 6, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "AI supercomputers by computing power",
+                "sql": "SELECT cluster, latitude, longitude, round(h100_equivalents)::BIGINT AS h100_equivalents "
+                f"FROM {_AI}.dim_cluster WHERE latitude IS NOT NULL AND h100_equivalents >= 100 "
+                "ORDER BY 4 DESC LIMIT 300",
+                "chart": {"type": "map", "places": "points", "x": "cluster", "y": ["h100_equivalents"]},
+                "position": {"x": 0, "y": 16, "w": 6, "h": 7},
+            },
+            {
+                "title": "Notable models by country",
+                "sql": "SELECT year, country, notable_models "
+                f"FROM {_AI}.fct_country_year WHERE year >= 2015 AND country_code IN (SELECT country_code "
+                f"FROM {_AI}.fct_country_year WHERE year >= 2015 GROUP BY 1 ORDER BY sum(notable_models) DESC LIMIT 5) "
+                "ORDER BY 1, 2",
+                "chart": {"type": "bar", "x": "year", "y": ["notable_models"], "series": "country"},
+                "position": {"x": 6, "y": 16, "w": 6, "h": 7},
+            },
+            {
+                "title": "The largest data centers for AI",
+                "sql": "SELECT data_center, owner, users, country, state_code, round(power_mw) AS power_mw, "
+                "round(planned_power_mw) AS planned_power_mw, round(h100_equivalents)::BIGINT AS h100_equivalents, "
+                f"round(cost_bn_usd, 1) AS cost_bn_usd FROM {_AI}.dim_data_center WHERE power_mw > 0 "
+                "ORDER BY 6 DESC, 1 LIMIT 50",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 23, "w": 12, "h": 7},
             },
         ],
     },

@@ -27,6 +27,7 @@ resolution-markers = [
 [manifest]
 members = [
     "openlakehouse-agriculture",
+    "openlakehouse-aimodels",
     "openlakehouse-air",
     "openlakehouse-api",
     "openlakehouse-banks",
@@ -2626,6 +2627,21 @@ requires-dist = [
 ]
 
 [[package]]
+name = "openlakehouse-aimodels"
+version = "1.44.0"
+source = { editable = "domains/aimodels" }
+dependencies = [
+    { name = "httpx" },
+    { name = "openlakehouse-api" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = "==0.29.0" },
+    { name = "openlakehouse-api", editable = "apps/api" },
+]
+
+[[package]]
 name = "openlakehouse-air"
 version = "1.44.0"
 source = { editable = "domains/air" }
@@ -3328,6 +3344,7 @@ source = { virtual = "." }
 dev = [
     { name = "httpx" },
     { name = "openlakehouse-agriculture" },
+    { name = "openlakehouse-aimodels" },
     { name = "openlakehouse-air" },
     { name = "openlakehouse-api" },
     { name = "openlakehouse-banks" },
@@ -3379,6 +3396,7 @@ dev = [
 dev = [
     { name = "httpx", specifier = "==0.29.0" },
     { name = "openlakehouse-agriculture", editable = "domains/agriculture" },
+    { name = "openlakehouse-aimodels", editable = "domains/aimodels" },
     { name = "openlakehouse-air", editable = "domains/air" },
     { name = "openlakehouse-api", editable = "apps/api" },
     { name = "openlakehouse-banks", editable = "domains/banks" },

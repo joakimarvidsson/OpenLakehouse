@@ -190,6 +190,7 @@ Done (ADR-0190): the assistant notices rows that do not say what they are about.
 Done (ADR-0191): the assistant gets the names of the codes in a result. Tests: `apps/api/tests/test_asked.py`, `test_evals.py`.
 Done (ADR-0192): maps of the counties of the USA. Tests: `apps/web/src/lib/worldMap.test.ts`, e2e `test_71`.
 Done (ADR-0193): rules and executive orders of the US government. Tests: `domains/regulations/tests`, e2e `test_73`, weekly `live-data.yml`.
+Done (ADR-0194): AI models, chips and data centers. Tests: `domains/aimodels/tests`, e2e `test_74`, weekly `live-data.yml`.
 Done (ADR-0185): places join by distance, for people and the assistant. Tests: `apps/api/tests/test_places.py`, e2e `test_68`, `test_07`.
 Done (ADR-0182): rebuild a lost catalog from the storage. Tests: `test_rebuild_catalog.py`, last step of `scripts/acceptance.sh`.
 Done (ADR-0183): models that choose one of several labels. Tests: `packages/ml/tests/test_categories.py`, e2e `test_67`.

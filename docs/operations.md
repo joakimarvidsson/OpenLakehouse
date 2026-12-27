@@ -768,3 +768,10 @@ the last 100 days, because the source still completes those, for example with a 
 `OLH_FEDERAL_REGISTER_URL` to a mirror of `https://www.federalregister.gov/api/v1`. The dashboard template is **Rules of the US government**.
 "executive orders are there, and their numbers say that there are" means that one is missing: the numbers have no gap. Gold keeps the last good load. Run it with `reload`. To search the summaries by meaning, use **AI columns**
 on the page of `gld_regulations.fct_document` with a filter such as one department: the local model reads each row once.
+
+## AI models, chips and data centers (ADR-0194)
+**Pipelines, AI models, chips and data centers: Bronze → Silver → Gold** loads seven files of Epoch AI, 10 MB, without a key, in seconds. The files change most days, and each run loads them all. In a closed network, set
+`OLH_EPOCH_URL` to a mirror of `https://epoch.ai/data`. The dashboard template is **AI models and data centers**. The data is free to use with credit (CC BY 4.0): name Epoch AI where you show it. Results of other projects, which
+the archive of benchmarks also holds with licences of their own, are not loaded.
+"has no column" means that Epoch AI changed a file. Gold keeps the last good load. "every country is known" is a warning: a new country has a name but no code until `countries.py` has it.
+To choose a model for the assistant of this installation, look at `gld_ai.dim_model` with `access = 'open'` and the `parameters` that fit your memory, and read its licence before you use it.

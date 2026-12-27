@@ -1,0 +1,23 @@
+[project]
+name = "openlakehouse-aimodels"
+version = "1.44.0"
+description = "OpenLakehouse domain plugin: AI models, benchmarks, chips, data centers and companies"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+dependencies = [
+  "openlakehouse-api",
+  "httpx==0.29.0",
+]
+
+[project.entry-points."openlakehouse.pipelines"]
+aimodels_medallion = "openlakehouse_aimodels.pipeline:pipeline"
+
+[build-system]
+requires = ["hatchling==1.32.4"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/openlakehouse_aimodels"]
+
+[tool.uv.sources]
+openlakehouse-api = { workspace = true }
