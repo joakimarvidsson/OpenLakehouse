@@ -17,6 +17,8 @@ from sqlglot import exp
 
 Column = dict[str, Any]  # name, type and doc
 Describe = Callable[[str, str], list[Column]]
+# What would make the query right: a condition to add, or one to take out.
+Edits = list[str | exp.In]
 
 _NUMBERS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"]
 PERIOD = re.compile(
@@ -49,7 +51,7 @@ def _is_date(c: Column) -> bool:
     return str(c.get("type", "")).lower().startswith(("date", "timestamp"))
 
 
-def _period(question: str, tree: exp.Expression, tables: dict[str, list[Column]]) -> str:
+def _period(question: str, tree: exp.Expression, tables: dict[str, list[Column]], edits: Edits) -> str:
     m = PERIOD.search(question)
     if not m:
         return ""
@@ -60,10 +62,11 @@ def _period(question: str, tree: exp.Expression, tables: dict[str, list[Column]]
     for name, columns in sorted(tables.items(), key=lambda t: ".fct_" not in t[0]):  # a dimension has other dates
         if dates := [c["name"] for c in columns if _is_date(c)]:
             unit = m[2].upper()
+            condition = f"{dates[0]} > (SELECT max({dates[0]}) FROM {name}) - INTERVAL {count} {unit}"
+            edits.append(condition)
             return (
                 f"the user asked about the last {f'{count} ' if m[1] else ''}{m[2].lower()}{'s' if count > 1 else ''}, "
-                f"and this query counts all the time that {name} has. Add: {dates[0]} > (SELECT max({dates[0]}) "
-                f"FROM {name}) - INTERVAL {count} {unit}"
+                f"and this query counts all the time that {name} has. Add: {condition}"
             )
     return ""
 
@@ -186,7 +189,7 @@ def _adds(select: exp.Select) -> bool:
     return any(f.find_ancestor(exp.Select) is select for f in found)
 
 
-def _kept_apart(question: str, tree: exp.Expression, tables: dict[str, list[Column]]) -> str:
+def _kept_apart(question: str, tree: exp.Expression, tables: dict[str, list[Column]], edits: Edits) -> str:
     """The rows of a table are of kinds that must not be added up or ranked together, and the query does not name the
     column that says which kind a row is. The description of the column says so."""
     named = {c.name.lower() for c in tree.find_all(exp.Column)}
@@ -202,8 +205,11 @@ def _kept_apart(question: str, tree: exp.Expression, tables: dict[str, list[Colu
                 continue
             kinds = [k.strip() for k in re.split(r",| or | and ", re.split(r"[.:;(]", doc)[0]) if k.strip()]
             asked = _names(kinds, question)
+            condition = f"{c['name']} = '{asked[0]}'" if len(asked) == 1 else ""
+            if condition:
+                edits.append(condition)
             how = (
-                f"The question is about {asked[0]}. Add: {c['name']} = '{asked[0]}'"
+                f"The question is about {asked[0]}. Add: {condition}"
                 if len(asked) == 1
                 else f"Add a condition on {c['name']}, or group by it"
             )
@@ -216,7 +222,7 @@ def _is_text(f: exp.Expression) -> bool:
     return bool(texts) and all(isinstance(x, exp.Literal) and x.is_string for x in texts)
 
 
-def _own_choice(question: str, tree: exp.Expression) -> str:
+def _own_choice(question: str, tree: exp.Expression, edits: Edits) -> str:
     """A ranking of the states, companies or countries that the model thought of, and not of all."""
     order = tree.args.get("order")
     if not (RANKING.search(question) and order and (tree.args.get("limit") or order.expressions[0].args.get("desc"))):
@@ -228,12 +234,33 @@ def _own_choice(question: str, tree: exp.Expression) -> str:
         shown = {c.name.lower() for part in parts for c in part.find_all(exp.Column)}
         texts = [x.this for x in f.expressions]
         if f.this.name.lower() in shown and not _names(texts, question):
+            edits.append(f)
             return (
                 f"the question does not name {', '.join(texts[:3])} and others in {f.this.name} IN (...), so one "
                 "that you left out can be higher. Take this condition out, unless the question is about these only: "
                 "the order and the limit find the right ones"
             )
     return ""
+
+
+def _corrected(tree: exp.Expression, edits: Edits) -> str:
+    """The whole query with these changes. A small model was told three times to add a period, and sent the same query
+    each time. Only for a query of one table, where it is clear where a condition belongs."""
+    if not isinstance(tree, exp.Select) or len(list(tree.find_all(exp.Table))) != 1:
+        return ""
+    new = tree.copy()
+    for out in (e for e in edits if isinstance(e, exp.In)):
+        f = next(x for x in new.find_all(exp.In) if x == out)
+        above = f.parent
+        if isinstance(above, exp.Where):
+            new.set("where", None)
+        elif isinstance(above, exp.And):
+            above.replace(above.expression if above.this is f else above.this)
+        else:
+            return ""
+    for condition in (e for e in edits if isinstance(e, str)):
+        new = new.where(sqlglot.parse_one(condition, read="duckdb"), copy=False)
+    return new.sql(dialect="duckdb")
 
 
 def missed(question: str, sql: str, describe: Describe) -> str:
@@ -250,13 +277,17 @@ def missed(question: str, sql: str, describe: Describe) -> str:
         return added
     if compared := _set_against(tree, tables):
         return compared
-    found = (
-        _period(question, tree, tables),
+    edits: Edits = []
+    checked = (
+        _period(question, tree, tables, edits),
         _direction(question, tree, tables),
-        _own_choice(question, tree),
-        _kept_apart(question, tree, tables),
+        _own_choice(question, tree, edits),
+        _kept_apart(question, tree, tables, edits),
     )
-    return "; ".join(x for x in found if x)
+    found = [x for x in checked if x]
+    if len(found) == len(edits) and edits and (whole := _corrected(tree, edits)):
+        found.append(f"with that, the whole query is: {whole}")
+    return "; ".join(found)
 
 
 def _open_periods(name: str, period: str, run: Callable[[str], list[list[Any]]]) -> list[str]:

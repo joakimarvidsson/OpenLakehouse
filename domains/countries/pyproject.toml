@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-countries"
-version = "1.50.0"
+version = "1.51.0"
 description = "OpenLakehouse domain plugin: countries of the world and their yearly figures from the World Bank"
 license = "Apache-2.0"
 requires-python = ">=3.12"
