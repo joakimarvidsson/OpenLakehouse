@@ -190,7 +190,7 @@ Domain plugins (`domains/*`) register pipelines via the `openlakehouse.pipelines
 - `domains/regulations` (ADR-0193): rules, proposed rules and presidential documents of the US government (`brz_regulations` → `slv_regulations` → `gld_regulations.dim_agency`, `dim_kind`, `dim_president`,
   `fct_document`, `fct_document_agency`, `fct_agency_year`, `fct_usa_month`, `fct_president_year`).
 - `domains/aimodels` (ADR-0194): AI models, benchmarks, chips, data centers and companies (`brz_ai` → `slv_ai` → `gld_ai.dim_model`, `dim_organization`, `dim_hardware`, `dim_benchmark`, `dim_company`,
-  `dim_data_center`, `dim_cluster` and ten fact tables).
+  `dim_data_center`, `fct_cluster` and ten fact tables).
 - `domains/places` (ADR-0188): a profile of every US county from the Gold tables of the other domains (`gld_places.dim_county`, `dim_figure`, `fct_county_profile`, `fct_county_figure`, `fct_similar_county`).
 - `domains/colleges` (ADR-0187): colleges of the USA since 1996, what they cost, and what graduates of each program earn (`brz_colleges` → `slv_colleges` → `gld_colleges.dim_college`, `dim_program`,
   `fct_college`, `fct_college_year`, `fct_college_program`, `fct_usa_program`, `fct_state_year`, `fct_usa_year`).

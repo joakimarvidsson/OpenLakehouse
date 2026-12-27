@@ -181,7 +181,7 @@ def test_every_country_has_a_code(gold):
         ""
     }
     assert names - set(countries.CODES) <= countries.NO_COUNTRY
-    assert gold.rows(f"SELECT DISTINCT country, country_code FROM {GOLD}.dim_cluster WHERE country = 'Malaysia'") == [
+    assert gold.rows(f"SELECT DISTINCT country, country_code FROM {GOLD}.fct_cluster WHERE country = 'Malaysia'") == [
         ("Malaysia", "MYS")
     ]
 

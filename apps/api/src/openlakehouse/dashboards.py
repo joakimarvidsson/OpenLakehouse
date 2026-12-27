@@ -3595,17 +3595,19 @@ TEMPLATES: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Open models that a single computer can run",
-                "sql": "SELECT model, organization, round(parameters / 1e9, 1) AS billion_parameters, "
-                f"round(capability_index, 1) AS capability_index, published_on FROM {_AI}.dim_model "
+                "sql": "SELECT model, round(capability_index, 1) AS index, "
+                "round(parameters / 1e9, 1) AS bn_parameters, "
+                f"organization, published_on FROM {_AI}.dim_model "
                 "WHERE access = 'open' AND parameters <= 40e9 AND capability_index IS NOT NULL "
-                "ORDER BY 4 DESC, 1 LIMIT 50",
+                "ORDER BY 2 DESC, 1 LIMIT 50",
                 "chart": {"type": "table"},
                 "position": {"x": 6, "y": 2, "w": 6, "h": 7},
             },
             {
-                "title": "AI chips by quarter, as many H100 chips",
+                "title": "AI chips by quarter, counted as H100 chips",
                 "sql": "SELECT quarter, designer, round(sum(h100_equivalents))::BIGINT AS h100_equivalents "
-                f"FROM {_AI}.fct_chip_quarter WHERE is_complete GROUP BY 1, 2 ORDER BY 1, 2",
+                f"FROM {_AI}.fct_chip_quarter WHERE quarter NOT IN (SELECT quarter FROM {_AI}.fct_chip_quarter "
+                "WHERE NOT is_complete) GROUP BY 1, 2 ORDER BY 1, 2",
                 "chart": {
                     "type": "bar",
                     "x": "quarter",
@@ -3626,7 +3628,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
             {
                 "title": "AI supercomputers by computing power",
                 "sql": "SELECT cluster, latitude, longitude, round(h100_equivalents)::BIGINT AS h100_equivalents "
-                f"FROM {_AI}.dim_cluster WHERE latitude IS NOT NULL AND h100_equivalents >= 100 "
+                f"FROM {_AI}.fct_cluster WHERE latitude IS NOT NULL AND h100_equivalents >= 100 "
                 "ORDER BY 4 DESC LIMIT 300",
                 "chart": {"type": "map", "places": "points", "x": "cluster", "y": ["h100_equivalents"]},
                 "position": {"x": 0, "y": 16, "w": 6, "h": 7},
