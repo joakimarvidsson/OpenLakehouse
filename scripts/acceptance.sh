@@ -92,6 +92,10 @@ OLH_COLLEGES_URL=http://synthetic-api:8000/scorecard/
 OLH_CDC_URL=http://synthetic-api:8000/cdc
 OLH_FEDERAL_REGISTER_URL=http://synthetic-api:8000/federalregister
 OLH_EPOCH_URL=http://synthetic-api:8000/epoch
+OLH_NVD_URL=http://synthetic-api:8000/flaws/nvd
+OLH_KEV_URL=http://synthetic-api:8000/flaws/kev.json
+OLH_EPSS_URL=http://synthetic-api:8000/flaws/epss.csv.gz
+OLH_CWE_URL=http://synthetic-api:8000/flaws/cwe.zip
 # No weights of TabICL there: the tests do not depend on Hugging Face (ADR-0178).
 OLH_TABICL_WEIGHTS_URL=http://synthetic-api:8000/no-weights
 OLH_AIRPORTS_URL=http://synthetic-api:8000/ourairports

@@ -9,6 +9,12 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.54.0] - 2026-12-27
+
+### Added
+- **Security flaws and attacks** (ADR-0204): all 434,773 publicly known flaws of software and devices since 1988, with severity, maker, product and kind of mistake, the 1,867 that are used in attacks, those used by ransomware, and
+  how likely an attack is in the next 30 days. Pipeline `vulnerabilities_medallion`, dashboard template **Security flaws and attacks**. Free and without a key.
+
 ## [1.53.0] - 2026-12-27
 
 ### Added

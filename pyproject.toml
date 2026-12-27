@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-workspace"
-version = "1.53.0"
+version = "1.54.0"
 description = "OpenLakehouse monorepo (uv workspace root; not published)"
 requires-python = ">=3.12"
 dependencies = []
@@ -9,7 +9,7 @@ dependencies = []
 package = false
 
 [tool.uv.workspace]
-members = ["apps/api", "domains/markets", "domains/numerai", "domains/weather", "domains/filings", "domains/crypto", "domains/positions", "domains/commodities", "domains/agriculture", "domains/yields", "domains/countries", "domains/debt", "domains/europe", "domains/electricity", "domains/centralbanks", "domains/banks", "domains/housing", "domains/holdings", "domains/contracts", "domains/complaints", "domains/funding", "domains/economies", "domains/hazards", "domains/counties", "domains/flights", "domains/loans", "domains/medicare", "domains/elections", "domains/roads", "domains/air", "domains/moves", "domains/colleges", "domains/places", "domains/health", "domains/regulations", "domains/aimodels", "domains/emissions", "packages/sdk-python", "packages/connectors", "packages/orchestration-dagster", "packages/notebooks", "packages/ml"]
+members = ["apps/api", "domains/markets", "domains/numerai", "domains/weather", "domains/filings", "domains/crypto", "domains/positions", "domains/commodities", "domains/agriculture", "domains/yields", "domains/countries", "domains/debt", "domains/europe", "domains/electricity", "domains/centralbanks", "domains/banks", "domains/housing", "domains/holdings", "domains/contracts", "domains/complaints", "domains/funding", "domains/economies", "domains/hazards", "domains/counties", "domains/flights", "domains/loans", "domains/medicare", "domains/elections", "domains/roads", "domains/air", "domains/moves", "domains/colleges", "domains/places", "domains/health", "domains/regulations", "domains/aimodels", "domains/vulnerabilities", "domains/emissions", "packages/sdk-python", "packages/connectors", "packages/orchestration-dagster", "packages/notebooks", "packages/ml"]
 
 [dependency-groups]
 dev = [
@@ -52,6 +52,7 @@ dev = [
   "openlakehouse-health",
   "openlakehouse-regulations",
   "openlakehouse-aimodels",
+  "openlakehouse-vulnerabilities",
   "openlakehouse-emissions",
   "openlakehouse-countries",
   "openlakehouse-connectors",
@@ -105,6 +106,7 @@ openlakehouse-places = { workspace = true }
 openlakehouse-health = { workspace = true }
 openlakehouse-regulations = { workspace = true }
 openlakehouse-aimodels = { workspace = true }
+openlakehouse-vulnerabilities = { workspace = true }
 openlakehouse-emissions = { workspace = true }
 openlakehouse-countries = { workspace = true }
 openlakehouse-connectors = { workspace = true }
@@ -162,6 +164,7 @@ testpaths = [
   "domains/health/tests",
   "domains/regulations/tests",
   "domains/aimodels/tests",
+  "domains/vulnerabilities/tests",
   "domains/emissions/tests",
   "domains/countries/tests",
   "packages/sdk-python/tests",

@@ -50,6 +50,7 @@ Serves the same 250 generated records through several pagination styles plus two
   /scorecard/<file>  colleges of five US states and what they teach (ADR-0187)
   /cdc/<path>  health of four US states and a few counties, causes of death and overdoses (ADR-0189)
   /federalregister/<path>  rules of two months and three years of presidential documents (ADR-0193)
+  /flaws/<file>                         security flaws of the NVD, CISA, EPSS and CWE (ADR-0204)
   /epoch/<file>                         AI models, benchmarks, chips and data centers of Epoch AI (ADR-0194)
   POST /usaspending/search/...          contracts and grants of the US government, from USAspending.gov (ADR-0153)
   POST /hyperliquid                     coins, open interest, candles and funding, a few written by hand (ADR-0118)
@@ -61,6 +62,7 @@ from __future__ import annotations
 
 import csv
 import gzip
+import hashlib
 import io
 import json
 import re
@@ -92,6 +94,7 @@ OFR = Path(__file__).with_name("ofr_funding.zip")
 OECD = Path(__file__).with_name("oecd_economies.zip")
 EMISSIONS = Path(__file__).with_name("emissions.zip")
 COUNTIES = Path(__file__).with_name("us_counties.zip")
+FLAWS = Path(__file__).with_name("vulnerabilities.zip")
 AI_MODELS = Path(__file__).with_name("ai_models.zip")
 REGULATIONS = Path(__file__).with_name("us_regulations.zip")
 HEALTH = Path(__file__).with_name("us_health.zip")
@@ -310,6 +313,25 @@ class Handler(BaseHTTPRequestHandler):
         if u.path in ("/ofr/v1/series/dataset", "/ofr/hf/v1/series/dataset"):
             with zipfile.ZipFile(OFR) as z:
                 return self._send(200, z.read(f"{q['dataset']}.json"), "application/json")
+        if u.path.startswith("/flaws/"):
+            wanted = u.path.removeprefix("/flaws/")
+            with zipfile.ZipFile(FLAWS) as z:
+                year = wanted.removeprefix("nvd/nvdcve-2.0-").split(".")[0]
+                if wanted.startswith("nvd/") and f"nvd/{year}.json" not in z.namelist():
+                    return self._send(404, b"not found", "text/plain")
+                if wanted.endswith(".meta"):
+                    checksum = hashlib.sha256(z.read(f"nvd/{year}.json")).hexdigest().upper()
+                    return self._send(200, f"size:1\r\nsha256:{checksum}\r\n".encode(), "text/plain")
+                if wanted.startswith("nvd/"):
+                    return self._send(200, gzip.compress(z.read(f"nvd/{year}.json")), "application/gzip")
+                if wanted == "epss.csv.gz":
+                    return self._send(200, gzip.compress(z.read("epss.csv")), "application/gzip")
+                if wanted == "kev.json":
+                    return self._send(200, z.read("kev.json"), "application/json")
+                out = io.BytesIO()
+                with zipfile.ZipFile(out, "w") as packed:
+                    packed.writestr("cwec.xml", z.read("cwe.xml"))
+            return self._send(200, out.getvalue(), "application/zip")
         if u.path.startswith("/epoch/"):
             wanted = u.path.removeprefix("/epoch/")
             with zipfile.ZipFile(AI_MODELS) as z:

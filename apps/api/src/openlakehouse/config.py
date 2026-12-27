@@ -145,6 +145,11 @@ class Settings(BaseSettings):
     federal_register_url: str = "https://www.federalregister.gov/api/v1"
     # AI models, chips and data centers (ADR-0194), CC BY 4.0, no key.
     epoch_url: str = "https://epoch.ai/data"
+    # Security flaws, which are used in attacks, how likely that is, and kinds of mistakes (ADR-0204), or mirrors.
+    nvd_url: str = "https://nvd.nist.gov/feeds/json/cve/2.0"
+    kev_url: str = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
+    epss_url: str = "https://epss.empiricalsecurity.com/epss_scores-current.csv.gz"
+    cwe_url: str = "https://cwe.mitre.org/data/xml/cwec_latest.xml.zip"
     # What Medicare and Medicaid spend in the USA (ADR-0175), or a mirror with the same paths.
     medicare_url: str = "https://data.cms.gov"
     # US small business loans (ADR-0172), or a mirror with the same paths.

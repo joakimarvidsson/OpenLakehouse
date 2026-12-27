@@ -166,6 +166,12 @@ TEMPLATES = [
         "description": "Everything about each county together, and counties like it (county_profiles).",
     },
     {
+        "name": "security-flaws",
+        "title": "Security flaws and attacks",
+        "description": "Known security flaws by month, maker and kind, and which are used in attacks "
+        "(vulnerabilities_medallion).",
+    },
+    {
         "name": "country-profiles",
         "title": "Country profiles",
         "description": "Everything about each country of the world together, and countries like it (country_profiles).",

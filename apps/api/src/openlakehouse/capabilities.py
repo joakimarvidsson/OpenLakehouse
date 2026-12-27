@@ -713,6 +713,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: security flaws of software and which are used in attacks",
+        "implemented",
+        "M9",
+        "vulnerabilities_medallion: every CVE from the NVD with severity, maker, product and kind of mistake, use in "
+        "attacks and by ransomware (CISA), probability of an attack (EPSS), dashboard template (ADR-0204)",
+    ),
+    _c(
+        "domains",
         "Real data: a profile of every country across domains",
         "implemented",
         "M9",

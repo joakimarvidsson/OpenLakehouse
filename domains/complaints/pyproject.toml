@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-complaints"
-version = "1.53.0"
+version = "1.54.0"
 description = "OpenLakehouse domain plugin: complaints about US banks, credit bureaus and lenders, from the CFPB"
 license = "Apache-2.0"
 requires-python = ">=3.12"

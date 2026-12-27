@@ -45,6 +45,7 @@ COPY domains/places/pyproject.toml domains/places/pyproject.toml
 COPY domains/health/pyproject.toml domains/health/pyproject.toml
 COPY domains/regulations/pyproject.toml domains/regulations/pyproject.toml
 COPY domains/aimodels/pyproject.toml domains/aimodels/pyproject.toml
+COPY domains/vulnerabilities/pyproject.toml domains/vulnerabilities/pyproject.toml
 COPY domains/emissions/pyproject.toml domains/emissions/pyproject.toml
 COPY domains/countries/pyproject.toml domains/countries/pyproject.toml
 COPY packages/sdk-python/pyproject.toml packages/sdk-python/pyproject.toml
@@ -87,6 +88,7 @@ COPY domains/places/src domains/places/src
 COPY domains/health/src domains/health/src
 COPY domains/regulations/src domains/regulations/src
 COPY domains/aimodels/src domains/aimodels/src
+COPY domains/vulnerabilities/src domains/vulnerabilities/src
 COPY domains/emissions/src domains/emissions/src
 COPY domains/countries/src domains/countries/src
 COPY packages/sdk-python/src packages/sdk-python/src
@@ -127,6 +129,7 @@ RUN uv sync --frozen --no-dev --no-editable --package openlakehouse-api --packag
       --package openlakehouse-health \
       --package openlakehouse-regulations \
       --package openlakehouse-aimodels \
+      --package openlakehouse-vulnerabilities \
       --package openlakehouse-emissions \
       --package openlakehouse-countries \
       --package openlakehouse-sdk --package openlakehouse-connectors --package openlakehouse-orchestration-dagster \

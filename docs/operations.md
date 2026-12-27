@@ -832,6 +832,13 @@ the last 100 days, because the source still completes those, for example with a 
 "executive orders are there, and their numbers say that there are" means that one is missing: the numbers have no gap. Gold keeps the last good load. Run it with `reload`. To search the summaries by meaning, use **AI columns**
 on the page of `gld_regulations.fct_document` with a filter such as one department: the local model reads each row once.
 
+## Security flaws and attacks (ADR-0204)
+**Pipelines, Security flaws and attacks: Bronze → Silver → Gold** loads 250 MB from `nvd.nist.gov` on the first run, and small lists from `www.cisa.gov`, `epss.empiricalsecurity.com` and `cwe.mitre.org`, without a key. It takes a
+few minutes and needs 3 GB of memory. The daily refresh loads only the years whose checksum changed. `first_file` keeps fewer years of CVE numbers. In a closed network, set `OLH_NVD_URL`, `OLH_KEV_URL`, `OLH_EPSS_URL` and
+`OLH_CWE_URL` to mirrors. The dashboard template is **Security flaws and attacks**.
+"is not the one of its checksum" means that the NVD was changing the file: run it again later. Gold keeps the last good load. To load everything again, delete the tables of `brz_vulnerabilities`.
+To be told of new flaws in attacks on a product that you use, make a metric on `gld_vulnerabilities.fct_exploited` with an alert.
+
 ## AI models, chips and data centers (ADR-0194)
 **Pipelines, AI models, chips and data centers: Bronze → Silver → Gold** loads seven files of Epoch AI, 10 MB, without a key, in seconds. The files change most days, and each run loads them all. In a closed network, set
 `OLH_EPOCH_URL` to a mirror of `https://epoch.ai/data`. The dashboard template is **AI models and data centers**. The data is free to use with credit (CC BY 4.0): name Epoch AI where you show it. Results of other projects, which

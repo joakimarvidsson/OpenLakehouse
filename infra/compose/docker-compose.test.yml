@@ -46,6 +46,7 @@ services:
       - ./fixtures/us_health.zip:/app/us_health.zip:ro
       - ./fixtures/us_regulations.zip:/app/us_regulations.zip:ro
       - ./fixtures/ai_models.zip:/app/ai_models.zip:ro
+      - ./fixtures/vulnerabilities.zip:/app/vulnerabilities.zip:ro
       - ./fixtures/emissions.zip:/app/emissions.zip:ro
       - ./fixtures/usda_psd.zip:/app/usda_psd.zip:ro
       - ./fixtures/hyperliquid_example.json:/app/hyperliquid_example.json:ro
