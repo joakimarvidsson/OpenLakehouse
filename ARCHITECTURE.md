@@ -210,6 +210,9 @@ Domain plugins (`domains/*`) register pipelines via the `openlakehouse.pipelines
   `fct_flight` with one row for each flight and one partition for each month, and the same figures by day, month, airline, airport and route).
 - `domains/emissions` (ADR-0163): CO2 and greenhouse gases of every country since 1750 (`brz_emissions` → `slv_emissions` → `gld_emissions.dim_area`, `fct_area_year`). `dim_area` joins
   `gld_countries.dim_country`.
+- `domains/filings` also has the SEC's trading activity of every US stock and fund (ADR-0154: `brz_trading` → `slv_trading` → `gld_trading.dim_security`,
+  `fct_security_month` and `fct_market_day`), and what large investors hold (ADR-0155: `brz_holders` → `slv_holders` → `gld_holders.dim_manager`, `dim_security`,
+  `fct_holding`, `fct_manager_quarter` and `fct_security_quarter`).
 - `domains/yields` (ADR-0123, ADR-0126): daily interest rates of government bonds from the US Treasury and the ECB (`brz_yields` → `slv_yields` → `gld_yields.dim_maturity`,
   `gld_yields.fct_rate_day` and the yield curve `gld_yields.fct_curve_day`).
 - `domains/agriculture` (ADR-0122): harvests, trade and stocks of farm goods from the USDA (`brz_agriculture` with every edition → `slv_agriculture` → the star

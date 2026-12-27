@@ -59,3 +59,71 @@ EVENT_CONTRACT = pa.DataFrameSchema(
     },
     unique=["company_id", "accession", "item_code"],
 )
+
+_SHARE = pa.Check.in_range(0, 100.5)
+
+SECURITY_CONTRACT = pa.DataFrameSchema(
+    {
+        "ticker": pa.Column(str, nullable=False, unique=True),
+        "kind": pa.Column(str, pa.Check.isin(["Stock", "Fund"]), nullable=False),
+        "last_day": pa.Column(nullable=False),
+    }
+)
+
+SECURITY_MONTH_CONTRACT = pa.DataFrameSchema(
+    {
+        "ticker": pa.Column(str, nullable=False),
+        "month_end": pa.Column(nullable=False),
+        "days": pa.Column(None, pa.Check.in_range(1, 23), nullable=False),
+        "shares_traded": pa.Column(float, pa.Check.ge(0), nullable=False),
+        "hidden_trades_pct": pa.Column(float, _SHARE, nullable=True),
+        "hidden_shares_pct": pa.Column(float, _SHARE, nullable=True),
+        "odd_lot_trades_pct": pa.Column(float, _SHARE, nullable=True),
+    },
+    unique=["ticker", "month_end"],
+)
+
+MARKET_DAY_CONTRACT = pa.DataFrameSchema(
+    {
+        "trade_date": pa.Column(nullable=False),
+        "kind": pa.Column(str, pa.Check.isin(["Stock", "Fund"]), nullable=False),
+        "securities": pa.Column(None, pa.Check.gt(0), nullable=False),
+        "shares_traded": pa.Column(float, pa.Check.gt(0), nullable=False),
+    },
+    unique=["trade_date", "kind"],
+)
+
+MANAGER_CONTRACT = pa.DataFrameSchema(
+    {"manager_id": pa.Column(str, _ID, nullable=False, unique=True), "name": pa.Column(str, nullable=False)}
+)
+
+HOLDING_CONTRACT = pa.DataFrameSchema(
+    {
+        "manager_id": pa.Column(str, nullable=False),
+        "security_id": pa.Column(str, nullable=False),
+        "position": pa.Column(str, pa.Check.isin(["Shares", "Bond", "Put", "Call"]), nullable=False),
+        "shares": pa.Column(float, pa.Check.ge(0), nullable=False),
+        "value_usd": pa.Column(float, pa.Check.ge(0), nullable=False),
+        "share_of_portfolio_pct": pa.Column(float, pa.Check.in_range(0, 100.001), nullable=True),
+        "change": pa.Column(str, pa.Check.isin(["New", "More", "Same", "Less", "Sold", "Unknown"]), nullable=False),
+    }
+)
+
+MANAGER_QUARTER_CONTRACT = pa.DataFrameSchema(
+    {
+        "manager_id": pa.Column(str, _ID, nullable=False),
+        "period_end": pa.Column(nullable=False),
+        # More than the value of all US shares is a mistake that no other check found.
+        "value_usd": pa.Column(float, pa.Check.in_range(0, 2e13), nullable=False),
+    },
+    unique=["manager_id", "period_end"],
+)
+
+SECURITY_QUARTER_CONTRACT = pa.DataFrameSchema(
+    {
+        "security_id": pa.Column(str, nullable=False),
+        "period_end": pa.Column(nullable=False),
+        "holders": pa.Column(None, pa.Check.ge(0), nullable=False),
+    },
+    unique=["security_id", "period_end"],
+)

@@ -102,6 +102,7 @@ OLH_USASPENDING_URL=http://synthetic-api:8000/usaspending
 OLH_USDA_PSD_URL=http://synthetic-api:8000/usda/psd_alldata_csv.zip
 OLH_HYPERLIQUID_URL=http://synthetic-api:8000/hyperliquid
 OLH_SEC_URL=http://synthetic-api:8000/sec
+OLH_SEC_FILES_URL=http://synthetic-api:8000/sec-site
 OLH_SEC_CONTACT="Acceptance run test@example.com"
 # MCP write tools (ADR-0052): agents may request changes that the user approves; tested by tests/e2e/test_13_mcp.py.
 OLH_MCP_WRITE_TOOLS=true

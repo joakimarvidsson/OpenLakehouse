@@ -473,6 +473,18 @@ year without its other three quarters (ADR-0130). `quarters: false` leaves the q
 
 To let the weekly check of this repository ask the SEC too, save the same text as the repository secret `SEC_CONTACT`. Without it, that check is left out.
 
+## Trading of US stocks, and what large investors hold (ADR-0154, ADR-0155)
+Both ask `www.sec.gov` and need `OLH_SEC_CONTACT` as above. In a closed network, set `OLH_SEC_FILES_URL` to a mirror.
+
+**US stock trading activity: Bronze → Silver → Gold** loads eight quarters at first. `quarters: 60` gets everything since 2012, about 20 MB to download for each. A new file comes some
+weeks after a quarter. The dashboard template is **How US stocks are traded**.
+
+**Fund holdings: Bronze → Silver → Gold** loads three quarters at first, each about 100 MB to download with three million holdings, and needs about 4 GB of free memory. Investors
+have 45 days for a report, so a quarter is there about two months after its end. `slv_holders.rejects` has what was set aside, and `is_corrected` in `slv_holders.holdings` marks reports
+that were a thousand times off. The dashboard template is **What large investors hold**.
+
+To start again, delete the tables of their `brz_`, `slv_` and `gld_` schemas.
+
 ## Real weather data (ADR-0115)
 Start **Pipelines, Weather: Bronze → Silver → Gold**. The first run loads a year for 52 US cities from `www.ncei.noaa.gov` in under a minute. Then add a
 daily schedule with `days` = 30: NOAA is about ten days behind and corrects values later, and loading days again replaces them. For other

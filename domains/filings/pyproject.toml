@@ -1,7 +1,7 @@
 [project]
 name = "openlakehouse-filings"
 version = "1.44.0"
-description = "OpenLakehouse domain plugin: yearly figures of US listed companies from their filings with the SEC"
+description = "OpenLakehouse domain plugin: filings of US listed companies and the trading of US stocks, from the SEC"
 license = "Apache-2.0"
 requires-python = ">=3.12"
 dependencies = [
@@ -11,6 +11,8 @@ dependencies = [
 
 [project.entry-points."openlakehouse.pipelines"]
 filings_medallion = "openlakehouse_filings.pipeline:pipeline"
+trading_medallion = "openlakehouse_filings.trading:pipeline"
+holders_medallion = "openlakehouse_filings.holders:pipeline"
 
 [build-system]
 requires = ["hatchling==1.32.4"]

@@ -103,6 +103,10 @@ def installed(monkeypatch):
         ("Which are the largest AI data centers?", "ai_models_medallion"),
         ("What are the best counties to live in?", "county_profiles"),
         ("Which prescription drugs became more expensive?", "medicare_medallion"),
+        ("What are the largest holdings of Berkshire Hathaway?", "holders_medallion"),
+        ("Which hedge funds bought Nvidia last quarter?", "holders_medallion"),
+        ("Which stocks have the highest trading volume?", "trading_medallion"),
+        ("Which ETFs are the most traded?", "trading_medallion"),
         ("How far did home prices fall after 2007?", "house_prices_medallion"),
     ],
 )
@@ -228,7 +232,11 @@ def test_the_list_of_real_data_says_what_became_of_each(control_db, installed, m
     assert got["weather_medallion"]["loaded_at"] and not got["yields_medallion"]["loaded_at"]
     assert got["debt_medallion"]["title"] == "US national debt"
     assert "OLH_SEC_CONTACT" in got["filings_medallion"]["blocked"]
-    assert [n for n, x in got.items() if x["blocked"]] == ["filings_medallion"]
+    assert [n for n, x in got.items() if x["blocked"]] == [
+        "filings_medallion",
+        "holders_medallion",
+        "trading_medallion",
+    ]
     assert [n for n, x in got.items() if x["terms"]] == ["numerai_medallion"]
     monkeypatch.setenv("OLH_SEC_CONTACT", "Example Ltd data@example.com")
     get_settings.cache_clear()

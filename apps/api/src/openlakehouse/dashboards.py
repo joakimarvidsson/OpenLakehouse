@@ -518,6 +518,23 @@ _CONTRACT_PLACES = (
     "FROM lakehouse.gld_contracts.fct_place_year f JOIN lakehouse.gld_contracts.dim_place d USING (place_code) "
     f"WHERE f.fiscal_year = {_CONTRACT_YEAR}"
 )
+
+_HOLDERS_NOW = "(SELECT max(period_end) FROM lakehouse.gld_holders.fct_manager_quarter)"
+_HOLDER = (
+    "FROM lakehouse.gld_holders.fct_holding f JOIN lakehouse.gld_holders.dim_manager m USING (manager_id) "
+    "JOIN lakehouse.gld_holders.dim_security s USING (security_id) "
+    f"WHERE m.name ILIKE '%' || $investor || '%' AND f.position = 'Shares' AND f.period_end = {_HOLDERS_NOW}"
+)
+_HELD = (
+    "FROM lakehouse.gld_holders.fct_security_quarter f JOIN lakehouse.gld_holders.dim_security s USING (security_id) "
+    f"WHERE f.period_end = {_HOLDERS_NOW}"
+)
+
+_TRADED_MONTH = "(SELECT max(month_end) FROM lakehouse.gld_trading.fct_security_month)"
+_TRADED = (
+    "FROM lakehouse.gld_trading.fct_security_month f JOIN lakehouse.gld_trading.dim_security s USING (ticker) "
+    f"WHERE f.month_end = {_TRADED_MONTH}"
+)
 _GRANT_YEAR = "(SELECT max(fiscal_year) FROM lakehouse.gld_grants.fct_agency_year WHERE is_complete)"
 _GRANT_PLACES = (
     "FROM lakehouse.gld_grants.fct_place_year f JOIN lakehouse.gld_grants.dim_place d USING (place_code) "
@@ -3700,6 +3717,194 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 f"FROM {_PLACES}.dim_figure ORDER BY topic, title",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 16, "w": 12, "h": 6},
+            },
+        ],
+    },
+    "fund-holdings": {
+        "title": "What large investors hold",
+        "pipeline": "holders_medallion",
+        "description": "Which US shares funds, banks and other large investors hold, and what they bought and sold in "
+        "the newest quarter, from their reports to the SEC (needs the holders_medallion pipeline).",
+        "parameters": [
+            {
+                "name": "investor",
+                "type": "string",
+                "label": "Investor, such as Berkshire Hathaway",
+                "default": "Berkshire Hathaway",
+            },
+        ],
+        "widgets": [
+            {
+                "title": "End of the quarter",
+                "sql": f"SELECT strftime({_HOLDERS_NOW}, '%d %b %Y') AS quarter_end",
+                "chart": {"type": "kpi", "y": ["quarter_end"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Large investors",
+                "sql": "SELECT count(*) AS investors FROM lakehouse.gld_holders.fct_manager_quarter "
+                f"WHERE period_end = {_HOLDERS_NOW}",
+                "chart": {"type": "kpi", "y": ["investors"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "This investor (bn $)",
+                "sql": f"SELECT round(sum(f.value_usd) / 1e9, 1) AS billions {_HOLDER}",
+                "chart": {"type": "kpi", "y": ["billions"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Its ten largest (%)",
+                "sql": "SELECT round(100 * sum(v) FILTER (n <= 10) / sum(v), 1) AS percent FROM ("
+                f"SELECT f.value_usd AS v, row_number() OVER (ORDER BY f.value_usd DESC) AS n {_HOLDER})",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Largest holdings of this investor (bn $)",
+                "sql": f"SELECT s.issuer, round(sum(f.value_usd) / 1e9, 2) AS billions {_HOLDER} "
+                "GROUP BY 1 ORDER BY 2 DESC LIMIT 12",
+                "chart": {"type": "bar", "x": "issuer", "y": ["billions"]},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "What this investor bought and sold",
+                "sql": "SELECT f.change, round(f.change_pct, 1) AS change_pct, "
+                "round(f.change_shares) AS change_shares, "
+                f"round(f.value_usd / 1e6) AS million_usd, s.issuer {_HOLDER} AND f.change IN ('New', 'More', 'Less', "
+                "'Sold') ORDER BY f.value_usd DESC LIMIT 100",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "Where the money is managed: states (bn $)",
+                "sql": "SELECT m.state_code, round(sum(f.value_usd) / 1e9, 1) AS billions "
+                "FROM lakehouse.gld_holders.fct_manager_quarter f "
+                "JOIN lakehouse.gld_holders.dim_manager m USING (manager_id) "
+                f"WHERE f.period_end = {_HOLDERS_NOW} AND m.state_code IS NOT NULL GROUP BY 1 ORDER BY 2 DESC",
+                "chart": {"type": "map", "places": "us_states", "x": "state_code", "y": ["billions"]},
+                "position": {"x": 0, "y": 8, "w": 6, "h": 6},
+            },
+            {
+                "title": "Outside the United States (bn $)",
+                "sql": "SELECT m.country_code, round(sum(f.value_usd) / 1e9, 1) AS billions "
+                "FROM lakehouse.gld_holders.fct_manager_quarter f "
+                "JOIN lakehouse.gld_holders.dim_manager m USING (manager_id) "
+                f"WHERE f.period_end = {_HOLDERS_NOW} AND m.country_code <> 'USA' GROUP BY 1 ORDER BY 2 DESC",
+                "chart": {"type": "map", "places": "countries", "x": "country_code", "y": ["billions"]},
+                "position": {"x": 6, "y": 8, "w": 6, "h": 6},
+            },
+            {
+                "title": "Most investors bought",
+                "sql": "SELECT f.buyers - f.sellers AS more_buyers, f.buyers, f.sellers, f.holders, "
+                f"round(f.value_usd / 1e9, 1) AS billions, s.issuer {_HELD} AND f.holders >= 100 "
+                "ORDER BY 1 DESC LIMIT 30",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 14, "w": 6, "h": 6},
+            },
+            {
+                "title": "Most investors sold",
+                "sql": "SELECT f.sellers - f.buyers AS more_sellers, f.buyers, f.sellers, f.holders, "
+                f"round(f.value_usd / 1e9, 1) AS billions, s.issuer {_HELD} AND f.holders >= 100 "
+                "ORDER BY 1 DESC LIMIT 30",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 14, "w": 6, "h": 6},
+            },
+            {
+                "title": "The largest investors",
+                "sql": "SELECT f.size_rank, round(f.value_usd / 1e9) AS billions, "
+                "round(f.change_pct, 1) AS change_pct, f.positions, "
+                "round(f.top10_pct, 1) AS top10_pct, m.country, m.name "
+                "FROM lakehouse.gld_holders.fct_manager_quarter f "
+                "JOIN lakehouse.gld_holders.dim_manager m USING (manager_id) "
+                f"WHERE f.period_end = {_HOLDERS_NOW} ORDER BY 1 LIMIT 100",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 20, "w": 12, "h": 6},
+            },
+        ],
+    },
+    "stock-trading": {
+        "title": "How US stocks are traded",
+        "pipeline": "trading_medallion",
+        "description": "The most traded US stocks and funds, cancelled and hidden orders, and small trades, from the "
+        "SEC (needs the trading_medallion pipeline). At the exchanges only, and without prices.",
+        "parameters": [
+            {"name": "ticker", "type": "string", "label": "Ticker symbol, such as NVDA", "default": "NVDA"},
+        ],
+        "widgets": [
+            {
+                "title": "Newest month",
+                "sql": f"SELECT strftime({_TRADED_MONTH}, '%b %Y') AS month",
+                "chart": {"type": "kpi", "y": ["month"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Shares a day (bn)",
+                "sql": "SELECT round(sum(shares_traded) / count(DISTINCT trade_date) / 1e9, 2) AS billions "
+                f"FROM lakehouse.gld_trading.fct_market_day WHERE last_day(trade_date) = {_TRADED_MONTH}",
+                "chart": {"type": "kpi", "y": ["billions"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Cancelled for each trade",
+                "sql": "SELECT round(avg(cancels_per_trade), 1) AS cancels FROM lakehouse.gld_trading.fct_market_day "
+                f"WHERE kind = 'Stock' AND last_day(trade_date) = {_TRADED_MONTH}",
+                "chart": {"type": "kpi", "y": ["cancels"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Hidden trades (%)",
+                "sql": "SELECT round(avg(hidden_trades_pct), 1) AS percent FROM lakehouse.gld_trading.fct_market_day "
+                f"WHERE kind = 'Stock' AND last_day(trade_date) = {_TRADED_MONTH}",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Shares traded by day (bn)",
+                "sql": "SELECT trade_date, round(sum(shares_traded) FILTER (kind = 'Stock') / 1e9, 2) AS stocks, "
+                "round(sum(shares_traded) FILTER (kind = 'Fund') / 1e9, 2) AS funds "
+                "FROM lakehouse.gld_trading.fct_market_day GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "line", "x": "trade_date", "y": ["stocks", "funds"]},
+                "position": {"x": 0, "y": 2, "w": 12, "h": 6},
+            },
+            {
+                "title": "Most traded stocks (million a day)",
+                "sql": f"SELECT f.ticker, round(f.shares_traded_per_day / 1e6, 1) AS millions {_TRADED} "
+                "AND s.kind = 'Stock' ORDER BY 2 DESC LIMIT 15",
+                "chart": {"type": "bar", "x": "ticker", "y": ["millions"]},
+                "position": {"x": 0, "y": 8, "w": 6, "h": 6},
+            },
+            {
+                "title": "Most traded funds (million a day)",
+                "sql": f"SELECT f.ticker, round(f.shares_traded_per_day / 1e6, 1) AS millions {_TRADED} "
+                "AND s.kind = 'Fund' ORDER BY 2 DESC LIMIT 15",
+                "chart": {"type": "bar", "x": "ticker", "y": ["millions"]},
+                "position": {"x": 6, "y": 8, "w": 6, "h": 6},
+            },
+            {
+                "title": "This stock by month (million shares a day)",
+                "sql": "SELECT month_end, round(shares_traded_per_day / 1e6, 1) AS millions "
+                "FROM lakehouse.gld_trading.fct_security_month WHERE ticker = upper($ticker) ORDER BY 1",
+                "chart": {"type": "line", "x": "month_end", "y": ["millions"]},
+                "position": {"x": 0, "y": 14, "w": 6, "h": 5},
+            },
+            {
+                "title": "This stock: small and hidden trades (%)",
+                "sql": "SELECT month_end, round(odd_lot_trades_pct, 1) AS odd_lots, "
+                "round(hidden_trades_pct, 1) AS hidden "
+                "FROM lakehouse.gld_trading.fct_security_month WHERE ticker = upper($ticker) ORDER BY 1",
+                "chart": {"type": "line", "x": "month_end", "y": ["odd_lots", "hidden"]},
+                "position": {"x": 6, "y": 14, "w": 6, "h": 5},
+            },
+            {
+                "title": "Stocks with much more trading than a month before",
+                "sql": "SELECT f.ticker, round(f.change_1m_pct) AS change_1m_pct, "
+                "round(f.change_1y_pct) AS change_1y_pct, "
+                "round(f.shares_traded_per_day / 1e6, 2) AS million_shares_a_day, "
+                f"round(f.shares_per_trade) AS shares_per_trade, s.name {_TRADED} AND s.kind = 'Stock' "
+                "AND f.shares_traded_per_day > 1e6 AND f.change_1m_pct IS NOT NULL ORDER BY 2 DESC LIMIT 50",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 19, "w": 12, "h": 6},
             },
         ],
     },

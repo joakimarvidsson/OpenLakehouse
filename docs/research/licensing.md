@@ -302,6 +302,12 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
   each answer. No key. The numbers of 2024 and 2025 are in the repository for tests (`infra/compose/fixtures/cfpb_complaints.zip`, unchanged, without what people wrote).
 - The people of each state on 1 July 2025: [US Census Bureau](https://www2.census.gov/programs-surveys/popest/datasets/2020-2025/state/totals/), a work of the US government.
 - No new dependency: `openlakehouse-complaints` uses `openlakehouse-api` and `httpx`, already in use.
+### Trading activity and fund holdings (2026-12-26, ADR-0154, ADR-0155)
+- [Metrics by individual security](https://www.sec.gov/data-research/sec-markets-data/marketstructuredata-security) and the
+  [Form 13F data sets](https://www.sec.gov/data-research/sec-markets-data/form-13f-data-sets) of the US Securities and Exchange Commission: works of the US government. The SEC wants a
+  contact with each request, which each installation gives itself.
+- The numbers of securities in the reports (CUSIP) belong to CUSIP Global Services. An installation loads them from the SEC for itself. None are in this repository.
+- No new dependency: both are part of `openlakehouse-filings`.
 
 ### US government contracts (2026-12-26, ADR-0153)
 - Sums of contracts from [USAspending.gov](https://www.usaspending.gov), the site of the US Department of the Treasury that the DATA Act requires: works of the US government. No key.
