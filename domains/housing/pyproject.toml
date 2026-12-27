@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-housing"
-version = "1.48.0"
+version = "1.49.0"
 description = "OpenLakehouse domain plugin: US house prices from the Federal Housing Finance Agency"
 license = "Apache-2.0"
 requires-python = ">=3.12"

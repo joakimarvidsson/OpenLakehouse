@@ -9,6 +9,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.49.0] - 2026-12-27
+
 ### Added
 - **The assistant keeps kinds of rows apart** (ADR-0199). When its query adds up or ranks rows of kinds that must stay apart, such as companies and the funds that invest in them, it is told so, with the condition to add.
   It is also told when it ranks only a few states, companies or countries that the question does not name.
