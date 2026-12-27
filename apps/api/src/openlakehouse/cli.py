@@ -46,9 +46,7 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("migrate")
     sub.add_parser("bootstrap")
     sub.add_parser("rotate-catalog-credentials")
-    rc = sub.add_parser(
-        "rebuild-catalog", help="find tables in the storage that the catalog lost, and register them again (ADR-0182)"
-    )
+    rc = sub.add_parser("rebuild-catalog", help="register the tables again that a lost catalog had (ADR-0182)")
     rc.add_argument("--environment", action="append", default=[], help="only this environment (repeatable)")
     rc.add_argument("--only", action="append", default=[], help="only this schema or schema.table (repeatable)")
     rc.add_argument("--skip", action="append", default=[], help="leave out this schema or schema.table (repeatable)")
