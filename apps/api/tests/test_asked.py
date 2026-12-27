@@ -484,6 +484,21 @@ def test_a_period_that_the_data_has_gets_no_note(question, sql, last):
     assert ends_early(question, sql, last or "2026-11-30") == ""
 
 
+def test_a_period_from_a_day_that_the_model_made_up():  # ADR-0224
+    """bonsai-2:9b took 12 months off a day that was a year before the end already, and gave the sum of two years."""
+    sql = f"SELECT 1 FROM {FACT} WHERE month_end >= CAST('2025-09-30' AS DATE) - INTERVAL '12 months'"
+    question = "Who held most in the last 12 months?"
+    text = ends_early(question, sql)
+    assert "this query has 730 days and not the last 12 months" in text and "INTERVAL 12 MONTH." in text
+    assert ends_early(question, text.split("the whole query is: ")[1]) == ""
+    # A comparison needs the time before, an end can make it right, and a table with days to come has no last day yet.
+    assert ends_early("How much more than before was held in the last 12 months?", sql) == ""
+    assert ends_early(question, f"{sql} AND month_end < '2025-09-30'") == ""
+    assert ends_early(question, sql, "2028-01-31") == ""
+    # Thirteen month ends are one too many, but no other period.
+    assert ends_early(question, f"SELECT 1 FROM {FACT} WHERE month_end >= '2025-08-31'") == ""
+
+
 def test_two_quarters_of_which_the_data_has_one():
     text = ends_early("in the last two quarters", f"SELECT 1 FROM {FACT} f WHERE f.month_end > '2026-06-27'")
     assert "not the last 2 quarters" in text and "INTERVAL 2 QUARTER." in text and "f.month_end > (SELECT" in text

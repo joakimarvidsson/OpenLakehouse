@@ -167,7 +167,8 @@ OFFER = re.compile(
     r"\b(would you like|do you want|shall i|should i|if so|confirm|let me know)\b[^.?!]*\bpropos|\bpropose_[a-z]+"
     r"|\b(i can propose|would you like me to (proceed|go ahead|undo|revert)|(shall|should) i (proceed|go ahead))\b"
     r"|\byou('ll| will) (need|have) to approve"
-    r"|\b(would you like|do you want) me to\b[\s\S]{0,40}\b(load|import)\b",
+    r"|\b(would you like|do you want) me to\b[\s\S]{0,40}\b(load|import)\b"
+    r"|\b(i['’]ll|i will|let me|i am going to|i['’]m going to) (now |then |next )?propose\b",
     re.I,
 )
 SAYS_NOTE = re.compile(r"\b(remember|memor\w*|note|keep in mind|forget)\b", re.I)
@@ -1362,7 +1363,7 @@ def _codes_for(p: Principal, table: exp.Table, column: str, text: str) -> list[s
     return []
 
 
-def _nothing_matched(p: Principal, sql: str) -> str:
+def _nothing_matched(p: Principal, sql: str, question: str = "") -> str:
     """What to say about a query without values. A filter on text may look in the wrong table (ADR-0083): the customer
     is not called Sweden, but another table says who lives there."""
     done = "Tell the user that there is no such data."
@@ -1370,6 +1371,8 @@ def _nothing_matched(p: Principal, sql: str) -> str:
         tree = sqlglot.parse_one(sql, read="duckdb")
     except sqlglot.errors.SqlglotError:
         tree = None
+    if other := asked.as_flag(question, sql, lambda ns, table: _columns(p, ns, table), lambda q: _rows_of(p, q)):
+        return f"\nThis result holds no values: {other}. Correct the query and run it again."
     if other := _written_otherwise(p, sql):
         return f"\nThis result holds no values: {'; '.join(other)}. Correct the query and run it again."
     if tree is not None:
@@ -1477,6 +1480,24 @@ def _propose_load(p: Principal, question: str, text: str, turn: Turn) -> str:
     )
 
 
+def _distance(p: Principal, sql: str) -> str:
+    """distance_km used as if it were a column (ADR-0224), with the coordinates of the two tables of the query."""
+    try:
+        tree = sqlglot.parse_one(sql, read="duckdb")
+    except sqlglot.errors.SqlglotError:
+        return ""
+    places = []
+    for t in (t for t in tree.find_all(exp.Table) if t.db):
+        if {"latitude", "longitude"} <= {c["name"].lower() for c in _columns(p, t.db, t.name)}:
+            places.append(t.alias_or_name)
+    a, b = (*places, "a", "b")[:2] if len(places) != 1 else (places[0], "b")
+    return (
+        "\ndistance_km is a function and not a column. Write "
+        f"distance_km({a}.latitude, {a}.longitude, {b}.latitude, {b}.longitude) AS km, and ORDER BY km. "
+        "Join the two tables with CROSS JOIN: the nearest place can be in another city, so do not join on its name."
+    )
+
+
 def _query_hint(p: Principal, error: str, sql: str) -> str:
     """What a failed query should do instead. For a column asked for in the wrong place: which tables do have it. Small
     models tend to try the same query again instead of looking. Read through the catalog search, as the caller."""
@@ -1493,6 +1514,8 @@ def _query_hint(p: Principal, error: str, sql: str) -> str:
         return f"\n{'; '.join(other)}."
     m = NO_COLUMN.search(error)
     column = (m.group(1) or m.group(2)).split(".")[-1] if m else ""
+    if column.lower() == "distance_km" and (near := _distance(p, sql)):
+        return near
     if fixed := _from_the_right_table(p, sql, column):
         text = f"\nAnother table of your query has the column {column}. Use exactly this query: {fixed}"
         other = _written_otherwise(p, fixed)  # the next mistake, before it costs another step
@@ -1566,7 +1589,7 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn, question: s
         if _no_values(res["structuredContent"]) and (other := _written_otherwise(p, sql)):
             text += f" And {'; '.join(other)}."
     elif not res["isError"] and name == "run_sql" and _no_values(res["structuredContent"]):
-        text += _nothing_matched(p, sql)
+        text += _nothing_matched(p, sql, question)
     elif not res["isError"] and name == "run_sql":
         text += _one_row(res["structuredContent"])
         if lost := drafts.lost_groups(str(args.get("sql") or "")):
@@ -1580,6 +1603,9 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn, question: s
         elif other := asked.ends_early(
             question, sql, lambda ns, table: _columns(p, ns, table), lambda q: _rows_of(p, q)
         ):
+            turn.doubt = turn.doubts[sql] = other
+            text += f"\nDo not answer from this result yet: {other}."
+        elif other := asked.as_flag(question, sql, lambda ns, table: _columns(p, ns, table), lambda q: _rows_of(p, q)):
             turn.doubt = turn.doubts[sql] = other
             text += f"\nDo not answer from this result yet: {other}."
         elif other := asked.counted(sql, res["structuredContent"], lambda ns, table: _columns(p, ns, table)):

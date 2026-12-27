@@ -258,6 +258,8 @@ Step 182 (ADR-0220): the assistant is told between which years a change lies whe
 Step 183 (ADR-0221): a corrected query runs when the model repeats a wrong one, and an answer from a rejected result is questioned once and then marked. The refugee tables say `host`. `test_agent_doubt.py`, `test_asked.py`.
 Step 184 (ADR-0222): the assistant searches the tables before it says that there is no data. `test_agent_looks.py`.
 Step 185 (ADR-0223): a filter that finds nothing is sent to the column that has the whole value. `test_evals.py`.
+Step 186 (ADR-0224): promised proposals are made, `distance_km` as a column gets the right call, and a period that begins too early is corrected. Found by the evaluation of 1.67.0. `test_agent_promises.py`, `test_asked.py`.
+Step 187 (ADR-0225): a count compared with 1 as if it were a yes or no is explained. `test_agent_promises.py`.
 Step 151 (ADR-0189): `health_medallion`, 114,609 health measures of 3,144 counties, 59,000 rows of overdoses by state and 235,650 by county (to July and March 2026), 21 causes of death, in a minute on 2026-12-27. `domains/health/tests`, e2e `test_72`, weekly `live-data.yml`.
 Step 150 (ADR-0188): `county_profiles`, 3,115 counties with 13 figures of eight pipelines, their ranks and similar counties, in 3 seconds on 2026-12-27. `domains/places/tests`, e2e `test_71`.
 Step 149 (ADR-0187): `colleges_medallion`, 12,533 colleges, 209,000 college years (1996 to 2025) and 205,000 programs of colleges in a minute on 2026-12-27. `domains/colleges/tests`, e2e `test_70`, weekly `live-data.yml`.

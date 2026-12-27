@@ -14,6 +14,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 ### Fixed
 - The assistant could say that it has no data about something without a look at the tables, for example about football. It now searches them first (ADR-0222).
 - When a filter found nothing, the assistant could be sent to a similar value in the wrong column. The column that has the whole value now comes first (ADR-0223).
+- A local model could promise a proposal and not make it, use `distance_km` as if it were a column, or count "the last 12 months" from a day that it made up. It is now told how to do each of them right (ADR-0224).
+- A count that a model took for a yes or no, such as `exploited = 1`, gave no rows or the wrong ones. The model is now told that the column is a count and how to use it (ADR-0225).
 
 ## [1.67.0] - 2026-12-27
 
