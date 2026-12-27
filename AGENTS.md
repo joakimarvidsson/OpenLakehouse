@@ -45,6 +45,7 @@ domains/elections   US election campaign money plugin (candidates, PACs, outside
 domains/climate     US climate plugin (temperature, rain and drought of each county and month since 1895)
 domains/businesses  US businesses plugin (businesses, jobs and wages by industry in each county since 2012)
 domains/homes  New homes plugin (building permits of each US county since 1990 and state since 1980, and this year so far)
+domains/nonprofits  US nonprofits plugin (every tax-exempt organization with its field, revenue and assets)
 domains/roads       US road deaths and vehicle recalls plugin (crashes, who died, alcohol, speed, defects)
 domains/air         US air quality plugin (index of each county and day, measuring stations, pollutants, trends)
 domains/moves       US moves plugin (who moves from which county and state to which, with ages and incomes, from tax returns)

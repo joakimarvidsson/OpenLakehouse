@@ -737,6 +737,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: every nonprofit of the USA",
+        "implemented",
+        "M9",
+        "nonprofits_medallion: the list of tax-exempt organizations of the IRS with field, revenue and assets, "
+        "totals by state and field, without contact persons and streets, dashboard template (ADR-0212)",
+    ),
+    _c(
+        "domains",
         "Real data: security flaws of software and which are used in attacks",
         "implemented",
         "M9",

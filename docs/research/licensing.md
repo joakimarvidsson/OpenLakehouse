@@ -213,6 +213,12 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - Real rows of 2015, 2022 and 2023 are in the repository for tests (`infra/compose/fixtures/us_businesses.zip`). The files of states and the country lack there the columns by size of business, which are not used.
 - No new dependency: `openlakehouse-businesses` uses `openlakehouse-api` and `httpx`, already in use.
 
+### US nonprofits (2026-12-27, ADR-0212)
+- [Exempt Organizations Business Master File](https://www.irs.gov/charities-non-profits/exempt-organizations-business-master-file-extract-eo-bmf) of the Internal Revenue Service: a work of the US government, public domain, without a key. The source stands in the comment of each table and on the dashboard.
+- `activities.csv` has the names of fields and activities as the guide of the IRS to these files prints them.
+- 9,867 real rows are in the repository for tests (`infra/compose/fixtures/us_nonprofits.zip`). The columns with contact persons and streets are empty there, and the pipeline never stores them.
+- No new dependency: `openlakehouse-nonprofits` uses `openlakehouse-api` and `httpx`, already in use.
+
 ### New homes in the USA (2026-12-27, ADR-0211)
 - [Building Permits Survey](https://www.census.gov/construction/bps/) of the US Census Bureau: a work of the US government, public domain. The files of `www2.census.gov` need no key, and the terms of the Bureau's API do not apply. The source stands in the comment of each table and on the dashboard.
 - Real files of 1980, 2010, 2024, 2025 and 2026 are in the repository for tests (`infra/compose/fixtures/us_building_permits.zip`), without changes.

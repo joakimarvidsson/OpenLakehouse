@@ -131,7 +131,11 @@ _TIMES: Column = (
     "What a place is known for: its jobs_pct divided by that of the whole country. 1 is the same as the country, 5 is "
     "five times as much. High with few employees too, so look at both",
 )
-_CHANGE: Column = ("employees_change_pct", _NUM, "Employees against the year before, %")
+_CHANGE: Column = (
+    "employees_change_pct",
+    _NUM,
+    "Employees against the year before, %. Large where few people work: for the most employees order by employees",
+)
 SILVER_SCHEMA = _schema(
     [
         ("year", _INT, "Year"),

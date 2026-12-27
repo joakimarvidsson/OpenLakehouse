@@ -181,6 +181,11 @@ TEMPLATES = [
         "description": "Building permits of houses and apartments by county, state and year (homes_medallion).",
     },
     {
+        "name": "us-nonprofits",
+        "title": "US nonprofits",
+        "description": "Charities, foundations and unions with revenue and assets (nonprofits_medallion).",
+    },
+    {
         "name": "security-flaws",
         "title": "Security flaws and attacks",
         "description": "Known security flaws by month, maker and kind, and which are used in attacks "

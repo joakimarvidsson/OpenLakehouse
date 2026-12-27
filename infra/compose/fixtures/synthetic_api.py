@@ -47,6 +47,7 @@ Serves the same 250 generated records through several pagination styles plus two
   /nhtsa/<file>  deadly crashes in four small US states, and vehicle recalls (ADR-0181)
   /climdiv/, /climdiv/<file>  climate of 18 US counties and five states since 1895 (ADR-0207)
   /cbp/<folder>/, /cbp/<path>  businesses and jobs of all US counties, by industry for a few (ADR-0210)
+  /irs-eo/eo1.csv ... eo4.csv  some of the nonprofits of the USA, without contact persons and streets (ADR-0212)
   /bps/<folder>/, /bps/<path>  building permits of all US counties and states in four years (ADR-0211)
   /airdata/<file>  air quality in four small US states (ADR-0184)
   /irs-soi/<file>  moves and incomes in five US states, from tax returns (ADR-0186)
@@ -106,6 +107,7 @@ MOVES = Path(__file__).with_name("us_moves.zip")
 AIR = Path(__file__).with_name("us_air.zip")
 CLIMATE = Path(__file__).with_name("us_climate.zip")
 BUSINESSES = Path(__file__).with_name("us_businesses.zip")
+NONPROFITS = Path(__file__).with_name("us_nonprofits.zip")
 PERMITS = Path(__file__).with_name("us_building_permits.zip")
 ROADS = Path(__file__).with_name("us_roads.zip")
 ELECTIONS = Path(__file__).with_name("us_elections.zip")
@@ -192,7 +194,8 @@ class Handler(BaseHTTPRequestHandler):
         for k, v in (headers or {}).items():
             self.send_header(k, v)
         self.end_headers()
-        self.wfile.write(body)
+        if self.command != "HEAD":
+            self.wfile.write(body)
 
     def _json(self, obj, headers: dict | None = None) -> None:
         self._send(200, json.dumps(obj).encode(), headers=headers)
@@ -230,6 +233,9 @@ class Handler(BaseHTTPRequestHandler):
         if ask["type"] == "fundingHistory":
             return self._json(of_coin(known["funding"], "coin", "time"))
         return self._send(422, b"Failed to deserialize the JSON body into the target type", "text/plain")
+
+    def do_HEAD(self) -> None:  # noqa: N802
+        self.do_GET()
 
     def do_GET(self) -> None:  # noqa: N802 — http.server API
         if self.path.startswith("/inbox/"):
@@ -427,6 +433,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, z.read(u.path[9:]), "text/plain")
         if u.path.startswith("/cbp/"):
             return self._send(*businesses(u.path[5:]))
+        if u.path.startswith("/irs-eo/"):
+            with zipfile.ZipFile(NONPROFITS) as z:
+                if u.path[8:] not in z.namelist():
+                    return self._send(404, b"", "text/plain")
+                written = {"Last-Modified": "Mon, 07 Dec 2026 05:11:52 GMT"}
+                return self._send(200, z.read(u.path[8:]), "text/csv", written)
         if u.path.startswith("/bps/"):
             return self._send(*permits(u.path[5:]))
         if u.path.startswith("/nhtsa/"):

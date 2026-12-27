@@ -61,6 +61,7 @@ members = [
     "openlakehouse-medicare",
     "openlakehouse-ml",
     "openlakehouse-moves",
+    "openlakehouse-nonprofits",
     "openlakehouse-notebooks",
     "openlakehouse-numerai",
     "openlakehouse-orchestration-dagster",
@@ -2617,7 +2618,7 @@ wheels = [
 
 [[package]]
 name = "openlakehouse-agriculture"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/agriculture" }
 dependencies = [
     { name = "httpx" },
@@ -2632,7 +2633,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-aimodels"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/aimodels" }
 dependencies = [
     { name = "httpx" },
@@ -2647,7 +2648,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-air"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/air" }
 dependencies = [
     { name = "httpx" },
@@ -2662,7 +2663,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-api"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "apps/api" }
 dependencies = [
     { name = "alembic" },
@@ -2727,7 +2728,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-banks"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/banks" }
 dependencies = [
     { name = "httpx" },
@@ -2742,7 +2743,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-businesses"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/businesses" }
 dependencies = [
     { name = "httpx" },
@@ -2757,7 +2758,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-centralbanks"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/centralbanks" }
 dependencies = [
     { name = "httpx" },
@@ -2772,7 +2773,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-climate"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/climate" }
 dependencies = [
     { name = "httpx" },
@@ -2787,7 +2788,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-colleges"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/colleges" }
 dependencies = [
     { name = "httpx" },
@@ -2802,7 +2803,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-commodities"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/commodities" }
 dependencies = [
     { name = "httpx" },
@@ -2819,7 +2820,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-complaints"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/complaints" }
 dependencies = [
     { name = "httpx" },
@@ -2834,7 +2835,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-connectors"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "packages/connectors" }
 dependencies = [
     { name = "dlt", extra = ["sql-database"] },
@@ -2855,7 +2856,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-contracts"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/contracts" }
 dependencies = [
     { name = "httpx" },
@@ -2870,7 +2871,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-counties"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/counties" }
 dependencies = [
     { name = "httpx" },
@@ -2887,7 +2888,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-countries"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/countries" }
 dependencies = [
     { name = "httpx" },
@@ -2902,7 +2903,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-crypto"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/crypto" }
 dependencies = [
     { name = "httpx" },
@@ -2917,7 +2918,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-debt"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/debt" }
 dependencies = [
     { name = "httpx" },
@@ -2932,7 +2933,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-economies"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/economies" }
 dependencies = [
     { name = "httpx" },
@@ -2947,7 +2948,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-elections"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/elections" }
 dependencies = [
     { name = "httpx" },
@@ -2962,7 +2963,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-electricity"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/electricity" }
 dependencies = [
     { name = "httpx" },
@@ -2977,7 +2978,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-emissions"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/emissions" }
 dependencies = [
     { name = "httpx" },
@@ -2992,7 +2993,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-europe"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/europe" }
 dependencies = [
     { name = "httpx" },
@@ -3007,7 +3008,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-filings"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/filings" }
 dependencies = [
     { name = "httpx" },
@@ -3022,7 +3023,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-flights"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/flights" }
 dependencies = [
     { name = "httpx" },
@@ -3037,7 +3038,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-funding"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/funding" }
 dependencies = [
     { name = "httpx" },
@@ -3052,7 +3053,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-hazards"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/hazards" }
 dependencies = [
     { name = "httpx" },
@@ -3067,7 +3068,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-health"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/health" }
 dependencies = [
     { name = "httpx" },
@@ -3082,7 +3083,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-holdings"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/holdings" }
 dependencies = [
     { name = "httpx" },
@@ -3097,7 +3098,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-homes"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/homes" }
 dependencies = [
     { name = "httpx" },
@@ -3112,7 +3113,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-housing"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/housing" }
 dependencies = [
     { name = "httpx" },
@@ -3127,7 +3128,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-loans"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/loans" }
 dependencies = [
     { name = "httpx" },
@@ -3142,7 +3143,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-markets"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/markets" }
 dependencies = [
     { name = "httpx" },
@@ -3157,7 +3158,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-medicare"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/medicare" }
 dependencies = [
     { name = "httpx" },
@@ -3172,7 +3173,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-ml"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "packages/ml" }
 dependencies = [
     { name = "catboost" },
@@ -3213,7 +3214,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-moves"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/moves" }
 dependencies = [
     { name = "httpx" },
@@ -3227,8 +3228,23 @@ requires-dist = [
 ]
 
 [[package]]
+name = "openlakehouse-nonprofits"
+version = "1.62.0"
+source = { editable = "domains/nonprofits" }
+dependencies = [
+    { name = "httpx" },
+    { name = "openlakehouse-api" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = "==0.29.0" },
+    { name = "openlakehouse-api", editable = "apps/api" },
+]
+
+[[package]]
 name = "openlakehouse-notebooks"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "packages/notebooks" }
 dependencies = [
     { name = "altair" },
@@ -3259,7 +3275,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-numerai"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/numerai" }
 dependencies = [
     { name = "httpx" },
@@ -3274,7 +3290,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-orchestration-dagster"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "packages/orchestration-dagster" }
 dependencies = [
     { name = "dagster" },
@@ -3295,7 +3311,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-places"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/places" }
 dependencies = [
     { name = "openlakehouse-api" },
@@ -3306,7 +3322,7 @@ requires-dist = [{ name = "openlakehouse-api", editable = "apps/api" }]
 
 [[package]]
 name = "openlakehouse-positions"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/positions" }
 dependencies = [
     { name = "httpx" },
@@ -3321,7 +3337,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-regulations"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/regulations" }
 dependencies = [
     { name = "httpx" },
@@ -3336,7 +3352,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-roads"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/roads" }
 dependencies = [
     { name = "httpx" },
@@ -3351,7 +3367,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-sdk"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "packages/sdk-python" }
 dependencies = [
     { name = "httpx" },
@@ -3371,7 +3387,7 @@ provides-extras = ["arrow"]
 
 [[package]]
 name = "openlakehouse-vulnerabilities"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/vulnerabilities" }
 dependencies = [
     { name = "httpx" },
@@ -3386,7 +3402,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-weather"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/weather" }
 dependencies = [
     { name = "httpx" },
@@ -3401,7 +3417,7 @@ requires-dist = [
 
 [[package]]
 name = "openlakehouse-workspace"
-version = "1.61.0"
+version = "1.62.0"
 source = { virtual = "." }
 
 [package.dev-dependencies]
@@ -3442,6 +3458,7 @@ dev = [
     { name = "openlakehouse-medicare" },
     { name = "openlakehouse-ml" },
     { name = "openlakehouse-moves" },
+    { name = "openlakehouse-nonprofits" },
     { name = "openlakehouse-notebooks" },
     { name = "openlakehouse-numerai" },
     { name = "openlakehouse-orchestration-dagster" },
@@ -3498,6 +3515,7 @@ dev = [
     { name = "openlakehouse-medicare", editable = "domains/medicare" },
     { name = "openlakehouse-ml", editable = "packages/ml" },
     { name = "openlakehouse-moves", editable = "domains/moves" },
+    { name = "openlakehouse-nonprofits", editable = "domains/nonprofits" },
     { name = "openlakehouse-notebooks", editable = "packages/notebooks" },
     { name = "openlakehouse-numerai", editable = "domains/numerai" },
     { name = "openlakehouse-orchestration-dagster", editable = "packages/orchestration-dagster" },
@@ -3516,7 +3534,7 @@ dev = [
 
 [[package]]
 name = "openlakehouse-yields"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "domains/yields" }
 dependencies = [
     { name = "httpx" },
