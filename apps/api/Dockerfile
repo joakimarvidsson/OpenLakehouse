@@ -38,6 +38,7 @@ COPY domains/loans/pyproject.toml domains/loans/pyproject.toml
 COPY domains/medicare/pyproject.toml domains/medicare/pyproject.toml
 COPY domains/elections/pyproject.toml domains/elections/pyproject.toml
 COPY domains/roads/pyproject.toml domains/roads/pyproject.toml
+COPY domains/climate/pyproject.toml domains/climate/pyproject.toml
 COPY domains/air/pyproject.toml domains/air/pyproject.toml
 COPY domains/moves/pyproject.toml domains/moves/pyproject.toml
 COPY domains/colleges/pyproject.toml domains/colleges/pyproject.toml
@@ -81,6 +82,7 @@ COPY domains/loans/src domains/loans/src
 COPY domains/medicare/src domains/medicare/src
 COPY domains/elections/src domains/elections/src
 COPY domains/roads/src domains/roads/src
+COPY domains/climate/src domains/climate/src
 COPY domains/air/src domains/air/src
 COPY domains/moves/src domains/moves/src
 COPY domains/colleges/src domains/colleges/src
@@ -122,6 +124,7 @@ RUN uv sync --frozen --no-dev --no-editable --package openlakehouse-api --packag
       --package openlakehouse-medicare \
       --package openlakehouse-elections \
       --package openlakehouse-roads \
+      --package openlakehouse-climate \
       --package openlakehouse-air \
       --package openlakehouse-moves \
       --package openlakehouse-colleges \

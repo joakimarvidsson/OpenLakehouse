@@ -612,6 +612,7 @@ _PLACES_GOOD = (
     f"GROUP BY 1 HAVING count(*) >= (SELECT 0.7 * count(better) FROM {_PLACES}.dim_figure))"
 )
 _AI = "lakehouse.gld_ai"
+_CLIMATE = "lakehouse.gld_climate"
 _FLAWS = "lakehouse.gld_vulnerabilities"
 _REGULATIONS = "lakehouse.gld_regulations"
 _HEALTH = "lakehouse.gld_health"
@@ -3753,6 +3754,100 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 f"FROM {_PLACES}.dim_figure ORDER BY topic, title",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 16, "w": 12, "h": 6},
+            },
+        ],
+    },
+    "climate": {
+        "title": "US climate since 1895",
+        "pipeline": "climate_medallion",
+        "description": "Temperature, rain and drought of the USA in every month since 1895, by county and state, "
+        "against the mean of 1991 to 2020 (needs climate_medallion). Source: NOAA National Centers for Environmental "
+        "Information. The country is the 48 states without Alaska and Hawaii.",
+        "parameters": [
+            {
+                "name": "county",
+                "label": "County, such as Cook, Illinois",
+                "type": "string",
+                "default": "Los Angeles, California",
+            },
+        ],
+        "widgets": [
+            {
+                "title": "This year against normal",
+                "sql": "SELECT format('{:+.2f} °C', warmer_by_c) AS difference "
+                f"FROM {_CLIMATE}.fct_usa_year ORDER BY year DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["difference"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Rain this year, % of normal",
+                "sql": "SELECT format('{:.0f} %', precipitation_pct) AS rain "
+                f"FROM {_CLIMATE}.fct_usa_year ORDER BY year DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["rain"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Counties in severe drought now",
+                "sql": "SELECT format('{:.0f} %', dry_counties_pct) AS counties "
+                f"FROM {_CLIMATE}.fct_usa_month ORDER BY month DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["counties"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Warmest whole year",
+                "sql": f"SELECT year::VARCHAR AS year FROM {_CLIMATE}.fct_usa_year WHERE warmest_rank = 1 "
+                "ORDER BY 1 DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["year"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Each year against the mean of 1991 to 2020 (°C)",
+                "sql": "SELECT year, warmer_by_c, CASE WHEN count(*) OVER w = 10 "
+                "THEN round(avg(warmer_by_c) OVER w, 2) END "
+                f"AS mean_of_10_years FROM {_CLIMATE}.fct_usa_year WHERE is_whole "
+                "WINDOW w AS (ORDER BY year ROWS 9 PRECEDING) ORDER BY year",
+                "chart": {"type": "line", "x": "year", "y": ["warmer_by_c", "mean_of_10_years"]},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "How fast it gets warmer since 1970 (°C in ten years)",
+                "sql": f"SELECT county_code, warming_c_per_decade FROM {_CLIMATE}.fct_county_climate "
+                "WHERE warming_c_per_decade IS NOT NULL ORDER BY 1",
+                "chart": {"type": "map", "places": "us_counties", "x": "county_code", "y": ["warming_c_per_decade"]},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "Rain of the last 12 months, % of normal",
+                "sql": "SELECT m.county_code, "
+                "round(100 * sum(m.precipitation_mm) / any_value(c.normal_precipitation_mm)) AS pct "
+                f"FROM {_CLIMATE}.fct_county_month m JOIN {_CLIMATE}.fct_county_climate c USING (county_code) "
+                f"WHERE m.month > (SELECT max(month) FROM {_CLIMATE}.fct_usa_month) - INTERVAL 12 MONTH "
+                "GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "map", "places": "us_counties", "x": "county_code", "y": ["pct"]},
+                "position": {"x": 0, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "Counties in severe drought, mean of each year (%)",
+                "sql": f"SELECT year, dry_counties_pct FROM {_CLIMATE}.fct_usa_year ORDER BY year",
+                "chart": {"type": "area", "x": "year", "y": ["dry_counties_pct"]},
+                "position": {"x": 6, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "Where the drought is worst now (counties by state)",
+                "sql": "SELECT state_code, count(*) FILTER (drought_index <= -3) AS dry_counties, "
+                "count(*) AS counties, "
+                f"round(min(drought_index), 1) AS lowest_index FROM {_CLIMATE}.fct_county_month "
+                f"WHERE month = (SELECT max(month) FROM {_CLIMATE}.fct_usa_month) AND drought_index IS NOT NULL "
+                "GROUP BY 1 HAVING dry_counties > 0 ORDER BY 2 DESC, 1 LIMIT 25",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 16, "w": 6, "h": 7},
+            },
+            {
+                "title": "One county: mean temperature of each year (°C)",
+                "sql": f"SELECT year, temperature_c FROM {_CLIMATE}.fct_county_year "
+                "WHERE is_whole AND lower(county) = lower($county) ORDER BY year",
+                "chart": {"type": "line", "x": "year", "y": ["temperature_c"]},
+                "position": {"x": 6, "y": 16, "w": 6, "h": 7},
             },
         ],
     },

@@ -206,6 +206,14 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - New transitive packages: einops 0.8.2 and truststore 0.10.5 (MIT), huggingface-hub 2.8.0, hf-xet 1.8.2 and tokenizers 1.0.1 (Apache-2.0), httpx2 and httpcore2 2.18.2 (BSD-3-Clause).
 - Not used: TabPFN 2.5 and 3, whose weights are for non-commercial use only.
 
+### US climate (2026-12-27, ADR-0207)
+- [NOAA Monthly U.S. Climate Divisional Database (nClimDiv)](https://catalog.data.gov/dataset/noaa-monthly-u-s-climate-divisional-database-nclimdiv): CC0 1.0 in the catalog of the US government. The agency asks to be
+  [cited](https://www.ncei.noaa.gov/metadata/geoportal/rest/metadata/item/gov.noaa.ncdc:C00005/html): Vose, R. S. and others (2014), NOAA Monthly U.S. Climate Divisional Database (NClimDiv), counties and states, NOAA National Climatic
+  Data Center, doi:10.7289/V5M32STR. The source stands in the comment of each table and on the dashboard.
+- The names of the counties (`domains/climate/src/openlakehouse_climate/counties.txt`) are those of the US Census Bureau, public domain.
+- Real lines of 18 counties and five areas are in the repository for tests (`infra/compose/fixtures/us_climate.zip`).
+- No new dependency: `openlakehouse-climate` uses `openlakehouse-api` and `httpx`, already in use.
+
 ### Security flaws and attacks (2026-12-27, ADR-0204)
 - [National Vulnerability Database](https://nvd.nist.gov/general/FAQ-Sections/General-FAQs): a work of the US government in the public domain. It asks for the notice that it does not endorse a product, and changed data must not be
   shown as its own. Both stand in the comment of each table.

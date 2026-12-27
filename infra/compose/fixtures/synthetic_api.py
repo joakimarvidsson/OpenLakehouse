@@ -45,6 +45,7 @@ Serves the same 250 generated records through several pagination styles plus two
   /cms/<file>  spending of Medicare and Medicaid on drugs and care, editions of 2026 (ADR-0175)
   /fec/files/bulk-downloads/<file>  money in US election campaigns, 2022 to 2026 (ADR-0176)
   /nhtsa/<file>  deadly crashes in four small US states, and vehicle recalls (ADR-0181)
+  /climdiv/, /climdiv/<file>  climate of 18 US counties and five states since 1895 (ADR-0207)
   /airdata/<file>  air quality in four small US states (ADR-0184)
   /irs-soi/<file>  moves and incomes in five US states, from tax returns (ADR-0186)
   /scorecard/<file>  colleges of five US states and what they teach (ADR-0187)
@@ -101,6 +102,7 @@ HEALTH = Path(__file__).with_name("us_health.zip")
 COLLEGES = Path(__file__).with_name("us_colleges.zip")
 MOVES = Path(__file__).with_name("us_moves.zip")
 AIR = Path(__file__).with_name("us_air.zip")
+CLIMATE = Path(__file__).with_name("us_climate.zip")
 ROADS = Path(__file__).with_name("us_roads.zip")
 ELECTIONS = Path(__file__).with_name("us_elections.zip")
 MEDICARE = Path(__file__).with_name("us_medicare.zip")
@@ -378,6 +380,14 @@ class Handler(BaseHTTPRequestHandler):
                 if u.path[1:] not in z.namelist():
                     return self._send(404, b"", "text/plain")
                 return self._send(200, z.read(u.path[1:]), "application/zip")
+        if u.path.startswith("/climdiv/"):
+            with zipfile.ZipFile(CLIMATE) as z:
+                if u.path == "/climdiv/":
+                    page = "".join(f'<a href="{name}">{name}</a>\n' for name in z.namelist())
+                    return self._send(200, page.encode(), "text/html")
+                if u.path[9:] not in z.namelist():
+                    return self._send(404, b"", "text/plain")
+                return self._send(200, z.read(u.path[9:]), "text/plain")
         if u.path.startswith("/nhtsa/"):
             with zipfile.ZipFile(ROADS) as z:
                 if u.path[7:] not in z.namelist():

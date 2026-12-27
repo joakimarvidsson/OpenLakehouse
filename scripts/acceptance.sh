@@ -86,6 +86,7 @@ OLH_LOANS_URL=http://synthetic-api:8000/sba
 OLH_MEDICARE_URL=http://synthetic-api:8000/cms
 OLH_ELECTIONS_URL=http://synthetic-api:8000/fec
 OLH_ROADS_URL=http://synthetic-api:8000/nhtsa
+OLH_CLIMATE_URL=http://synthetic-api:8000/climdiv
 OLH_AIR_URL=http://synthetic-api:8000/airdata
 OLH_MOVES_URL=http://synthetic-api:8000/irs-soi
 OLH_COLLEGES_URL=http://synthetic-api:8000/scorecard/

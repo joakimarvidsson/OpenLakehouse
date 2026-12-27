@@ -42,6 +42,7 @@ domains/flights     US flights plugin (Bureau of Transportation Statistics, one 
 domains/loans       US small business loans plugin (Small Business Administration, one row for each loan and how it ended)
 domains/medicare    US Medicare and Medicaid plugin (spending on each drug, care by state and county)
 domains/elections   US election campaign money plugin (candidates, PACs, outside spending, races)
+domains/climate     US climate plugin (temperature, rain and drought of each county and month since 1895)
 domains/roads       US road deaths and vehicle recalls plugin (crashes, who died, alcohol, speed, defects)
 domains/air         US air quality plugin (index of each county and day, measuring stations, pollutants, trends)
 domains/moves       US moves plugin (who moves from which county and state to which, with ages and incomes, from tax returns)

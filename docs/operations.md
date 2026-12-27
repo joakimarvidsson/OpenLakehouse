@@ -833,6 +833,11 @@ the last 100 days, because the source still completes those, for example with a 
 "executive orders are there, and their numbers say that there are" means that one is missing: the numbers have no gap. Gold keeps the last good load. Run it with `reload`. To search the summaries by meaning, use **AI columns**
 on the page of `gld_regulations.fct_document` with a filter such as one department: the local model reads each row once.
 
+## US climate since 1895 (ADR-0207)
+**Pipelines, US climate since 1895: Bronze → Silver → Gold** loads ten files, 200 MB, from `www.ncei.noaa.gov` without a key. It takes about half a minute and 2 GB of memory. NOAA makes new files once a month, a few days after its
+end. The weekly refresh does nothing until then. In a closed network, set `OLH_CLIMATE_URL` to a folder with the same files and a page that lists them. The dashboard template is **US climate since 1895**.
+"is just replacing its files" means that some files are newer than others: run it again later. Gold keeps the last good load. To load everything again, delete `brz_climate.months_raw`.
+
 ## Security flaws and attacks (ADR-0204)
 **Pipelines, Security flaws and attacks: Bronze → Silver → Gold** loads 250 MB from `nvd.nist.gov` on the first run, and small lists from `www.cisa.gov`, `epss.empiricalsecurity.com` and `cwe.mitre.org`, without a key. It takes a
 few minutes and needs 3 GB of memory. The daily refresh loads only the years whose checksum changed. `first_file` keeps fewer years of CVE numbers. In a closed network, set `OLH_NVD_URL`, `OLH_KEV_URL`, `OLH_EPSS_URL` and
