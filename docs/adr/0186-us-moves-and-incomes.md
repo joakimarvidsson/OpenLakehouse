@@ -19,8 +19,8 @@ number that is not told, some rows are there twice, and some years have other na
   that is not known.
 
 ## Checked
-On 2026-12-27, all files: 679,789 moves from county to county, 30,509 from state to state. In every year the balances of all states add up to less than 50 people. The files of those who came and of those who left differ
-in at most 0.3% of the pairs. Florida won 20.6 billion US dollars of income in 2022 to 2023, California lost 11.9 billion.
+On 2026-12-27, all files: 731,950 moves from county to county, about 33,000 from state to state. In every year the balances of all states add up to less than 50 people. The files of those who came and of those who left differ
+in at most 0.3% of the pairs. Florida won 15.8 billion US dollars of income in 2023 to 2024 and 20.6 billion the year before, California lost 14.3 and 11.9 billion.
 
 ## What it cannot say
 - People without a tax return are not in it: many with low incomes, and many who are old.
@@ -33,6 +33,6 @@ in at most 0.3% of the pairs. Florida won 20.6 billion US dollars of income in 2
 - The years 1990 to 2011: other files and another method. They can be added later as their own tables.
 
 ## Consequences
-- The newest moves are those of 2022 to 2023, the newest incomes those of 2023.
+- On 2026-12-27 the newest moves are those of 2023 to 2024, which came on 19 November 2026, and the newest incomes those of 2023.
 - Connecticut has planning regions in place of counties since 2022. `is_current` in `dim_county` says which of them exist.
 - **Rollback:** go back to the version before. The schemas `brz_moves`, `slv_moves` and `gld_moves` can be deleted.
