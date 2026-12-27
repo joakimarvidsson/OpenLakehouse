@@ -222,6 +222,12 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - 3,652 real events are in the repository for tests (`infra/compose/fixtures/conflicts.zip`).
 - No new dependency: `openlakehouse-conflicts` uses `openlakehouse-api` and `httpx`, already in use.
 
+### Refugees and asylum (2026-12-27, ADR-0217)
+- [Refugee Population Statistics Database](https://www.unhcr.org/refugee-statistics/) of the UN Refugee Agency (UNHCR): CC BY 4.0 by its [terms of use of datasets](https://www.unhcr.org/terms-use-datasets), no key. Each table and the dashboard name the source, the licence, the terms and what was changed, and say that UNHCR does not endorse it.
+- The terms say that data of other organizations can have other conditions. The same service has figures of the Internal Displacement Monitoring Centre and of UNRWA. They are not loaded.
+- About 27,800 real rows are in the repository for tests (`infra/compose/fixtures/refugees.zip`).
+- No new dependency: `openlakehouse-refugees` uses `openlakehouse-api` and `httpx`, already in use.
+
 ### International football (2026-12-27, ADR-0213)
 - [International football results](https://github.com/martj42/international_results) by Mart Jürisoo and contributors: CC0 1.0, no key. The source stands in the comment of each table and on the dashboard, although the licence does not ask for it.
 - 3,332 real matches with their goals and shootouts are in the repository for tests (`infra/compose/fixtures/football.zip`).

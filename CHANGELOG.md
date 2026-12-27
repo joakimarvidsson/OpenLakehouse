@@ -9,6 +9,13 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.65.0] - 2026-12-27
+
+### Added
+- **Refugees and asylum** (ADR-0217): who fled from which country to which since 1951, who is displaced inside a country, who went home, and how requests for asylum were decided, from the UN Refugee Agency. The newest figures are those of June, and are marked as half a year. With a dashboard. Run the pipeline `refugees_medallion`.
+- The country profiles know two figures more: people who fled from the country, and people it hosts, for each 1,000 inhabitants.
+- The assistant is told when it adds up people over years who are counted again each year.
+
 ## [1.64.0] - 2026-12-27
 
 ### Added

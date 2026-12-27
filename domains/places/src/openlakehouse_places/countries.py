@@ -212,9 +212,10 @@ pipeline = Pipeline(
     name="country_profiles",
     title="Country profiles: Gold → Gold",
     description="Puts what the other pipelines know about each country of the world in one row: people, economy, "
-    "spending, debts, interest rates, electricity, CO2, AI models, war and football. Says how each country ranks, and "
-    "which countries are most like it. Loads nothing itself: run countries_medallion first, and those of electricity, "
-    "emissions, credit, central banks, foreign holdings, AI models, conflicts and football for all figures.",
+    "spending, debts, interest rates, electricity, CO2, AI models, war, refugees and football. Says how each country "
+    "ranks, and which countries are most like it. Loads nothing itself: run countries_medallion first, and those of "
+    "electricity, emissions, credit, central banks, foreign holdings, AI models, conflicts, refugees and football for "
+    "all figures.",
     domain="places",
     example="Which countries are most like Portugal?",
     refresh=Refresh("0 11 * * 5"),

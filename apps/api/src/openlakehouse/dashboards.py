@@ -618,6 +618,9 @@ _NONPROFITS = "lakehouse.gld_nonprofits"
 _FOOTBALL = "lakehouse.gld_football"
 _CONFLICTS = "lakehouse.gld_conflicts"
 _LAST_FULL_YEAR = f"(SELECT max(year) FROM {_CONFLICTS}.fct_country_year WHERE NOT is_preliminary)"
+_REFUGEES = "lakehouse.gld_refugees"
+_REFUGEES_YEAR = f"(SELECT max(year) FROM {_REFUGEES}.fct_country_year)"  # noqa: S608
+_REFUGEES_FULL = f"(SELECT max(year) FROM {_REFUGEES}.fct_country_year WHERE is_complete)"  # noqa: S608
 _HOMES = "lakehouse.gld_homes"
 _JOBS = "lakehouse.gld_business"
 _JOBS_YEAR = f"(SELECT max(year) FROM {_JOBS}.fct_usa_year)"  # noqa: S608
@@ -4304,6 +4307,98 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "title": "The chosen country: newest events",
                 "sql": "SELECT date_start, date_end, place, parties, deaths, deaths_civilians, is_preliminary "
                 f"FROM {_CONFLICTS}.fct_event WHERE country = $country ORDER BY date_start DESC, event_id LIMIT 100",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 23, "w": 12, "h": 7},
+            },
+        ],
+    },
+    "refugees": {
+        "title": "Refugees and asylum",
+        "pipeline": "refugees_medallion",
+        "description": "People who fled abroad or are displaced in their own country since 1951, and requests for "
+        "asylum (needs refugees_medallion). Without Palestine refugees whom UNRWA counts. Source: UNHCR Refugee "
+        "Population Statistics Database, CC BY 4.0, unhcr.org/terms-use-datasets, changed. Not endorsed by UNHCR.",
+        "parameters": [
+            {"name": "country", "label": "Country", "type": "string", "default": "Ukraine"},
+        ],
+        "widgets": [
+            {
+                "title": "People who had fled abroad",
+                "sql": "SELECT format('{:,}', sum(people_fled)::BIGINT) AS people "
+                f"FROM {_REFUGEES}.fct_origin_asylum WHERE year = {_REFUGEES_YEAR}",
+                "chart": {"type": "kpi", "y": ["people"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Displaced in their own country",
+                "sql": "SELECT format('{:,}', sum(displaced_inside)::BIGINT) AS people "
+                f"FROM {_REFUGEES}.fct_country_year WHERE year = {_REFUGEES_YEAR}",
+                "chart": {"type": "kpi", "y": ["people"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Counted on",
+                "sql": f"SELECT max(as_of_date) AS day FROM {_REFUGEES}.fct_country_year",
+                "chart": {"type": "kpi", "y": ["day"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "New requests for asylum in the last full year",
+                "sql": "SELECT format('{:,}', sum(new_applications)::BIGINT) AS requests "
+                f"FROM {_REFUGEES}.fct_origin_asylum WHERE year = {_REFUGEES_FULL}",
+                "chart": {"type": "kpi", "y": ["requests"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "People who fled, at the end of each year",
+                "sql": "SELECT year, sum(refugees)::BIGINT AS refugees, sum(asylum_seekers)::BIGINT AS asylum_seekers, "
+                f"sum(others_in_need)::BIGINT AS others_in_need FROM {_REFUGEES}.fct_origin_asylum "
+                "WHERE is_complete GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "line", "x": "year", "y": ["refugees", "asylum_seekers", "others_in_need"]},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "Where people fled from",
+                "sql": f"SELECT country_code, fled_from FROM {_REFUGEES}.fct_country_year "
+                f"WHERE year = {_REFUGEES_YEAR} AND fled_from > 0 ORDER BY 1",
+                "chart": {"type": "map", "places": "countries", "x": "country_code", "y": ["fled_from"]},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "Countries that most people fled from",
+                "sql": f"SELECT country, fled_from FROM {_REFUGEES}.fct_country_year WHERE year = {_REFUGEES_YEAR} "
+                "ORDER BY 2 DESC, 1 LIMIT 12",
+                "chart": {"type": "bar", "x": "country", "y": ["fled_from"]},
+                "position": {"x": 0, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "Countries that host most of them",
+                "sql": f"SELECT country, hosted FROM {_REFUGEES}.fct_country_year WHERE year = {_REFUGEES_YEAR} "
+                "ORDER BY 2 DESC, 1 LIMIT 12",
+                "chart": {"type": "bar", "x": "country", "y": ["hosted"]},
+                "position": {"x": 6, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "The chosen country: fled from it, displaced inside it, hosted by it",
+                "sql": "SELECT year, fled_from AS fled, displaced_inside AS inside, hosted "
+                f"FROM {_REFUGEES}.fct_country_year WHERE country = $country AND is_complete ORDER BY 1",
+                "chart": {"type": "line", "x": "year", "y": ["fled", "inside", "hosted"]},
+                "position": {"x": 0, "y": 16, "w": 6, "h": 7},
+            },
+            {
+                "title": "Where people from the chosen country are",
+                "sql": "SELECT asylum, people_fled, refugees, asylum_seekers, others_in_need "
+                f"FROM {_REFUGEES}.fct_origin_asylum WHERE origin = $country AND year = {_REFUGEES_YEAR} "
+                "AND people_fled > 0 ORDER BY 2 DESC, 1 LIMIT 100",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 16, "w": 6, "h": 7},
+            },
+            {
+                "title": "Requests for asylum in the last full year, and how many were granted",
+                "sql": "SELECT country, new_applications_here AS new_requests, decisions_here AS decisions, "
+                "protection_rate_pct, main_origin AS most_people_from "
+                f"FROM {_REFUGEES}.fct_country_year WHERE year = {_REFUGEES_FULL} AND new_applications_here > 0 "
+                "ORDER BY 2 DESC, 1 LIMIT 100",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 23, "w": 12, "h": 7},
             },

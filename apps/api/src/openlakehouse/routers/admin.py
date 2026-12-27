@@ -196,6 +196,11 @@ TEMPLATES = [
         "description": "People killed in conflicts since 1989 by country, parties and place (conflicts_medallion).",
     },
     {
+        "name": "refugees",
+        "title": "Refugees and asylum",
+        "description": "Who fled from where to where since 1951, and requests for asylum (refugees_medallion).",
+    },
+    {
         "name": "security-flaws",
         "title": "Security flaws and attacks",
         "description": "Known security flaws by month, maker and kind, and which are used in attacks "
