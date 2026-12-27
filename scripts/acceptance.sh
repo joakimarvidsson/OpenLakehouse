@@ -84,6 +84,8 @@ OLH_FLIGHTS_URL=http://synthetic-api:8000/bts
 OLH_LOANS_URL=http://synthetic-api:8000/sba
 OLH_MEDICARE_URL=http://synthetic-api:8000/cms
 OLH_ELECTIONS_URL=http://synthetic-api:8000/fec
+# No weights of TabICL there: the tests do not depend on Hugging Face (ADR-0178).
+OLH_TABICL_WEIGHTS_URL=http://synthetic-api:8000/no-weights
 OLH_AIRPORTS_URL=http://synthetic-api:8000/ourairports
 OLH_CENSUS_URL=http://synthetic-api:8000/census
 OLH_FHFA_COUNTIES_URL=http://synthetic-api:8000/fhfa-counties

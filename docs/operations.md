@@ -209,6 +209,10 @@ engineers and admins can also change things. The AI gateway, secrets and assista
 - Training runs inside the API process in lite (a Dagster run worker in full). Each family uses a single thread by
   default (deterministic). Memory grows with the feature table (the snapshot is read into pandas) plus about
   300–400 MiB for the ML libraries.
+- `model_family=best` (ADR-0178) tries every family with its standard settings: each learns from the first three quarters
+  of the training periods (at most 50,000 rows) and is measured on the last quarter (at most 10,000). The best is then
+  trained on all training rows. The run log and the Models page show how each did. It adds 5 to 30 seconds. `tabicl` takes
+  part up to 20,000 training rows, if its weights can be fetched. Where they cannot, the log says so and the others go on.
 - `tabicl` (ADR-0177) is an open foundation model for tables. It is not trained: it reads up to `context_rows` rows (4,000)
   whenever it answers. Try it for yes/no questions with few rows; with many rows `lightgbm` is better. The first run
   fetches the weights from Hugging Face (110 MB for yes/no, 114 MB for numbers) into `OLH_TABICL_WEIGHTS_DIR` (default

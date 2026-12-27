@@ -17,7 +17,7 @@ def loans(users) -> None:
         eng.assert_succeeded(eng.ok("POST", "/pipelines/loans_medallion/runs", json={"params": {}})["id"])
 
 
-def train(users, name: str, features: str) -> dict:
+def train(users, name: str, features: str, family: str = "lightgbm") -> dict:
     eng = users["engineer"]
     params = {
         "feature_table": LOANS,
@@ -27,7 +27,8 @@ def train(users, name: str, features: str) -> dict:
         "time_column": "approved_on",
         "entity_column": "lender_id",
         "test_fraction": 0.4,
-        "hyperparams": '{"num_boost_round": 40}',
+        "model_family": family,
+        "hyperparams": '{"num_boost_round": 40}' if family == "lightgbm" else "{}",
         "model_name": name,
     }
     run = eng.assert_succeeded(eng.ok("POST", "/pipelines/train_tabular/runs", json={"params": params})["id"])
@@ -44,6 +45,14 @@ def test_it_is_measured_as_a_yes_no_question(users, model):
     run = users["viewer"].ok("GET", f"/ml/runs/{model['mlflow_run_id']}")
     assert run["params"]["task"] == "classification" and "is_paid_out" in run["params"]["where"]
     assert run["metrics"]["test_brier"] < 0.25
+
+
+def test_the_platform_picks_the_kind_of_model(users, loans, suffix):
+    out = train(users, f"e2e_best_{suffix}", KNOWN, family="best")
+    tried = [f for f in out["compared"] if f != "average"]
+    assert out["model_family"] == tried[0] and {"lightgbm", "xgboost", "catboost", "random-forest"} <= set(tried)
+    run = users["viewer"].ok("GET", f"/ml/runs/{out['mlflow_run_id']}")
+    assert run["params"]["model_family"] == tried[0]
 
 
 def test_it_is_scored_and_served_with_text(users, model):

@@ -194,14 +194,16 @@ def plan(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
         "entity_column": who,
         "model_name": model if model[:1].isalpha() else f"m_{model}"[:48],
     }
-    if family := str(args.get("model_family") or "").strip().lower():
-        if family not in FAMILIES:
-            raise ValueError(f"model_family must be one of {', '.join(FAMILIES)}")
-        params["model_family"] = family
+    family = str(args.get("model_family") or "best").strip().lower()
+    if family not in (*FAMILIES, "best"):
+        raise ValueError(f"model_family must be one of {', '.join(FAMILIES)}, or best")
+    params["model_family"] = family
     actions.check_params("train_tabular", params)
     told = [f"{x.name} (tells {min(x.tells, 1):.0%} of it)" for x in sorted(after, key=lambda x: -x.tells)]
     kind = f"whether {target} is yes ({average:.1%} of the rows)" if yes_no else target
     reason = f"Learns {kind} from {len(features)} columns of {table}, and is tested on the newest rows by {times[0]}."
+    if family == "best":
+        reason += " Tries every kind of model and keeps the one that does best on later rows."
     if family == "tabicl":
         reason += " Uses TabICL, an open foundation model for tables: it reads a sample of the rows and is not trained."
     if told:

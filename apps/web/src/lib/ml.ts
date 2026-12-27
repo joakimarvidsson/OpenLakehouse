@@ -40,6 +40,22 @@ export function mainColumns(tag: string | undefined): string {
   }
 }
 
+/** The families that were compared (ADR-0178), best first: "lightgbm 0.231, xgboost 0.234, average 0.252". */
+export function comparedFamilies(tag: string | undefined): { count: number; text: string } | null {
+  if (!tag) return null;
+  try {
+    const c = JSON.parse(tag) as { measure: string; scores: Record<string, number> };
+    const list = Object.entries(c.scores);
+    const text = list.map(([k, v]) => `${k} ${Number(v.toPrecision(3))}`).join(", ");
+    return {
+      count: list.filter(([k]) => k !== "average").length,
+      text: `${text} (${c.measure === "rmse" ? "RMSE" : "log loss"}, lower is better)`,
+    };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Where to open the MLflow UI. It lives on the ML origin (same host, its own port, ADR-0022) unless the API
  * reports an explicit public URL (e.g. behind a TLS proxy). `sub` is a path below the UI root (e.g. a run).

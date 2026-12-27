@@ -121,6 +121,25 @@ def test_execute_failure_skips_rest_and_queues_retry(runner, control_db):
         )
 
 
+def test_a_run_that_cannot_start_is_recorded_and_tried_again(runner, control_db, monkeypatch):
+    """A catalog that refuses the platform used to leave the run "running" until the next restart."""
+    from openlakehouse.db import PipelineRun
+
+    def refused(*_):
+        raise PermissionError("the client is not authorized")
+
+    monkeypatch.setattr(runner.execution, "context", refused)
+    run_id = _create(runner, "stub_good", max_retries=1)
+    runner._active.add(run_id)
+    runner._execute_guarded(run_id)
+    r, steps = _run(control_db, run_id)
+    assert r.status == "failed" and "PermissionError: the client is not authorized" in r.error and r.finished_at
+    assert steps == [("one", "skipped"), ("two", "skipped")] and run_id not in runner._active
+    with control_db.session_scope() as s:
+        retry = s.scalars(select(PipelineRun).where(PipelineRun.retry_of == run_id)).one()
+        assert retry.status == "queued"
+
+
 def test_claim_is_atomic_and_refuses_non_queued_runs(runner, control_db):
     run_id = _create(runner, "stub_good")
     first = runner.execution.claim(run_id, executor="dagster", external_run_id="dg-1")

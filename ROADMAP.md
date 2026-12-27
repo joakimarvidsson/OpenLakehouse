@@ -181,6 +181,7 @@ Done (ADR-0172): every small business loan that the US government backed since 1
 Done (ADR-0175): what Medicare and Medicaid spend on each drug, and on care in each county. Tests: `domains/medicare/tests`, e2e `test_64`, weekly `live-data.yml`.
 Done (ADR-0176): the money in US election campaigns, by candidate, PAC, race and party. Tests: `domains/elections/tests`, e2e `test_65`, weekly `live-data.yml`.
 Done (ADR-0177): an open foundation model for tables. Tests: `packages/ml/tests/test_foundation.py`, weekly `packages/ml/tests/live.py`.
+Done (ADR-0178): the platform picks the kind of model. Tests: `packages/ml/tests/test_choose.py`, e2e `test_63`.
 Done (ADR-0173): models that answer yes or no, from text and numbers. Tests: `packages/ml/tests/test_tabular.py`, e2e `test_63`.
 Done (ADR-0174): ask the assistant for a model in plain words. Tests: `apps/api/tests/test_train_plan.py`, `test_evals.py` (`train_model`).
 Done (ADR-0157): the assistant notices figures of a whole year that are added up over months. Tests: `apps/api/tests/test_asked.py`.

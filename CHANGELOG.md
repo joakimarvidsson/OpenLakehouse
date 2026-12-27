@@ -9,6 +9,13 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Added
+- **Let the platform pick the kind of model** (ADR-0178). With `model_family=best`, `train_tabular` tries all seven families on the earlier training rows, measures them on the later ones and trains the best. The run
+  says how each did, and warns when none beats always giving the average. The assistant proposes this now. The Models page shows what was compared.
+
+### Fixed
+- A run that failed before its first step, for example because the catalog refused the platform, stayed "running" until the next restart, and was not tried again. It is recorded as failed now, with the reason.
+
 ## [1.38.0] - 2026-12-27
 
 ### Added

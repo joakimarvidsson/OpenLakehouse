@@ -14,7 +14,7 @@ vi.mock("../lib/auth", () => ({
   },
 }));
 
-import { higherIsBetter, mainColumns, shownMetrics } from "../lib/ml";
+import { comparedFamilies, higherIsBetter, mainColumns, shownMetrics } from "../lib/ml";
 import ModelsPage, { buildPredictRequest, computeLine, PredictPanel } from "./Models";
 
 afterEach(() => {
@@ -143,6 +143,19 @@ describe("models that answer yes or no", () => {
     const head = screen.getByTestId("models-table");
     expect(head).toHaveTextContent("Yes in top 10%");
     expect(head).not.toHaveTextContent("RMSE");
+  });
+  it("says what the family was compared with", async () => {
+    role.value = "viewer";
+    const [m] = MODELS;
+    const scores = '{"measure": "log_loss", "scores": {"tabicl": 0.22504, "lightgbm": 0.2396, "average": 0.252}}';
+    const versions = [{ ...m!.versions[0]!, tags: { "olh.compared": scores } }];
+    setup([{ ...m!, versions }]);
+    const chip = await screen.findByTestId("model-compared");
+    expect(chip).toHaveTextContent("best of 2");
+    expect(chip.title).toBe(
+      "Compared on later training rows: tabicl 0.225, lightgbm 0.24, average 0.252 (log loss, lower is better)",
+    );
+    expect(comparedFamilies("{")).toBeNull();
   });
   it("shows both kinds side by side and knows what is better", () => {
     const of = (metrics: Record<string, number>) => ({ versions: [{ ...MODELS[0]!.versions[0]!, metrics }] }) as never;

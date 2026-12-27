@@ -222,6 +222,7 @@ Step 98 (ADR-0134): pipelines and metrics name their joins. `test_joins.py`, `Ta
 Step 102 (ADR-0138): a table search of the assistant brings columns and joins. `test_evals.py`.
 Step 103 (ADR-0139): a query that mixes the rows of every year is noticed. `test_joins.py`, `test_evals.py`.
 Step 104 (ADR-0140): `us_banks_medallion` loads 27,845 banks, 241,765 bank quarters and 4,120 failures from the FDIC (2026-12-26). `domains/banks/tests` (14), e2e `test_45`, weekly `live-data.yml`.
+Step 140 (ADR-0178): `model_family=best` tries every family on the training rows and keeps the best. A run that cannot start is recorded as failed. `test_choose.py` (5), `test_execution.py` (13).
 Step 139 (ADR-0177): `tabicl`, an open foundation model for tables, as a seventh model family. With 500 or 2,000 real rows its probabilities were the best in seven of eight cases. `test_foundation.py` (9), weekly `live-data.yml` with the published weights.
 Step 138 (ADR-0176): `elections_medallion`, money in US election campaigns (33,530 candidates, 61,343 committees, 4.8 million payments on 2026-12-27). `domains/elections/tests`, e2e `test_65`, weekly `live-data.yml`.
 Step 137 (ADR-0175): `medicare_medallion`, spending of Medicare and Medicaid (5,745 drugs, 3,156 counties; 627 rows without a place set aside, on 2026-12-27). `domains/medicare/tests`, e2e `test_64`, weekly `live-data.yml`.

@@ -265,7 +265,7 @@ Training and scoring are pipeline runs (`POST /pipelines/{name}/runs`, engineer+
   (rows to use, such as `program = '7a' and is_paid_out = true`; compare columns with values, and/or/not/in/is null),
   `features` (comma list, text columns too; empty = numeric non-label columns; `target_`/`label_`/`y_` columns are
   never features), `time_column` (`trade_date`), `entity_column` (`symbol`), `model_family`
-  (`sklearn-linear`|`random-forest`|`lightgbm`|`xgboost`|`catboost`|`pytorch-mlp`|`tabicl`), `hyperparams` (JSON object, keys allow-listed per
+  (`sklearn-linear`|`random-forest`|`lightgbm`|`xgboost`|`catboost`|`pytorch-mlp`|`tabicl`, or `best`: all are compared, and the message has `model_family` and `compared`), `hyperparams` (JSON object, keys allow-listed per
   family), `test_fraction` (0.2), `embargo` (5 periods), `seed` (42), `snapshot_id` (train on that Iceberg snapshot),
   `model_name` (`^[a-z][a-z0-9_]{0,47}$`), `experiment` (default = model name), `register` (true: new version +
   alias `challenger`, snapshot tag `ml_<model>_v<version>`). The step message is JSON
