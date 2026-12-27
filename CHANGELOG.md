@@ -20,6 +20,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 ### Changed
 - A schema that lost its comment gets it back with the next run of its pipeline.
 
+### Fixed
+- **US flights load again.** The Bureau of Transportation Statistics took its list of airline names down on 2026-12-27, and the pipeline stopped there. It keeps the last names now, warns, and loads the flights.
+
 ## [1.40.0] - 2026-12-27
 
 ### Added
