@@ -76,8 +76,31 @@ Symptoms: Data Explorer and SQL fail with catalog errors; `polaris` is unhealthy
 1. `./olh logs polaris`. Polaris keeps its state in the `polaris` Postgres database; if Postgres is healthy, a restart
    usually suffices: `./olh compose restart polaris`.
 2. Bootstrap and catalog setup are idempotent: `./olh compose run --rm --no-deps api openlakehouse-api bootstrap`.
-3. If the Polaris database is damaged, restore the last backup into an isolated project, check the tables there,
-   then replace the deployment (see "Restore the whole platform").
+3. If the Polaris database is damaged or lost, the tables are not: every Iceberg table describes itself in the object
+   storage. Start an empty database, keep the damaged one, and register the tables again (ADR-0182):
+   ```bash
+   ./olh compose stop api polaris
+   ./olh compose exec postgres psql -U olh -d postgres \
+     -c 'ALTER DATABASE polaris RENAME TO polaris_damaged' -c 'CREATE DATABASE polaris'
+   ./olh compose exec postgres psql -U olh -d polaris -c 'CREATE SCHEMA polaris_schema'
+   ./olh compose run --rm polaris-bootstrap
+   ./olh up
+   ./olh compose exec api openlakehouse-api rebuild-catalog            # lists what it found, changes nothing
+   ./olh compose exec api openlakehouse-api rebuild-catalog --apply    # registers the tables
+   ./olh compose restart api                                           # full profile: api trino spark
+   ```
+   - Rows, columns, comments of tables and columns, and all snapshots are as they were. Restricted schemas and shares
+     come back too, because the platform keeps them in its own database. Comments of schemas come back with the next run
+     of the pipeline that makes them.
+   - **A table that was deleted comes back as well** if its files are still in the storage. Read the list first, and
+     leave such tables out with `--skip gld_x.old_table` or a whole schema with `--skip sbx_x`.
+   - A table that was renamed comes back under its first name.
+   - To go back: stop `api` and `polaris`, rename the two databases the other way round, `./olh up`, then
+     `rotate-catalog-credentials` and `rebuild-catalog --apply` (it renews the sign-ins of people), and restart `api`.
+   - Single tables that are missing from a catalog that works can be registered the same way: start at `rebuild-catalog`
+     and name them with `--only`.
+4. If the files are damaged too, restore the last backup into an isolated project, check the tables there, then replace
+   the deployment (see "Restore the whole platform").
 
 ## Object storage is unavailable or data is missing (RustFS)
 1. `./olh logs rustfs` and `./olh status`. Without RustFS no table can be read or written.

@@ -711,6 +711,13 @@ CAPABILITIES: list[dict[str, Any]] = [
     _c("ops", "Backup and restore", "implemented", "M1", "Isolated restore verified by scripts/acceptance.sh"),
     _c(
         "ops",
+        "Rebuild a lost catalog",
+        "implemented",
+        "M9",
+        "All tables with their history from the object storage, lists first, scripts/acceptance.sh loses it (ADR-0182)",
+    ),
+    _c(
+        "ops",
         "Recovery runbook",
         "implemented",
         "M6",
