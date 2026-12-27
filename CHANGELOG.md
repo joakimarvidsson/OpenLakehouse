@@ -20,6 +20,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - **How US stocks are traded** (ADR-0154). The new pipeline **US stock trading activity** loads shares traded, trades, cancelled and hidden orders of every US stock and exchange-traded
   fund since 2012 from the SEC. Both have a dashboard and a project template, need `OLH_SEC_CONTACT` ([how](docs/operations.md)), and access to `www.sec.gov`.
 
+### Fixed
+- The assistant no longer looks for tables called "rows" or "counts" when a question says "count the rows of".
+
 ## [1.44.0] - 2026-12-27
 
 ### Added
