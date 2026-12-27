@@ -839,6 +839,10 @@ memory. The Census Bureau tells a year about 18 months after its end, in June. T
 network, set `OLH_BUSINESS_URL` to a mirror with the same folders and lists of files. The dashboard template is **US businesses and jobs**.
 "The places do not add up to the country" means that a file is not complete, and "have no name for" that the Bureau has a new list of industries. Gold keeps the last good load in both cases.
 
+## War and organized violence (ADR-0215)
+**Pipelines, War and organized violence: Bronze → Silver → Gold** loads one zip file (39 MB, 270 MB unpacked, in the temporary folder) and the monthly files from `ucdp.uu.se` without a key, in about 20 seconds. The weekly refresh does nothing until a file is new. In a closed network, set `OLH_CONFLICTS_URL` to a mirror with the page `/`, `ged/` and `candidateged/`. The dashboard template is **War and organized violence**.
+"countries without a code" means that UCDP writes a country in a new way: add it to `domains/conflicts/src/openlakehouse_conflicts/countries.csv`. Gold keeps the last good load.
+
 ## International football (ADR-0213)
 **Pipelines, International football: Bronze → Silver → Gold** loads three files with 7 MB from `raw.githubusercontent.com` without a key, in a few seconds, and works out all ratings and forecasts anew. The weekly refresh runs on Monday, after the matches of a weekend. In a closed network, set `OLH_FOOTBALL_URL` to a mirror with `results.csv`, `goalscorers.csv` and `shootouts.csv`. The dashboard template is **International football**, where you choose two teams.
 "were there before" means that the new list has less than 98% of the matches of the last one. Gold keeps the last good load.

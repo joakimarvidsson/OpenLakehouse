@@ -754,6 +754,15 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: war and organized violence",
+        "implemented",
+        "M9",
+        "conflicts_medallion: every known event since 1989 with day, place, parties and deaths from UCDP (CC BY 4.0), "
+        "up to last month with preliminary events marked, totals by country, year and parties, dashboard template "
+        "(ADR-0215)",
+    ),
+    _c(
+        "domains",
         "Real data: security flaws of software and which are used in attacks",
         "implemented",
         "M9",

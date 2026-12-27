@@ -18,6 +18,9 @@ TABLES = {
     "houses": "gld_central_banks.fct_country_quarter",
     "holdings": "gld_foreign_holdings.fct_country_month",
     "ai": "gld_ai.fct_country_year",
+    "violence": "gld_conflicts.fct_country_year",
+    "matches": "gld_football.fct_team_match",
+    "teams": "gld_football.dim_team",
 }
 OLDEST = 5  # years behind the newest value of any country
 
@@ -65,6 +68,21 @@ _AI_MODELS = """
 WITH last AS (SELECT max(year) AS year FROM ai WHERE is_complete)
 SELECT country_code, last.year, sum(models)::DOUBLE AS value FROM ai, last
 WHERE ai.year BETWEEN last.year - 2 AND last.year GROUP BY ALL"""
+
+# A country without a row had no known event, so its value is zero and not unknown.
+_KILLED = """
+WITH killed AS (
+    SELECT country_code, year, sum(deaths) AS deaths FROM violence WHERE NOT is_preliminary GROUP BY ALL
+)
+SELECT country_code, year, 100000 * coalesce(deaths, 0) / population AS value
+FROM world LEFT JOIN killed USING (country_code, year)
+WHERE population > 0 AND year BETWEEN 1989 AND (SELECT max(year) FROM killed)"""
+# The strongest team, where a country has several, as the United Kingdom.
+_FOOTBALL = """
+SELECT country_code, year, max(rating) AS value FROM (
+    SELECT t.country_code, m.team, m.year, arg_max(m.rating_after, (m.date, m.match_id)) AS rating
+    FROM matches m JOIN teams t USING (team) WHERE t.place IS NOT NULL AND t.country_code IS NOT NULL GROUP BY ALL
+) GROUP BY ALL"""
 
 FIGURES = (
     _world("population", "People", "people", "people"),
@@ -153,6 +171,26 @@ FIGURES = (
         ("ai",),
         _AI_MODELS,
         "ai_models_medallion",
+    ),
+    Figure(
+        "violence_deaths_per_100k",
+        "People killed in war and organized violence in the last full year, for each 100,000 people",
+        "safety",
+        "deaths",
+        "low",
+        ("violence", "world"),
+        _KILLED,
+        "conflicts_medallion",
+    ),
+    Figure(
+        "football_rating",
+        "Strength of the men's national football team (Elo, 1500 is a new team)",
+        "sport",
+        "points",
+        "",
+        ("matches", "teams"),
+        _FOOTBALL,
+        "football_medallion",
     ),
 )
 

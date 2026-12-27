@@ -49,6 +49,7 @@ Serves the same 250 generated records through several pagination styles plus two
   /cbp/<folder>/, /cbp/<path>  businesses and jobs of all US counties, by industry for a few (ADR-0210)
   /irs-eo/eo1.csv ... eo4.csv  some of the nonprofits of the USA, without contact persons and streets (ADR-0212)
   /football/results.csv, goalscorers.csv, shootouts.csv  matches of 21 teams and all World Cups (ADR-0213)
+  /ucdp/, /ucdp/ged/ged261-csv.zip, /ucdp/candidateged/*.csv  some conflict events, without headlines (ADR-0215)
   /bps/<folder>/, /bps/<path>  building permits of all US counties and states in four years (ADR-0211)
   /airdata/<file>  air quality in four small US states (ADR-0184)
   /irs-soi/<file>  moves and incomes in five US states, from tax returns (ADR-0186)
@@ -110,6 +111,7 @@ CLIMATE = Path(__file__).with_name("us_climate.zip")
 BUSINESSES = Path(__file__).with_name("us_businesses.zip")
 NONPROFITS = Path(__file__).with_name("us_nonprofits.zip")
 FOOTBALL = Path(__file__).with_name("football.zip")
+CONFLICTS = Path(__file__).with_name("conflicts.zip")
 PERMITS = Path(__file__).with_name("us_building_permits.zip")
 ROADS = Path(__file__).with_name("us_roads.zip")
 ELECTIONS = Path(__file__).with_name("us_elections.zip")
@@ -435,6 +437,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, z.read(u.path[9:]), "text/plain")
         if u.path.startswith("/cbp/"):
             return self._send(*businesses(u.path[5:]))
+        if u.path.startswith("/ucdp/"):
+            name = u.path[6:] or "index.html"
+            with zipfile.ZipFile(CONFLICTS) as z:
+                if name not in z.namelist():
+                    return self._send(404, b"", "text/plain")
+                written = {"Last-Modified": "Mon, 21 Dec 2026 09:00:00 GMT"}
+                kind = "text/html" if name == "index.html" else "application/octet-stream"
+                return self._send(200, z.read(name), kind, written)
         if u.path.startswith("/football/"):
             with zipfile.ZipFile(FOOTBALL) as z:
                 if u.path[10:] not in z.namelist():

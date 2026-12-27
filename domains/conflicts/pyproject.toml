@@ -1,0 +1,23 @@
+[project]
+name = "openlakehouse-conflicts"
+version = "1.64.0"
+description = "OpenLakehouse domain plugin: every known event of war and organized violence since 1989"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+dependencies = [
+  "openlakehouse-api",
+  "httpx==0.29.0",
+]
+
+[project.entry-points."openlakehouse.pipelines"]
+conflicts_medallion = "openlakehouse_conflicts.pipeline:pipeline"
+
+[build-system]
+requires = ["hatchling==1.32.4"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/openlakehouse_conflicts"]
+
+[tool.uv.sources]
+openlakehouse-api = { workspace = true }

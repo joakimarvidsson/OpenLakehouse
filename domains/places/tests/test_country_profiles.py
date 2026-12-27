@@ -71,6 +71,25 @@ def test_a_profile_has_the_newest_figures_of_the_other_domains(built):
         assert value(built, "SWE", figure) == pytest.approx(ask(query)[0][0]), figure
 
 
+def test_a_country_without_a_known_event_has_no_deaths(built):
+    ((year,),) = ask("SELECT max(year) FROM gld_conflicts__fct_country_year WHERE NOT is_preliminary")
+    ((killed,),) = ask(
+        "SELECT 100000 * (SELECT sum(deaths) FROM gld_conflicts__fct_country_year "
+        f"WHERE country_code = 'UKR' AND year = {year}) / population "
+        f"FROM gld_countries__fct_country_year WHERE country_code = 'UKR' AND year = {year}"
+    )
+    assert killed > 100 and value(built, "UKR", "violence_deaths_per_100k") == pytest.approx(killed)
+    assert value(built, "ISL", "violence_deaths_per_100k") == 0
+    assert built.rows(
+        f"SELECT DISTINCT year FROM {GOLD}.fct_country_figure WHERE figure = 'violence_deaths_per_100k'"
+    ) == [(year,)]
+
+
+def test_the_strongest_of_several_teams_counts(built):
+    ((best,),) = ask("SELECT max(rating) FROM gld_football__dim_team WHERE country_code = 'GBR'")
+    assert value(built, "GBR", "football_rating") == best > 2000
+
+
 def test_a_survey_that_is_too_old_is_left_out_and_its_year_is_told(built):
     newest = dict(
         ask("SELECT country_code, max(year) FROM gld_countries__fct_country_year WHERE gini IS NOT NULL GROUP BY 1")

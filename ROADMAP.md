@@ -203,6 +203,7 @@ Done (ADR-0211): new homes in every US county and state. Tests: `domains/homes/t
 Done (ADR-0212): every nonprofit of the USA. Tests: `domains/nonprofits/tests/test_nonprofits.py`, `tests/e2e/test_83_nonprofits.py`.
 Done (ADR-0213): international football with a measured forecast. Tests: `domains/football/tests/test_football.py`, `tests/e2e/test_84_football.py`.
 Done (ADR-0214): descriptions of tables follow the version. Tests: `apps/api/tests/test_table_descriptions.py`.
+Done (ADR-0215): war and organized violence. Tests: `domains/conflicts/tests/test_conflicts.py`, `tests/e2e/test_85_conflicts.py`.
 Done (ADR-0206): pages about all tables stay fast with hundreds of them. Tests: `apps/api/tests/test_outline.py`, e2e `test_26`.
 Done (ADR-0204): publicly known security flaws and attacks. Tests: `domains/vulnerabilities/tests/test_vulnerabilities.py`, e2e `test_79`.
 Done (ADR-0207): the climate of every US county since 1895. Tests: `domains/climate/tests/test_climate.py`, e2e `test_80`.

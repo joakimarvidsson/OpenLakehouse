@@ -616,6 +616,8 @@ _AI = "lakehouse.gld_ai"
 _CLIMATE = "lakehouse.gld_climate"
 _NONPROFITS = "lakehouse.gld_nonprofits"
 _FOOTBALL = "lakehouse.gld_football"
+_CONFLICTS = "lakehouse.gld_conflicts"
+_LAST_FULL_YEAR = f"(SELECT max(year) FROM {_CONFLICTS}.fct_country_year WHERE NOT is_preliminary)"
 _HOMES = "lakehouse.gld_homes"
 _JOBS = "lakehouse.gld_business"
 _JOBS_YEAR = f"(SELECT max(year) FROM {_JOBS}.fct_usa_year)"  # noqa: S608
@@ -4210,6 +4212,100 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 f"FROM {_FOOTBALL}.fct_match WHERE year >= 2000 AND home_goals IS NOT NULL GROUP BY 1 ORDER BY 1",
                 "chart": {"type": "line", "x": "said", "y": ["forecast", "happened"]},
                 "position": {"x": 6, "y": 22, "w": 6, "h": 7},
+            },
+        ],
+    },
+    "conflicts": {
+        "title": "War and organized violence",
+        "pipeline": "conflicts_medallion",
+        "description": "People killed in wars and conflicts since 1989, by country, parties and place (needs "
+        "conflicts_medallion). Only direct violence, best estimate. The newest year is preliminary and not complete. "
+        "Source: Uppsala Conflict Data Program, CC BY 4.0, doi.org/10.1093/jopres/xjag046.",
+        "parameters": [
+            {"name": "country", "label": "Country", "type": "string", "default": "Ukraine"},
+        ],
+        "widgets": [
+            {
+                "title": "Last full year",
+                "sql": f"SELECT {_LAST_FULL_YEAR} AS year",
+                "chart": {"type": "kpi", "y": ["year"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "People killed in it",
+                "sql": "SELECT format('{:,}', sum(deaths)::BIGINT) AS deaths "
+                f"FROM {_CONFLICTS}.fct_country_year WHERE year = {_LAST_FULL_YEAR}",
+                "chart": {"type": "kpi", "y": ["deaths"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "This year so far",
+                "sql": "SELECT format('{:,}', sum(deaths)::BIGINT) AS preliminary "
+                f"FROM {_CONFLICTS}.fct_country_year WHERE year > {_LAST_FULL_YEAR}",
+                "chart": {"type": "kpi", "y": ["preliminary"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Events known until",
+                "sql": f"SELECT max(date_end) AS until FROM {_CONFLICTS}.fct_event",
+                "chart": {"type": "kpi", "y": ["until"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "People killed in each year by kind",
+                "sql": f"SELECT year, kind, sum(deaths)::BIGINT AS deaths FROM {_CONFLICTS}.fct_country_year "
+                "GROUP BY 1, 2 ORDER BY 1, 2",
+                "chart": {"type": "line", "x": "year", "y": ["deaths"], "series": "kind"},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "People killed in the last full year by country",
+                "sql": "SELECT country_code, sum(deaths)::BIGINT AS deaths "
+                f"FROM {_CONFLICTS}.fct_country_year WHERE year = {_LAST_FULL_YEAR} GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "map", "places": "countries", "x": "country_code", "y": ["deaths"]},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "Countries with most deaths in the last full year",
+                "sql": "SELECT country, sum(deaths)::BIGINT AS deaths "
+                f"FROM {_CONFLICTS}.fct_country_year WHERE year = {_LAST_FULL_YEAR} "
+                "GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 15",
+                "chart": {"type": "bar", "x": "country", "y": ["deaths"]},
+                "position": {"x": 0, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "Parties with most deaths since the start of the last full year",
+                "sql": "SELECT y.parties, p.country, sum(y.deaths)::BIGINT AS deaths, "
+                "sum(y.deaths_civilians)::BIGINT AS civilians "
+                f"FROM {_CONFLICTS}.fct_parties_year y JOIN {_CONFLICTS}.dim_parties p USING (parties_id) "
+                f"WHERE y.year >= {_LAST_FULL_YEAR} GROUP BY ALL ORDER BY 3 DESC, 1 LIMIT 50",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "The chosen country: people killed in each year",
+                "sql": "SELECT year, sum(deaths_low)::BIGINT AS low, sum(deaths)::BIGINT AS best, "
+                f"sum(deaths_high)::BIGINT AS high FROM {_CONFLICTS}.fct_country_year WHERE country = $country "
+                "GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "line", "x": "year", "y": ["low", "best", "high"]},
+                "position": {"x": 0, "y": 16, "w": 6, "h": 7},
+            },
+            {
+                "title": "The chosen country: deadliest places since the last full year",
+                "sql": "SELECT coalesce(district, province) AS place, avg(latitude) AS latitude, "
+                "avg(longitude) AS longitude, "
+                f"sum(deaths)::BIGINT AS deaths FROM {_CONFLICTS}.fct_event WHERE country = $country "
+                f"AND year >= {_LAST_FULL_YEAR} AND coalesce(district, province) IS NOT NULL AND latitude IS NOT NULL "
+                "GROUP BY 1 ORDER BY 4 DESC, 1 LIMIT 100",
+                "chart": {"type": "map", "places": "points", "x": "place", "y": ["deaths"]},
+                "position": {"x": 6, "y": 16, "w": 6, "h": 7},
+            },
+            {
+                "title": "The chosen country: newest events",
+                "sql": "SELECT date_start, date_end, place, parties, deaths, deaths_civilians, is_preliminary "
+                f"FROM {_CONFLICTS}.fct_event WHERE country = $country ORDER BY date_start DESC, event_id LIMIT 100",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 23, "w": 12, "h": 7},
             },
         ],
     },

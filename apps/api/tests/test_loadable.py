@@ -45,6 +45,8 @@ def installed(monkeypatch):
         ("Which national football teams are the strongest today?", "football_medallion"),
         ("Who would win if Brazil played France at soccer?", "football_medallion"),
         ("Who scored the most goals at a World Cup?", "football_medallion"),
+        ("In which countries did most people die in wars last year?", "conflicts_medallion"),
+        ("How many civilians were killed in armed conflict in Sudan?", "conflicts_medallion"),
         ("Are treasury yields rising?", "yields_medallion"),
         ("How much more do euro area bonds pay than last year?", "yields_medallion"),
         ("How high is the US national debt?", "debt_medallion"),

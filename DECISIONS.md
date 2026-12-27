@@ -213,6 +213,7 @@ licensing: [`docs/research/licensing.md`](docs/research/licensing.md).
 | [0212](docs/adr/0212-us-nonprofits.md) | Every US nonprofit from the list of the IRS, and contact persons and streets are never stored | Accepted |
 | [0213](docs/adr/0213-international-football.md) | International football: strength by Elo, and a forecast that is measured | Accepted |
 | [0214](docs/adr/0214-descriptions-follow-the-version.md) | Descriptions of tables follow the version, except those that a person wrote | Accepted |
+| [0215](docs/adr/0215-war-and-organized-violence.md) | War and organized violence from UCDP: checked events, and preliminary ones of this year marked | Accepted |
 | [0154](docs/adr/0154-trading-activity-of-us-stocks.md) | How US stocks and funds are traded, from the SEC | Accepted |
 | [0155](docs/adr/0155-what-large-investors-hold.md) | What large investors hold, from their reports to the SEC | Accepted |
 | [0044](docs/adr/0044-free-first-open-model-providers.md) | One model provider chain for AI features: local endpoint first, then opted-in free cloud tiers on open-weight models (OpenRouter, Cerebras, Groq, Hugging Face) with fallback on any failure; local tiers by host RAM (bonsai-2:9b, inkling-2-mini:26b-a5b, qwen4:35b-a3b); reasoning off locally by default; Ollama 0.40.24 | Accepted |
