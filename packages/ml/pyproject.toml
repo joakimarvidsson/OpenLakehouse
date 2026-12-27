@@ -21,6 +21,9 @@ dependencies = [
   "pyarrow==26.0.0",
   # PyTorch MLP family (ADR-0040); CPU wheels from the PyTorch index on Linux/Windows (root pyproject).
   "torch==2.15.0",
+  # An open foundation model for tables (ADR-0177); its weights are fetched when first used.
+  "tabicl==2.2.1",
+  "httpx==0.29.0",
 ]
 
 [project.entry-points."openlakehouse.pipelines"]

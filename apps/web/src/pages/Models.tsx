@@ -372,7 +372,7 @@ export function computeLine(c: NonNullable<MlStatus["compute"]>): string {
   if (!c.torch) return "Training runs on CPU (PyTorch is not installed in this image).";
   if (c.cuda_available && c.devices.length)
     return `Training can use ${c.devices.length} GPU${c.devices.length > 1 ? "s" : ""} (${c.devices.join(", ")}; CUDA ${c.cuda_version}, PyTorch ${c.torch}).`;
-  return `Training runs on CPU (PyTorch ${c.torch}; no CUDA GPU visible). The pytorch-mlp family uses a GPU when one is.`;
+  return `Training runs on CPU (PyTorch ${c.torch}; no CUDA GPU visible). The pytorch-mlp and tabicl families use a GPU when one is.`;
 }
 
 export default function ModelsPage() {

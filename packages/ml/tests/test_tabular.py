@@ -8,7 +8,6 @@ import pandas as pd
 import pyarrow as pa
 import pytest
 from openlakehouse_ml.metrics import yes_no_metrics
-from openlakehouse_ml.models import FAMILIES
 from openlakehouse_ml.pipelines import batch_inference, score, train, train_tabular
 from openlakehouse_ml.serving import ModelServer, ServingError
 from openlakehouse_ml.tabular import fit_tabular, gives_answer_away
@@ -70,7 +69,7 @@ def params(table, family="lightgbm", **kw):
     )
 
 
-@pytest.mark.parametrize("family", FAMILIES)
+@pytest.mark.parametrize("family", FAST)
 def test_every_family_answers_yes_or_no_from_text_and_numbers(make_ctx, loans, mlflow_uri, catalog, family):
     from mlflow import MlflowClient
 

@@ -32,6 +32,7 @@ from pyiceberg.exceptions import NoSuchTableError
 
 from . import __version__
 from .features import is_text, select_feature_columns
+from .foundation import SCORED_ROWS, SHUFFLED_ROWS
 from .metrics import predictions_hash, regression_metrics, yes_no_metrics
 from .models import FAMILIES, TASKS, fit, library_versions, log_model, parse_hyperparams
 from .serving import text_inputs
@@ -247,16 +248,32 @@ def train(ctx: StepContext) -> StepOutcome:
         "some of each",
     ):
         raise DataQualityError(f"{target} has only one answer in the rows to learn from or to test")
-    if yes_no or text:
+    reads_rows = family == "tabicl"  # it was trained elsewhere, and answers from a sample of the rows (ADR-0177)
+    as_tabular = yes_no or bool(text) or reads_rows
+    scored = split.test
+    if reads_rows and len(y_tr) > 10 * hp["context_rows"]:
+        ctx.log(
+            f"tabicl reads {hp['context_rows']} of {len(y_tr)} rows. A family that learns from all of them, such as "
+            "lightgbm, is usually better with this many."
+        )
+    if reads_rows and len(scored) > SCORED_ROWS:
+        keep = np.sort(np.random.default_rng(seed).choice(len(scored), SCORED_ROWS, replace=False))
+        scored, X_te, y_te = scored.iloc[keep], X_te.iloc[keep], y_te[keep]
+        ctx.log(f"The result is measured on {SCORED_ROWS} of {len(split.test)} test rows, drawn at random")
+    if as_tabular:
         tabular, info = fit_tabular(family, X_tr, y_tr, text, hp, seed, task)
-        pred_tr, pred_te = tabular.predict(None, X_tr), tabular.predict(None, X_te)
-        shares = column_shares(tabular, X_te, y_te, seed)
+        # A result on the rows it reads would only say that it can look them up.
+        pred_tr = None if reads_rows else tabular.predict(None, X_tr)
+        pred_te = tabular.predict(None, X_te)
+        shares = column_shares(tabular, X_te, y_te, seed, *([SHUFFLED_ROWS] if reads_rows else []))
     else:
         model = fit(family, X_tr, y_tr, hp, seed)
         info = model.info
         pred_tr, pred_te = model.predict(X_tr), model.predict(X_te)
     if yes_no:
-        metrics = {**yes_no_metrics(y_tr, pred_tr, "train_"), **yes_no_metrics(y_te, pred_te, "test_")}
+        metrics = yes_no_metrics(y_te, pred_te, "test_")
+        if pred_tr is not None:
+            metrics |= yes_no_metrics(y_tr, pred_tr, "train_")
         giveaway = gives_answer_away(metrics["test_auc"], shares)
         if not ctx.quality(
             table,
@@ -272,10 +289,9 @@ def train(ctx: StepContext) -> StepOutcome:
                 "WARN",
             )
     else:
-        metrics = {
-            **regression_metrics(y_tr, pred_tr, split.train[time_col], prefix="train_"),
-            **regression_metrics(y_te, pred_te, split.test[time_col], prefix="test_"),
-        }
+        metrics = regression_metrics(y_te, pred_te, scored[time_col], prefix="test_")
+        if pred_tr is not None:
+            metrics |= regression_metrics(y_tr, pred_tr, split.train[time_col], prefix="train_")
     if shares:
         ctx.log("What the result rests on: " + ", ".join(f"{k} {v:.0%}" for k, v in list(shares.items())[:8]))
     pred_hash = predictions_hash(pred_te)
@@ -332,7 +348,7 @@ def train(ctx: StepContext) -> StepOutcome:
             mlflow.log_input(ds, context=ctx_name)
         example = X_tr.dropna().head(5)
         example = example if len(example) else X_tr.head(5)
-        if yes_no or text:
+        if as_tabular:
             logged = log_tabular(tabular, example, _signature(features, text))
         else:
             logged = log_model(model, example, infer_signature(example, model.predict(example)))

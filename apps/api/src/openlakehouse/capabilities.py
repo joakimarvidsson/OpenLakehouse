@@ -291,6 +291,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "ml",
+        "Open foundation model for tables",
+        "implemented",
+        "M9",
+        "model_family=tabicl (TabICL, BSD-3-Clause): reads a sample of the rows and answers without training, good "
+        "with few rows; weights of a fixed checksum, stored with each model (ADR-0177)",
+    ),
+    _c(
+        "ml",
         "Ask the assistant for a model",
         "implemented",
         "M9",
