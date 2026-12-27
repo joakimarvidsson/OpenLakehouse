@@ -180,6 +180,7 @@ Done (ADR-0171): every flight inside the USA, one row each. Tests: `domains/flig
 Done (ADR-0172): every small business loan that the US government backed since 1991, and how it ended. Tests: `domains/loans/tests`, e2e `test_62`, weekly `live-data.yml`.
 Done (ADR-0175): what Medicare and Medicaid spend on each drug, and on care in each county. Tests: `domains/medicare/tests`, e2e `test_64`, weekly `live-data.yml`.
 Done (ADR-0176): the money in US election campaigns, by candidate, PAC, race and party. Tests: `domains/elections/tests`, e2e `test_65`, weekly `live-data.yml`.
+Done (ADR-0181): deadly crashes on US roads and vehicle recalls. Tests: `domains/roads/tests`, e2e `test_66`, weekly `live-data.yml`.
 Done (ADR-0177): an open foundation model for tables. Tests: `packages/ml/tests/test_foundation.py`, weekly `packages/ml/tests/live.py`.
 Done (ADR-0178): the platform picks the kind of model. Tests: `packages/ml/tests/test_choose.py`, e2e `test_63`.
 Done (ADR-0179): models are checked on new rows. Tests: `packages/ml/tests/test_monitoring.py`, e2e `test_63`.

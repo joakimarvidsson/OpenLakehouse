@@ -82,6 +82,8 @@ def installed(monkeypatch):
         ("Which drugs does Medicare spend the most on?", "medicare_medallion"),
         ("Which super PACs spent the most in 2024?", "elections_medallion"),
         ("Which Senate race cost the most?", "elections_medallion"),
+        ("In which states are the most pedestrians killed?", "roads_medallion"),
+        ("Which car makers have the most vehicle recalls?", "roads_medallion"),
         ("Which prescription drugs became more expensive?", "medicare_medallion"),
         ("How far did home prices fall after 2007?", "house_prices_medallion"),
     ],

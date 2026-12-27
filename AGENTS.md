@@ -40,6 +40,7 @@ domains/flights     US flights plugin (Bureau of Transportation Statistics, one 
 domains/loans       US small business loans plugin (Small Business Administration, one row for each loan and how it ended)
 domains/medicare    US Medicare and Medicaid plugin (spending on each drug, care by state and county)
 domains/elections   US election campaign money plugin (candidates, PACs, outside spending, races)
+domains/roads       US road deaths and vehicle recalls plugin (crashes, who died, alcohol, speed, defects)
 domains/emissions   Emissions of countries plugin (Global Carbon Budget, location dimension of countries and groups)
 domains/countries   Countries plugin (real yearly figures of the World Bank, location dimension)
 domains/filings     Company filings plugin (real yearly and quarterly figures from the SEC, company dimension)
