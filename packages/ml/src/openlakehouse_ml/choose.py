@@ -7,10 +7,12 @@ import json
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
 import pandas as pd
 
+from .metrics import always, category_log_loss
 from .models import FAMILIES, parse_hyperparams
 from .splits import time_split
 from .tabular import fit_tabular
@@ -54,7 +56,7 @@ def choose(
     log: Callable[[str], None],
 ) -> Choice:
     """``inputs`` gives the features of some rows. Families that cannot run here are left out, with the reason."""
-    yes_no = task == "classification"
+    yes_no, several = task == "classification", task == "categories"
     periods = train[time_col].nunique()
     room = periods - max(1, round(periods * LATER)) - 1
     if room < 0:
@@ -64,18 +66,27 @@ def choose(
     split = time_split(train, time_col, LATER, min(embargo, room))
     rng = np.random.default_rng(seed)
     early, late = _some(split.train, LEARN_ROWS, rng), _some(split.test, MEASURE_ROWS, rng)
-    y, truth = early[target].to_numpy("float64"), late[target].to_numpy("float64")
+    if several:  # a label that only came later cannot be learned from the earlier rows
+        late = late[late[target].isin(early[target].unique())]
+        if early[target].nunique() < 2 or late.empty:
+            raise ValueError("model_family=best needs two labels in the earlier training rows. Name a family")
+    y, truth = (rows[target].to_numpy(object if several else "float64") for rows in (early, late))
     if yes_no and (len(np.unique(y)) < 2 or len(np.unique(truth)) < 2):
         raise ValueError("model_family=best needs both answers in the earlier and later training rows. Name a family")
     X, X_late = inputs(early), inputs(late)
 
-    def error(pred: np.ndarray) -> float:
+    def error(pred: Any) -> float:
+        if several:
+            return round(category_log_loss(truth, pred), 6)
         if yes_no:
             p = np.clip(pred, 1e-6, 1 - 1e-6)
             return round(float(-np.mean(truth * np.log(p) + (1 - truth) * np.log(1 - p))), 6)
         return round(float(np.sqrt(np.mean((pred - truth) ** 2))), 6)
 
-    scores, left_out = {AVERAGE: error(np.full(len(truth), y.mean()))}, {}
+    average: Any = np.full(len(truth), 0.0 if several else y.mean())
+    if several:
+        average = always(early[target].value_counts(normalize=True).to_dict(), len(truth))
+    scores, left_out = {AVERAGE: error(average)}, {}
     for family in FAMILIES:
         if family == "tabicl" and len(train) > FEW_ROWS:
             left_out[family] = f"more than {FEW_ROWS} rows"
@@ -97,4 +108,4 @@ def choose(
         raise ValueError(f"no model family could be trained: {left_out}")
     winner = min(tried, key=lambda f: scores[f])
     ordered = dict(sorted(scores.items(), key=lambda kv: kv[1]))
-    return Choice(winner, "log_loss" if yes_no else "rmse", ordered, left_out)
+    return Choice(winner, "log_loss" if yes_no or several else "rmse", ordered, left_out)

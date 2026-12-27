@@ -30,7 +30,8 @@ from .security import Principal
 log = logging.getLogger(__name__)
 
 Read = Callable[[str], tuple[list[dict[str, str]], list[list[Any]]]]  # runs a query: columns with their type, and rows
-Predict = Callable[[list[dict[str, Any]]], Sequence[float]]
+# The answer for each row: a number or a chance, or the chance of each label (ADR-0183).
+Predict = Callable[[list[dict[str, Any]]], Sequence[float] | Sequence[dict[str, float]]]
 
 ROWS = 200  # real rows that stand in for what is not known
 MOST_AT_ONCE = 1000  # rows a model answers in one call (openlakehouse_ml.serving)
@@ -54,9 +55,12 @@ class Trained:
     inputs: tuple[str, ...]
     metrics: dict[str, float] = field(default_factory=dict)
     check: dict[str, Any] = field(default_factory=dict)  # what check_model found last (ADR-0179)
+    labels: tuple[str, ...] = ()  # those that it chooses from, most common first (ADR-0183)
 
     @property
     def predicts(self) -> str:
+        if self.labels:
+            return f"{self.target}, one of {'; '.join(self.labels)}"
         return f"the chance that {self.target} is true" if self.yes_no else self.target
 
 
@@ -66,6 +70,14 @@ def _json(text: str | None) -> dict[str, Any]:
     except ValueError:
         return {}
     return got if isinstance(got, dict) else {}
+
+
+def _labels(text: str | None) -> tuple[str, ...]:
+    try:
+        got = json.loads(text or "[]")
+    except ValueError:
+        return ()
+    return tuple(str(x) for x in got) if isinstance(got, list) else ()
 
 
 def pick(model: dict[str, Any], version: int | None = None) -> Trained | None:
@@ -93,6 +105,7 @@ def pick(model: dict[str, Any], version: int | None = None) -> Trained | None:
         inputs=inputs,
         metrics={k: v for k, v in found["metrics"].items() if v is not None},
         check=_json(tags.get("olh.check")),
+        labels=_labels(tags.get("olh.labels")),
     )
 
 
@@ -138,6 +151,9 @@ def known() -> list[Trained]:
 
 def how_good(t: Trained) -> str:
     m = t.metrics
+    if t.labels and "test_accuracy" in m:
+        usual = f"always saying the most common label is right for {m.get('test_most_common', 0):.0%}"
+        return f"On later rows, which it had not seen, it was right for {m['test_accuracy']:.0%}; {usual}."
     if t.yes_no and "test_auc" in m:
         said = f"put the right one first in {m['test_auc']:.0%} of pairs of a yes and a no, where guessing gives 50%"
         return f"On later rows, which it had not seen, it {said}."
@@ -197,12 +213,12 @@ def predictor(t: Trained) -> Predict:
     except ImportError:  # pragma: no cover — the API image always ships the ML package
         raise ValueError("Model serving is not installed") from None
 
-    def predict(rows: list[dict[str, Any]]) -> list[float]:
+    def predict(rows: list[dict[str, Any]]) -> list[Any]:
         try:
             got = model_server().predict(t.name, version=t.version, instances=rows)
         except ServingError as e:
             raise ValueError(str(e)) from None
-        return [r["prediction"] for r in got["predictions"]]
+        return [r.get("probabilities", r["prediction"]) for r in got["predictions"]]
 
     return predict
 
@@ -350,7 +366,7 @@ def _figure(v: float) -> str:
 
 def _say(t: Trained, v: float, change: bool = False) -> str:
     sign = "+" if change and v > 0 else ""
-    if t.yes_no:
+    if t.yes_no or t.labels:
         return f"{sign}{v * 100:.1f}" + (" points" if change else "%")
     return f"{sign}{_figure(v)}"
 
@@ -375,9 +391,17 @@ def ask(t: Trained, case: dict[str, Any], read: Read, predict: Predict) -> dict[
     weighed = list(given)[:MOST_EFFECTS]
     asked = [with_(given), with_({}), *(with_({k: v for k, v in given.items() if k != c}) for c in weighed)]
     flat = [r for part in asked for r in part]
-    answers: list[float] = []
+    said: list[Any] = []
     for i in range(0, len(flat), MOST_AT_ONCE):
-        answers += [float(x) for x in predict(flat[i : i + MOST_AT_ONCE])]
+        said += predict(flat[i : i + MOST_AT_ONCE])
+    predicts, label, chances = t.predicts, None, []
+    if t.labels:  # the rest is about the most likely label of the case
+        mine = said[: len(asked[0])]
+        by = {x: sum(float(c[x]) for c in mine) / len(mine) for x in t.labels}
+        chances = [{"label": x, "chance": c} for x, c in sorted(by.items(), key=lambda kv: -kv[1])]
+        label = chances[0]["label"]
+        predicts = f"the chance that {t.target} is {label}"
+    answers = [float(x if label is None else x[label]) for x in said]
     parts, at = [], 0
     for part in asked:
         parts.append(answers[at : at + len(part)])
@@ -395,7 +419,10 @@ def ask(t: Trained, case: dict[str, Any], read: Read, predict: Predict) -> dict[
     if t.check.get("status") == "worse":
         notes.append(f"when it was last checked on new rows it had become worse: {t.check.get('advice', '')}".rstrip())
     about = ", ".join(f"{e['input']} {e['value']}" for e in effects)
-    summary = f"{t.name} says {_say(t, answer)} for {t.predicts}, with {about}. Usual is {_say(t, usual)}."
+    summary = f"{t.name} says {_say(t, answer)} for {predicts}, with {about}. Usual is {_say(t, usual)}."
+    if len(chances) > 1:
+        rest = "; ".join(f"{c['label']} {_say(t, c['chance'])}" for c in chances[1:4])
+        summary += f" Next come {rest}."
     if len(effects) > 1:
         moved = ", ".join(f"{e['input']} {_say(t, e['change'], True)}" for e in effects)
         summary += f" What each of them changed: {moved}."
@@ -407,8 +434,10 @@ def ask(t: Trained, case: dict[str, Any], read: Read, predict: Predict) -> dict[
         "model": t.name,
         "version": t.version,
         "promoted": t.promoted,
-        "predicts": t.predicts,
-        "yes_no": t.yes_no,
+        "predicts": predicts,
+        "yes_no": t.yes_no or bool(t.labels),  # the answer is a chance
+        "label": label,
+        "chances": chances,
         "answer": answer,
         "usual": usual,
         "low": low if unknown else None,

@@ -561,7 +561,8 @@ PROPOSE_TRAINING = {
     "function": {
         "name": "propose_training",
         "description": "Propose to train a machine learning model that predicts one column of a table for each row, a "
-        "number or a yes/no column. The columns to learn from are chosen for you, without those that tell the answer. "
+        "number, a yes/no column or a text with a few different values. The columns to learn from are chosen for you, "
+        "without those that tell the answer. "
         "The user must start it; this call trains nothing.",
         "parameters": {
             "type": "object",

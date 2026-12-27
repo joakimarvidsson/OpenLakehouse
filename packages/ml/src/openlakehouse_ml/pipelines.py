@@ -17,6 +17,7 @@ appends the predictions with the model version, MLflow run id and score time to 
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import json
 import re
@@ -34,11 +35,20 @@ from . import __version__
 from .choose import BEST, choose
 from .features import is_text, select_feature_columns
 from .foundation import SCORED_ROWS, SHUFFLED_ROWS
-from .metrics import predictions_hash, regression_metrics, yes_no_metrics
+from .metrics import by_label, category_metrics, predictions_hash, regression_metrics, yes_no_metrics
 from .models import FAMILIES, TASKS, fit, library_versions, log_model, parse_hyperparams
 from .serving import text_inputs
 from .splits import time_split
-from .tabular import column_shares, fit_tabular, gives_answer_away, log_tabular
+from .tabular import (
+    OTHER,
+    STRONG_LEAD,
+    as_label,
+    column_shares,
+    fit_tabular,
+    gives_answer_away,
+    labels_of,
+    log_tabular,
+)
 from .tracking import IcebergDatasetSource, code_sha256, configure, experiment_id, git_commit
 
 MODEL_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,47}$")
@@ -179,13 +189,20 @@ def _frame(arrow: pa.Table, time_col: str, entity_col: str) -> pd.DataFrame:
 
 
 # ------------------------------------------------------------------------------------------- training
-_YES_NO_RESULT = ("test_auc", "test_avg_precision", "test_base_rate", "test_top10_capture")
+_RESULT = {
+    "regression": ("test_ic_mean", "test_rmse"),
+    "classification": ("test_auc", "test_avg_precision", "test_base_rate", "test_top10_capture"),
+    "categories": ("test_accuracy", "test_most_common", "test_top2_accuracy", "test_mean_recall"),
+}
 
 
 def _task(asked: str | None, target: str, arrow_type: str, values: pd.Series) -> str:
-    """A yes/no target gives a model of probabilities. A 0/1 number does when asked: it may also be a count."""
+    """A yes/no target gives a model of probabilities. A 0/1 number does when asked: it may also be a count. A text
+    target gives a model that chooses one of its values, and so does a number when asked: it may be a code."""
     if is_text(arrow_type):
-        raise ValueError(f"target {target} is text: predict a number or a yes/no column, such as is_late")
+        if (asked or "auto") not in ("auto", "categories"):
+            raise ValueError(f"target {target} is text, so the task is categories")
+        return "categories"
     if (asked or "auto") == "auto":
         return "classification" if arrow_type == "bool" else "regression"
     if asked == "classification" and not set(pd.unique(values)) <= {0, 1}:
@@ -193,13 +210,46 @@ def _task(asked: str | None, target: str, arrow_type: str, values: pd.Series) ->
     return str(asked)
 
 
-def _signature(features: list[str], text: set[str]) -> Any:
+def _with_labels(ctx: StepContext, table: str, target: str, train_rows: pd.DataFrame, test_rows: pd.DataFrame) -> Any:
+    """Both parts with the labels to learn, those of the rows to learn from. Rows with any other are left out."""
+    values = train_rows[target].astype(str)
+    labels = labels_of(values)
+    if any(len(x) > 200 for x in labels):
+        raise ValueError(f"{target} has values of more than 200 characters, which are no labels")
+    counts = values.value_counts()
+    named = [x for x in labels if x != OTHER]
+    covered = float(counts.reindex(named).sum() / len(values))
+    if not ctx.quality(
+        table,
+        "a few labels are enough",
+        len(labels) >= 2 and covered >= 0.5,
+        f"{len(named)} labels in {covered:.0%} of the rows, {len(counts)} different values",
+        "at least 2, in half of the rows",
+    ):
+        raise DataQualityError(
+            f"{target} has {len(counts)} different values, and those with enough rows to learn cover {covered:.0%}. "
+            "A model can choose one of up to 20 labels: group them in a SQL model first"
+        )
+    out = []
+    for what, rows in (("learn from", train_rows), ("test", test_rows)):
+        rows = rows.assign(**{target: as_label(rows[target].astype(str), labels)})
+        known = rows[rows[target].notna()]
+        if len(known) < len(rows):
+            ctx.log(f"{len(rows) - len(known)} rows to {what} have a label that is too rare to learn, left out")
+        out.append(known)
+    if not ctx.quality(table, "rows to test with a label that was learned", len(out[1]) > 0, len(out[1]), "> 0"):
+        raise DataQualityError(f"no row to test has a {target} that the rows to learn from have")
+    ctx.log(f"Labels: {', '.join(labels)}")
+    return out
+
+
+def _signature(features: list[str], text: set[str], labels: list[str] | None = None) -> Any:
     from mlflow.models import ModelSignature
     from mlflow.types.schema import ColSpec, Schema
 
     return ModelSignature(
         Schema([ColSpec("string" if f in text else "double", f, required=f not in text) for f in features]),
-        Schema([ColSpec("double")]),
+        Schema([ColSpec("double", x) for x in labels] if labels else [ColSpec("double")]),
     )
 
 
@@ -241,10 +291,15 @@ def train(ctx: StepContext) -> StepOutcome:
     ):
         raise DataQualityError("invalid time split")
     ctx.log(f"Time split: {split.summary()}; features: {features}")
+    yes_no, several = task == "classification", task == "categories"
+    if several:
+        learn, probe = _with_labels(ctx, table, target, split.train, split.test)
+        split = dataclasses.replace(split, train=learn, test=probe)
 
-    X_tr, y_tr = _inputs(split.train, features, text), split.train[target].to_numpy("float64")
-    X_te, y_te = _inputs(split.test, features, text), split.test[target].to_numpy("float64")
-    yes_no, shares, giveaway = task == "classification", {}, None
+    kind: Any = object if several else "float64"
+    X_tr, y_tr = _inputs(split.train, features, text), split.train[target].to_numpy(kind)
+    X_te, y_te = _inputs(split.test, features, text), split.test[target].to_numpy(kind)
+    shares, giveaway, labels = {}, None, None
     if yes_no and not ctx.quality(
         table,
         "both yes and no before and after the split",
@@ -278,7 +333,7 @@ def train(ctx: StepContext) -> StepOutcome:
         ):
             ctx.log("No family beats always giving the average, so these columns may say nothing about it.", "WARN")
     reads_rows = family == "tabicl"  # it was trained elsewhere, and answers from a sample of the rows (ADR-0177)
-    as_tabular = yes_no or bool(text) or reads_rows
+    as_tabular = yes_no or several or bool(text) or reads_rows
     scored = split.test
     if reads_rows and len(y_tr) > 10 * hp["context_rows"]:
         ctx.log(
@@ -299,16 +354,29 @@ def train(ctx: StepContext) -> StepOutcome:
         model = fit(family, X_tr, y_tr, hp, seed)
         info = model.info
         pred_tr, pred_te = model.predict(X_tr), model.predict(X_te)
-    if yes_no:
-        metrics = yes_no_metrics(y_te, pred_te, "test_")
+    if several:
+        common = dict(zip(tabular.config["labels"], tabular.config["shares"], strict=True))
+        metrics = category_metrics(y_te, pred_te, common, "test_")
         if pred_tr is not None:
-            metrics |= yes_no_metrics(y_tr, pred_tr, "train_")
-        giveaway = gives_answer_away(metrics["test_auc"], shares)
+            metrics |= category_metrics(y_tr, pred_tr, common, "train_")
+        labels = by_label(y_te, pred_te)
+        for label, r in labels.items():
+            ctx.log(f"{label}: {r['found']:.0%} of its {r['rows']} test rows found, right {r['right']:.0%} of the time")
+    if yes_no or several:
+        if yes_no:
+            metrics = yes_no_metrics(y_te, pred_te, "test_")
+            if pred_tr is not None:
+                metrics |= yes_no_metrics(y_tr, pred_tr, "train_")
+            result = metrics["test_auc"]
+            giveaway = gives_answer_away(result, shares)
+        else:
+            result = 1 - metrics["test_log_loss"] / metrics["test_base_log_loss"]
+            giveaway = gives_answer_away(result, shares, STRONG_LEAD)
         if not ctx.quality(
             table,
             "no single column gives the answer away",
             giveaway is None,
-            f"{giveaway}: {shares[giveaway]:.0%} of a result of {metrics['test_auc']:.3f}" if giveaway else "none",
+            f"{giveaway}: {shares[giveaway]:.0%} of a result of {result:.3f}" if giveaway else "none",
             "none",
             warn_only=True,
         ):
@@ -378,7 +446,7 @@ def train(ctx: StepContext) -> StepOutcome:
         example = X_tr.dropna().head(5)
         example = example if len(example) else X_tr.head(5)
         if as_tabular:
-            logged = log_tabular(tabular, example, _signature(features, text))
+            logged = log_tabular(tabular, example, _signature(features, text, tabular.config.get("labels")))
         else:
             logged = log_model(model, example, infer_signature(example, model.predict(example)))
         summary = {"features": features, "metrics": metrics, "split": split.summary(), "hyperparams": hp}
@@ -387,6 +455,7 @@ def train(ctx: StepContext) -> StepOutcome:
                 **summary,
                 "task": task,
                 **({"column_shares": shares} if shares else {}),
+                **({"labels": labels} if labels else {}),
                 **({"compared": choice.scores, "compared_by": choice.measure} if choice else {}),
             },
             "olh/training_summary.json",
@@ -406,6 +475,7 @@ def train(ctx: StepContext) -> StepOutcome:
                 "olh.target": target,
                 "olh.model_family": family,
                 "olh.task": task,
+                **({"olh.labels": json.dumps(tabular.config["labels"])} if several else {}),
                 **({"olh.where": where} if where else {}),
                 **({"olh.main_columns": json.dumps(dict(list(shares.items())[:5]))} if shares else {}),
                 **({"olh.gives_answer_away": giveaway} if giveaway else {}),
@@ -432,7 +502,7 @@ def train(ctx: StepContext) -> StepOutcome:
                 "model_version": version,
                 "feature_table": table,
                 "feature_snapshot_id": str(snapshot_id),
-                **{k: metrics[k] for k in (_YES_NO_RESULT if yes_no else ("test_ic_mean", "test_rmse"))},
+                **{k: metrics[k] for k in _RESULT[task]},
                 **({"main_columns": dict(list(shares.items())[:5])} if shares else {}),
                 **({"gives_answer_away": giveaway} if giveaway else {}),
                 **({"model_family": family, "compared": choice.scores} if choice else {}),
@@ -453,6 +523,18 @@ def _tag_snapshot(ctx: StepContext, table: str, snapshot_id: int, tag: str) -> N
 
 
 # ------------------------------------------------------------------------------------------- inference
+def _chosen(chances: pd.DataFrame, best: np.ndarray) -> dict[str, pa.Array]:
+    """The most likely label, how likely it is, and all chances as JSON."""
+    return {
+        "prediction": pa.array(chances.idxmax(axis=1).astype(str).to_numpy(), pa.string()),
+        "probability": pa.array(best, pa.float64()),
+        "probabilities": pa.array(
+            [json.dumps(dict(zip(chances.columns, r, strict=True))) for r in chances.round(6).to_numpy().tolist()],
+            pa.string(),
+        ),
+    }
+
+
 def score(ctx: StepContext) -> StepOutcome:
     p = ctx.params
     name = p["model_name"]
@@ -489,7 +571,9 @@ def score(ctx: StepContext) -> StepOutcome:
         df = df[pd.to_datetime(df[time_col]) >= pd.Timestamp(p["since"])]
     if not ctx.quality(table, "rows to score", len(df) > 0, len(df), "> 0"):
         raise DataQualityError("nothing to score")
-    pred = np.asarray(model.predict(_inputs(df, features, text)), dtype="float64").reshape(-1)
+    several = tags.get("olh.task") == "categories"
+    raw = model.predict(_inputs(df, features, text))
+    pred = np.asarray(raw.max(axis=1) if several else raw, dtype="float64").reshape(-1)
     finite = int(np.isfinite(pred).sum())
     if not ctx.quality(table, "predictions are finite", finite == len(pred), finite, len(pred)):
         raise DataQualityError("non-finite predictions")
@@ -500,7 +584,7 @@ def score(ctx: StepContext) -> StepOutcome:
         {
             entity_col: pa.array(df[entity_col].to_numpy(), type=arrow.schema.field(entity_col).type),
             time_col: pa.array(df[time_col].to_numpy(), type=arrow.schema.field(time_col).type),
-            "prediction": pa.array(pred, pa.float64()),
+            **(_chosen(raw, pred) if several else {"prediction": pa.array(pred, pa.float64())}),
             "model_name": pa.array([name] * n, pa.string()),
             "model_version": pa.array([version] * n, pa.int64()),
             "model_alias": pa.array([alias] * n, pa.string()),
@@ -536,9 +620,9 @@ def score(ctx: StepContext) -> StepOutcome:
 train_tabular = Pipeline(
     name="train_tabular",
     title="ML: train a tabular model",
-    description="Trains a model of a number, or of a yes/no question, on a feature table snapshot with a time-based "
-    "split and embargo, tracks it in MLflow (params, metrics, model, dataset snapshot, code version) and "
-    "registers a new version as 'challenger'.",
+    description="Trains a model of a number, of a yes/no question or of a choice between labels, on a feature table "
+    "snapshot with a time-based split and embargo, tracks it in MLflow (params, metrics, model, dataset snapshot, "
+    "code version) and registers a new version as 'challenger'.",
     domain="ml",
     params=[
         Param("feature_table", "string", DEFAULT_FEATURE_TABLE, "Feature table <namespace>.<table>"),
@@ -546,7 +630,13 @@ train_tabular = Pipeline(
         Param(
             "features", "string", "", "Comma-separated feature columns, text too (empty: all numeric non-label columns)"
         ),
-        Param("task", "string", "auto", "auto (a yes/no target gives probabilities), classification or regression"),
+        Param(
+            "task",
+            "string",
+            "auto",
+            "auto (a yes/no target gives probabilities, a text target chooses one of its values), regression, "
+            "classification (yes/no) or categories",
+        ),
         Param("where", "string", "", "Rows to use, such as program = '7a' and is_paid_out = true (empty: all)"),
         Param("time_column", "string", "trade_date", "Time column for the time-based split"),
         Param("entity_column", "string", "symbol", "Entity column (e.g. symbol)"),

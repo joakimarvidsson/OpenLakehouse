@@ -180,7 +180,7 @@ class FittedModel:
         return np.asarray(self.model.predict(X), dtype="float64")
 
 
-TASKS = ("regression", "classification")
+TASKS = ("regression", "classification", "categories")
 
 
 def fit(

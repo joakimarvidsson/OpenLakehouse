@@ -151,8 +151,10 @@ def test_periods_of_every_kind():
 
 def test_the_lead_over_the_average():
     y = np.array([0.0, 1.0] * 50)
-    assert lead(y, np.full(100, 0.5), True)[1] == pytest.approx(0) and lead(y, y, True)[1] == pytest.approx(1)
-    assert lead(y, np.full(100, 0.5), False) == (0.5, 0) and lead(y, y, False) == (0, 1)
+    assert lead(y, np.full(100, 0.5), "classification")[1] == pytest.approx(0) and lead(y, y, "classification")[
+        1
+    ] == pytest.approx(1)
+    assert lead(y, np.full(100, 0.5), "regression") == (0.5, 0) and lead(y, y, "regression") == (0, 1)
 
 
 def test_a_better_challenger_and_a_tie():

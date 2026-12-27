@@ -71,7 +71,7 @@ def test_a_filter_is_written_the_way_the_pipeline_reads_it(lake):
         ({"table": "fct_loan"}, "table must be"),
         ({"table": "gld_loans.gone"}, "not found"),
         ({"target": "outcome"}, "has no column 'outcome'. Its columns are approved_on"),
-        ({"target": "state_code"}, "predicts a number or a yes/no column"),
+        ({"target": "approved_on"}, "predicts a number, a yes/no column or a text"),
         ({"where": "year(approved_on) > 2003"}, "where can only compare"),
         ({"where": "jobs > 1; drop table x"}, "one condition"),
         ({"where": "jobs > (select max(jobs) from x)"}, "where can only compare"),
@@ -84,6 +84,33 @@ def test_a_filter_is_written_the_way_the_pipeline_reads_it(lake):
 def test_what_cannot_work_is_said(lake, change, why):
     with pytest.raises(ValueError, match=why.replace("(", r"\(").replace("?", r"\?")):
         plan(**change)
+
+
+def test_a_text_is_a_choice_between_its_labels(lake):
+    sql = (
+        "SELECT *, CASE WHEN amount_usd > 500000 THEN 'large' WHEN is_charged_off THEN 'failed' ELSE 'paid' END AS "
+        "outcome, 'x' || hash(rowid) % 400 AS many FROM gld_loans.fct_loan"
+    )
+    columns = [*lake.TABLES[("gld_loans", "fct_loan")], ("outcome", "string"), ("many", "string")]
+    add(lake, "gld_loans.fct_kind", columns, sql)
+    out = plan(table="gld_loans.fct_kind", target="outcome")
+    assert "which outcome a row has, one of 3" in out["reason"] and "is_charged_off" not in out["params"]["features"]
+    train_tabular.resolve_params(out["params"])
+    with pytest.raises(ValueError, match="many has [0-9]+ different values.*puts them into groups"):
+        plan(table="gld_loans.fct_kind", target="many")
+
+
+def test_for_two_labels_a_column_tells_as_much_as_for_yes_and_no(lake):
+    add(lake, "gld_loans.fct_two", [], "SELECT *, is_charged_off::VARCHAR AS said FROM gld_loans.fct_loan")
+    types = {"state_code": "string", "amount_usd": "double", "charged_off_usd": "double"}
+    asks = (
+        train_plan.look_sql("gld_loans.fct_two", "is_charged_off", types, ""),
+        train_plan.look_sql_labels("gld_loans.fct_two", "said", types, ""),
+    )
+    yes_no, labels = (
+        {r[0]: r[3] for r in lake.con.execute(q.replace("lakehouse.", "")).fetchall() if r[0]} for q in asks
+    )
+    assert labels == pytest.approx(yes_no) and labels["charged_off_usd"] > 0.8
 
 
 def test_the_foundation_model_when_asked(lake):
