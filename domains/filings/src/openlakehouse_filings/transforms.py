@@ -64,7 +64,8 @@ FROM seen s LEFT JOIN companies c USING (company_id)
 ORDER BY 1
 """
 
-# Companies name their sales, investments and debts in different ways. The first that a company reports is used.
+# Companies name their sales, investments and debts in different ways. The first that a company reports is used. Profit
+# and equity are those of its own shareholders. Where only that is told, other owners of its subsidiaries count, too.
 FACT_SQL = """
 WITH yearly AS (
     SELECT company_id, calendar_year, max(first_day) AS first_day, max(last_day) AS last_day,
@@ -73,7 +74,8 @@ WITH yearly AS (
                     max(amount) FILTER (concept = 'RevenueFromContractWithCustomerExcludingAssessedTax'),
                     max(amount) FILTER (concept = 'RevenueFromContractWithCustomerIncludingAssessedTax')) AS revenue,
            max(amount) FILTER (concept = 'OperatingIncomeLoss') AS operating_income,
-           max(amount) FILTER (concept = 'NetIncomeLoss') AS net_income,
+           coalesce(max(amount) FILTER (concept = 'NetIncomeLoss'),
+                    max(amount) FILTER (concept = 'ProfitLoss')) AS net_income,
            max(amount) FILTER (concept = 'NetCashProvidedByUsedInOperatingActivities') AS operating_cash_flow,
            max(amount) FILTER (concept = 'ResearchAndDevelopmentExpense') AS research_and_development,
            max(amount) FILTER (concept = 'EarningsPerShareDiluted') AS earnings_per_share,
@@ -84,11 +86,14 @@ WITH yearly AS (
                     max(amount) FILTER (concept = 'PaymentsOfDividends')) AS dividends_paid,
            max(amount) FILTER (concept = 'PaymentsForRepurchaseOfCommonStock') AS share_buybacks,
            max(amount) FILTER (concept = 'ShareBasedCompensation') AS stock_compensation,
-           arg_max(accession, last_day) AS accession
+           mode(accession ORDER BY accession) AS accession  -- the filing that most of the figures are from
     FROM figures WHERE frame NOT LIKE '%I' GROUP BY company_id, calendar_year
 ), year_end AS (
     SELECT company_id, last_day, max(amount) FILTER (concept = 'Assets') AS assets,
-           max(amount) FILTER (concept = 'StockholdersEquity') AS equity,
+           coalesce(max(amount) FILTER (concept = 'StockholdersEquity'),
+                    max(amount) FILTER (
+                        concept = 'StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest'
+                    )) AS equity,
            max(amount) FILTER (concept = 'CashAndCashEquivalentsAtCarryingValue') AS cash,
            coalesce(max(amount) FILTER (concept = 'LongTermDebt'),
                     max(amount) FILTER (concept = 'LongTermDebtNoncurrent')
@@ -129,7 +134,7 @@ WITH reported AS (
     SELECT * FROM reported
     UNION ALL
     SELECT c.* FROM calculated c ANTI JOIN reported r USING (company_id, concept, n)
-    WHERE c.amount >= 0 OR c.concept IN ('NetIncomeLoss', 'OperatingIncomeLoss')
+    WHERE c.amount >= 0 OR c.concept IN ('NetIncomeLoss', 'ProfitLoss', 'OperatingIncomeLoss')
 ), quarterly AS (
     SELECT company_id, n, max(first_day) AS first_day, max(last_day) AS last_day,
            coalesce(max(amount) FILTER (concept = 'Revenues'),
@@ -137,10 +142,11 @@ WITH reported AS (
                     max(amount) FILTER (concept = 'RevenueFromContractWithCustomerExcludingAssessedTax'),
                     max(amount) FILTER (concept = 'RevenueFromContractWithCustomerIncludingAssessedTax')) AS revenue,
            max(amount) FILTER (concept = 'OperatingIncomeLoss') AS operating_income,
-           max(amount) FILTER (concept = 'NetIncomeLoss') AS net_income,
+           coalesce(max(amount) FILTER (concept = 'NetIncomeLoss'),
+                    max(amount) FILTER (concept = 'ProfitLoss')) AS net_income,
            max(amount) FILTER (concept = 'ResearchAndDevelopmentExpense') AS research_and_development,
            max(amount) FILTER (concept = 'EarningsPerShareDiluted') AS earnings_per_share,
-           bool_or(is_calculated) AS is_calculated, arg_max(accession, last_day) AS accession
+           bool_or(is_calculated) AS is_calculated, mode(accession ORDER BY accession) AS accession
     FROM every GROUP BY company_id, n
 )
 SELECT q.company_id, CAST(q.n // 4 AS INTEGER) AS calendar_year, CAST(q.n % 4 + 1 AS INTEGER) AS calendar_quarter,

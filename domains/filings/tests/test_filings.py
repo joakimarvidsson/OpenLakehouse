@@ -123,6 +123,27 @@ def test_figures_become_facts_with_their_company(run):
     assert {r.headers["user-agent"] for r in ctx.asked} == {CONTACT}
 
 
+def test_profit_and_equity_with_other_owners_count_where_only_these_are_told(run, data):  # ADR-0198
+    others = {
+        "NetIncomeLoss": "ProfitLoss",
+        "StockholdersEquity": "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
+    }
+    known = run().rows("SELECT * FROM lakehouse.gld_filings.fct_company_year ORDER BY company_id, calendar_year")
+    apple = int(APPLE)
+    for frame in list(data["frames"]):
+        concept, rest = frame.split("/", 1)
+        if concept in others:
+            rows = data["frames"][frame]
+            data["frames"][frame] = [r for r in rows if r["cik"] != apple]
+            # Of the other companies both are told, and their own shareholders count.
+            both = [r if r["cik"] == apple else r | {"val": r["val"] + 1e9} for r in rows]
+            data["frames"][f"{others[concept]}/{rest}"] = both
+    again = run(data).rows("SELECT * FROM lakehouse.gld_filings.fct_company_year ORDER BY company_id, calendar_year")
+    assert again == known
+    # One figure of Walmart is from another filing. The link goes to its annual report.
+    assert [r[-1] for r in again if r[0] == "0000104169"][1].endswith("/000010416926000055/")
+
+
 QUARTER = "lakehouse.gld_filings.fct_company_quarter"
 
 

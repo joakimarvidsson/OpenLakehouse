@@ -25,6 +25,7 @@ YEARLY = {
     "RevenueFromContractWithCustomerIncludingAssessedTax": "USD",
     "OperatingIncomeLoss": "USD",
     "NetIncomeLoss": "USD",
+    "ProfitLoss": "USD",
     "NetCashProvidedByUsedInOperatingActivities": "USD",
     "ResearchAndDevelopmentExpense": "USD",
     "EarningsPerShareDiluted": "USD-per-shares",
@@ -48,6 +49,7 @@ QUARTERLY = {
 AT_YEAR_END = {
     "Assets": "USD",
     "StockholdersEquity": "USD",
+    "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest": "USD",
     "CashAndCashEquivalentsAtCarryingValue": "USD",
     "LongTermDebt": "USD",
     "LongTermDebtNoncurrent": "USD",

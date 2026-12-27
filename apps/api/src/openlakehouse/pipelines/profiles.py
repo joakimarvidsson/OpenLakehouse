@@ -9,9 +9,12 @@ import numpy as np
 import pyarrow as pa
 
 
-def similar(codes: list[str], ranks: np.ndarray, *, key: str, other: str, neighbours: int, in_common: int) -> pa.Table:
+def similar(
+    codes: list[str], ranks: np.ndarray, *, key: str, other: str, neighbours: int, in_common: int, share: float = 0
+) -> pa.Table:
     """The nearest by percentile. ``ranks`` has a row for each code and a column for each figure, with NaN where a
-    figure is not known: only what both have counts, as the root of the mean square. Columns: ``key``,
+    figure is not known: only what both have counts, as the root of the mean square, and that has to be ``in_common``
+    figures and this ``share`` of the figures of the first. Columns: ``key``,
     ``place_in_list``, ``other``, ``difference`` and ``figures`` (how many both have)."""
     known = ~np.isnan(ranks)
     values = np.where(known, ranks, 0.0)
@@ -20,7 +23,7 @@ def similar(codes: list[str], ranks: np.ndarray, *, key: str, other: str, neighb
         both = known & known[i]
         count = both.sum(axis=1)
         squares = (((values - values[i]) ** 2) * both).sum(axis=1)
-        far = np.where(count >= in_common, np.sqrt(squares / np.maximum(count, 1)), np.inf)
+        far = np.where(count >= max(in_common, share * known[i].sum()), np.sqrt(squares / np.maximum(count, 1)), np.inf)
         far[i] = np.inf
         # Sorted by difference, then by code, so that a second run gives the same.
         nearest = np.lexsort((np.arange(len(codes)), far))[:neighbours]

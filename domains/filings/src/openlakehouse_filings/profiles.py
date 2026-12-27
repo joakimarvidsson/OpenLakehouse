@@ -22,14 +22,17 @@ from openlakehouse.quality import validate
 from pyiceberg.types import DoubleType, IntegerType, StringType
 
 from .pipeline import Column, _schema
-from .profile_figures import COMPANIES, FIGURES, LEAST_REVENUE, NEEDED, RANKED_SQL, TABLES, Figure
+from .profile_figures import COMPANIES, FIGURES, LEAST, NEEDED, RANKED_SQL, TABLES, Figure
 from .rules import PROFILE_CONTRACT, PROFILE_FIGURE_CONTRACT, RANK_CONTRACT, SIMILAR_CONTRACT
 
 FIGURE, PROFILE = "gld_companies.dim_figure", "gld_companies.fct_company_profile"
 RANK, SIMILAR = "gld_companies.fct_company_figure", "gld_companies.fct_similar_company"
 CREDIT = "Source: SEC EDGAR"
 NEIGHBOURS = 10  # similar companies for each company
-IN_COMMON = 6  # Two companies are compared only with this many figures that both have.
+IN_COMMON = 6  # Two companies are compared only with this many figures that both have,
+SHARE = (
+    0.75  # and with this part of the figures of the company itself. Else those with few figures seem like everybody.
+)
 
 _TEXT, _INT, _NUM = StringType(), IntegerType(), DoubleType()
 _ID: Column = ("company_id", _TEXT, "Number of the company at the SEC (CIK). Joins to gld_filings.dim_company")
@@ -64,7 +67,7 @@ GOLD = {
         ),
         "Everything about a US listed company in one row: size, growth, profit, debts, spending, trading, insiders and "
         "bad news. To compare companies or find those with several properties. Each figure is of its newest year, see "
-        f"dim_figure. Shares of the revenue only from {LEAST_REVENUE:,} USD of revenue. Empty: not known. {CREDIT}",
+        f"dim_figure. Shares only of {LEAST:,} USD or more. Empty: not known. {CREDIT}",
         PROFILE_CONTRACT,
     ),
     RANK: (
@@ -105,7 +108,8 @@ GOLD = {
             2,
         ),
         f"The {NEIGHBOURS} companies whose figures are most like those of each company, by how they rank in all "
-        f"figures that both have, at least {IN_COMMON}. Not by what they sell: see similar_industry. {CREDIT}",
+        f"figures that both have, at least {IN_COMMON} and {SHARE:.0%} of its own. Not by what they sell: see "
+        f"similar_industry. {CREDIT}",
         SIMILAR_CONTRACT,
     ),
 }
@@ -159,6 +163,7 @@ def build(ctx: StepContext) -> StepOutcome:
             other="similar_company",
             neighbours=NEIGHBOURS,
             in_common=IN_COMMON,
+            share=SHARE,
         ),
     )
     ready[SIMILAR] = con.sql(

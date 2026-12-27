@@ -15,10 +15,13 @@ only loaded for some companies. ADR-0188 solved the same for counties.
   is, where it comes from, its year and the company in the middle.
 - **`gld_filings.dim_company` is the dimension**, not a copy of it. The tables have the name of the company too, so that a small model does not have to find the join.
 - **Only the number at the SEC joins the pipelines** (CIK). What large investors hold has no such number, only names that are shortened in many ways, so it is not in the profile. A wrong match would be worse than none.
-- **Shares of the revenue only from a million dollars of revenue**, and growth only if both years have that. Return on equity only where the equity is above zero.
+- **Shares only of a million dollars or more**, of revenue, equity or assets, and growth only if the year before has that. A profit, loss or expense of 1,000 billion dollars is a report in the wrong unit and is left out, and so
+  is equity above all that the company owns.
 - **Empty is not zero**: what a company does not report stays empty, such as the cash flow of a bank. Bad news is zero only for a company whose filings of the whole last year were loaded.
-- **Similar companies** are those with the nearest percentiles in all figures that both have, at least 6. That is about their figures, not about what they sell, so the industry of the similar one stands next to it.
+- **Similar companies** are those with the nearest percentiles in all figures that both have, at least 6 and three
+  quarters of its own: else a company that reports little seems to be like everybody. That is about their figures, not about what they sell, so the industry of the similar one stands next to it.
 - The comparison is one function for counties and companies (`openlakehouse.pipelines.profiles`).
+- **Profit and equity with other owners** (`ProfitLoss`, and equity including noncontrolling interests) are used in `filings_medallion` where a company reports only these. The first run on all companies missed the profit of Ford and the equity of UnitedHealth.
 
 ## What it cannot say
 - Whether a share is cheap: there is no price in it. The SEC has none, and prices have licences.

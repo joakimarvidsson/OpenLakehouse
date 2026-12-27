@@ -237,3 +237,5 @@ def test_profiles_of_all_companies(tmp_path):
     assert known["assets_usd"][0] > 4000 and known["net_margin_pct"][0] > 2500 and known["insiders_net_usd"][0] > 2000
     assert -20 < known["net_margin_pct"][1] < 20 and 0 < known["revenue_growth_pct"][1] < 20
     assert 100 < known["bad_news_1y"][0] <= 150 and largest[0][2] > 5e11
+    told = {company: figures for company, _, *figures in largest}  # Both report these with other owners only.
+    assert told["FORD MOTOR CO"][2] is not None and told["UNITEDHEALTH GROUP INC"][3] is not None
