@@ -152,6 +152,9 @@ FROM fact GROUP BY company_id ORDER BY company_id
 
 _MONTH = """last_day(trade_date) AS month_end,
   CASE WHEN role IN ('Officer', 'Director') THEN 'Directors and officers' ELSE 'Large owners' END AS who"""
+# The first file also has the trades of some days before it: too few to call them a month.
+_MARKET = """code IN ('P', 'S') AND NOT is_repeat
+  AND trade_date >= (SELECT date_trunc('quarter', min(filed_on)) FROM fact)"""
 _SUMS = """count(DISTINCT insider_id) FILTER (WHERE code = 'P') AS buyers,
   count(DISTINCT insider_id) FILTER (WHERE code = 'S') AS sellers,
   coalesce(sum(value_usd) FILTER (WHERE code = 'P'), 0) AS bought_usd,
@@ -161,12 +164,12 @@ _SUMS = """count(DISTINCT insider_id) FILTER (WHERE code = 'P') AS buyers,
 COMPANY_MONTH_SQL = f"""
 SELECT company_id, {_MONTH}, any_value(company) AS company, any_value(ticker) AS ticker, {_SUMS},
   bought_usd - sold_usd AS net_usd
-FROM fact WHERE code IN ('P', 'S') AND NOT is_repeat GROUP BY ALL ORDER BY month_end, company_id, who
+FROM fact WHERE {_MARKET} GROUP BY ALL ORDER BY month_end, company_id, who
 """
 
 MARKET_MONTH_SQL = f"""
 SELECT {_MONTH}, count(DISTINCT company_id) FILTER (WHERE code = 'P') AS companies_bought,
   count(DISTINCT company_id) FILTER (WHERE code = 'S') AS companies_sold, {_SUMS},
   100.0 * buyers / nullif(buyers + sellers, 0) AS buyers_pct
-FROM fact WHERE code IN ('P', 'S') AND NOT is_repeat GROUP BY ALL ORDER BY month_end, who
+FROM fact WHERE {_MARKET} GROUP BY ALL ORDER BY month_end, who
 """

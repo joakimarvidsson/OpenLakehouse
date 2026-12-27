@@ -212,6 +212,20 @@ def test_a_price_that_cannot_be_right_has_no_value(sec, shares, price, company, 
     assert rows == [("Bought", doubtful, value), ("Exercise", other_unit, option)]
 
 
+def test_days_before_the_first_file_are_not_a_month(sec):
+    files, _, run = sec
+    files.pop("2026q3")
+    rows = [
+        trade("a1", "1", "31-MAR-2026", "P", "10", "2", "10"),
+        trade("a1", "2", "01-APR-2026", "P", "10", "2", "20"),
+    ]
+    files["2026q2"] = packed([report("a1", "02-APR-2026", "1")], rows)
+    ctx = run()
+    assert ctx.rows(f"SELECT count(*) FROM {GOLD}.fct_trade") == [(2,)]
+    for table in ("fct_market_month", "fct_company_month"):
+        assert ctx.rows(f"SELECT month_end, bought_usd FROM {GOLD}.{table}") == [(dt.date(2026, 4, 30), 20.0)]
+
+
 def test_a_wrong_price_of_an_option_has_no_value_either(sec):
     """A real report had more than a trillion dollars for shares from an option."""
     files, _, run = sec
