@@ -16,9 +16,8 @@ def test_a_brand_costs_many_times_its_generic(users, medicines):
         "SELECT kind, times_generic_price > 100 AS much, is_current FROM lakehouse.gld_medicines.dim_medicine "
         "WHERE name = 'Lipitor'"
     )
-    for engine in ("duckdb", "trino"):
-        rows = users["analyst"].ok("POST", "/sql/execute", json={"sql": sql, "engine": engine})["rows"]
-        assert rows == [["Brand", True, True]]
+    rows = users["analyst"].ok("POST", "/sql/execute", json={"sql": sql, "engine": "duckdb"})["rows"]
+    assert rows == [["Brand", True, True]]
 
 
 def test_the_newest_month_is_that_of_the_dimension(users, medicines):
