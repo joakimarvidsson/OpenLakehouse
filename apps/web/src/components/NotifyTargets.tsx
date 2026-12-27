@@ -13,7 +13,7 @@ const KINDS: Record<NotifyKind, { label: string; placeholder: string; extra?: st
   webhook: { label: "Webhook", placeholder: "https://example.org/hook", extra: "Signing secret (optional)" },
 };
 
-const EVENTS: Record<NotifyEvent, string> = { run_failed: "Failed runs", alert: "Alerts on metrics" };
+const EVENTS: Record<NotifyEvent, string> = { run_failed: "Failed runs", alert: "Alerts on metrics", answer: "Answers to scheduled questions" };
 
 const EMPTY = { name: "", url: "", extra: "", host: "", port: "587", username: "", sender: "", to: "" };
 

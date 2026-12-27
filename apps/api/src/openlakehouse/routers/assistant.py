@@ -357,11 +357,12 @@ class TaskIn(BaseModel):
 
 
 class TaskPatch(BaseModel):
-    enabled: bool
+    enabled: bool | None = None
+    tell: bool | None = None  # also outside the platform, where an admin set that up (ADR-0202)
 
 
 def _task_out(t: AgentTask) -> dict[str, Any]:
-    keys = ("id", "question", "cron", "timezone", "enabled", "last_run_at", "last_error", "conversation_id")
+    keys = ("id", "question", "cron", "timezone", "enabled", "last_run_at", "last_error", "conversation_id", "tell")
     return {**{k: getattr(t, k) for k in keys}, "next_run_at": t.next_run_at if t.enabled else None}
 
 
@@ -414,13 +415,14 @@ def create_task(body: TaskIn, p: Person, db: Annotated[Session, Depends(get_db)]
 
 @router.patch("/tasks/{task_id}")
 def update_task(task_id: str, body: TaskPatch, p: Person, db: Annotated[Session, Depends(get_db)]) -> dict[str, Any]:
-    """Pause a scheduled question or start it again."""
+    """Pause a scheduled question or start it again, or let its answers be told outside the platform."""
     t = _task(db, p, task_id)
     if body.enabled and not t.enabled:
         t.next_run_at = _first_run(t.cron, t.timezone)  # not at once for the times it was paused
-    t.enabled = body.enabled
+    t.enabled = t.enabled if body.enabled is None else body.enabled
+    t.tell = t.tell if body.tell is None else body.tell
     db.commit()
-    audit("assistant.task.update", "allowed", p.username, t.id, f"enabled={t.enabled}")
+    audit("assistant.task.update", "allowed", p.username, t.id, f"enabled={t.enabled} tell={t.tell}")
     return _task_out(t)
 
 

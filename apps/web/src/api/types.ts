@@ -464,7 +464,7 @@ export interface MetricUsual {
 }
 
 export type NotifyKind = "webhook" | "slack" | "ntfy" | "email";
-export type NotifyEvent = "run_failed" | "alert";
+export type NotifyEvent = "run_failed" | "alert" | "answer";
 
 /** Where people are told about failed runs and alerts outside the platform. The address itself is never returned. */
 export interface NotifyTarget {
@@ -1433,6 +1433,8 @@ export interface AgentTask {
   last_run_at: string | null;
   last_error: string | null;
   conversation_id: string | null;
+  /** Its answers are told outside the platform, without their text. */
+  tell?: boolean;
   /** The start of the newest answer; only in the list. */
   last_answer?: string | null;
 }

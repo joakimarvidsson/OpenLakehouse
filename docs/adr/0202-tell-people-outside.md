@@ -15,6 +15,7 @@ The bundled Prometheus rules need another service to send anything and do not kn
   names of people.
 - **An alert stays private** until its owner ticks the box beside it. The page says which destinations then learn of it.
 - **What is told:** runs that nobody started by hand and that will not be tried again, the same failure of the same pipeline once a day; and each time an alert reaches its limit.
+- **An answer to a scheduled question** is told in the same way, where its owner ticks that. The message has neither the question nor the answer, and the link opens only for the owner.
 - **Outbox:** a message is a row in the control database before it is sent, so that a restart loses none and none is written twice. What does not arrive is tried again after 1, 5, 30 and 120 minutes; then the page of the
   destinations says why. News older than an hour is not told, nor what happened while a destination was paused.
 - **Webhooks** follow the open [Standard Webhooks](https://www.standardwebhooks.com) headers, with a signature when a secret is given. A receiver can tell a repeated message by its `webhook-id`.
@@ -27,6 +28,6 @@ The bundled Prometheus rules need another service to send anything and do not kn
 - **The error text or the value in the message**, behind a switch: people outside may have no account, and channels keep what they were sent.
 
 ## Consequences
-- Scheduled questions and dashboards are still only shown inside.
+- Dashboards are still only shown inside.
 - A restored backup that runs next to the original sends its messages too: pause its destinations first.
-- **Rollback:** delete or pause the destinations. The migration can be undone and removes both tables and the column `metric_alerts.tell`.
+- **Rollback:** delete or pause the destinations. The migration can be undone and removes both tables and the columns `metric_alerts.tell` and `agent_tasks.tell`.

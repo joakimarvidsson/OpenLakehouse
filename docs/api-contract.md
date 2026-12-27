@@ -98,8 +98,9 @@ Tokens authenticate like a bearer session: `Authorization: Bearer olh_<id>_<secr
 - `GET /metric-alerts`: the caller's own; `POST` (analyst, signed in) `{metric, measure?:value|change_pct|unusual, period?, op:above|below, threshold, filters?, cron?,
   timezone?}` → `MetricAlert` (201) with `{state:ok|alert|no_data|error, value, compared, usual:{low, high, periods}|null (ADR-0107), why:{by, change, change_pct, rows:[]}|null, checked_at, ...}`; `GET /metric-alerts/active` → `{count}`;
   `POST /metric-alerts/{id}/check`; `PATCH /metric-alerts/{id}` `{enabled?, tell?}`; `DELETE` → 204 (ADR-0097)
-- `GET /notify-targets` (admin, signed in) → `[{id, name, kind:webhook|slack|ntfy|email, shown, events:[run_failed|alert], enabled, last_sent_at, last_error, ...}]`, never the address; `POST` `{name, kind, events, url?, secret?,
-  email?:{host, port, security:starttls|tls, username?, sender, to:[]}}` → 201; `POST /{id}/test` → `{ok, error}`; `PATCH /{id}` `{enabled}`; `DELETE` → 204; `GET /notify-targets/for-alerts` (analyst) → names (ADR-0202)
+- `GET /notify-targets` (admin, signed in) → `[{id, name, kind:webhook|slack|ntfy|email, shown, events:[run_failed|alert|answer], enabled, last_sent_at, last_error, ...}]`, never the address; `POST` `{name, kind, events, url?, secret?,
+  email?:{host, port, security:starttls|tls, username?, sender, to:[]}}` → 201; `POST /{id}/test` → `{ok, error}`; `PATCH /{id}` `{enabled}`; `DELETE` → 204; `GET /notify-targets/for-alerts` (analyst) and `/for-answers` → names (ADR-0202);
+  `PATCH /assistant/tasks/{id}` `{enabled?, tell?}`
 - `GET /catalog/tables/{ns}/{table}/maintenance?limit=20` (viewer+) → `{table, snapshot_count, oldest_snapshot_ms, data_files,
   delete_files, total_size_bytes, avg_file_size_bytes, records, refs:[{name, snapshot_id, type:"branch"|"tag"}],
   metadata_log_entries, last_maintenance:History|null, history:[History], orphan_min_age_s, pipeline:"table_maintenance",

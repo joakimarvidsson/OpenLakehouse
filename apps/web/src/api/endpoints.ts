@@ -361,6 +361,7 @@ export const api = {
     request<MetricAlert>(`/metric-alerts/${enc(id)}`, { method: "PATCH", body: { tell } }),
   notifyTargets: () => request<NotifyTarget[]>("/notify-targets"),
   notifyAlertTargets: () => request<string[]>("/notify-targets/for-alerts"),
+  notifyAnswerTargets: () => request<string[]>("/notify-targets/for-answers"),
   createNotifyTarget: (body: NotifyTargetIn) => request<NotifyTarget>("/notify-targets", { method: "POST", body }),
   testNotifyTarget: (id: string) => request<{ ok: boolean; error: string | null }>(`/notify-targets/${enc(id)}/test`, { method: "POST" }),
   setNotifyTarget: (id: string, enabled: boolean) =>
@@ -476,6 +477,8 @@ export const api = {
     request<AgentTask>("/assistant/tasks", { method: "POST", body }),
   setAgentTask: (id: string, enabled: boolean) =>
     request<AgentTask>(`/assistant/tasks/${enc(id)}`, { method: "PATCH", body: { enabled } }),
+  tellAgentTask: (id: string, tell: boolean) =>
+    request<AgentTask>(`/assistant/tasks/${enc(id)}`, { method: "PATCH", body: { tell } }),
   deleteAgentTask: (id: string) => request<void>(`/assistant/tasks/${enc(id)}`, { method: "DELETE" }),
   actionRules: () => request<ActionRule[]>("/actions/rules"),
   deleteActionRule: (id: string) => request<void>(`/actions/rules/${enc(id)}`, { method: "DELETE" }),

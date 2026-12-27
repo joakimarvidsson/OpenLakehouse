@@ -123,7 +123,10 @@ def test_paused_questions_are_not_asked_and_do_not_catch_up(env, queued):  # noq
     with session_scope() as db:
         db.query(AgentTask).one().next_run_at = utcnow() - LATER
         db.commit()
-    assert env["req"]("PATCH", path, "analyst", json={"enabled": True}).json()["next_run_at"]
+    told = env["req"]("PATCH", path, "analyst", json={"tell": True}).json()  # and it stays paused
+    assert told["tell"] and not told["enabled"]
+    again = env["req"]("PATCH", path, "analyst", json={"enabled": True}).json()
+    assert again["next_run_at"] and again["tell"]
     assert queued.fire_due_tasks() == []
 
 

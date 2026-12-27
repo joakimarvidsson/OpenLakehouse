@@ -14,6 +14,7 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 ### Added
 - **Security flaws and attacks** (ADR-0204): all 434,773 publicly known flaws of software and devices since 1988, with severity, maker, product and kind of mistake, the 1,867 that are used in attacks, those used by ransomware, and
   how likely an attack is in the next 30 days. Pipeline `vulnerabilities_medallion`, dashboard template **Security flaws and attacks**. Free and without a key.
+- **Answers to scheduled questions are told outside the platform**, where their owner ticks that (ADR-0202). The message has a link, without the question or the answer. An admin picks the event for a destination.
 
 ## [1.53.0] - 2026-12-27
 

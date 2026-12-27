@@ -283,3 +283,27 @@ def test_an_alert_is_told_only_when_its_owner_wants_that(call, control_db, recei
     assert _tell(monkeypatch) == 1 and _tell(monkeypatch, NOW + timedelta(minutes=30)) == 0
     ((_, _, body),) = got
     assert json.loads(body)["data"]["title"] == "Alert on the metric revenue" and b"12345" not in body
+
+
+def test_an_answer_is_told_without_the_question_when_its_owner_wants_that(call, control_db, receiver, monkeypatch):
+    url, got, _ = receiver
+    _target(call, control_db, url, events=["answer"])
+    assert call(path="/for-answers", role="viewer").json() == ["Team"]
+    assert call(path="/for-alerts", role="analyst").json() == []
+    with control_db.session_scope() as s:
+        for question, tell, error, chat in (
+            ("Who earns most?", False, None, "c1"),
+            ("Any failing checks?", True, None, "c2"),
+            ("How is Anna doing?", True, "no model", "c3"),
+            ("Never asked so far", True, None, None),
+        ):
+            row = {"owner_id": "u1", "question": question, "cron": "0 7 * * *", "next_run_at": NOW, "tell": tell}
+            s.add(control_db.AgentTask(**row, last_run_at=NOW, last_error=error, conversation_id=chat))
+        s.commit()
+    assert _tell(monkeypatch) == 2 and _tell(monkeypatch, NOW + timedelta(minutes=30)) == 0
+    bodies = [body for _, _, body in got]
+    assert not any(b"Anna" in b or b"checks" in b or b"no model" in b for b in bodies)
+    assert sorted((d["title"], d["url"].split("?")[1]) for d in (json.loads(b)["data"] for b in bodies)) == [
+        ("A scheduled question could not be answered", "conversation=c3"),
+        ("A scheduled question has an answer", "conversation=c2"),
+    ]
