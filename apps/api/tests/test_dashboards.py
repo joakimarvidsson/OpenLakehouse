@@ -76,6 +76,7 @@ def test_widget_sql_select_with_declared_parameters_passes():
         {"type": "kpi"},
         {"type": "map", "x": "a", "y": ["b", "c"]},  # one colour, one value
         {"type": "map", "x": "a", "y": ["b"], "places": "moons"},
+        {"type": "map", "x": "a", "y": ["b"], "middle": float("nan")},
         {"type": "pie", "x": "a", "y": ["b"]},
         {"type": "table", "aggregation": "median"},
     ],
@@ -83,6 +84,12 @@ def test_widget_sql_select_with_declared_parameters_passes():
 def test_chart_spec_validation(chart):
     with pytest.raises(ValueError):
         dash.ChartSpec.model_validate(chart)
+
+
+def test_a_map_can_say_where_its_two_colours_meet():
+    chart = {"type": "map", "x": "a", "y": ["b"], "middle": 100}
+    assert dash.ChartSpec.model_validate(chart).middle == 100
+    assert dash.ChartSpec.model_validate({"type": "table"}).middle is None
 
 
 def test_position_must_fit_the_grid():

@@ -172,7 +172,7 @@ function mapOption(spec: ChartSpec, columns: Column[], rows: Cell[][], dark: boo
   }
   const d = mapData(spec, columns, rows, world);
   const [topLeft, bottomRight] = bounds(world, d.values.map((v) => v.name));
-  const { min, max, colors, cut } = scale(d.values.length ? d.values.map((v) => v.value) : [0], dark);
+  const { min, max, colors, cut } = scale(d.values.length ? d.values.map((v) => v.value) : [0], dark, spec.middle ?? 0);
   const titles = new Map(world.countries.map((c) => [c.properties.name, c.properties.title]));
   const unit = echarts.format.encodeHTML(spec.y[0] ?? "");
   return {

@@ -122,6 +122,7 @@ interface Draft {
   series: string;
   aggregation: ChartAggregation;
   places: Places;
+  middle?: string;
   w: number;
   h: number;
 }
@@ -161,7 +162,7 @@ export function draftToWidget(d: Draft, nextY: number): WidgetIn {
         ? { name: d.metric, by: d.by ? [d.by] : [], grain: d.grain || null, since: d.since.trim() || null, until: d.until.trim() || null }
         : null,
     engine: d.source === "metric" ? "duckdb" : d.engine,
-    chart: { type: d.type, x: d.x || null, y, series: (d.type !== "map" && d.series) || null, aggregation: d.aggregation, ...(d.type === "map" ? { places: d.places } : {}) },
+    chart: { type: d.type, x: d.x || null, y, series: (d.type !== "map" && d.series) || null, aggregation: d.aggregation, ...(d.type === "map" ? { places: d.places, ...(d.places !== "points" && d.middle?.trim() && Number.isFinite(Number(d.middle)) ? { middle: Number(d.middle) } : {}) } : {}) },
     position: { x: 0, y: nextY, w: d.w, h: d.type === "kpi" ? Math.min(d.h, 2) : d.h },
   };
 }
@@ -359,6 +360,12 @@ function WidgetEditor({ dashboard, onDone }: { dashboard: Dashboard; onDone: () 
           <label className="field">
             <span>{d.type === "kpi" || d.type === "map" ? "Value" : "Y (comma-separated)"}</span>
             <input value={d.y} onChange={(e) => set("y", e.target.value)} list="widget-cols" data-testid="widget-y" />
+          </label>
+        )}
+        {d.type === "map" && d.places !== "points" && (
+          <label className="field">
+            <span>Two colours meet at</span>
+            <input type="number" step="any" value={d.middle ?? ""} placeholder="0" onChange={(e) => set("middle", e.target.value)} data-testid="widget-middle" />
           </label>
         )}
         {!["table", "kpi", "map"].includes(d.type) && (

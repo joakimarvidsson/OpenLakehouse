@@ -960,6 +960,8 @@ export interface ChartSpec {
   stacked?: boolean;
   /** What a map shows (ADR-0142, ADR-0145, ADR-0192). Countries when it says nothing. */
   places?: "countries" | "us_states" | "us_counties" | "points" | null;
+  /** Where the two colours of a map meet, such as 100 for "% of normal". Zero when it says nothing. */
+  middle?: number | null;
 }
 
 export interface WidgetPosition {

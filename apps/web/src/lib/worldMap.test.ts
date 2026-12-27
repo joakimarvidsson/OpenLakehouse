@@ -121,6 +121,8 @@ describe("the colours of a map", () => {
     expect(scale([3, 8], false)).toMatchObject({ min: 3, max: 8 });
     expect(scale([3, 8], true).colors).toEqual([...scale([3, 8], false).colors].reverse());
     expect(scale([-2, 8], false)).toMatchObject({ min: -8, max: 8, colors: ["#e34948", "#efefef", "#2a78d6"] });
+    expect(scale([58, 128], false, 100)).toMatchObject({ min: 58, max: 142, colors: ["#e34948", "#efefef", "#2a78d6"] });
+    expect(scale([103, 128], false, 100)).toMatchObject({ min: 103, max: 128, colors: scale([3, 8], false).colors });
     expect(scale([5], false)).toMatchObject({ min: 5, max: 6 });
   });
 });

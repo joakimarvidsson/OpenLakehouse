@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-moves"
-version = "1.58.0"
+version = "1.59.0"
 description = "OpenLakehouse domain plugin: who moves where in the USA, and incomes by county, from tax returns"
 license = "Apache-2.0"
 requires-python = ">=3.12"

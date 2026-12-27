@@ -61,7 +61,7 @@ GOLD: dict[str, tuple[Schema, str, Any]] = {
             [
                 ("figure", _TEXT, "Name of the figure, and of its column in fct_county_profile"),
                 ("title", _TEXT, "What it says"),
-                ("topic", _TEXT, "people, money, health or safety"),
+                ("topic", _TEXT, "people, money, health, safety or climate"),
                 ("unit", _TEXT, "Unit of value"),
                 ("better", _TEXT, "high or low, where most people would agree. Else empty"),
                 ("source_table", _TEXT, "Table that it is worked out from"),
@@ -99,8 +99,8 @@ GOLD: dict[str, tuple[Schema, str, Any]] = {
             [_CODE, _PLACE, _STATE, *((f.figure, _NUM, f"{f.title} ({f.unit})") for f in FIGURES)],
             1,
             "Everything about a US county in one row: people, income, output, house prices, moves, air, road deaths, "
-            "storm damage and health care. To compare counties or find those with several properties. Each figure is "
-            "of its newest year, see dim_figure. Empty: not known",
+            "storm damage, health care and climate. To compare counties or find those with several properties. Each "
+            "figure is of its newest year, see dim_figure. Empty: not known",
             pandera.DataFrameSchema(
                 {
                     "county_code": _ONCE,
@@ -185,9 +185,9 @@ def build(ctx: StepContext) -> StepOutcome:
         "CREATE TABLE ranked (county_code VARCHAR, figure VARCHAR, year INT, value DOUBLE, value_5y_before DOUBLE, "
         "rank_in_usa INT, counties INT, percentile DOUBLE)"
     )
-    for table in dict.fromkeys(f.table for f in figures):
-        con.register("source", ctx.sql(f"SELECT * FROM lakehouse.{table}"))  # noqa: S608
-        for f in (f for f in figures if f.table == table):
+    for table, only in dict.fromkeys((f.table, f.only) for f in figures):
+        con.register("source", ctx.sql(f"SELECT * FROM lakehouse.{table} WHERE {only}"))  # noqa: S608
+        for f in (f for f in figures if (f.table, f.only) == (table, only)):
             con.execute(f"INSERT INTO ranked {RANKED_SQL.format(figure=f.figure, query=f.query)}")
     con.register(
         "about",
@@ -242,9 +242,9 @@ pipeline = Pipeline(
     name="county_profiles",
     title="US county profiles: Gold → Gold",
     description="Puts what the other pipelines know about each US county in one row: people, income, output, house "
-    "prices, moves, air, road deaths, storm damage and health care. Says how each county ranks, and which counties are "
-    "most like it. Loads nothing itself: run us_counties_medallion first, and those of moves, air, roads, hazards and "
-    "Medicare for all figures.",
+    "prices, moves, air, road deaths, storm damage, health care and climate. Says how each county ranks, and which "
+    "counties are most like it. Loads nothing itself: run us_counties_medallion first, and those of moves, air, "
+    "roads, hazards, Medicare, health and climate for all figures.",
     domain="places",
     example="Which counties are most like Travis, Texas?",
     refresh=Refresh("0 8 * * 5"),
