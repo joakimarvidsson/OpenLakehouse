@@ -84,6 +84,31 @@ def test_a_number_beyond_what_it_learned_from_is_named(lake, read):
     assert any("jobs is outside what the model has seen" in n for n in out["notes"])
 
 
+def test_a_choice_between_labels(lake, read):
+    t = replace(
+        lake.LOAN_MODEL,
+        yes_no=False,
+        target="outcome",
+        labels=("paid", "failed", "sold"),
+        metrics={"test_accuracy": 0.81, "test_most_common": 0.7},
+    )
+
+    def predict(rows):
+        return [{"paid": 0.2, "failed": 0.5 + x, "sold": 0.3 - x} for x in (y / 10 for y in by_amount(rows))]
+
+    out = ask_model.ask(t, {"state_code": "GU", "amount_usd": 50_000}, read, predict)
+    assert out["label"] == "failed" and out["answer"] == pytest.approx(0.5395) and out["yes_no"]
+    assert [c["label"] for c in out["chances"]] == ["failed", "sold", "paid"]
+    assert sum(c["chance"] for c in out["chances"]) == pytest.approx(1)
+    assert "for the chance that outcome is failed" in out["summary"]
+    assert (
+        "Next come sold 26.1%; paid 20.0%." in out["summary"]
+        and "right for 81%; always saying the most common" in out["how_good"]
+    )
+    assert next(e for e in out["effects"] if e["input"] == "state_code")["change"] > 0
+    assert ask_model.overview(t)["predicts"] == "outcome, one of paid; failed; sold"
+
+
 def test_only_the_rows_it_learned_from_stand_in(lake, read):
     t = replace(lake.LOAN_MODEL, where="state_code = 'GU'")
     seen = set()
@@ -103,6 +128,13 @@ def test_a_form_knows_what_each_input_can_be(lake, read):
     assert found["state_code"]["kind"] == "text" and "GU" in found["state_code"]["values"]
     amount = found["amount_usd"]
     assert amount["kind"] == "number" and 0 < amount["low"] < amount["typical"] < amount["high"]
+
+
+def test_labels_are_read_from_the_version():
+    tags = {"olh.feature_table": "gld_x.y", "olh.target": "kind", "olh.task": "categories", "olh.labels": '["a", "b"]'}
+    assert ask_model.pick(summary(tags=tags)).labels == ("a", "b")
+    for broken in ("{", '{"a": 1}', ""):
+        assert ask_model.pick(summary(tags={**tags, "olh.labels": broken})).labels == ()
 
 
 def summary(**version):

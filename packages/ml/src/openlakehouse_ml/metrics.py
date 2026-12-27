@@ -66,6 +66,53 @@ def yes_no_metrics(y: np.ndarray, probability: np.ndarray, prefix: str = "") -> 
     return {f"{prefix}{k}": round(float(v), 12) for k, v in out.items()}
 
 
+def category_log_loss(y: np.ndarray, chances: pd.DataFrame) -> float:
+    """``y`` holds labels, all of them columns of ``chances``."""
+    given = chances.to_numpy("float64")[np.arange(len(y)), chances.columns.get_indexer(y)]
+    return float(-np.mean(np.log(np.clip(given, 1e-15, 1))))
+
+
+def always(shares: dict[str, float], rows: int) -> pd.DataFrame:
+    """The answer that says for every row how common each label is: what a model has to beat."""
+    return pd.DataFrame(np.tile(list(shares.values()), (rows, 1)), columns=list(shares))
+
+
+def category_metrics(
+    y: np.ndarray, chances: pd.DataFrame, shares: dict[str, float], prefix: str = ""
+) -> dict[str, float]:
+    """How often the most likely label is the right one, next to always naming the most common one. ``shares`` says how
+    common each label was in the rows that the model learned from."""
+    order = np.argsort(-chances.to_numpy("float64"), axis=1, kind="stable")
+    truth = chances.columns.get_indexer(y)
+    first = order[:, 0] == truth
+    out = {
+        "accuracy": first.mean(),
+        "most_common": np.mean(np.asarray(y) == max(shares, key=lambda k: shares[k])),
+        "top2_accuracy": (order[:, :2] == truth[:, None]).any(axis=1).mean(),
+        # The average over the labels, so that a rare one counts as much as a common one.
+        "mean_recall": np.mean([first[truth == k].mean() for k in np.unique(truth)]),
+        "log_loss": category_log_loss(y, chances),
+        "base_log_loss": category_log_loss(y, always(shares, len(y))),
+    }
+    return {f"{prefix}{k}": round(float(v), 12) for k, v in out.items()}
+
+
+def by_label(y: np.ndarray, chances: pd.DataFrame) -> dict[str, dict[str, float]]:
+    """For each label: its rows, how many of them were found, and how often it was right when the model named it."""
+    said = chances.columns.to_numpy()[chances.to_numpy("float64").argmax(axis=1)]
+    y = np.asarray(y, dtype=object)
+    out = {}
+    for label in chances.columns:
+        real, named = y == label, said == label
+        hit = float((real & named).sum())
+        out[str(label)] = {
+            "rows": int(real.sum()),
+            "found": round(hit / real.sum(), 4) if real.any() else 0.0,
+            "right": round(hit / named.sum(), 4) if named.any() else 0.0,
+        }
+    return out
+
+
 def predictions_hash(pred: np.ndarray, decimals: int = 12) -> str:
     """Stable SHA-256 of a prediction vector (rounded, so the hash ignores float noise below 1e-12)."""
     arr = np.round(np.asarray(pred, dtype="float64"), decimals) + 0.0  # + 0.0 folds -0.0 into 0.0

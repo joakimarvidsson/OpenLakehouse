@@ -55,6 +55,21 @@ function show(answer: () => Response) {
 describe("AskModel", () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  it("shows the chance of each label for a model that chooses one", async () => {
+    const chances = [
+      { label: "off road", chance: 0.61 },
+      { label: "pedestrian", chance: 0.39 },
+    ];
+    show(() => json({ ...ANSWER, label: "off road", chances, answer: 0.61, predicts: "the chance that kind is off road" }));
+    const user = userEvent.setup();
+    await user.type(await screen.findByTestId("ask-amount_usd"), "50000");
+    await user.click(screen.getByTestId("ask-run"));
+    const table = await screen.findByTestId("ask-chances");
+    expect(table).toHaveTextContent("off road61.0%");
+    expect(table).toHaveTextContent("pedestrian39.0%");
+    expect(screen.getByTestId("ask-answer")).toHaveTextContent("61.0% is the chance that kind is off road");
+  });
+
   it("sends only what is known and shows what moved the answer", async () => {
     const calls = show(() => json(ANSWER));
     const user = userEvent.setup();

@@ -20,7 +20,9 @@ from .security import Principal
 FAMILIES = ("sklearn-linear", "random-forest", "lightgbm", "xgboost", "catboost", "pytorch-mlp", "tabicl")
 SAMPLE = 200_000
 MOST_COLUMNS = 40
+MOST_LABELS = 20  # as in openlakehouse_ml.tabular
 TELLS_ANSWER = 0.3  # of a yes/no column. No column that is known in time explained that much in the data we looked at
+TELLS_LABEL = 0.6  # of a text. Other known facts often go with a label, so more than for yes/no
 TELLS_NUMBER = 0.95
 NUMBERS = ("int", "long", "float", "double", "decimal", "bool")
 LABELS = ("target_", "label_", "y_")  # never features (openlakehouse_ml.features)
@@ -72,6 +74,14 @@ def row_filter(text: str) -> str:
     return out
 
 
+def _group(c: str, kind: str) -> str:
+    if not kind.startswith(NUMBERS) or kind == "boolean":
+        return f"CAST({_q(c)} AS VARCHAR)"
+    place = f"percent_rank() OVER (PARTITION BY {_q(c)} IS NULL ORDER BY {_q(c)})"
+    step = f"floor({place} * (SELECT least(50, rows / 20) FROM a))"
+    return f"CASE WHEN {_q(c)} IS NOT NULL THEN CAST({step} AS VARCHAR) END"
+
+
 def look_sql(table: str, target: str, types: dict[str, str], where: str) -> str:
     """One row for each column: how many values, how often empty, and how much of the target it explains alone.
 
@@ -80,11 +90,7 @@ def look_sql(table: str, target: str, types: dict[str, str], where: str) -> str:
     cols = ", ".join(_q(c) for c in types)
     parts = []
     for c, kind in types.items():
-        group = f"CAST({_q(c)} AS VARCHAR)"
-        if kind.startswith(NUMBERS) and kind != "boolean":
-            place = f"percent_rank() OVER (PARTITION BY {_q(c)} IS NULL ORDER BY {_q(c)})"
-            step = f"floor({place} * (SELECT least(50, rows / 20) FROM a))"
-            group = f"CASE WHEN {_q(c)} IS NOT NULL THEN CAST({step} AS VARCHAR) END"
+        group = _group(c, kind)
         name = c.replace("'", "''")
         parts.append(
             f"SELECT '{name}' AS name, (SELECT count(DISTINCT {_q(c)}) FROM s) AS n_values, "
@@ -100,6 +106,35 @@ def look_sql(table: str, target: str, types: dict[str, str], where: str) -> str:
         "a AS MATERIALIZED (SELECT avg(answer__) AS m, var_pop(answer__) * count(*) AS total, count(*) AS rows FROM s) "
         + " UNION ALL ".join(parts)
         + " UNION ALL SELECT '', rows, 0, m FROM a"
+    )
+
+
+def look_sql_labels(table: str, target: str, types: dict[str, str], where: str) -> str:
+    """The same for a text target. What a column explains is how much better its groups tell the labels apart than all
+    rows together do (the tau of Goodman and Kruskal), which for two labels is the figure of a yes/no column. The last
+    row has the share of the rows that the twenty most common labels cover instead of an average."""
+    parts = []
+    for c, kind in types.items():
+        group, name = _group(c, kind), c.replace("'", "''")
+        parts.append(
+            f"SELECT '{name}' AS name, (SELECT count(DISTINCT {_q(c)}) FROM s) AS n_values, "
+            f"(SELECT avg(CASE WHEN {_q(c)} IS NULL THEN 1 ELSE 0 END) FROM s) AS n_empty, "
+            "sum(n * (own - 2 * mixed + same) * power(n / (n + least(20, rows / 100)), 2)) "
+            "/ nullif(max(rows * (1 - same)), 0) AS tells "
+            "FROM (SELECT g, sum(c) AS n, sum(c * c) / power(sum(c), 2) AS own, sum(c * share) / sum(c) AS mixed "
+            f"FROM (SELECT g, answer__, count(*) AS c FROM (SELECT {group} AS g, answer__ FROM s) GROUP BY ALL) "
+            "JOIN p USING (answer__) GROUP BY g), a"
+        )
+    kept = f"{_q(target)} IS NOT NULL" + (f" AND ({where})" if where else "")
+    cols = ", ".join(_q(c) for c in types)
+    return (
+        f"WITH s AS MATERIALIZED (SELECT * FROM (SELECT CAST({_q(target)} AS VARCHAR) AS answer__, {cols} "
+        f"FROM lakehouse.{table} WHERE {kept}) USING SAMPLE reservoir({SAMPLE} ROWS) REPEATABLE (7)), "
+        "p AS MATERIALIZED (SELECT answer__, count(*) / sum(count(*)) OVER () AS share FROM s GROUP BY 1), "
+        "a AS MATERIALIZED (SELECT (SELECT sum(share * share) FROM p) AS same, count(*) AS rows, "
+        f"(SELECT sum(share) FROM (SELECT share FROM p ORDER BY share DESC LIMIT {MOST_LABELS})) AS covered FROM s) "
+        + " UNION ALL ".join(parts)
+        + " UNION ALL SELECT '', rows, (SELECT count(*) FROM p), covered FROM a"
     )
 
 
@@ -122,12 +157,12 @@ def plan(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
         return found
 
     target = column("target", args.get("target"))
-    if not schema[target].startswith(NUMBERS):
+    if not schema[target].startswith((*NUMBERS, "string")):
         raise ValueError(
-            f"{target} is {schema[target]}: a model predicts a number or a yes/no column. If no column says yes or no, "
-            "propose a SQL model first that adds one, such as status = 'late' AS is_late"
+            f"{target} is {schema[target]}: a model predicts a number, a yes/no column or a text with a few different "
+            "values. If there is none, propose a SQL model first that adds one, such as status = 'late' AS is_late"
         )
-    yes_no = schema[target] == "boolean"
+    yes_no, label = schema[target] == "boolean", schema[target] == "string"
     where = row_filter(str(args.get("where") or ""))
     asked = args.get("leave_out") or []
     asked = asked if isinstance(asked, list) else [x for x in str(asked).split(",") if x.strip()]
@@ -149,7 +184,8 @@ def plan(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
     }
     if not usable:
         raise ValueError(f"{table} has no other column of numbers or text to learn from")
-    rows = _tool(p, "run_sql", {"sql": look_sql(table, target, usable, where), "limit": len(usable) + 1})["rows"]
+    look = (look_sql_labels if label else look_sql)(table, target, usable, where)
+    rows = _tool(p, "run_sql", {"sql": look, "limit": len(usable) + 1})["rows"]
     found = {str(r[0]): r for r in rows}
     n, average = int(found[""][1]), float(found[""][3] or 0)
     if n < 100:
@@ -158,13 +194,21 @@ def plan(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
         )
     if yes_no and not 0 < average < 1:
         raise ValueError(f"{target} is always {'yes' if average else 'no'} in these rows, so there is nothing to learn")
+    values = int(found[""][2]) if label else 0
+    if label and (values < 2 or average < 0.5):
+        raise ValueError(
+            f"{target} has {values} different values"
+            + (f", and the {MOST_LABELS} most common ones are only {average:.0%} of the rows" if values > 1 else "")
+            + ". A model chooses one of up to 20 labels: propose a SQL model first that puts them into groups"
+        )
     seen = [Column(c, int(found[c][1]), float(found[c][2] or 0), float(found[c][3] or 0)) for c in usable]
 
     text = [x for x in seen if usable[x.name] == "string"]
     single = {x.name for x in text if x.values > n / 2} | {
         x.name for x in seen if x.values >= 0.99 * n and KEY.search(x.name)
     }
-    after = [x for x in seen if x.tells >= (TELLS_ANSWER if yes_no else TELLS_NUMBER) and x.name not in unwanted]
+    limit = TELLS_ANSWER if yes_no else TELLS_LABEL if label else TELLS_NUMBER
+    after = [x for x in seen if x.tells >= limit and x.name not in unwanted]
     same = {x.name for x in seen if x.values < 2 and x not in after}
     # The newest rows are of years that the model has not seen.
     years = {x.name for x in seen if YEAR.search(x.name) and usable[x.name] in ("int", "long")}
@@ -201,6 +245,8 @@ def plan(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
     actions.check_params("train_tabular", params)
     told = [f"{x.name} (tells {min(x.tells, 1):.0%} of it)" for x in sorted(after, key=lambda x: -x.tells)]
     kind = f"whether {target} is yes ({average:.1%} of the rows)" if yes_no else target
+    if label:
+        kind = f"which {target} a row has, one of {min(values, MOST_LABELS)}"
     reason = f"Learns {kind} from {len(features)} columns of {table}, and is tested on the newest rows by {times[0]}."
     if family == "best":
         reason += " Tries every kind of model and keeps the one that does best on later rows."

@@ -1,4 +1,5 @@
-"""A yes/no model, any model with text columns and any TabICL model, as an MLflow model from code (ADR-0173).
+"""A yes/no model, any model with text columns, any TabICL model and models that choose one of several labels
+(ADR-0183), as an MLflow model from code (ADR-0173).
 
 MLflow copies this file into the logged model and runs it on load, so it imports nothing of the platform. A text value
 is replaced by the average of the target among the rows with that value (learned in training, kept as JSON), so every
@@ -101,7 +102,10 @@ def _mlp(c: dict[str, Any], weights: dict[str, np.ndarray], X: pd.DataFrame) -> 
 
 class TabularModel(PythonModel):
     """``config``: family, task, base (average of the target), columns ``[{name, levels, missing}]`` where ``levels`` is
-    null for a number, and the settings of the network under ``mlp`` or of TabICL under ``tabicl``."""
+    null for a number, and the settings of the network under ``mlp`` or of TabICL under ``tabicl``.
+
+    For the task ``categories`` it has ``labels`` and ``parts``: one yes/no model for each label. Their chances are
+    brought to a sum of 1, and ``predict`` gives a table with one column for each label."""
 
     config: dict[str, Any]
     native: Any
@@ -115,13 +119,21 @@ class TabularModel(PythonModel):
     def load_context(self, context: Any) -> None:
         with open(context.artifacts["config"], encoding="utf-8") as f:
             self.config = json.load(f)
-        if self.config["family"] == "tabicl":
-            with np.load(context.artifacts["model"], allow_pickle=False) as f:
+        files = context.artifacts
+        if self.config["task"] == "categories":
+            self.native = [
+                self._load(c, files[f"model_{i}"], files.get("weights")) for i, c in enumerate(self.config["parts"])
+            ]
+        else:
+            self.native = self._load(self.config, files["model"], files.get("weights"))
+
+    @staticmethod
+    def _load(config: dict[str, Any], path: str, weights: str | None) -> Any:
+        if config["family"] == "tabicl":
+            with np.load(path, allow_pickle=False) as f:
                 rows = {k: f[k] for k in f.files}
-            model = tabicl_model(self.config["tabicl"], self.config["task"], rows, context.artifacts["weights"])
-            self.native = {"model": model}
-            return
-        self.native = load_native(self.config["family"], self.config["task"], context.artifacts["model"])
+            return {"model": tabicl_model(config["tabicl"], config["task"], rows, str(weights))}
+        return load_native(config["family"], config["task"], path)
 
     def encode(self, X: pd.DataFrame) -> pd.DataFrame:
         out = {}
@@ -154,8 +166,17 @@ class TabularModel(PythonModel):
             return np.asarray(self.native.predict_proba(Z), dtype="float64")[:, 1]
         return np.asarray(self.native.predict(Z), dtype="float64")
 
-    def predict(self, context: Any, model_input: pd.DataFrame, params: dict[str, Any] | None = None) -> np.ndarray:
-        return self.predict_encoded(self.encode(pd.DataFrame(model_input)))
+    def predict(self, context: Any, model_input: pd.DataFrame, params: dict[str, Any] | None = None) -> Any:
+        X = pd.DataFrame(model_input)
+        if self.config["task"] != "categories":
+            return self.predict_encoded(self.encode(X))
+        chances = np.column_stack([m.predict_encoded(m.encode(X)) for m in self.parts()])
+        chances = np.clip(chances, 1e-9, 1)
+        return pd.DataFrame(chances / chances.sum(axis=1, keepdims=True), columns=self.config["labels"], index=X.index)
+
+    def parts(self) -> list[TabularModel]:
+        """The yes/no model of each label."""
+        return [TabularModel.of(c, n) for c, n in zip(self.config["parts"], self.native, strict=True)]
 
 
 set_model(TabularModel())

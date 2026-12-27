@@ -286,7 +286,8 @@ export function PredictPanel({ models }: { models: MlModel[] }) {
   };
   const res = predict.data;
   const yesNo = res?.task === "classification";
-  const keys = res ? Object.keys(res.predictions[0] ?? {}).filter((k) => k !== "prediction") : [];
+  const labels = res?.task === "categories";
+  const keys = res ? Object.keys(res.predictions[0] ?? {}).filter((k) => !["prediction", "probability", "probabilities"].includes(k)) : [];
   return (
     <form className="form" onSubmit={submit} data-testid="predict-form">
       <div className="row-wrap">
@@ -360,8 +361,9 @@ export function PredictPanel({ models }: { models: MlModel[] }) {
                     {k}
                   </th>
                 ))}
+                {labels && <th scope="col">prediction</th>}
                 <th scope="col" className="num">
-                  {yesNo ? "probability of yes" : "prediction"}
+                  {labels ? "probability" : yesNo ? "probability of yes" : "prediction"}
                 </th>
               </tr>
             </thead>
@@ -373,7 +375,8 @@ export function PredictPanel({ models }: { models: MlModel[] }) {
                       {String(p[k] ?? "")}
                     </td>
                   ))}
-                  <td className="num mono">{yesNo ? `${(p.prediction * 100).toFixed(1)}%` : p.prediction.toPrecision(6)}</td>
+                  {labels && <td>{String(p.prediction)}</td>}
+                  <td className="num mono">{labels ? `${(Number(p.probability) * 100).toFixed(1)}%` : yesNo ? `${(p.prediction * 100).toFixed(1)}%` : p.prediction.toPrecision(6)}</td>
                 </tr>
               ))}
             </tbody>

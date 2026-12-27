@@ -61,6 +61,30 @@ function Answer({ r }: { r: MlAnswer }) {
   const largest = Math.max(...r.effects.map((e) => Math.abs(e.change)), 0) || 1;
   return (
     <div className="stack" data-testid="ask-answer">
+      {r.label && r.chances && (
+        <table className="list" data-testid="ask-chances">
+          <thead>
+            <tr>
+              <th scope="col">Answer</th>
+              <th scope="col" className="num">
+                Chance
+              </th>
+              <th aria-hidden="true" style={{ width: "50%" }} />
+            </tr>
+          </thead>
+          <tbody>
+            {r.chances.slice(0, 5).map((c) => (
+              <tr key={c.label}>
+                <td>{c.label === r.label ? <strong>{c.label}</strong> : c.label}</td>
+                <td className="num">{fmtAnswer(c.chance, true)}</td>
+                <td aria-hidden="true">
+                  <div className="change-bar" style={{ width: `${c.chance * 100}%` }} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
       <p>
         <strong>{say(r.answer)}</strong> is {r.predicts}. Usual is {say(r.usual)}.
         {r.low !== null && r.high !== null && (

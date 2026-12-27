@@ -1156,7 +1156,11 @@ export interface MlAnswer {
   model: string;
   version: number;
   predicts: string;
+  /** The answer is a chance: of yes, or of the most likely label. */
   yes_no: boolean;
+  /** For a model that chooses one of several labels: the most likely one, and the chance of each (ADR-0183). */
+  label?: string | null;
+  chances?: { label: string; chance: number }[];
   answer: number;
   usual: number;
   /** Where the answer lies depending on what was not given; null when all is known. */

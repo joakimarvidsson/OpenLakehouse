@@ -291,6 +291,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "ml",
+        "Models that choose one of several labels",
+        "implemented",
+        "M9",
+        "train_tabular with a text target gives the most likely label and the chance of each, measured against always "
+        "naming the most common one; scoring, serving, checks and questions know labels (ADR-0183)",
+    ),
+    _c(
+        "ml",
         "Open foundation model for tables",
         "implemented",
         "M9",

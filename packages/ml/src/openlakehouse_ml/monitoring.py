@@ -25,8 +25,9 @@ from openlakehouse.pipelines.base import Param, Pipeline, Step, StepContext, Ste
 from pyiceberg.exceptions import NoSuchTableError
 
 from . import pipelines as ml
-from .metrics import yes_no_metrics
+from .metrics import always, category_log_loss, yes_no_metrics
 from .serving import text_inputs
+from .tabular import as_label
 from .tracking import configure
 
 NEW_ROWS = 20_000  # newest rows that are looked at, and rows of the training time to compare them with
@@ -110,9 +111,14 @@ def moved_by(before: pd.Series, now: pd.Series, text: bool) -> float:
     return float(np.sum((b - a) * np.log(b / a)))
 
 
-def lead(y: np.ndarray, pred: np.ndarray, yes_no: bool) -> tuple[float, float]:
+def lead(y: np.ndarray, pred: Any, task: str) -> tuple[float, float]:
     """The error of the predictions, and the share of the error of always giving the average that they avoid."""
-    if yes_no:
+    if task == "categories":
+        error = category_log_loss(y, pred)
+        shares = pd.Series(y).value_counts(normalize=True).to_dict()
+        usual = category_log_loss(y, always(shares, len(y)))
+        return error, 1 - error / usual if usual > 0 else 0.0
+    if task == "classification":
         m = yes_no_metrics(y, pred)
         return m["log_loss"], lead_of(m["log_loss"], y.mean())
     error = float(np.sqrt(np.mean((pred - y) ** 2)))
@@ -148,17 +154,28 @@ def _params(client: Any, mv: Any) -> dict[str, Any]:
     return {**run.params, "metrics": run.metrics}
 
 
-def _answers(name: str, version: int, df: pd.DataFrame) -> np.ndarray:
+def _answers(name: str, version: int, df: pd.DataFrame) -> Any:
     import mlflow
 
     model = mlflow.pyfunc.load_model(f"models:/{name}/{version}")
     schema = model.metadata.get_input_schema()
     X = ml._inputs(df, schema.input_names(), text_inputs(schema))
-    return np.asarray(model.predict(X), dtype="float64").reshape(-1)
+    out = model.predict(X)
+    # A model that chooses a label gives one column of chances for each.
+    return out if isinstance(out, pd.DataFrame) else np.asarray(out, dtype="float64").reshape(-1)
 
 
-def _measurable(y: np.ndarray, yes_no: bool) -> bool:
-    return len(y) >= LEAST_ROWS and (not yes_no or len(np.unique(y)) == 2)
+def _truth(rows: pd.DataFrame, target: str, labels: list[str]) -> tuple[pd.DataFrame, np.ndarray]:
+    """The rows whose answer is known, with it. For a model that chooses a label: those with one that it learned."""
+    rows = rows[rows[target].notna()]
+    if not labels:
+        return rows, rows[target].to_numpy("float64")
+    y = as_label(rows[target].astype(str), labels)
+    return rows[y.notna()], y[y.notna()].to_numpy(object)
+
+
+def _measurable(y: np.ndarray, task: str) -> bool:
+    return len(y) >= LEAST_ROWS and (task == "regression" or len(np.unique(y)) >= 2)
 
 
 def _newest(df: pd.DataFrame, most: int, seed: int = 0) -> pd.DataFrame:
@@ -169,7 +186,7 @@ def _newest(df: pd.DataFrame, most: int, seed: int = 0) -> pd.DataFrame:
 
 
 def _challenger(
-    client: Any, name: str, version: int, p: dict[str, Any], df: pd.DataFrame, features: list[str], yes_no: bool
+    client: Any, name: str, version: int, p: dict[str, Any], df: pd.DataFrame, features: list[str], labels: list[str]
 ) -> dict[str, Any]:
     """Both versions on rows that neither was trained on. Empty when there is nothing to compare."""
     aliases = client.get_registered_model(name).aliases or {}
@@ -183,11 +200,12 @@ def _challenger(
         return {}
     target, time_col = p["target"], p["time_column"]
     rows = df[after(df[time_col], p["test_start"], True) & after(df[time_col], q["test_start"], True)]
-    rows = _newest(rows[rows[target].notna()], NEW_ROWS)
-    y = rows[target].to_numpy("float64")
-    if not _measurable(y, yes_no):
+    if labels and set(json.loads((mv.tags or {}).get("olh.labels", "[]"))) != set(labels):
+        return {}  # they chose from different labels
+    rows, y = _truth(_newest(rows[rows[target].notna()], NEW_ROWS), target, labels)
+    if not _measurable(y, p["task"]):
         return {}
-    mine, theirs = (lead(y, _answers(name, v, rows), yes_no)[0] for v in (version, int(other)))
+    mine, theirs = (lead(y, _answers(name, v, rows), p["task"])[0] for v in (version, int(other)))
     return {
         "challenger_version": int(other),
         "compared_rows": len(rows),
@@ -228,6 +246,8 @@ def _what_changed(found: dict[str, Any]) -> str:
     else:
         text = "On new rows it is no better than always giving their average."
     expected, happened, auc = (found.get(k) for k in ("average_expected", "average_happened", "auc_now"))
+    if expected is None:  # it chooses a label
+        return text
     if auc is None:
         return f"{text} It expected {expected:.4g} on average, and {happened:.4g} came."
     text += f" It expected {expected:.1%} yes, and {happened:.1%} came."
@@ -247,7 +267,8 @@ def check(ctx: StepContext) -> StepOutcome:
     version, tags, trained = int(mv.version), dict(mv.tags or {}), _params(client, mv)
     table = trained["feature_table"]
     target, time_col, features = trained["target"], trained["time_column"], trained["features"].split(",")
-    yes_no = trained.get("task") == "classification"
+    task = trained.setdefault("task", "regression")
+    yes_no, labels = task == "classification", json.loads(tags.get("olh.labels", "[]"))
     where = (p.get("where") or "").strip() or tags.get("olh.where") or ""
     ctx.log(f"Checking {name} version {version} on {table}{f' where {where}' if where else ''}")
 
@@ -261,7 +282,7 @@ def check(ctx: StepContext) -> StepOutcome:
     is_new = after(df[time_col], trained["test_end"])
     learned = _newest(df[~after(df[time_col], trained["train_end"])], NEW_ROWS)
     new = df[is_new]
-    known = _newest(new[new[target].notna()], NEW_ROWS)
+    known, y = _truth(_newest(new[new[target].notna()], NEW_ROWS), target, labels)
     ctx.log(f"{len(new)} rows are newer than {trained['test_end']}, {int(new[target].notna().sum())} with an answer")
 
     text = {c for c in features if ml.is_text(types[c])}
@@ -275,23 +296,28 @@ def check(ctx: StepContext) -> StepOutcome:
     moved = [c for c, d in sorted(drift.items(), key=lambda kv: -kv[1][0]) if d[0] > MOVED]
 
     m = trained["metrics"]
+    then = m.get("test_r2")
+    if yes_no:
+        then = lead_of(m["test_log_loss"], m["test_base_rate"])
+    elif labels:
+        then = 1 - m["test_log_loss"] / m["test_base_log_loss"]
     found: dict[str, Any] = {
         "new_rows": len(new),
         "rows_with_answer": int(new[target].notna().sum()),
-        "measure": "log_loss" if yes_no else "rmse",
-        "error_when_tested": m.get("test_log_loss" if yes_no else "test_rmse"),
-        "lead_when_tested": lead_of(m["test_log_loss"], m["test_base_rate"]) if yes_no else m.get("test_r2"),
+        "measure": "rmse" if task == "regression" else "log_loss",
+        "error_when_tested": m.get("test_rmse" if task == "regression" else "test_log_loss"),
+        "lead_when_tested": then,
         "auc_when_tested": m.get("test_auc"),
         "error_now": None,
         "lead_now": None,
     }
-    y = known[target].to_numpy("float64")
-    if _measurable(y, yes_no):
+    if _measurable(y, task):
         pred = _answers(name, version, known)
-        found["error_now"], found["lead_now"] = lead(y, pred, yes_no)
-        found["average_expected"], found["average_happened"] = float(pred.mean()), float(y.mean())
+        found["error_now"], found["lead_now"] = lead(y, pred, task)
+        if not labels:
+            found["average_expected"], found["average_happened"] = float(pred.mean()), float(y.mean())
         found["auc_now"] = yes_no_metrics(y, pred)["auc"] if yes_no else None
-    found |= _challenger(client, name, version, trained, df, features, yes_no)
+    found |= _challenger(client, name, version, trained, df, features, labels)
     status, advice = verdict(found, moved)
     for what, passed, observed, expected in (
         ("still does well on new rows", status != "worse", _lead_text(found), f"keeps {1 - LOST:.0%} of its lead"),

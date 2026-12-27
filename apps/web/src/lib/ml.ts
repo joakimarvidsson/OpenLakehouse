@@ -21,11 +21,17 @@ export const YES_NO_METRICS: Metric[] = [
   },
 ];
 
+/** The same for models that choose one of several labels (ADR-0183). */
+export const LABEL_METRICS: Metric[] = [
+  { key: "test_accuracy", label: "Right", higherIsBetter: true, hint: "Share of the later rows for which the most likely label was the right one" },
+  { key: "test_most_common", label: "If always the most common", higherIsBetter: false, hint: "What always naming the most common label gets right" },
+];
+
 /** The columns worth showing: those of the kinds of models that are there. */
 export function shownMetrics(models: Pick<MlModel, "versions">[]): Metric[] {
   const has = (list: Metric[]) => models.some((m) => m.versions.some((v) => list.some((x) => v.metrics[x.key] != null)));
-  const yesNo = has(YES_NO_METRICS);
-  return [...(yesNo ? YES_NO_METRICS : []), ...(has(KEY_METRICS) || !yesNo ? KEY_METRICS : [])];
+  const kinds = [YES_NO_METRICS, LABEL_METRICS, KEY_METRICS].filter(has);
+  return kinds.length ? kinds.flat() : KEY_METRICS;
 }
 
 /** What a model's result rests on, largest share first: "interest_rate_pct 41%, industry_code 26%". */
@@ -104,7 +110,7 @@ export function bestIndex(values: (number | null | undefined)[], higherIsBetter:
 }
 
 export function higherIsBetter(metric: string): boolean {
-  const known = [...KEY_METRICS, ...YES_NO_METRICS].find((m) => m.key === metric);
+  const known = [...KEY_METRICS, ...YES_NO_METRICS, ...LABEL_METRICS].find((m) => m.key === metric);
   if (known) return known.higherIsBetter;
   return !/(rmse|mae|loss|error|brier)/i.test(metric);
 }

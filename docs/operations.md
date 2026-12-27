@@ -185,6 +185,9 @@ engineers and admins can also change things. The AI gateway, secrets and assista
   template). Each run registers a new version as `@challenger`. Promote on the Models page (engineers; audited
   `ml.promote`). Score: the `batch_inference` pipeline (default `@champion`) appends to `gld_ml.predictions_<model>`;
   schedule it like any pipeline.
+- Choice between labels (ADR-0183): when `target` is a text column, the model gives the most likely of its values and the
+  chance of each. Up to 20 labels with 20 rows or more are learned, the rest is `(other)`. For a number that is a code, set
+  `task=categories`. Batch scoring writes `prediction`, `probability` and `probabilities` (JSON).
 - Yes/no questions (ADR-0173): when `target` is a yes/no column, the model gives the probability of yes. Name text columns
   in `features` to use them, and pick rows with `where`. Example on the business loans (`loans_medallion`), a minute:
   `feature_table=gld_loans.fct_loan`, `target=is_charged_off`, `time_column=approved_on`, `entity_column=lender_id`,

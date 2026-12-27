@@ -224,14 +224,15 @@ class ModelServer:
             keys = [{m.entity_column: r[m.entity_column], m.time_column: r[m.time_column]} for r in rows]
             df = _typed(df, m)
         t0 = time.perf_counter()
-        pred = np.asarray(m.model.predict(df[m.features]), dtype="float64").reshape(-1)
-        if not np.isfinite(pred).all():
+        raw = m.model.predict(df[m.features])
+        if not np.isfinite(np.asarray(raw, dtype="float64")).all():
             raise ServingError("The model returned non-finite predictions", 500)
-        out = (
-            [{**k, "prediction": float(v)} for k, v in zip(keys, pred, strict=True)]
-            if keys
-            else [{"prediction": float(v)} for v in pred]
-        )
+        if m.task == "categories":  # the most likely label, and the chance of each, largest first
+            chances = [sorted(r.items(), key=lambda kv: -kv[1]) for r in raw.to_dict("records")]
+            said = [{"prediction": c[0][0], "probability": c[0][1], "probabilities": dict(c)} for c in chances]
+        else:
+            said = [{"prediction": float(v)} for v in np.asarray(raw, dtype="float64").reshape(-1)]
+        out = [{**k, **v} for k, v in zip(keys, said, strict=True)] if keys else said
         return {
             "model": name,
             "version": m.version,

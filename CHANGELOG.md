@@ -12,6 +12,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 ### Added
 - **Get all tables back when the catalog is lost** (ADR-0182). `openlakehouse-api rebuild-catalog` finds the tables in the object storage that the catalog does not have and registers them again, with all rows and their
   history. It lists them first and changes nothing without `--apply`. Until now a damaged catalog meant going back to the last backup. The steps are in `docs/runbook.md`.
+- **Models that choose one of several labels** (ADR-0183). `train_tabular` takes a text column as the target now, such as the component of a recall, and gives the most likely label with the chance of each. All seven
+  families can do it, and `model_family=best` compares them. The result stands next to always naming the most common label. Scoring, serving, `check_model`, asking a model and the proposals of the assistant know labels as well.
 
 ### Changed
 - A schema that lost its comment gets it back with the next run of its pipeline.
