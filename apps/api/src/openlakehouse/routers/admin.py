@@ -150,6 +150,12 @@ TEMPLATES = [
         "(insiders_medallion).",
     },
     {
+        "name": "private-offerings",
+        "title": "Private offerings",
+        "description": "Startups, funds and other companies that raise money without a public offering "
+        "(offerings_medallion).",
+    },
+    {
         "name": "stock-trading",
         "title": "Stock trading",
         "description": "How US stocks and funds are traded: volumes, cancelled and hidden orders (trading_medallion).",

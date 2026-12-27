@@ -473,8 +473,8 @@ year without its other three quarters (ADR-0130). `quarters: false` leaves the q
 
 To let the weekly check of this repository ask the SEC too, save the same text as the repository secret `SEC_CONTACT`. Without it, that check is left out.
 
-## Trading of US stocks, what large investors hold and what insiders trade (ADR-0154, ADR-0155, ADR-0195)
-All three ask `www.sec.gov` and need `OLH_SEC_CONTACT` as above. In a closed network, set `OLH_SEC_FILES_URL` to a mirror.
+## Trading of US stocks, large investors, insiders and private offerings (ADR-0154, ADR-0155, ADR-0195, ADR-0196)
+All four ask `www.sec.gov` and need `OLH_SEC_CONTACT` as above. In a closed network, set `OLH_SEC_FILES_URL` to a mirror.
 
 **US stock trading activity: Bronze → Silver → Gold** loads eight quarters at first. `quarters: 60` gets everything since 2012, about 20 MB to download for each. A new file comes some
 weeks after a quarter. The dashboard template is **How US stocks are traded**.
@@ -485,6 +485,9 @@ that were a thousand times off. The dashboard template is **What large investors
 
 **Insider trades: Bronze → Silver → Gold** (ADR-0195) loads eight quarters at first, about 10 MB to download for each. `quarters: 83` gets everything since 2006. A new file comes soon
 after a quarter. The dashboard template is **What insiders buy and sell**.
+
+**Private offerings: Bronze → Silver → Gold** (ADR-0196) loads eight quarters at first, about 4 MB to download for each. `quarters: 75` gets everything since 2008. The more quarters are
+loaded, the more later notices find their first one, so the more new money is known. The dashboard template is **Who raises private money**.
 
 To start again, delete the tables of their `brz_`, `slv_` and `gld_` schemas.
 

@@ -17,6 +17,7 @@ def market(users) -> None:
         "holders_medallion": {"quarters": 2, "end_year": 2026},
         "trading_medallion": {"quarters": 2, "end_year": 2026},
         "insiders_medallion": {"quarters": 2, "end_year": 2026},
+        "offerings_medallion": {"quarters": 2, "end_year": 2026},
     }
     runs = [eng.ok("POST", f"/pipelines/{p}/runs", json={"params": v})["id"] for p, v in params.items()]
     for run in runs:
@@ -64,7 +65,21 @@ def test_a_trade_of_an_insider_has_the_person_and_the_value(users, market):
     assert {role for _, role, *_ in rows} <= {"Officer", "Director"} and all(abs(r[3]) < 0.01 for r in rows)
 
 
-@pytest.mark.parametrize("template", ["fund-holdings", "insider-trades", "stock-trading"])
+def test_a_private_offering_counts_only_its_new_money(users, market):
+    """ADR-0196."""
+    rows = sql(
+        users["analyst"],
+        "SELECT o.notices, o.raised_usd, max(n.sold_usd), sum(n.raised_usd), any_value(i.sector) "
+        "FROM lakehouse.gld_offerings.fct_offering o JOIN lakehouse.gld_offerings.fct_notice n USING (offering_id) "
+        "JOIN lakehouse.gld_offerings.dim_industry i ON i.industry = o.industry "
+        "WHERE NOT o.is_doubtful AND o.notices > 1 AND o.raised_usd IS NOT NULL GROUP BY o.offering_id, 1, 2",
+    )
+    assert rows
+    for _, raised, most, added, sector in rows:
+        assert raised == pytest.approx(added) and raised <= most * 1.000001 and sector
+
+
+@pytest.mark.parametrize("template", ["fund-holdings", "insider-trades", "private-offerings", "stock-trading"])
 def test_the_ready_made_dashboards_show_them(users, market, suffix, template):
     eng = users["engineer"]
     board = eng.ok("POST", f"/dashboard-templates/{template}", json={"name": f"{template} {suffix}"})
@@ -86,5 +101,6 @@ def test_wrong_parameters_are_refused_before_a_run(users):
         ("holders", {"end_year": 2012}),
         ("trading", {"end_year": 2011}),
         ("insiders", {"end_year": 2005}),
+        ("offerings", {"end_year": 2007}),
     ):
         assert users["engineer"].post(f"/pipelines/{name}_medallion/runs", json={"params": bad}).status_code == 422
