@@ -3195,14 +3195,14 @@ TEMPLATES: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Won the most people",
-                "sql": f"SELECT state_code || format(' {{:+,}}', net_people) AS state FROM {_MOVES}.fct_state_year "
+                "sql": f"SELECT state_code || format(' +{{:,}}', net_people) AS state FROM {_MOVES}.fct_state_year "
                 f"WHERE {_MOVES_NOW} ORDER BY net_people DESC LIMIT 1",
                 "chart": {"type": "kpi", "y": ["state"]},
                 "position": {"x": 3, "y": 0, "w": 3, "h": 2},
             },
             {
                 "title": "Lost the most people",
-                "sql": f"SELECT state_code || format(' {{:+,}}', net_people) AS state FROM {_MOVES}.fct_state_year "
+                "sql": f"SELECT state_code || format(' {{:,}}', net_people) AS state FROM {_MOVES}.fct_state_year "
                 f"WHERE {_MOVES_NOW} ORDER BY net_people LIMIT 1",
                 "chart": {"type": "kpi", "y": ["state"]},
                 "position": {"x": 6, "y": 0, "w": 3, "h": 2},
