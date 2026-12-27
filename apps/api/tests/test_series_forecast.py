@@ -109,7 +109,7 @@ def test_the_tool_runs_the_query_as_the_user(monkeypatch):
     assert res["isError"] and "Select one series" in res["content"][0]["text"]
 
 
-def test_the_assistant_gets_it_for_questions_about_what_comes_next():
+def test_the_assistant_gets_it_for_questions_about_what_comes_next(control_db):
     def offered(text):
         return "forecast_series" in {t["function"]["name"] for t in assistant.tool_specs(P, text)}
 
