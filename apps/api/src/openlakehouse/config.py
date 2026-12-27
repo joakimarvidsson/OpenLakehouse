@@ -141,6 +141,8 @@ class Settings(BaseSettings):
     colleges_url: str = "https://collegescorecard.ed.gov/data/"
     # Health data of the USA: the open data site of the CDC (ADR-0189), or a mirror of its data sets.
     cdc_url: str = "https://data.cdc.gov"
+    # Rules and executive orders of the US government: the interface of the Federal Register (ADR-0193), or a mirror.
+    federal_register_url: str = "https://www.federalregister.gov/api/v1"
     # What Medicare and Medicaid spend in the USA (ADR-0175), or a mirror with the same paths.
     medicare_url: str = "https://data.cms.gov"
     # US small business loans (ADR-0172), or a mirror with the same paths.

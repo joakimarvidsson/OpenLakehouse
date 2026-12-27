@@ -569,6 +569,7 @@ _PLACES_GOOD = (
     f"FROM {_PLACES}.fct_county_figure f JOIN {_PLACES}.dim_figure d USING (figure) WHERE d.better IS NOT NULL "
     f"GROUP BY 1 HAVING count(*) >= (SELECT 0.7 * count(better) FROM {_PLACES}.dim_figure))"
 )
+_REGULATIONS = "lakehouse.gld_regulations"
 _HEALTH = "lakehouse.gld_health"
 _COLLEGES = "lakehouse.gld_colleges"
 _COLLEGES_NOW = f"year = (SELECT max(year) FROM {_COLLEGES}.fct_usa_year)"  # noqa: S608
@@ -3448,6 +3449,88 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "ORDER BY d.population DESC, 1 LIMIT 300",
                 "chart": {"type": "scatter", "x": "smoking_pct", "y": ["obesity_pct"]},
                 "position": {"x": 6, "y": 16, "w": 6, "h": 7},
+            },
+        ],
+    },
+    "us-regulations": {
+        "title": "Rules of the US government",
+        "pipeline": "regulations_medallion",
+        "description": "New rules and what is planned, by agency, and executive orders by president. Source: Federal "
+        "Register (needs the regulations_medallion pipeline).",
+        "parameters": [],
+        "widgets": [
+            {
+                "title": "Rules in 12 months",
+                "sql": f"SELECT format('{{:,}}', documents_12_months) AS rules FROM {_REGULATIONS}.fct_usa_month "
+                "WHERE kind = 'rule' AND is_complete ORDER BY month DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["rules"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Against a year before",
+                "sql": "SELECT format('{: .1f}%', 100.0 * documents_12_months / lag(documents_12_months, 12) "
+                f"OVER (ORDER BY month) - 100) AS change FROM {_REGULATIONS}.fct_usa_month "
+                "WHERE kind = 'rule' AND is_complete ORDER BY month DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["change"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Executive orders this year",
+                "sql": f"SELECT sum(executive_orders)::BIGINT AS orders FROM {_REGULATIONS}.fct_president_year "
+                f"WHERE year = (SELECT max(year) FROM {_REGULATIONS}.fct_president_year)",
+                "chart": {"type": "kpi", "y": ["orders"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Newest document",
+                "sql": f"SELECT strftime(max(published_on), '%d %b %Y') AS newest FROM {_REGULATIONS}.fct_document",
+                "chart": {"type": "kpi", "y": ["newest"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Rules and proposed rules in 12 months, since 1995",
+                "sql": "SELECT month, max(documents_12_months) FILTER (kind = 'rule') AS rules, "
+                "max(documents_12_months) FILTER (kind = 'proposed_rule') AS proposed_rules "
+                f"FROM {_REGULATIONS}.fct_usa_month WHERE is_complete AND documents_12_months IS NOT NULL "
+                "GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "line", "x": "month", "y": ["rules", "proposed_rules"]},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "Executive orders by year",
+                "sql": f"SELECT year, president, executive_orders FROM {_REGULATIONS}.fct_president_year ORDER BY 1, 2",
+                "chart": {
+                    "type": "bar",
+                    "x": "year",
+                    "y": ["executive_orders"],
+                    "series": "president",
+                    "stacked": True,
+                },
+                "position": {"x": 6, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "Departments with the most rules, last whole year",
+                "sql": f"SELECT f.agency, f.rules, f.proposed_rules FROM {_REGULATIONS}.fct_agency_year f "
+                f"JOIN {_REGULATIONS}.dim_agency d USING (agency_id) WHERE d.agency_id = d.department_id "
+                f"AND f.year = (SELECT max(year) FROM {_REGULATIONS}.fct_agency_year WHERE is_complete) "
+                "ORDER BY 2 DESC, 1 LIMIT 12",
+                "chart": {"type": "bar", "x": "agency", "y": ["rules", "proposed_rules"]},
+                "position": {"x": 0, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "Newest significant rules",
+                "sql": f"SELECT published_on, department, title, effective_on FROM {_REGULATIONS}.fct_document "
+                "WHERE kind = 'rule' AND is_significant AND NOT is_correction ORDER BY 1 DESC, 3 LIMIT 50",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "Proposed rules and the last day for comments",
+                "sql": "SELECT comments_close_on, department, title, abstract, url "
+                f"FROM {_REGULATIONS}.fct_document WHERE kind = 'proposed_rule' AND comments_close_on IS NOT NULL "
+                "ORDER BY 1 DESC, 3 LIMIT 100",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 16, "w": 12, "h": 7},
             },
         ],
     },

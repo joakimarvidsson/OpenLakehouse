@@ -62,6 +62,7 @@ members = [
     "openlakehouse-orchestration-dagster",
     "openlakehouse-places",
     "openlakehouse-positions",
+    "openlakehouse-regulations",
     "openlakehouse-roads",
     "openlakehouse-sdk",
     "openlakehouse-weather",
@@ -3254,6 +3255,21 @@ requires-dist = [
 ]
 
 [[package]]
+name = "openlakehouse-regulations"
+version = "1.44.0"
+source = { editable = "domains/regulations" }
+dependencies = [
+    { name = "httpx" },
+    { name = "openlakehouse-api" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = "==0.29.0" },
+    { name = "openlakehouse-api", editable = "apps/api" },
+]
+
+[[package]]
 name = "openlakehouse-roads"
 version = "1.44.0"
 source = { editable = "domains/roads" }
@@ -3347,6 +3363,7 @@ dev = [
     { name = "openlakehouse-orchestration-dagster" },
     { name = "openlakehouse-places" },
     { name = "openlakehouse-positions" },
+    { name = "openlakehouse-regulations" },
     { name = "openlakehouse-roads" },
     { name = "openlakehouse-sdk" },
     { name = "openlakehouse-weather" },
@@ -3397,6 +3414,7 @@ dev = [
     { name = "openlakehouse-orchestration-dagster", editable = "packages/orchestration-dagster" },
     { name = "openlakehouse-places", editable = "domains/places" },
     { name = "openlakehouse-positions", editable = "domains/positions" },
+    { name = "openlakehouse-regulations", editable = "domains/regulations" },
     { name = "openlakehouse-roads", editable = "domains/roads" },
     { name = "openlakehouse-sdk", editable = "packages/sdk-python" },
     { name = "openlakehouse-weather", editable = "domains/weather" },

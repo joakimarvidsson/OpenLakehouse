@@ -9,6 +9,12 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [Unreleased]
+
+### Added
+- **Rules and executive orders of the US government** (ADR-0193). The new pipeline loads every rule and proposed rule since 2015 with its agency, summary and dates, and every executive order, proclamation and other document
+  of a president since 1994, from the Federal Register. With a dashboard and a project template. No key. New address: `www.federalregister.gov`.
+
 ## [1.44.0] - 2026-12-27
 
 ### Added

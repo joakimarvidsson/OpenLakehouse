@@ -761,3 +761,10 @@ those of counties and the death rates each quarter, and the measures of counties
 what changed. In a closed network, set `OLH_CDC_URL` to a mirror with the same paths: `/api/catalog/v1` and `/resource/<id>.csv`. The dashboard template is **Health in the USA**.
 "indicators that are not known" says that the CDC renamed or added a drug: Gold keeps the last good load, and `DRUGS` in `domains/health` needs the new name. To start again, delete the tables of `brz_health`,
 `slv_health` and `gld_health`.
+
+## US regulations (ADR-0193)
+**Pipelines, US rules, proposed rules and executive orders: Bronze → Silver → Gold** asks the Federal Register for its documents without a key. The first run takes a minute or two for 71,000 documents. Later runs ask only for
+the last 100 days, because the source still completes those, for example with a longer time for comments. `reload` loads everything again, and `first_year` (2015) can go back to 1995. In a closed network, set
+`OLH_FEDERAL_REGISTER_URL` to a mirror of `https://www.federalregister.gov/api/v1`. The dashboard template is **Rules of the US government**.
+"executive orders are there, and their numbers say that there are" means that one is missing: the numbers have no gap. Gold keeps the last good load. Run it with `reload`. To search the summaries by meaning, use **AI columns**
+on the page of `gld_regulations.fct_document` with a filter such as one department: the local model reads each row once.
