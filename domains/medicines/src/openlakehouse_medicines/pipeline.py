@@ -95,6 +95,10 @@ _UNIT: Column = (
     "gram (creams). Compare only prices of the same unit",
 )
 _PRICE = "Average that pharmacies pay to buy one unit, in US dollars, before discounts. Not the price for patients"
+_SURVEY = (
+    "From April 2024 to March 2025 most prices in the lists jumped by up to a sixth from month to month. That is most likely the "
+    "survey and not the market, so do not read a trend from changes to or from those months"
+)
 _YEAR_AGO = "against the same month one year before, in percent, of the packages sold in both. Below zero: cheaper"
 SILVER_SCHEMA = _schema(
     [
@@ -164,13 +168,13 @@ GOLD: dict[str, tuple[Schema, str, Any]] = {
                 ("price_usd", _NUM, f"{_PRICE}. The middle of all packages"),
                 ("lowest_price_usd", _NUM, "Lowest price of a package, for one unit"),
                 ("highest_price_usd", _NUM, "Highest price of a package, for one unit"),
-                ("change_1y_pct", _NUM, f"Price {_YEAR_AGO}"),
+                ("change_1y_pct", _NUM, f"Price {_YEAR_AGO}. {_SURVEY}"),
                 ("generic_price_usd", _NUM, "For a brand that has a generic: the price of the generic for one unit"),
                 ("products", _INT, "Packages of all makers in the list"),
             ],
             key=2,
         ),
-        f"What each medicine cost US pharmacies in each month since November 2013, for one unit. {CREDIT}",
+        f"What each medicine cost US pharmacies in each month since November 2013, for one unit. {_SURVEY}. {CREDIT}",
         rules.MEDICINE_MONTH,
     ),
 }

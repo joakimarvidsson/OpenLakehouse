@@ -15,6 +15,7 @@
 - The source says for a brand what its generic costs. `times_generic_price` shows it: 684 for Lipitor of 20 mg in December 2026.
 
 ## Consequences
+- **The survey jumps.** From April 2024 to March 2025 the middle price of the same packages changed by -17%, +14%, -13%, +16% and -17% in single months, and by about 1% before and after. The source shows no reason. The figures stay as they are, and the columns, the table and the dashboard warn about those months.
 - The prices are averages before discounts and not what patients pay. The columns say so. Real costs of brands are lower.
 - Medicines that pharmacies do not sell, such as infusions in hospitals, are missing.
 - The table of spending and the one of prices join by name only for brands, because the source has no code for the substance. There is no declared join.
