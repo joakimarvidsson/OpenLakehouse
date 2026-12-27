@@ -96,8 +96,8 @@ _UNIT: Column = (
 )
 _PRICE = "Average that pharmacies pay to buy one unit, in US dollars, before discounts. Not the price for patients"
 _SURVEY = (
-    "From April 2024 to March 2025 most prices in the lists jumped by up to a sixth from month to month. That is most likely the "
-    "survey and not the market, so do not read a trend from changes to or from those months"
+    "From April 2024 to March 2025 most prices in the lists jumped by up to a sixth from month to month. That is most "
+    "likely the survey and not the market, so do not read a trend from changes to or from those months"
 )
 _YEAR_AGO = "against the same month one year before, in percent, of the packages sold in both. Below zero: cheaper"
 SILVER_SCHEMA = _schema(
