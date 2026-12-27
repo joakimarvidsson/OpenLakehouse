@@ -135,7 +135,11 @@ GOLD: dict[str, tuple[Schema, str]] = {
                 ("strategy_key", StringType(), "Strategy: joins to dim_strategy. all is the sum of the others"),
                 _QUARTER,
                 ("funds", LongType(), "How many large hedge funds"),
-                ("gross_assets_usd", DoubleType(), "What they own, also with borrowed money, US dollars"),
+                (
+                    "gross_assets_usd",
+                    DoubleType(),
+                    "What they own, also with borrowed money, US dollars. Never add quarters",
+                ),
                 ("net_assets_usd", DoubleType(), "Money of their investors, US dollars. Never add quarters"),
                 ("borrowing_usd", DoubleType(), "Borrowed money, US dollars. Never add quarters"),
                 ("exposure_usd", DoubleType(), "All bets, long and short, with derivatives, US dollars"),

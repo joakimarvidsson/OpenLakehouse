@@ -129,7 +129,7 @@ def test_who_fled_from_where_to_where(loaded):
 
 def test_a_country_that_people_fled_from_and_one_that_hosts_them(loaded):
     ((fled, inside, change, main),) = loaded.rows(
-        "SELECT fled_from, displaced_inside, fled_from_change_1y, main_host "
+        "SELECT fled_from, displaced_inside, fled_from_change_1y, most_fled_to "
         f"FROM {GOLD}.fct_country_year WHERE country = 'Ukraine' AND year = 2025"
     )
     parts = (REFUGEES, "Asylum-seekers", "Other people in need of international protection")
@@ -138,7 +138,8 @@ def test_a_country_that_people_fled_from_and_one_that_hosts_them(loaded):
     assert inside == theirs("population", "IDPs of concern to UNHCR", origin="UKR", year="2025") > 1_000_000
     assert main == "Germany"
     ((hosted, stateless, origin),) = loaded.rows(
-        f"SELECT hosted, stateless, main_origin FROM {GOLD}.fct_country_year WHERE country_code = 'BGD' AND year = 2025"
+        "SELECT hosted, stateless, most_came_from "
+        f"FROM {GOLD}.fct_country_year WHERE country_code = 'BGD' AND year = 2025"
     )
     assert hosted == sum(theirs("population", c, asylum="BGD", year="2025") for c in parts) > 1_000_000
     assert stateless == theirs("population", "Stateless persons", asylum="BGD", year="2025") and origin == "Myanmar"

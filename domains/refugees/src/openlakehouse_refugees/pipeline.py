@@ -101,7 +101,7 @@ _STOCK = "at that day. The same people are counted again each year, so take one 
 _FLED = f"Refugees, asylum seekers and others in need of protection together, {_STOCK}"
 _OTHERS = (
     "People who fled abroad and need protection but are neither refugees nor asylum seekers, mostly from Venezuela. "
-    "Counted since 2018"
+    "Counted since 2018, at that day. Take one year and never add years"
 )
 _PAIR: list[Column] = [
     (
@@ -204,11 +204,15 @@ GOLD: dict[str, tuple[Schema, str, Any]] = {
                 ),
                 *_AS_OF,
                 ("fled_from", _BIG, f"People who fled from this country and live abroad. {_FLED}"),
-                ("refugees_from", _BIG, "Of fled_from, refugees"),
-                ("asylum_seekers_from", _BIG, "Of fled_from, people who wait for a decision on asylum"),
+                ("refugees_from", _BIG, f"Of fled_from, refugees, {_STOCK}"),
+                ("asylum_seekers_from", _BIG, f"Of fled_from, people who wait for a decision on asylum, {_STOCK}"),
                 ("others_in_need_from", _BIG, f"Of fled_from, others. {_OTHERS}"),
                 ("fled_from_change_1y", _BIG, "fled_from compared with the year before. Below zero: fewer"),
-                ("main_host", _TEXT, "Country where most of fled_from are"),
+                (
+                    "most_fled_to",
+                    _TEXT,
+                    "Country to which most of fled_from went, a name for each row. Not to group by",
+                ),
                 (
                     "displaced_inside",
                     _BIG,
@@ -216,11 +220,15 @@ GOLD: dict[str, tuple[Schema, str, Any]] = {
                     f"{_STOCK}",
                 ),
                 ("hosted", _BIG, f"People from elsewhere who found refuge in this country. {_FLED}"),
-                ("refugees_hosted", _BIG, "Of hosted, refugees"),
-                ("asylum_seekers_hosted", _BIG, "Of hosted, people who wait for a decision on asylum"),
+                ("refugees_hosted", _BIG, f"Of hosted, refugees, {_STOCK}"),
+                ("asylum_seekers_hosted", _BIG, f"Of hosted, people who wait for a decision on asylum, {_STOCK}"),
                 ("others_in_need_hosted", _BIG, f"Of hosted, others. {_OTHERS}"),
                 ("hosted_change_1y", _BIG, "hosted compared with the year before. Below zero: fewer"),
-                ("main_origin", _TEXT, "Country that most of hosted fled from"),
+                (
+                    "most_came_from",
+                    _TEXT,
+                    "Country that most of hosted fled from, a name for each row. Not to group by",
+                ),
                 ("stateless", _BIG, f"People in this country whom no country sees as its citizens, {_STOCK}"),
                 ("returned_refugees", _BIG, "Refugees who came home to this country in the year"),
                 ("returned_inside", _BIG, "People displaced inside this country who went home in the year"),

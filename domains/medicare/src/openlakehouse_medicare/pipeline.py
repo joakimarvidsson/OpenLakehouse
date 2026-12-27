@@ -122,7 +122,7 @@ _COUNTY: Column = (
 )
 _SERVICE: Column = ("service", _TEXT, "Kind of care: " + ", ".join(source.SERVICES))
 _PLACE: list[Column] = [
-    ("people", _LONG, "People with Medicare"),
+    ("people", _LONG, "People with Medicare. Never add years"),
     ("people_original", _LONG, "Of them those that the government insures itself (Original Medicare, Parts A and B). "
      "All payments and hospital figures are about them"),
     ("people_private_plan", _LONG, "Of them those in a private plan (Medicare Advantage)"),
