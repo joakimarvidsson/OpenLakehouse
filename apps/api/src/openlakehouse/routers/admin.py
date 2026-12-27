@@ -166,6 +166,11 @@ TEMPLATES = [
         "description": "Everything about each county together, and counties like it (county_profiles).",
     },
     {
+        "name": "climate",
+        "title": "US climate since 1895",
+        "description": "Temperature, rain and drought by county, and where it gets warmer (climate_medallion).",
+    },
+    {
         "name": "security-flaws",
         "title": "Security flaws and attacks",
         "description": "Known security flaws by month, maker and kind, and which are used in attacks "

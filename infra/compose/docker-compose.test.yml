@@ -40,6 +40,7 @@ services:
       - ./fixtures/us_medicare.zip:/app/us_medicare.zip:ro
       - ./fixtures/us_elections.zip:/app/us_elections.zip:ro
       - ./fixtures/us_roads.zip:/app/us_roads.zip:ro
+      - ./fixtures/us_climate.zip:/app/us_climate.zip:ro
       - ./fixtures/us_air.zip:/app/us_air.zip:ro
       - ./fixtures/us_moves.zip:/app/us_moves.zip:ro
       - ./fixtures/us_colleges.zip:/app/us_colleges.zip:ro

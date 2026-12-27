@@ -9,6 +9,12 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.57.0] - 2026-12-27
+
+### Added
+- **US climate since 1895** (ADR-0207): temperature, rain and drought of all 3,142 counties and 50 states in every month, 5 million rows from NOAA, against the mean of 1991 to 2020. With the rank of each year, how fast each county
+  gets warmer, and its records. Pipeline `climate_medallion`, dashboard template **US climate since 1895**. Free and without a key.
+
 ## [1.56.0] - 2026-12-27
 
 ### Changed

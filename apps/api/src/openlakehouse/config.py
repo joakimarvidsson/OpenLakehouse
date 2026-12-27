@@ -133,6 +133,8 @@ class Settings(BaseSettings):
     elections_url: str = "https://www.fec.gov"
     # Deadly crashes on US roads and vehicle recalls (ADR-0181), or a mirror with the same paths.
     roads_url: str = "https://static.nhtsa.gov"
+    # Monthly climate of US counties and states since 1895 (ADR-0207), or a mirror with the same files.
+    climate_url: str = "https://www.ncei.noaa.gov/monitoring-content/data/us/climdiv/monthly/current"
     # Air quality by US county and day, and measuring stations (ADR-0184), or a mirror with the same files.
     air_url: str = "https://aqs.epa.gov/aqsweb/airdata"
     # Who moves where in the USA, and incomes by county, from tax returns (ADR-0186), or a mirror with the same files.

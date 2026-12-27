@@ -342,7 +342,7 @@ pipeline = Pipeline(
     example="Which five cities had the most rain in the last 30 days of our weather data?",
     refresh=Refresh("0 6 * * *", params={"days": 30}),
     joins=(Join(WEATHER, DIM_LOCATION, "location_id"),),
-    topics=("weather", "temperature", "rainfall", "rain", "snow", "precipitation", "noaa", "climate"),
+    topics=("weather", "temperature", "rainfall", "rain", "snow", "precipitation", "noaa"),
     params=[
         Param("days", "integer", 365, "How many days to load, up to the end date"),
         Param("start_date", "date", None, "First day to load. Empty: as many days as above"),

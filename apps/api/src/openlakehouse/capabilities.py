@@ -713,6 +713,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: the climate of every US county since 1895",
+        "implemented",
+        "M9",
+        "climate_medallion: temperature, rain and drought of 3,142 counties and 50 states by month from NOAA, against "
+        "what is normal, with rank, trend and records of each county, dashboard template (ADR-0207)",
+    ),
+    _c(
+        "domains",
         "Real data: security flaws of software and which are used in attacks",
         "implemented",
         "M9",
