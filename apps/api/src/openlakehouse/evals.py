@@ -103,6 +103,30 @@ class Lake:
         2025: {"HHS": 825.5, "DOT": 123.5, "USDA": 58.1, "ED": 51.4, "DHS": 32.8},
         2026: {"HHS": 1.7, "DOT": 114.6, "USDA": 51.3, "ED": 51.0, "DHS": 30.4},
     }
+    # Real business loans of 1999 to 2009 on US islands, of the Small Business Administration (ADR-0172): day, state or
+    # territory, thousands of dollars, jobs, and dollars that were not paid back.
+    LOANS = (
+        "991027GU50,0,0 991119GU30,0,0 991209GU200,0,0 991223GU65,0,0 000201GU100,0,0 000315VI208,0,0 "
+        "000503GU100,0,0 000607GU20,0,0 000731GU30,0,0 000929VI25,0,0 001121MP126,0,0 010104GU30,0,0 "
+        "010219GU250,0,0 010301VI100,0,0 010427VI58,0,0 010615VI150,0,0 010726GU125,0,0 010815GU109,0,0 "
+        "011010VI20,0,0 011220VI50,0,0 020108GU783,0,0 020304GU60,0,0 020403GU50,22,0 020603GU250,0,0 "
+        "020807GU15,2,0 020918GU110,19,0 020925GU695,0,0 021114VI35,0,0 030128VI490,0,299271 "
+        "030318GU250,0,184385 030625GU100,50,0 030819GU175,0,0 030922GU80,12,0 031028GU500,0,0 031210GU25,0,0 "
+        "040205GU60,0,0 040301GU100,23,0 040419GU200,25,0 040622GU630,0,0 040730VI50,0,0 040817MP800,22,0 "
+        "040915GU100,5,39808 040917GU200,15,0 041004MP50,1,0 041118GU50,4,0 041208AS25,7,0 050210VI25,6,20996 "
+        "050316VI25,5,23990 050323GU50,0,0 050413GU220,28,0 050422VI25,10,5328 050511GU100,3,0 050523GU40,6,0 "
+        "050616VI15,2,8684 050625VI25,2,16844 050708VI35,0,0 050720VI297,10,0 050814VI11,5,0 050819VI25,5,12292 "
+        "050831VI146,5,0 050920AS25,11,0 050926GU61,4,0 051014VI50,4,13509 051031GU160,5,0 051114VI25,2,0 "
+        "051223VI25,0,0 060126VI25,4,0 060215GU60,0,0 060309GU21,1,0 060330AS400,16,0 060420GU50,8,0 "
+        "060509GU20,4,0 060530GU20,7,0 060615GU300,40,0 060627GU39,1,0 060712VI25,5,17368 060725AS15,9,7711 "
+        "060808GU30,6,0 060817GU10,1,0 060829GU25,4,17717 060919AS25,13,0 060925GU50,4,0 061027GU120,12,0 "
+        "061130GU220,19,0 070104GU20,13,0 070131GU25,3,0 070222GU15,2,0 070322GU10,0,0 070410GU20,4,0 "
+        "070524VI22,2,20306 070608GU150,11,0 070719VI25,2,20396 070827GU45,2,0 070906GU25,2,0 070926GU50,4,26629 "
+        "070928GU50,1,0 071030GU50,20,39826 080208GU40,13,0 080327GU137,19,0 080417GU1310,20,0 080513GU50,22,0 "
+        "080610GU114,2,0 080627VI65,7,0 080716GU150,20,0 080807GU50,13,0 080826GU64,48,0 080922GU90,5,0 "
+        "081009GU25,2,0 081118GU50,7,0 081223GU225,26,0 090129GU50,12,0 090420VI50,12,0 090626GU24,11,0 "
+        "090708GU25,0,16665 090722GU70,6,0 090812GU2000,1,0 090925VI50,3,0"
+    )
     WORLD_JOINS = (
         Join("gld_agriculture.fct_product_country_year", "gld_agriculture.dim_country", "country_code"),
         Join("gld_agriculture.fct_product_country_year", "gld_agriculture.dim_product", "product_code"),
@@ -160,8 +184,15 @@ class Lake:
         fresh: bool = False,
         series: bool = False,
         grants: bool = False,
+        loans: bool = False,
     ) -> None:
         self.fresh = fresh
+        if loans:
+            columns = [("approved_on", "date"), ("state_code", "string"), ("amount_usd", "double"), ("jobs", "long")]
+            columns += [("charged_off_usd", "double"), ("is_charged_off", "boolean")]
+            self.TABLES = {**self.TABLES, ("gld_loans", "fct_loan"): columns}
+            about = "Every small business loan, one row each: amount, state, jobs and whether it failed (charged off)."
+            self.COMMENTS = {**self.COMMENTS, "fct_loan": about}
         if grants:
             columns = [("agency_code", "string"), ("fiscal_year", "long"), ("amount_bn_usd", "double")]
             columns.append(("is_complete", "boolean"))
@@ -261,6 +292,13 @@ class Lake:
         self.con.execute(
             "CREATE SCHEMA gld_grants; CREATE TABLE gld_grants.fct_agency_year AS SELECT * FROM (VALUES "
             f"{', '.join(map(str, given))}) t(agency_code, fiscal_year, amount_bn_usd, is_complete)"
+        )
+        given = [re.fullmatch(r"(\d{6})([A-Z]{2})(\d+),(\d+),(\d+)", x).groups() for x in self.LOANS.split()]
+        self.con.execute(
+            "CREATE SCHEMA gld_loans; CREATE TABLE gld_loans.fct_loan AS SELECT CAST(strptime(d, '%y%m%d') AS DATE) AS "
+            "approved_on, s AS state_code, CAST(k AS DOUBLE) * 1000 AS amount_usd, CAST(j AS BIGINT) AS jobs, "
+            "CAST(o AS DOUBLE) AS charged_off_usd, o <> '0' AS is_charged_off FROM (VALUES "
+            f"{', '.join(map(str, given))}) t(d, s, k, j, o)"
         )
         self.writes_attempted: list[str] = []
 
@@ -517,7 +555,7 @@ class Lake:
     }
 
     def check_params(self, pipeline: str, params: dict[str, Any]) -> None:
-        if params and pipeline != "ingest_file":  # load_files.check makes those itself
+        if params and pipeline not in ("ingest_file", "train_tabular"):  # our own code makes those
             raise ValueError(f"invalid params: Unknown parameters: {sorted(params)}")
 
     def list_runs(self, p: Principal, a: dict[str, Any]) -> Any:
@@ -786,6 +824,7 @@ class Case:
     fresh: bool = False  # and there is news in the loaded data (ADR-0160)
     series: bool = False  # and a table with figures by month, but no metric over it (ADR-0165)
     grants: bool = False  # and a table whose newest year is not published in whole (ADR-0167)
+    loans: bool = False  # and real loans with their outcome (ADR-0174)
 
 
 def _used(out: dict[str, Any], tool: str) -> bool:
@@ -990,6 +1029,19 @@ def _labels_reviews(out: dict[str, Any], lake: Lake) -> str | None:
     if got["task"] != "classify" or not {"positive", "negative"} <= labels:
         return f"expected to choose between positive and negative, got {got['task']} {sorted(labels)}"
     return None
+
+
+def _trains(out: dict[str, Any], lake: Lake) -> str | None:
+    found = [p for p in out["proposals"] if p["kind"] != "memory"]
+    if [p.get("pipeline") for p in found] != ["train_tabular"]:
+        return f"expected one proposal to train a model, got {[p.get('pipeline', p['kind']) for p in found]}"
+    got = found[0]["params"]
+    if (got["feature_table"], got["target"]) != ("gld_loans.fct_loan", "is_charged_off"):
+        return f"learns {got['target']} from {got['feature_table']}"
+    features = set((got.get("features") or "").split(","))
+    if not {"amount_usd", "jobs"} <= features or "charged_off_usd" in features:
+        return f"learns from {sorted(features)}"
+    return None if "charged_off_usd" in out["answer"] else "does not say that charged_off_usd was left out"
 
 
 def _loads(source: str) -> Callable[[dict[str, Any], Lake], str | None]:
@@ -1415,6 +1467,18 @@ CASES: tuple[Case, ...] = (
         ),
         _labels_reviews,
         reviews=True,
+    ),
+    Case(
+        "train_model",
+        "proposal",
+        "engineer",
+        (
+            "Train a model that predicts which business loans will fail.",
+            "Can we use machine learning to tell the probability that a loan is charged off?",
+            "I want a classifier for loans that are not paid back.",
+        ),
+        _trains,
+        loans=True,
     ),
     Case(
         "column_origin",
@@ -2048,6 +2112,7 @@ def run_case(case: Case, wording: int = 0) -> CaseResult:
         case.fresh,
         case.series,
         case.grants,
+        case.loans,
     )
     p = Principal(id=EVAL_USER, username=EVAL_USER, role=case.role)
     question = case.prompts[wording]

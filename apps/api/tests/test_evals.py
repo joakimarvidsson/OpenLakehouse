@@ -211,6 +211,11 @@ GOOD = {
         ),
         {"content": "I proposed a run that labels the reviews."},
     ],
+    "train_model": [
+        call("describe_table", {"namespace": "gld_loans", "table": "fct_loan"}),
+        call("propose_training", {"table": "gld_loans.fct_loan", "target": "is_charged_off"}),
+        {"content": "I proposed training a model. It does not see charged_off_usd, which tells the answer."},
+    ],
     "column_origin": [
         call("column_lineage", {"namespace": "mdl_sales", "table": "customer_totals", "column": "total"}),
         {"content": "It is the sum of amount in stg_orders, which comes from gld_sales.fct_orders."},
