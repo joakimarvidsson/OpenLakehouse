@@ -199,6 +199,7 @@ Done (ADR-0205): the last year is counted from the end of the data. Tests: `apps
 Done (ADR-0208): figures are added up and not counted. Tests: `apps/api/tests/test_asked.py`, `test_evals.py`.
 Done (ADR-0209): the county profiles know the climate. Tests: `domains/places/tests/test_places_profiles.py`, `tests/e2e/test_71_county_profiles.py`.
 Done (ADR-0210): businesses, jobs and wages of every US county by industry. Tests: `domains/businesses/tests/test_businesses.py`, `tests/e2e/test_81_businesses.py`.
+Done (ADR-0211): new homes in every US county and state. Tests: `domains/homes/tests/test_homes.py`, `tests/e2e/test_82_new_homes.py`.
 Done (ADR-0206): pages about all tables stay fast with hundreds of them. Tests: `apps/api/tests/test_outline.py`, e2e `test_26`.
 Done (ADR-0204): publicly known security flaws and attacks. Tests: `domains/vulnerabilities/tests/test_vulnerabilities.py`, e2e `test_79`.
 Done (ADR-0207): the climate of every US county since 1895. Tests: `domains/climate/tests/test_climate.py`, e2e `test_80`.

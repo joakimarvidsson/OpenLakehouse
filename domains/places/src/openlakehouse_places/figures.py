@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import NamedTuple
 
 ROAD_YEARS, STORM_YEARS = 5, 10  # Deaths and damage of one year vary by chance in a small county.
+HOME_YEARS = 5  # One large building makes the year of a small county.
 CLIMATE_YEARS = 10  # The weather of one year is not the climate.
 MOST_OF_A_YEAR = 180  # days with a reading
 
@@ -23,9 +24,10 @@ class Figure(NamedTuple):
     query: str
     pipeline: str
     only: str = "true"  # rows of the table that are needed
+    guide: str = ""  # what people call high or low, where the number does not say it
 
 
-_COUNTIES, _MOVES, _INCOMES, _AIR, _ROADS, _MEDICARE, _STORMS, _HEALTH, _MONTHS, _YEARS, _JOBS = (
+_COUNTIES, _MOVES, _INCOMES, _AIR, _ROADS, _MEDICARE, _STORMS, _HEALTH, _MONTHS, _YEARS, _JOBS, _HOMES = (
     "gld_us_counties.fct_county_year",
     "gld_moves.fct_county_year",
     "gld_moves.fct_county_income_year",
@@ -37,6 +39,7 @@ _COUNTIES, _MOVES, _INCOMES, _AIR, _ROADS, _MEDICARE, _STORMS, _HEALTH, _MONTHS,
     "gld_climate.fct_county_month",
     "gld_climate.fct_county_year",
     "gld_business.fct_county_year",
+    "gld_homes.fct_county_year",
 )
 _OF_AREA = "FROM source JOIN areas USING (county_code)"
 
@@ -151,6 +154,22 @@ FIGURES = (
         "businesses_medallion",
     ),
     Figure(
+        "new_homes_per_1k_people",
+        f"New homes with a building permit in {HOME_YEARS} years for 1,000 people",
+        "people",
+        "homes",
+        "",
+        _HOMES,
+        _for_each_person(
+            "homes",
+            "SELECT county_code, year, homes FROM source",
+            HOME_YEARS,
+            "SELECT max(year) AS year FROM source",
+            1000,
+        ),
+        "homes_medallion",
+    ),
+    Figure(
         "moves_net_pct",
         "People won by moves within the USA in a year. Below zero: more left",
         "people",
@@ -247,6 +266,7 @@ FIGURES = (
         _climate("high_c"),
         "climate_medallion",
         "month(month) = 7",
+        "As a guide: below 28 is a mild summer, above 33 a hot one",
     ),
     Figure(
         "january_low_c",
@@ -258,6 +278,7 @@ FIGURES = (
         _climate("low_c"),
         "climate_medallion",
         "month(month) = 1",
+        "As a guide: above 3 is a mild winter, below -10 a harsh one",
     ),
     Figure(
         "precipitation_mm",

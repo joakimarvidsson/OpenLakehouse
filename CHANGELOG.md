@@ -9,6 +9,15 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.61.0] - 2026-12-27
+
+### Added
+- **New homes in every US county** (ADR-0211), from the building permits of the Census Bureau: houses and apartments in each county since 1990 and each state since 1980, what they cost to build, and this year so far against the same months of the year before. With a dashboard. Run the pipeline `homes_medallion`. The county profiles have the new homes of five years for 1,000 people.
+
+### Fixed
+- When loaded data has a column under another name than the table, such as `JOBS` for `jobs`, the load stops and says which. Before, the column was stored as empty without a word.
+- The county profiles say what a mild summer and a mild winter are, because a small model took 37 degrees for mild.
+
 ## [1.60.0] - 2026-12-27
 
 ### Added

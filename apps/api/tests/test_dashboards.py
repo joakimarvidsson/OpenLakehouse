@@ -326,6 +326,7 @@ def test_template_is_created_on_demand(client):
         "county-profiles",
         "climate",
         "us-jobs",
+        "us-homes",
         "security-flaws",
         "country-profiles",
         "company-profiles",

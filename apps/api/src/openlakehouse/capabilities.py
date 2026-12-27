@@ -729,6 +729,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: new homes in every US county",
+        "implemented",
+        "M9",
+        "homes_medallion: Building Permits Survey of the Census Bureau, counties since 1990 and states since 1980, and "
+        "this year so far against the year before, houses and apartments, dashboard template (ADR-0211)",
+    ),
+    _c(
+        "domains",
         "Real data: security flaws of software and which are used in attacks",
         "implemented",
         "M9",

@@ -839,6 +839,10 @@ memory. The Census Bureau tells a year about 18 months after its end, in June. T
 network, set `OLH_BUSINESS_URL` to a mirror with the same folders and lists of files. The dashboard template is **US businesses and jobs**.
 "The places do not add up to the country" means that a file is not complete, and "have no name for" that the Bureau has a new list of industries. Gold keeps the last good load in both cases.
 
+## New homes in the USA (ADR-0211)
+**Pipelines, New homes in the USA: Bronze → Silver → Gold** loads a small text file for each year from `www2.census.gov` without a key, 86 files and 15 MB, in seconds. The Census Bureau adds a month about four weeks after its end, and a whole year in the spring after it. The weekly refresh loads only files that changed, and replaces the months so far. `first_year` loads fewer years. In a closed network, set `OLH_HOMES_URL` to a mirror with the same folders and lists of files. The dashboard template is **New homes in the USA**.
+"The permits do not fit together" means that a file is not complete. Gold keeps the last good load.
+
 ## US climate since 1895 (ADR-0207)
 **Pipelines, US climate since 1895: Bronze → Silver → Gold** loads ten files, 200 MB, from `www.ncei.noaa.gov` without a key. It takes about half a minute and 2 GB of memory. NOAA makes new files once a month, a few days after its
 end. The weekly refresh does nothing until then. In a closed network, set `OLH_CLIMATE_URL` to a folder with the same files and a page that lists them. The dashboard template is **US climate since 1895**.

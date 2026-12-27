@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import re
 import time
 from typing import Any
 
 import httpx
 
 ATTEMPTS = 4
+# A line of a folder as Apache shows it: the name, and when the file was written
+_LINE = re.compile(r'href="([^"/?]+)/?"[^>]*>[^<]*</a>\s*</td>\s*<td[^>]*>\s*(\d{4}-\d\d-\d\d \d\d:\d\d)?')
 
 
 class SourceError(RuntimeError):
@@ -58,3 +61,10 @@ def get_text(
     is no error."""
     r = ask(http, url, what, wait_s, (200,) if missing is None else (200, 404), question, params=params)
     return missing if r.status_code == 404 and missing is not None else r.text
+
+
+def listing(http: httpx.Client, url: str, whose: str, wait_s: float = 1.0) -> dict[str, str]:
+    """Names in a folder that a web server shows, and when each was written."""
+    return dict(
+        _LINE.findall(ask(http, f"{url}/", f"the list of files of {whose}", wait_s, follow_redirects=True).text)
+    )
