@@ -145,6 +145,8 @@ class Settings(BaseSettings):
     football_url: str = "https://raw.githubusercontent.com/martj42/international_results/master"
     # Events of war and organized violence (ADR-0215), or a mirror with the page of downloads and its files.
     conflicts_url: str = "https://ucdp.uu.se/downloads"
+    # Refugees and asylum (ADR-0217), or a mirror that answers with the same zip files.
+    refugees_url: str = "https://api.unhcr.org/population/v1"
     # Air quality by US county and day, and measuring stations (ADR-0184), or a mirror with the same files.
     air_url: str = "https://aqs.epa.gov/aqsweb/airdata"
     # Who moves where in the USA, and incomes by county, from tax returns (ADR-0186), or a mirror with the same files.

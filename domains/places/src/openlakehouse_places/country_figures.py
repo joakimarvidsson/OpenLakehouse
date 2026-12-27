@@ -19,6 +19,7 @@ TABLES = {
     "holdings": "gld_foreign_holdings.fct_country_month",
     "ai": "gld_ai.fct_country_year",
     "violence": "gld_conflicts.fct_country_year",
+    "refugees": "gld_refugees.fct_country_year",
     "matches": "gld_football.fct_team_match",
     "teams": "gld_football.dim_team",
 }
@@ -77,6 +78,11 @@ WITH killed AS (
 SELECT country_code, year, 100000 * coalesce(deaths, 0) / population AS value
 FROM world LEFT JOIN killed USING (country_code, year)
 WHERE population > 0 AND year BETWEEN 1989 AND (SELECT max(year) FROM killed)"""
+# Of the end of a year: the newest figures can be those of June. A country without a row has nobody of the kind.
+_FLED = """
+SELECT country_code, year, 1000 * coalesce({column}, 0) / population AS value
+FROM world LEFT JOIN refugees USING (country_code, year)
+WHERE population > 0 AND year BETWEEN 1951 AND (SELECT max(year) FROM refugees WHERE is_complete)"""
 # The strongest team, where a country has several, as the United Kingdom.
 _FOOTBALL = """
 SELECT country_code, year, max(rating) AS value FROM (
@@ -181,6 +187,26 @@ FIGURES = (
         ("violence", "world"),
         _KILLED,
         "conflicts_medallion",
+    ),
+    Figure(
+        "fled_from_per_1000",
+        "People who fled from the country and live abroad, for each 1,000 inhabitants",
+        "safety",
+        "people",
+        "low",
+        ("refugees", "world"),
+        _FLED.format(column="fled_from"),
+        "refugees_medallion",
+    ),
+    Figure(
+        "hosted_per_1000",
+        "People from elsewhere who found refuge in the country, for each 1,000 inhabitants",
+        "people",
+        "people",
+        "",
+        ("refugees", "world"),
+        _FLED.format(column="hosted"),
+        "refugees_medallion",
     ),
     Figure(
         "football_rating",

@@ -85,6 +85,18 @@ def test_a_country_without_a_known_event_has_no_deaths(built):
     ) == [(year,)]
 
 
+def test_refugees_are_those_of_the_last_whole_year(built):
+    ((year,),) = ask("SELECT max(year) FROM gld_refugees__fct_country_year WHERE is_complete")
+    ((newest,),) = ask("SELECT max(year) FROM gld_refugees__fct_country_year")
+    ((fled, hosted),) = ask(
+        "SELECT 1000 * fled_from / population, 1000 * hosted / population FROM gld_refugees__fct_country_year "
+        f"JOIN gld_countries__fct_country_year USING (country_code, year) WHERE country_code = 'UKR' AND year = {year}"
+    )
+    assert year == newest - 1 and fled > 100 > hosted
+    assert value(built, "UKR", "fled_from_per_1000") == pytest.approx(fled)
+    assert value(built, "UKR", "hosted_per_1000") == pytest.approx(hosted)
+
+
 def test_the_strongest_of_several_teams_counts(built):
     ((best,),) = ask("SELECT max(rating) FROM gld_football__dim_team WHERE country_code = 'GBR'")
     assert value(built, "GBR", "football_rating") == best > 2000

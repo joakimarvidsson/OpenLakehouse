@@ -843,6 +843,10 @@ network, set `OLH_BUSINESS_URL` to a mirror with the same folders and lists of f
 **Pipelines, War and organized violence: Bronze → Silver → Gold** loads one zip file (39 MB, 270 MB unpacked, in the temporary folder) and the monthly files from `ucdp.uu.se` without a key, in about 20 seconds. The weekly refresh does nothing until a file is new. In a closed network, set `OLH_CONFLICTS_URL` to a mirror with the page `/`, `ged/` and `candidateged/`. The dashboard template is **War and organized violence**.
 "countries without a code" means that UCDP writes a country in a new way: add it to `domains/conflicts/src/openlakehouse_conflicts/countries.csv`. Gold keeps the last good load.
 
+## Refugees and asylum (ADR-0217)
+**Pipelines, Refugees and asylum: Bronze → Silver → Gold** loads four zip files with 3 MB from `api.unhcr.org` without a key, in about 20 seconds. The weekly refresh does nothing until the figures change: the end of a year is published in June, and its first half in autumn. In a closed network, set `OLH_REFUGEES_URL` to a mirror with `population/`, `asylum-applications/`, `asylum-decisions/` and `solutions/`. The dashboard template is **Refugees and asylum**.
+"countries that have no name here" means that UNHCR has a new code: add it to `domains/refugees/src/openlakehouse_refugees/countries.csv`. Gold keeps the last good load.
+
 ## International football (ADR-0213)
 **Pipelines, International football: Bronze → Silver → Gold** loads three files with 7 MB from `raw.githubusercontent.com` without a key, in a few seconds, and works out all ratings and forecasts anew. The weekly refresh runs on Monday, after the matches of a weekend. In a closed network, set `OLH_FOOTBALL_URL` to a mirror with `results.csv`, `goalscorers.csv` and `shootouts.csv`. The dashboard template is **International football**, where you choose two teams.
 "were there before" means that the new list has less than 98% of the matches of the last one. Gold keeps the last good load.

@@ -330,6 +330,7 @@ def test_template_is_created_on_demand(client):
         "us-nonprofits",
         "football",
         "conflicts",
+        "refugees",
         "security-flaws",
         "country-profiles",
         "company-profiles",

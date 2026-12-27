@@ -763,6 +763,15 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: refugees, displaced people and asylum",
+        "implemented",
+        "M9",
+        "refugees_medallion: who fled from which country to which since 1951, people displaced inside their country, "
+        "returns, and requests for asylum with their decisions, from the UN Refugee Agency (CC BY 4.0), by country and "
+        "year, half a year marked, dashboard template (ADR-0217)",
+    ),
+    _c(
+        "domains",
         "Real data: security flaws of software and which are used in attacks",
         "implemented",
         "M9",

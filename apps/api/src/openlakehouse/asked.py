@@ -155,7 +155,14 @@ def _added_up(tree: exp.Expression, tables: dict[str, list[Column]]) -> str:
                 if c["name"].lower() in added
                 and (_ROLLING.search(c["name"]) or _NEVER_ADD.search(str(c.get("doc") or "")))
             ]
-            periods = [c["name"] for c in columns if _is_date(c) and _WITH_PERIOD.search(c["name"])]
+            periods = [
+                c["name"]
+                for c in columns
+                if _is_date(c) and _WITH_PERIOD.search(c["name"]) and not c["name"].lower().startswith("as_of")
+            ]
+            if not periods and any(_NEVER_ADD.search(str(c.get("doc") or "")) for c in columns if c["name"] in rolling):
+                # A table of years, such as the refugees in a country: the same people are counted again each year.
+                periods = [c["name"] for c in columns if _PERIOD_KEY.search(c["name"])]
             if not (rolling and periods):
                 continue
             used = [c for c in tree.find_all(exp.Column) if c.name.lower() in {p.lower() for p in periods}]

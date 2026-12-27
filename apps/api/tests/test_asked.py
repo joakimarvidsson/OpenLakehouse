@@ -579,3 +579,29 @@ def test_the_most_is_not_the_highest_change(order):  # ADR-0216
 )
 def test_a_ranking_by_change_that_was_asked_for(question, order):
     assert ranked(question, order) == ""
+
+
+PEOPLE = [
+    {"name": "country", "type": "string", "doc": ""},
+    {"name": "year", "type": "int", "doc": "Year"},
+    {"name": "as_of_date", "type": "date", "doc": "Day on which people were counted"},
+    {"name": "hosted", "type": "bigint", "doc": "The same people each year, so take one year and never add years"},
+    {"name": "applications", "type": "bigint", "doc": "New requests in the year"},
+]
+
+
+def people(select: str) -> str:
+    return asked.missed("Who hosts them?", f"SELECT country, {select}", lambda ns, table: PEOPLE)
+
+
+def test_people_who_are_counted_each_year_are_not_added_up_over_years():  # ADR-0217
+    table = "FROM lakehouse.gld_r.fct_country_year"
+    text = people(f"sum(hosted) {table} WHERE year >= 2020 GROUP BY 1")
+    assert text.startswith("hosted must not be added up") and f"year = (SELECT max(year) {table})" in text
+    for fine in (
+        f"sum(hosted) {table} WHERE year = 2025 GROUP BY 1",
+        f"sum(hosted) {table} WHERE year = (SELECT max(year) {table}) GROUP BY 1",
+        f"year, sum(hosted) {table} GROUP BY 1, 2",
+        f"sum(applications) {table} WHERE year >= 2020 GROUP BY 1",
+    ):
+        assert people(fine) == ""
