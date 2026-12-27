@@ -9,6 +9,12 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.58.0] - 2026-12-27
+
+### Fixed
+- **Figures are added up and not counted** (ADR-0208). A small model wrote `COUNT` over a column that has a number of things in each row, so everybody got 1. The assistant now notices that and gets the right query. One more evaluation
+  case, 67 in all.
+
 ## [1.57.0] - 2026-12-27
 
 ### Added

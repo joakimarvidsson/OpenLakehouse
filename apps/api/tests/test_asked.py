@@ -487,3 +487,59 @@ def test_a_period_that_the_data_has_gets_no_note(question, sql, last):
 def test_two_quarters_of_which_the_data_has_one():
     text = ends_early("in the last two quarters", f"SELECT 1 FROM {FACT} f WHERE f.month_end > '2026-06-27'")
     assert "not the last 2 quarters" in text and "INTERVAL 2 QUARTER." in text and "f.month_end > (SELECT" in text
+
+
+MAKERS, MAKER_NAMES = "lakehouse.gld_vulnerabilities.fct_maker_year", "lakehouse.gld_vulnerabilities.dim_maker"
+
+
+def counted(sql, names=(), rows=()):
+    tables = {
+        "fct_maker_year": [
+            {"name": "maker", "type": "string"},
+            {"name": "year", "type": "int"},
+            {"name": "flaws", "type": "long"},
+            {"name": "exploited", "type": "long"},
+            {"name": "highest_score", "type": "double"},
+        ],
+        "dim_maker": [{"name": "maker", "type": "string"}, {"name": "name", "type": "string"}],
+    }
+    result = {"columns": [{"name": n} for n in names], "rows": [list(r) for r in rows]}
+    return asked.counted(sql, result, lambda ns, table: tables[table])
+
+
+def test_a_figure_that_is_counted_and_not_added_up():  # ADR-0208
+    """What bonsai-2:9b did on the full tables: each maker has one row for the year, so each had one attack."""
+    sql = (
+        f"SELECT m.name AS maker, COUNT(f.exploited) AS attack_count FROM {MAKERS} f JOIN {MAKER_NAMES} m "
+        "ON f.maker = m.maker WHERE f.year = 2026 GROUP BY m.name ORDER BY attack_count DESC LIMIT 10"
+    )
+    text = counted(sql, ["maker", "attack_count"], [["Cacti", 1], ["QNAP", 1], ["Grafana", 1]])
+    assert "COUNT(exploited) counts the rows" in text
+    assert text.endswith(
+        sql.replace("COUNT(", "SUM(").replace("dim_maker m", "dim_maker AS m").replace("year f", "year AS f")
+    )
+    # Its name does not say that it is a number of something, and the result does not either.
+    assert counted(sql, ["maker", "attack_count"], [["Cacti", 3], ["QNAP", 1]]) == ""
+
+
+def test_a_column_that_is_called_flaws_has_a_number_in_it():
+    sql = f"SELECT maker FROM {MAKERS} GROUP BY maker ORDER BY COUNT(flaws) DESC LIMIT 3"
+    assert counted(sql, ["maker"], [["a"], ["b"]]).endswith("ORDER BY SUM(flaws) DESC LIMIT 3")
+
+
+@pytest.mark.parametrize(
+    "select",
+    [
+        "maker, count(*) AS n",
+        "maker, count(year) AS n",
+        "maker, count(DISTINCT flaws) AS n",
+        "maker, count(highest_score) AS n",
+        "maker, sum(flaws) AS n",
+    ],
+)
+def test_what_may_be_counted(select):
+    assert counted(f"SELECT {select} FROM {MAKERS} GROUP BY maker", ["maker", "n"], [["a", 1], ["b", 1]]) == ""
+
+
+def test_a_count_without_groups_or_a_text_that_is_no_query():
+    assert counted(f"SELECT count(flaws) AS n FROM {MAKERS}", ["n"], [[1]]) == counted("SELEC") == ""

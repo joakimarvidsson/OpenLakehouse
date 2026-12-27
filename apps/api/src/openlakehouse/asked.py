@@ -4,7 +4,8 @@ in so many words is checked, and the answer is a note for the model: the query m
 cover a whole year in each row, and are added up over the months, or are set against a single month, are found
 without the question (ADR-0157), and so are distances reckoned from degrees (ADR-0185), figures of a period that is
 not published in whole (ADR-0167), a last year that is counted from today where the data ends earlier (ADR-0205),
-rows that do not say what they are about (ADR-0190), kinds of rows that must stay apart, and a ranking of a few names
+rows that are counted where a figure was to be added up (ADR-0208), rows that do not say what they are about
+(ADR-0190), kinds of rows that must stay apart, and a ranking of a few names
 that the model chose itself (ADR-0199)."""
 
 from __future__ import annotations
@@ -380,6 +381,52 @@ def ends_early(question: str, sql: str, describe: Describe, run: Callable[[str],
             condition.replace(sqlglot.parse_one(better, read="duckdb"))
             return f"{text}; with that, the whole query is: {tree.sql(dialect='duckdb')}"
     return ""
+
+
+_WHOLE_NUMBER = re.compile(r"^(big|small|tiny|u?big|u?huge)?int(eger)?$|^long$", re.I)
+_NO_AMOUNT = re.compile(r"(^|_)(id|code|key|number|year|quarter|month|week|day|hour|rank|place)$", re.I)
+
+
+def _is_amount(c: Column) -> bool:
+    """A figure of the row, such as the deaths of a county: a whole number that is no key, period or rank."""
+    return bool(_WHOLE_NUMBER.search(str(c.get("type", "")))) and not _NO_AMOUNT.search(c["name"])
+
+
+def counted(sql: str, result: dict[str, Any], describe: Describe) -> str:
+    """COUNT(deaths) where SUM(deaths) was meant. The table has the deaths of a county and year in one row, so the
+    query counts rows. That is found by the result, where every place has the same number, or by the plural in the name:
+    a column called flaws has a number of flaws in it."""
+    try:
+        tree = sqlglot.parse_one(sql, read="duckdb")
+    except sqlglot.errors.SqlglotError:
+        return ""
+    if not isinstance(tree, exp.Select) or not tree.args.get("group"):
+        return ""
+    rows, columns = result.get("rows") or [], [str(c["name"]).lower() for c in result.get("columns") or []]
+    amounts = {
+        c["name"].lower()
+        for t in [t for t in tree.find_all(exp.Table) if t.db][:4]
+        for c in describe(t.db, t.name)
+        if _is_amount(c)
+    }
+
+    def meant(n: exp.Expression) -> bool:
+        if not isinstance(n, exp.Count) or not isinstance(n.this, exp.Column) or n.this.name.lower() not in amounts:
+            return False
+        shown = next((s for s in tree.expressions if n in s.find_all(exp.Count)), None)
+        at = columns.index(shown.alias_or_name.lower()) if shown and shown.alias_or_name.lower() in columns else None
+        same = at is not None and len(rows) > 1 and {str(row[at]) for row in rows} == {"1"}
+        return same or n.this.name.lower().endswith("s")
+
+    wrong = [n for n in tree.find_all(exp.Count) if meant(n)]
+    if not wrong:
+        return ""
+    right = tree.transform(lambda n: exp.Sum(this=n.this.copy()) if n in wrong else n)
+    name = wrong[0].this.name
+    return (
+        f"{name} is a number in each row, and COUNT({name}) counts the rows. To add it up use SUM({name}): "
+        f"{right.sql(dialect='duckdb')}"
+    )
 
 
 _TOLD_APART = re.compile(r"(^|_)(year|quarter|month|week|day|date|end)(_|$)", re.I)
