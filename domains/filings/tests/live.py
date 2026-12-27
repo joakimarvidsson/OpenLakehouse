@@ -116,7 +116,11 @@ def test_newest_quarters_of_insider_trades(tmp_path):
     largest = f"SELECT {columns} FROM {gold}.fct_trade WHERE code IN ('P', 'S') ORDER BY value_usd DESC NULLS LAST"
     print(*ctx.rows(f"{largest} LIMIT 25"), sep="\n")
     doubtful = f"SELECT {columns} FROM {gold}.fct_trade WHERE is_price_doubtful"
-    print(*ctx.rows(f"{doubtful} LIMIT 25"), *ctx.rows(f"SELECT count(*) FROM ({doubtful})"), sep="\n")
+    print(
+        *ctx.rows(f"{doubtful} ORDER BY shares * price_usd DESC LIMIT 25"),
+        *ctx.rows(f"SELECT count(*) FROM ({doubtful})"),
+        sep="\n",
+    )
     repeats = f"SELECT {columns}, shares_after FROM {gold}.fct_trade WHERE is_repeat"
     print(*ctx.rows(f"{repeats} ORDER BY company, trade_date LIMIT 25"), sep="\n")
     print(*ctx.rows(f"SELECT count(*) FROM ({repeats})"))

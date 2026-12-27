@@ -207,7 +207,21 @@ def test_a_price_that_cannot_be_right_has_no_value(sec, shares, price, company, 
     )
     rows = run().rows(f"SELECT kind, is_price_doubtful, value_usd FROM {GOLD}.fct_trade ORDER BY 1")
     value = None if doubtful else pytest.approx(float(shares) * float(price))
-    assert rows == [("Bought", doubtful, value), ("Exercise", False, pytest.approx(float(shares) * 0.02))]
+    other_unit = price == "3.45"  # then nothing says what the price of an option is for either
+    option = None if other_unit else pytest.approx(float(shares) * 0.02)
+    assert rows == [("Bought", doubtful, value), ("Exercise", other_unit, option)]
+
+
+def test_a_wrong_price_of_an_option_has_no_value_either(sec):
+    """A real report had more than a trillion dollars for shares from an option."""
+    files, _, run = sec
+    files.pop("2026q3")
+    rows = [
+        trade("a1", "1", "01-MAY-2026", "M", "2000000", "9000000", "5"),
+        trade("a1", "2", "01-MAY-2026", "M", "100000000", "9000", "5"),
+    ]
+    files["2026q2"] = packed([report("a1", "04-MAY-2026", "1")], rows)
+    assert run().rows(f"SELECT DISTINCT is_price_doubtful, value_usd FROM {GOLD}.fct_trade") == [(True, None)]
 
 
 def test_where_people_live_is_not_loaded(sec):
