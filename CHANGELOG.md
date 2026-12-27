@@ -9,6 +9,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.43.0] - 2026-12-27
+
 ### Added
 - **Health in the USA** (ADR-0189). The new pipeline loads 40 health measures of every county, such as diabetes, obesity, smoking and health insurance, what people die of by age, sex and state, and deaths from drug
   overdoses by month, drug, state and county. With a dashboard and a project template. No key. New address: `data.cdc.gov`.
