@@ -37,7 +37,9 @@ def extract(
     incremental_column: str | None,
     watermark: Any,
     chunk_size: int,
+    only: Any = None,
 ) -> list[pa.Table]:
+    """``only`` is a condition on the rows of a table (used to follow its changes)."""
     from dlt.sources.sql_database import sql_table
 
     engine = engine_for(conn)
@@ -46,6 +48,8 @@ def extract(
             schema, _, name = table.rpartition(".")
 
             def adapt(q: Any, t: sa.Table) -> Any:
+                if only is not None:
+                    q = q.where(only)
                 if not incremental_column:
                     return q
                 if incremental_column not in t.c:

@@ -530,6 +530,25 @@ Values that are set aside are in `slv_weather.daily_rejects`, with the reason. T
 - Useful queries: `olh_pipeline_last_run_success == 0`, `olh_runs_oldest_queued_age_seconds`,
   `histogram_quantile(0.95, sum by (le, route) (rate(olh_http_request_duration_seconds_bucket[5m])))`.
 
+## Follow the changes of a PostgreSQL table (ADR-0200)
+`ingest_sql` never learns that a row was deleted. `ingest_changes` does: the first run copies the table, each later run brings in what was added, changed or deleted. The owner of the database prepares it once:
+
+```sql
+ALTER SYSTEM SET wal_level = 'logical';            -- then restart the database; hosted ones have a setting for it
+ALTER ROLE lakehouse_reader REPLICATION;           -- hosted databases have a role to grant, such as rds_replication
+GRANT SELECT ON public.orders TO lakehouse_reader;
+CREATE PUBLICATION openlakehouse FOR TABLE public.orders;
+ALTER SYSTEM SET max_slot_wal_keep_size = '20GB';  -- advised: a slot that nobody reads can then not fill the disk
+```
+
+Then add the connection, open **Ingest data**, choose the SQL database, tick **Follow changes and deletions** and save it with a schedule. If something is missing, the run says which command to run.
+
+- The database keeps its log until the next run. If no run comes for long and the limit above is reached, the next run copies the table again.
+- **Stop:** run `ingest_changes` with the same parameters and `stop` on, and delete the schedule. Do this also before you drop the Bronze table or the connection. If it is too late for that, the owner finds the slot with
+  `SELECT slot_name, active FROM pg_replication_slots` and removes it with `SELECT pg_drop_replication_slot('olh_...')`.
+- After a restore of a backup next to the original, turn off the schedule in one of the two: they would take each other's changes.
+- **Go back:** the versions before each run are on the table's page, as for every table.
+
 ## File-arrival triggers (ADR-0031)
 - Schedules → Trigger: File arrival, or `POST /api/schedules` with `"watch_path": "landing/orders/*.csv"` and a
   pipeline that takes `source` (e.g. `ingest_file` with `target_namespace`, `target_table`, `mode`). Upload files

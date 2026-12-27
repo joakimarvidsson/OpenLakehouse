@@ -68,6 +68,9 @@ export interface IngestForm {
   sqlFrom: "table" | "query";
   sqlTable: string;
   sqlQuery: string;
+  /** Bring in changes and deletions from the database's log (PostgreSQL, ADR-0200). */
+  sqlFollow: boolean;
+  publication: string;
   incrementalColumn: string;
   chunkSize: string;
   // rest
@@ -99,6 +102,8 @@ export function emptyIngestForm(source: IngestSource = "file"): IngestForm {
     sqlFrom: "table",
     sqlTable: "",
     sqlQuery: "",
+    sqlFollow: false,
+    publication: "",
     incrementalColumn: "",
     chunkSize: "",
     restVia: "connection",
@@ -123,6 +128,11 @@ export class IngestFormError extends Error {
     super(message);
     this.name = "IngestFormError";
   }
+}
+
+/** Following a table has its own pipeline: the table stays equal to the source, so there is no write mode to choose. */
+export function followsChanges(form: Pick<IngestForm, "source" | "sqlFrom" | "sqlFollow">): boolean {
+  return form.source === "sql" && form.sqlFrom === "table" && form.sqlFollow;
 }
 
 export function isDocument(form: Pick<IngestForm, "source" | "fileSource" | "format">): boolean {
@@ -191,6 +201,14 @@ export function buildIngestParams(f: IngestForm): { pipeline: string; params: Re
     throw new IngestFormError(`Target namespace must be brz_<name> using lowercase letters, digits and _ (got ${ns})`);
   }
   if (!IDENT.test(table)) throw new IngestFormError("Target table must start with a lowercase letter and use lowercase letters, digits and _");
+
+  if (followsChanges(f)) {
+    if (!f.sqlConnection.trim()) throw new IngestFormError("Pick a postgres connection");
+    if (!f.sqlTable.trim()) throw new IngestFormError("Source table is required");
+    const follow: Record<string, unknown> = { target_namespace: ns, target_table: table, connection: f.sqlConnection.trim(), table: f.sqlTable.trim() };
+    if (f.publication.trim()) follow.publication = f.publication.trim();
+    return { pipeline: "ingest_changes", params: follow };
+  }
 
   const params: Record<string, unknown> = { target_namespace: ns, target_table: table, mode: f.mode };
   const keys = f.mergeKeys

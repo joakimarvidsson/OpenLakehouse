@@ -12,6 +12,7 @@ import {
   DATA_EXT,
   DOCUMENT_EXT,
   FILE_FORMATS,
+  followsChanges,
   INGEST_MODES,
   isDocument,
   PAGINATOR_OPTIONS,
@@ -178,6 +179,7 @@ export function IngestPanel({ connections, onClose }: { connections: Connection[
   const busy = run.isPending || schedule.isPending;
   const error = formError ?? (run.isError ? errorMessage(run.error) : schedule.isError ? errorMessage(schedule.error) : null);
   const ns = bronzeNamespace(form.namespace);
+  const follows = followsChanges(form);
 
   return (
     <Card
@@ -267,7 +269,7 @@ export function IngestPanel({ connections, onClose }: { connections: Connection[
                 value={form.sqlConnection}
                 onChange={(v) => set("sqlConnection", v)}
                 connections={connections}
-                kinds={["postgres", "mysql"]}
+                kinds={follows ? ["postgres"] : ["postgres", "mysql"]}
                 testId="ingest-sql-connection"
               />
             </label>
@@ -299,23 +301,53 @@ export function IngestPanel({ connections, onClose }: { connections: Connection[
                 />
               </label>
             )}
-            <div className="row-wrap">
-              <label className="field">
-                <span>Incremental column (optional)</span>
-                <input
-                  value={form.incrementalColumn}
-                  onChange={(e) => set("incrementalColumn", e.target.value)}
-                  placeholder="updated_at"
-                  className="mono"
-                  data-testid="ingest-incremental-column"
-                />
+            {form.sqlFrom === "table" && (
+              <label className="check">
+                <input type="checkbox" checked={form.sqlFollow} onChange={(e) => set("sqlFollow", e.target.checked)} data-testid="ingest-sql-follow" /> Follow changes
+                and deletions (PostgreSQL)
               </label>
-              <label className="field">
-                <span>Chunk size</span>
-                <input type="number" min={1} max={1000000} value={form.chunkSize} onChange={(e) => set("chunkSize", e.target.value)} placeholder="50000" data-testid="ingest-chunk-size" />
-              </label>
-            </div>
-            <small className="muted">With an incremental column each run only loads rows with a greater value than the previous run’s maximum.</small>
+            )}
+            {follows && (
+              <>
+                <label className="field">
+                  <span>Publication</span>
+                  <input
+                    value={form.publication}
+                    onChange={(e) => set("publication", e.target.value)}
+                    placeholder="openlakehouse"
+                    className="mono"
+                    data-testid="ingest-publication"
+                  />
+                </label>
+                <small className="muted">
+                  The first run copies the table. Each later run brings in only what was added, changed or deleted, so give it a schedule. The database needs
+                  wal_level=logical, a primary key on the table, and a publication: CREATE PUBLICATION openlakehouse FOR TABLE {form.sqlTable.trim() || "public.orders"}
+                </small>
+              </>
+            )}
+            {!follows && (
+              <>
+                <div className="row-wrap">
+                  <label className="field">
+                    <span>Incremental column (optional)</span>
+                    <input
+                      value={form.incrementalColumn}
+                      onChange={(e) => set("incrementalColumn", e.target.value)}
+                      placeholder="updated_at"
+                      className="mono"
+                      data-testid="ingest-incremental-column"
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Chunk size</span>
+                    <input type="number" min={1} max={1000000} value={form.chunkSize} onChange={(e) => set("chunkSize", e.target.value)} placeholder="50000" data-testid="ingest-chunk-size" />
+                  </label>
+                </div>
+                <small className="muted">
+                  With an incremental column each run only loads rows with a greater value than the previous run’s maximum. Deleted rows stay in Bronze.
+                </small>
+              </>
+            )}
           </>
         )}
 
@@ -424,18 +456,20 @@ export function IngestPanel({ connections, onClose }: { connections: Connection[
             <span>Target table</span>
             <input value={form.table} onChange={(e) => set("table", e.target.value)} placeholder="orders" className="mono" data-testid="ingest-target-table" />
           </label>
-          <label className="field">
-            <span>Mode</span>
-            <select value={form.mode} onChange={(e) => set("mode", e.target.value as IngestMode)} data-testid="ingest-mode">
-              {INGEST_MODES.map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </select>
-          </label>
+          {!follows && (
+            <label className="field">
+              <span>Mode</span>
+              <select value={form.mode} onChange={(e) => set("mode", e.target.value as IngestMode)} data-testid="ingest-mode">
+                {INGEST_MODES.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
-        {form.mode === "merge" && (
+        {!follows && form.mode === "merge" && (
           <label className="field">
             <span>Merge keys (comma-separated columns)</span>
             <input value={form.mergeKeys} onChange={(e) => set("mergeKeys", e.target.value)} placeholder="id" className="mono" data-testid="ingest-merge-keys" />

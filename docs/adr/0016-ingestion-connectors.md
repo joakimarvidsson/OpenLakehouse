@@ -60,7 +60,7 @@ policy.
 - Engineers can make the API connect to any host they can name (inherent to connectors, incl. internal
   hostnames). An egress allow-list is future work (M6 hardening); connections are audited.
 - MySQL has no session-level read-only guard yet: use a read-only database user.
-- CDC (Debezium) and streaming (Kafka) remain planned.
+- Streaming (Kafka) remains planned. Changes of a PostgreSQL table are followed since ADR-0200.
 
 ## Alternatives
 - **dlt pipeline with its Iceberg/filesystem destination**: rejected — writes would bypass the

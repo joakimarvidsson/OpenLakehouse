@@ -130,4 +130,19 @@ describe("IngestPanel", () => {
     expect(await screen.findByTestId("ingest-error")).toHaveTextContent("postgres or mysql connection");
     expect(fetchMock.mock.calls.some(([u]) => String(u).includes("/pipelines/"))).toBe(false);
   });
+
+  it("follows the changes of a table: no mode to choose, and the database's side is explained", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, _init?: RequestInit) => new Response("[]", { status: 200 })));
+    wrap(<IngestPanel connections={[]} />);
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByTestId("ingest-source"), "sql");
+    await user.type(screen.getByTestId("ingest-sql-table"), "shop.orders");
+    expect(screen.getByTestId("ingest-mode")).toBeInTheDocument();
+    await user.click(screen.getByTestId("ingest-sql-follow"));
+    expect(screen.queryByTestId("ingest-mode")).toBeNull();
+    expect(screen.queryByTestId("ingest-incremental-column")).toBeNull();
+    expect(screen.getByText(/CREATE PUBLICATION openlakehouse FOR TABLE shop\.orders/)).toBeInTheDocument();
+    await user.click(screen.getByTestId("ingest-sql-from-query"));
+    expect(screen.getByTestId("ingest-mode")).toBeInTheDocument();
+  });
 });
