@@ -19,6 +19,7 @@ LOADED = {
     "house_prices_medallion": "gld_house_prices",
     "foreign_holdings_medallion": "gld_foreign_holdings",
     "contracts_medallion": "gld_contracts",
+    "grants_medallion": "gld_grants",
     "complaints_medallion": "gld_complaints",
     "funding_medallion": "gld_funding",
     "economies_medallion": "gld_economies",
@@ -27,7 +28,9 @@ LOADED = {
     "emissions_medallion": "gld_emissions",
     "currencies_medallion": "gld_currencies",
 }
-PARAMS = dict.fromkeys(("contracts_medallion", "complaints_medallion"), {"years": 2, "end_year": 2025})  # as recorded
+PARAMS = dict.fromkeys(  # as recorded
+    ("contracts_medallion", "grants_medallion", "complaints_medallion"), {"years": 2, "end_year": 2025}
+)
 
 
 @pytest.fixture(scope="module")
@@ -95,6 +98,9 @@ def test_every_join_finds_its_rows(users, loaded):
         ("gld_contracts.fct_company_year", "gld_contracts.dim_company"),
         ("gld_contracts.dim_place", "gld_countries.dim_country"),
         ("gld_contracts.dim_place", "gld_us_banks.dim_state"),
+        ("gld_grants.fct_place_year", "gld_grants.dim_place"),
+        ("gld_grants.fct_program_year", "gld_grants.dim_program"),
+        ("gld_grants.dim_place", "gld_us_banks.dim_state"),
         ("gld_complaints.fct_company_quarter", "gld_complaints.dim_company"),
         ("gld_funding.fct_strategy_quarter", "gld_funding.dim_strategy"),
         ("gld_funding.fct_repo_day", "gld_funding.dim_repo_market"),

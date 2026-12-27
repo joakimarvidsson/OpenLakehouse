@@ -219,6 +219,8 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
   delivers them. The pipeline never stores them, and asks for companies only since fiscal year 2023, when names and numbers (UEI) come from the
   [government's own register](https://www.hud.gov/sites/dfiles/Housing/documents/TRACS_UEI_Notification.pdf).
 - The sums of the fiscal years 2024 and 2025 are in the repository for tests (`infra/compose/fixtures/us_contracts.zip`, figures unchanged, without DUNS numbers).
+- Grants (ADR-0166) come from the same site under the same rules. Grants to people have no name or number there ("REDACTED DUE TO PII") and are set aside. Two years are in `us_grants.zip`, without DUNS
+  numbers.
 - No new dependency: `openlakehouse-contracts` uses `openlakehouse-api` and `httpx`, already in use.
 
 ### Foreign holders of US securities (2026-12-26, ADR-0146)

@@ -169,6 +169,8 @@ Domain plugins (`domains/*`) register pipelines via the `openlakehouse.pipelines
   `gld_foreign_holdings.dim_country`, `gld_foreign_holdings.fct_country_month` and `fct_sector_month`).
 - `domains/contracts` (ADR-0153): what the US government buys, from whom and where, from USAspending.gov (`brz_contracts` → `slv_contracts` →
   `gld_contracts.dim_place`, `dim_agency`, `dim_industry`, `dim_company`, a fact by year for each, and `fct_month`).
+  It also has `grants_medallion` (ADR-0166): what the US government gives, with the same steps (`spending.py`; `brz_grants` → `slv_grants` →
+  `gld_grants.dim_place`, `dim_agency`, `dim_program`, `dim_recipient`, a fact by year for each, and `fct_month`).
 - `domains/complaints` (ADR-0156): complaints about US banks, credit bureaus and lenders from the CFPB (`brz_complaints` → `slv_complaints` →
   `gld_complaints.dim_company`, `dim_product`, `dim_state`, and a fact by quarter for companies, states, problems and products).
 - `domains/funding` (ADR-0158): hedge funds, the repo market and money market funds from the US Office of Financial Research (`brz_funding` → `slv_funding` →

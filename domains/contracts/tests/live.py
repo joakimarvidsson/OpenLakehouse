@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import datetime as dt
 
+from openlakehouse_contracts import grants
 from openlakehouse_contracts import pipeline as mod
 from pyiceberg.catalog.sql import SqlCatalog
 from test_contracts import GOLD, Ctx
@@ -28,3 +29,17 @@ def test_the_newest_years_from_the_site(tmp_path):
         f"WHERE fiscal_year = {last} GROUP BY 1 ORDER BY sum(amount_usd) DESC LIMIT 1"
     )
     assert top == "LOCKHEED MARTIN"
+
+
+def test_the_newest_grants_from_the_site(tmp_path):
+    cat = SqlCatalog("t", uri=f"sqlite:///{tmp_path}/c.db", warehouse=f"file://{tmp_path}/wh")
+    ctx = Ctx(cat, grants.pipeline.resolve_params({"years": 2}))
+    for step in grants.pipeline.steps:
+        step.fn(ctx)
+    assert all(ctx.checks.values()), ctx.checks
+    last = mod.fiscal_year(dt.datetime.now(dt.UTC).date()) - 1
+    ((total, medicaid),) = ctx.rows(
+        "SELECT sum(amount_usd) / 1e9, sum(medicaid_usd) / sum(amount_usd) FROM lakehouse.gld_grants.fct_place_year "
+        f"WHERE fiscal_year = {last}"
+    )
+    assert 700 < total < 3000 and 0.3 < medicaid < 0.8

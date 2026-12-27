@@ -30,7 +30,7 @@ domains/centralbanks Central banks plugin (policy rates and inflation of the Ban
 domains/banks       US banks plugin (banks, quarters and failures of the FDIC, location dimensions of banks and states)
 domains/housing     US house prices plugin (indexes of the FHFA for states and cities, location dimension)
 domains/holdings    foreign holders of US securities plugin (Treasury International Capital, location dimension)
-domains/contracts   US government contracts plugin (USAspending.gov, location dimension of states and countries)
+domains/contracts   US government contracts and grants plugin (USAspending.gov, location dimension of states and countries)
 domains/complaints  Complaints about banks and lenders plugin (CFPB, location dimension of US states)
 domains/funding     Hedge funds and funding markets plugin (Office of Financial Research, strategies, repo, money market funds)
 domains/economies   Large economies plugin (OECD, months, quarters and forecasts, location dimension)

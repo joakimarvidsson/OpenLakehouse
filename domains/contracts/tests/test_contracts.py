@@ -15,7 +15,7 @@ import httpx
 import pytest
 from openlakehouse.pipelines.base import DataQualityError
 from openlakehouse_contracts import pipeline as mod
-from openlakehouse_contracts import source
+from openlakehouse_contracts import source, spending
 from openlakehouse_contracts.transforms import written
 from pyiceberg.catalog.sql import SqlCatalog
 
@@ -154,7 +154,7 @@ def test_companies_only_since_the_governments_own_register(answers):
     for key in [k for k in answers if k.endswith(" 2024 1")]:
         answers[key.replace("2024", "2022")] = answers[key]
     asked = []
-    with source.Site("http://x", served(answers, asked), 0) as site:
+    with source.Site("http://x", source.CONTRACTS, served(answers, asked), 0) as site:
         assert {r["dataset"] for r in site.year(2022)} >= {"agency", "industry", "state", "country"}
     assert asked and not any("recipient" in key for key in asked)
 
@@ -191,13 +191,25 @@ def test_a_run_that_fails_leaves_gold_alone(run, answers):
 
 
 def test_a_year_that_has_just_begun_can_be_empty(run, monkeypatch):
-    monkeypatch.setattr(mod, "fiscal_year", lambda day: 2026)
+    monkeypatch.setattr(spending, "fiscal_year", lambda day: 2026)
     ctx = run(years=2, end_year=2026)
     assert ctx.rows(f"SELECT DISTINCT fiscal_year FROM {GOLD}.fct_agency_year") == [(2025,)]
     with pytest.raises(DataQualityError, match="for 2023"):
         run(years=3)
     with pytest.raises(DataQualityError, match="no contracts"):
         run(years=1, end_year=2026)
+
+
+def test_a_year_that_has_only_months_of_zero_is_left_out(run, answers, monkeypatch):
+    """As the site answered for the grants of the fiscal year 2027 in December 2026."""
+    monkeypatch.setattr(spending, "fiscal_year", lambda day: 2026)
+    months = [{"aggregated_amount": 0, "time_period": {"fiscal_year": "2026", "month": str(m)}} for m in range(1, 13)]
+    answers["spending_over_time 2026 1"] = {"results": months}
+    ctx = run(answers, years=2, end_year=2026)
+    assert ctx.rows(f"SELECT DISTINCT fiscal_year FROM {GOLD}.fct_month") == [(2025,)]
+    months[0]["aggregated_amount"] = 5.0
+    with pytest.raises(DataQualityError, match="nothing by agency, country, industry, state for 2026"):
+        run(answers, years=2, end_year=2026)
 
 
 def test_a_year_is_complete_after_90_days():
@@ -213,6 +225,21 @@ def test_a_year_is_complete_after_90_days():
     assert con.execute(
         "SELECT fiscal_year, is_complete, change_1y_pct FROM changes WHERE dataset = 'agency' ORDER BY 1"
     ).fetchall() == [(2024, True, None), (2025, True, 100.0), (2026, False, None)]
+
+
+def test_a_year_without_a_large_agency_is_not_complete(run, answers):
+    """The Department of Health had published no grants for 2026 when the year was over for three months."""
+    agencies = answers["spending_by_category/awarding_agency 2025 1"]["results"]
+    army = next(r for r in agencies if r["code"] == "DOD")
+    for r in agencies:
+        r["code"] = "NEW" if r is army else r["code"]
+    ctx = run(answers)
+    assert ctx.checks["2025 has all large agencies"] is False
+    assert "2025 is not complete: Department of Defense published nearly nothing for it" in ctx.logs
+    complete = f"SELECT fiscal_year, bool_or(is_complete), count(change_1y_pct) FROM {GOLD}"
+    assert ctx.rows(f"{complete}.fct_agency_year GROUP BY 1 ORDER BY 1") == [(2024, True, 0), (2025, False, 0)]
+    months = f"SELECT fiscal_year, bool_or(is_complete) FROM {GOLD}.fct_month GROUP BY 1 ORDER BY 1"
+    assert ctx.rows(months) == [(2024, True), (2025, False)]
 
 
 @pytest.mark.parametrize(
@@ -251,7 +278,10 @@ def test_a_company_has_one_name(registered, company):
 def test_an_unknown_format_is_an_error():
     for body in ("<html>maintenance</html>", "[]", '{"results": {}}', '{"results": [{"x": 1}]}'):
         page = httpx.MockTransport(lambda r, body=body: httpx.Response(200, text=body))
-        with source.Site("http://x", page, 0) as site, pytest.raises(source.SourceError, match="does not know"):
+        with (
+            source.Site("http://x", source.CONTRACTS, page, 0) as site,
+            pytest.raises(source.SourceError, match="does not know"),
+        ):
             list(site.year(2025))
 
 

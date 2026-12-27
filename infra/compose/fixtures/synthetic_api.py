@@ -35,7 +35,7 @@ Serves the same 250 generated records through several pagination styles plus two
   /noaa/<file>, /usgs/query  storms in the USA and earthquakes, from NOAA and the USGS (ADR-0161)
   /bea/<table>.zip, /census/..., /fhfa-counties/...  US counties (BEA, Census Bureau, FHFA, ADR-0162)
   /owid/owid-co2-data.csv  emissions of countries, from Our World in Data (Global Carbon Budget, ADR-0163)
-  POST /usaspending/search/...          contracts of the US government in 2024 and 2025, from USAspending.gov (ADR-0153)
+  POST /usaspending/search/...          contracts and grants of the US government, from USAspending.gov (ADR-0153)
   POST /hyperliquid                     coins, open interest, candles and funding, a few written by hand (ADR-0118)
   POST /numerai, /numerai-files/v6.0/   Numerai's API and files, a few rows written by hand (ADR-0119)
   /files/items.csv, /files/items.jsonl  the first 120 records as files
@@ -69,6 +69,7 @@ BIS = Path(__file__).with_name("bis_statistics.zip")
 FDIC = Path(__file__).with_name("fdic_banks.zip")
 FHFA = Path(__file__).with_name("fhfa_house_prices.zip")
 CONTRACTS = Path(__file__).with_name("us_contracts.zip")
+GRANTS = Path(__file__).with_name("us_grants.zip")
 CFPB = Path(__file__).with_name("cfpb_complaints.zip")
 OFR = Path(__file__).with_name("ofr_funding.zip")
 OECD = Path(__file__).with_name("oecd_economies.zip")
@@ -129,10 +130,12 @@ class Handler(BaseHTTPRequestHandler):
             name = ask["variables"]["filename"]
             return self._json({"data": {"dataset": f"http://{self.headers['Host']}/numerai-files/{name}"}})
         if (path := urlparse(self.path).path).startswith("/usaspending/search/"):
-            with zipfile.ZipFile(CONTRACTS) as z:
+            filters = ask["filters"]
+            with zipfile.ZipFile(CONTRACTS if "A" in filters["award_type_codes"] else GRANTS) as z:
                 answers = json.loads(z.read("answers.json"))
-            year = ask["filters"]["time_period"][0]["end_date"][:4]
-            key = f"{path.removeprefix('/usaspending/search/').strip('/')} {year} {ask.get('page', 1)}"
+            year = filters["time_period"][0]["end_date"][:4]
+            what = path.removeprefix("/usaspending/search/").strip("/")
+            key = " ".join([what, year, str(ask.get("page", 1)), *filters.get("program_numbers", [])])
             return self._json(answers.get(key, {"page_metadata": {"hasNext": False}, "results": []}))
         if urlparse(self.path).path != "/hyperliquid":
             return self._send(404, b"not found", "text/plain")

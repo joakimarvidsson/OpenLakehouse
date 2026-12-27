@@ -651,3 +651,9 @@ proxy in front only when you need one in addition to the built-in TLS front door
 BIS updates them every week or two, and a file that is loaded already is not stored again. In a closed network, `OLH_BIS_URL` is the folder with these files and those of the central banks. "The exchange
 rates of the months and the years do not fit together" says that a file is not complete: Gold keeps the last good load. The dashboard template is **Currencies of the world**. To start again, delete the
 tables of `brz_currencies`, `slv_currencies` and `gld_currencies`.
+
+## US government grants (ADR-0166)
+**Pipelines, US government grants: Bronze → Silver → Gold** asks `api.usaspending.gov` for the sums of the last 10 fiscal years, without a key, in about five minutes; the weekly refresh asks for the
+newest three only. `years`, `end_year`, `is_complete` and `OLH_USASPENDING_URL` work as for the contracts. Amounts are what was promised in the year, and below zero where more was taken back than
+promised. Compare states with `other_usd_per_person`: most of the grants of a state are its Medicaid. Recipients are there since 2023. "2026 is not complete" in
+the log names a large agency that has not published: the dashboard stays at the year before. "The sums by month, agency and place do not fit together" says that an answer is not complete: Gold keeps the last good load, and the next run asks again. The dashboard template is **US government grants**.

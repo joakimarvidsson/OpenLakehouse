@@ -295,6 +295,7 @@ def test_template_is_created_on_demand(client):
         "us-banks",
         "house-prices",
         "foreign-holders",
+        "government-grants",
         "government-contracts",
         "complaints",
         "hedge-funds",
