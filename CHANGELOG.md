@@ -17,6 +17,11 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - **US county profiles** (ADR-0188). A new pipeline puts what eight others know about each US county in one row: people, income, output, house prices, moves, air, road deaths, storm damage, health and what care costs. It says how each
   county ranks in the country and which ten counties are most like it. It loads nothing itself and leaves out what has not been loaded. With a dashboard and a project template.
 
+### Security
+- When a required setting was missing or wrong at the start, the message in the log also printed the values of other
+  settings, which can be passwords, keys and the contact for the SEC. Messages now name the setting only. If a start
+  failed that way before, look through the logs that you keep or share, and change what they show.
+
 ## [1.42.0] - 2026-12-27
 
 ### Added
