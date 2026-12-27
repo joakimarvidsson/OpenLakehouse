@@ -50,7 +50,7 @@ COMPLETE = "is_complete"
 _RELATIVE = re.compile(r"(^|_)(change|growth)(_\w+)?_(pct|percent)$|(^|_)growth(_rate)?$", re.I)
 _ASKS_CHANGE = re.compile(
     r"\b(chang\w+|gr[eo]w\w*|growth|increas\w+|ris(e|es|en|ing)|rose|gain\w*|fast\w*|slow\w*|jump\w*|surg\w+|climb\w*|"
-    r"improv\w+|wors\w+|better|up|down|percent\w*|rates?|than|trend\w*|decreas\w+|declin\w+|drop\w*|perform\w*|returns?|"
+    r"compar\w+|improv\w+|wors\w+|better|up|down|percent\w*|rates?|than|trend\w*|decreas\w+|declin\w+|drop\w*|perform\w*|returns?|"
     r"shr[aiu]nk\w*|fall\w*|boom\w*|recover\w*|inflation|dearer|cheaper)\b|%",
     re.I,
 )
@@ -103,7 +103,9 @@ def _highest_first(tree: exp.Expression) -> exp.Expression | None:
 def _by_change(question: str, tree: exp.Expression, tables: dict[str, list[Column]]) -> str:
     """Who has the most, ranked by the change in percent. A small model was asked where most new homes were allowed, and
     named counties that went from one home to nine."""
-    if not MOST.search(question) or _ASKS_CHANGE.search(question) or LESS.search(question):
+    # "Who built the most, and how did that change?" asks for the most in its first part.
+    parts = [x for x in re.split(r"[,;:.?!]|\band\b", question) if MOST.search(x)]
+    if not parts or any(_ASKS_CHANGE.search(x) for x in parts) or LESS.search(question):
         return ""
     by = _highest_first(tree)
     known = {c["name"].lower() for columns in tables.values() for c in columns}
@@ -111,7 +113,11 @@ def _by_change(question: str, tree: exp.Expression, tables: dict[str, list[Colum
         name = c.name.lower()
         if name in known and (m := _RELATIVE.search(name)):
             figure = name[: m.start()]
-            better = f"Order by {figure}" if figure in known else "Order by the figure itself"
+            better = "Order by the figure itself"
+            if figure in known:
+                new = tree.copy()
+                new.args["order"].expressions[0].set("this", exp.column(figure, table=c.args.get("table")))
+                better = f"Order by {figure}: {new.sql(dialect='duckdb')}"
             return (
                 f"the question asks for the most, and this query puts the highest {c.name} first, which is a change "
                 f"and is highest where there was very little before. {better}"

@@ -558,11 +558,19 @@ def ranked(question: str, order: str) -> str:
     return asked.missed(question, sql, lambda ns, table: HOMES)
 
 
-@pytest.mark.parametrize("order", ["homes_change_pct DESC", "c DESC", "3 DESC", "homes_change_pct DESC NULLS LAST"])
+@pytest.mark.parametrize(
+    "order",
+    ["homes_change_pct DESC", "c DESC", "3 DESC", "homes_change_pct DESC NULLS LAST", "abs(homes_change_pct) DESC"],
+)
 def test_the_most_is_not_the_highest_change(order):  # ADR-0216
     """What a small model wrote: its first county went from 1 home to 9."""
-    text = ranked("Which counties allowed the most new homes?", order)
-    assert "homes_change_pct" in text and text.endswith("Order by homes")
+    for question in (
+        "Which counties allowed the most new homes?",
+        "Which counties built the most new homes this year, and how did that change?",
+    ):
+        text = ranked(question, order)
+        assert "homes_change_pct" in text and "Order by homes: SELECT county_name" in text
+        assert "ORDER BY homes DESC" in text and text.endswith("LIMIT 5")
     assert ranked("Which are the top counties for homes?", "value_usd_growth DESC").endswith("the figure itself")
 
 
