@@ -4217,6 +4217,20 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "chart": {"type": "line", "x": "said", "y": ["forecast", "happened"]},
                 "position": {"x": 6, "y": 22, "w": 6, "h": 7},
             },
+            {
+                "title": "Became stronger within a year (rating points)",
+                "sql": f"SELECT team, change_1y FROM {_FOOTBALL}.dim_team WHERE change_1y > 0 "
+                "ORDER BY change_1y DESC, team LIMIT 15",
+                "chart": {"type": "bar", "x": "team", "y": ["change_1y"]},
+                "position": {"x": 0, "y": 29, "w": 6, "h": 7},
+            },
+            {
+                "title": "Became weaker within a year (rating points)",
+                "sql": f"SELECT team, change_1y FROM {_FOOTBALL}.dim_team WHERE change_1y < 0 "
+                "ORDER BY change_1y, team LIMIT 15",
+                "chart": {"type": "bar", "x": "team", "y": ["change_1y"]},
+                "position": {"x": 6, "y": 29, "w": 6, "h": 7},
+            },
         ],
     },
     "conflicts": {

@@ -22,3 +22,4 @@ All sources so far are about the economy, health and nature. The list of all mat
 - Goals are known for competitions only. A player has more goals in all, and the tables say so.
 - The list does not say who won a tournament. The last match of a World Cup is its final, but not in 1950.
 - It is not for betting, and there are no odds in it.
+- Added in 1.70.0: `dim_team` has the rating of one year before and the change since then. Without it a small model took the distance to the best rating for progress, and named teams that had become worse.
