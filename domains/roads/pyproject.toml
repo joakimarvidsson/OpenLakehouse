@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-roads"
-version = "1.47.0"
+version = "1.48.0"
 description = "OpenLakehouse domain plugin: deadly crashes on the roads of the USA, and vehicle recalls"
 license = "Apache-2.0"
 requires-python = ">=3.12"

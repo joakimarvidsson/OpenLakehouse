@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-places"
-version = "1.47.0"
+version = "1.48.0"
 description = "OpenLakehouse domain plugin: a profile of every US county, from the figures of the other domains"
 license = "Apache-2.0"
 requires-python = ">=3.12"
