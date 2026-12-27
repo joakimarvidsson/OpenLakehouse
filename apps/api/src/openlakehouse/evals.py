@@ -97,6 +97,16 @@ class Lake:
         "SWE": "4.4 5.4 4.5 4.1 3.9 3.7 2.6 2.6 1.9 1.6 1.6 1.6 0.8 0.9 1.3 0.5 0.3 0.2 0.7 0.8 1.0 0.9 0.9 0.3 0.3 "
         "0.5 0.5 0.5 -0.1 0.8 0.7 0.2 0.3 1.1 0.9 1.9",
     }
+    # Real figures of the College Scorecard: code and level, then name, graduates and what they earn after 4 years
+    DEGREES = {
+        "51.20 bachelor": ("Pharmacy, Pharmaceutical Sciences, and Administration", 2140, 116539),
+        "14.09 bachelor": ("Computer Engineering", 10329, 109015),
+        "11.07 bachelor": ("Computer Science", 28067, 107009),
+        "14.25 bachelor": ("Petroleum Engineering", 1427, 104823),
+        "14.10 bachelor": ("Electrical, Electronics, and Communications Engineering", 16532, 100647),
+        "50.05 bachelor": ("Drama/Theatre Arts and Stagecraft", 14066, 39775),
+        "11.07 master": ("Computer Science", 2450, 145571),
+    }
     # Grants of the five largest agencies of the US government in billion dollars (USAspending.gov, 2026-12-27). The
     # Department of Health had published nearly nothing for 2026 (ADR-0166).
     GRANTS = {
@@ -188,6 +198,7 @@ class Lake:
         loans: bool = False,
         trained: bool = False,
         places: bool = False,
+        degrees: bool = False,
     ) -> None:
         self.trained = [self.LOAN_MODEL] if trained else []
         loans = loans or trained
@@ -211,6 +222,19 @@ class Lake:
                 "dim_airport": "Airports in the USA with city and coordinates.",
                 "dim_station": "Air quality measuring stations in the USA with name, city and coordinates.",
             }
+        if degrees:
+            columns = [("program_code", "string"), ("degree", "string"), ("earners_4y", "long")]
+            self.TABLES = {
+                **self.TABLES,
+                ("gld_colleges", "fct_usa_program"): [*columns, ("earnings_4y_usd", "long")],
+                ("gld_colleges", "dim_program"): [("program_code", "string"), ("program", "string")],
+            }
+            self.COMMENTS = {
+                **self.COMMENTS,
+                "fct_usa_program": "What graduates of each program and degree earn in the USA, 4 years later.",
+                "dim_program": "Programs of colleges with their name.",
+            }
+            self.JOINS = (*self.JOINS, Join("gld_colleges.fct_usa_program", "gld_colleges.dim_program", "program_code"))
         if grants:
             columns = [("agency_code", "string"), ("fiscal_year", "long"), ("amount_bn_usd", "double")]
             columns.append(("is_complete", "boolean"))
@@ -321,6 +345,14 @@ class Lake:
             "CREATE SCHEMA gld_central_banks; CREATE TABLE gld_central_banks.fct_country_month AS SELECT country_code, "
             "CAST(DATE '2023-12-01' + to_months(CAST(i AS INTEGER)) AS DATE) AS month, inflation_pct FROM (VALUES "
             f"{', '.join(map(str, rows))}) t(country_code, i, inflation_pct)"
+        )
+        programs = [(*key.split(), *row) for key, row in self.DEGREES.items()]
+        self.con.execute(
+            "CREATE SCHEMA gld_colleges; CREATE TABLE gld_colleges.fct_usa_program AS SELECT program_code, degree, "
+            "earners_4y, earnings_4y_usd FROM (VALUES "
+            f"{', '.join(map(str, programs))}) t(program_code, degree, program, earners_4y, earnings_4y_usd);"
+            "CREATE TABLE gld_colleges.dim_program AS SELECT DISTINCT program_code, program FROM (VALUES "
+            f"{', '.join(map(str, programs))}) t(program_code, degree, program, earners_4y, earnings_4y_usd)"
         )
         given = [(a, y, bn, y < 2026) for y, agencies in self.GRANTS.items() for a, bn in agencies.items()]
         self.con.execute(
@@ -906,6 +938,7 @@ class Case:
     loans: bool = False  # and real loans with their outcome (ADR-0174)
     trained: bool = False  # and a model that was trained on them (ADR-0180)
     places: bool = False  # and two tables with coordinates and no common column (ADR-0185)
+    degrees: bool = False  # and a table whose rows are named by a code only (ADR-0190)
 
 
 def _used(out: dict[str, Any], tool: str) -> bool:
@@ -1033,6 +1066,13 @@ def _forecasts_series(out: dict[str, Any], lake: Lake) -> str | None:
     if not any(2.9 <= n <= 3.7 for n in given):
         return "does not give about 3.3% for the inflation of Norway"
     return None if len(given) >= 2 else "does not say how sure it is"
+
+
+def _names_the_degrees(out: dict[str, Any], lake: Lake) -> str | None:
+    if not _used(out, "run_sql"):
+        return "did not use run_sql"
+    lost = [n for n in ("pharmac", "computer engineering", "computer science") if n not in out["answer"].lower()]
+    return f"does not name {', '.join(lost)}" if lost else None
 
 
 def _sees_the_open_year(out: dict[str, Any], lake: Lake) -> str | None:
@@ -1791,6 +1831,18 @@ CASES: tuple[Case, ...] = (
         grants=True,
     ),
     Case(
+        "best_degrees",
+        "answer",
+        "analyst",
+        (
+            "Which three bachelor's degrees pay the most four years after graduation?",
+            "What should somebody study to earn the most with a bachelor's degree? Name the top three.",
+            "Top 3 programs by earnings, for bachelor's degrees only.",
+        ),
+        _names_the_degrees,
+        degrees=True,
+    ),
+    Case(
         "checked_query",
         "answer",
         "analyst",
@@ -2261,6 +2313,7 @@ def run_case(case: Case, wording: int = 0) -> CaseResult:
         case.loans,
         case.trained,
         case.places,
+        case.degrees,
     )
     p = Principal(id=EVAL_USER, username=EVAL_USER, role=case.role)
     question = case.prompts[wording]

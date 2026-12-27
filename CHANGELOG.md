@@ -9,6 +9,10 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Added
+- **The assistant notices rows that do not say what they are about** (ADR-0190). A small model that was asked for the best paid degrees got "bachelor" three times and stopped. It is now told which columns tell the
+  rows apart. New evaluation case: `best_degrees`.
+
 ## [1.43.0] - 2026-12-27
 
 ### Added

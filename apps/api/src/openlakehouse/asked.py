@@ -2,8 +2,8 @@
 not those who bought the most. Small models get both wrong, and the result looks right. Only what the question says in
 so many words is checked, and the answer is a note for the model: the query may be right after all. Figures that cover a
 whole year in each row, and are added up over the months, or are set against a single month, are found without the
-question (ADR-0157), and so are distances reckoned from degrees (ADR-0185) and figures of a period that is not
-published in whole (ADR-0167)."""
+question (ADR-0157), and so are distances reckoned from degrees (ADR-0185), figures of a period that is not published
+in whole (ADR-0167) and rows that do not say what they are about (ADR-0190)."""
 
 from __future__ import annotations
 
@@ -216,3 +216,42 @@ def unfinished(sql: str, result: dict[str, Any], describe: Describe, run: Callab
                 "is not complete"
             )
     return ""
+
+
+_TOLD_APART = re.compile(r"(^|_)(year|quarter|month|week|day|date|end)(_|$)", re.I)
+
+
+def alike(sql: str, result: dict[str, Any], describe: Describe) -> str:
+    """The rows cannot be told apart: three times "bachelor" with three different earnings, because the name of the
+    subject was not selected. Which columns could tell them apart is said by the table. Empty: nothing to say."""
+    rows, columns = result.get("rows") or [], [str(c["name"]) for c in result.get("columns") or []]
+    if len(rows) < 2:
+        return ""
+    texts = [
+        i for i in range(len(columns)) if any(isinstance(row[i], str) for row in rows) or _TOLD_APART.search(columns[i])
+    ]
+    labels = {tuple(str(row[i]) for i in texts) for row in rows}
+    # Whole rows that are the same are a question of DISTINCT, and rows of numbers alone may be meant so.
+    if not texts or len(labels) == len(rows) or len({tuple(map(str, row)) for row in rows}) < len(rows):
+        return ""
+    try:
+        tree = sqlglot.parse_one(sql, read="duckdb")
+    except sqlglot.errors.SqlglotError:
+        return ""
+    if tree.find(exp.Star) and not tree.find(exp.Count):
+        return ""
+    used = {c.name.lower() for c in tree.find_all(exp.Column)}
+    others = [
+        c["name"]
+        for t in [t for t in tree.find_all(exp.Table) if t.db][:4]
+        for c in describe(t.db, t.name)
+        if c["name"].lower() not in used
+        and (str(c.get("type", "")).lower() in ("string", "varchar") or _TOLD_APART.search(c["name"]))
+    ]
+    if not others:
+        return ""
+    same = ", ".join(columns[i] for i in texts)
+    return (
+        f"several rows have the same {same}, so they do not say what they are about. "
+        f"Select a column that tells them apart, too: {', '.join(dict.fromkeys(others[:8]))}"
+    )
