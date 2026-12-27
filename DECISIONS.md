@@ -224,6 +224,8 @@ licensing: [`docs/research/licensing.md`](docs/research/licensing.md).
 | [0223](docs/adr/0223-the-column-with-the-whole-value.md) | A filter without a match is sent to the column that has the whole value, before similar values | Accepted |
 | [0224](docs/adr/0224-promises-distances-and-made-up-days.md) | Promised proposals are followed up, distance_km is explained as a function, and a period that begins too early is corrected | Accepted |
 | [0225](docs/adr/0225-a-count-is-not-a-yes-or-no.md) | A count that a query compares with 1 as if it were a yes or no is explained, with its highest value | Accepted |
+| [0226](docs/adr/0226-money-does-not-say-how-many.md) | A metric in money or percent is not an answer to how many | Accepted |
+| [0227](docs/adr/0227-the-last-step-keeps-the-tools.md) | The last step keeps the tools in the prompt, so that a local model does not read everything again | Accepted |
 | [0154](docs/adr/0154-trading-activity-of-us-stocks.md) | How US stocks and funds are traded, from the SEC | Accepted |
 | [0155](docs/adr/0155-what-large-investors-hold.md) | What large investors hold, from their reports to the SEC | Accepted |
 | [0044](docs/adr/0044-free-first-open-model-providers.md) | One model provider chain for AI features: local endpoint first, then opted-in free cloud tiers on open-weight models (OpenRouter, Cerebras, Groq, Hugging Face) with fallback on any failure; local tiers by host RAM (bonsai-2:9b, inkling-2-mini:26b-a5b, qwen4:35b-a3b); reasoning off locally by default; Ollama 0.40.24 | Accepted |

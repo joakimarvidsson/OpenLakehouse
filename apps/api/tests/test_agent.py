@@ -199,12 +199,12 @@ def test_a_model_that_replies_with_nothing_is_asked_to_go_on(env):
     out = env["turn"]("viewer", "Which tables are there?").json()
     assert out["answer"] == "There is one table."
     assert env["local"].requests[-1]["messages"][-1] == {"role": "user", "content": NUDGE}
-    # The second time it gets no tools, so that it answers from what it has.
+    # The second time it is told to answer. The tools stay: they are the start of the prompt (ADR-0227).
     env["local"].requests.clear()
     env["local"].script = [{"content": ""}, {"content": ""}, {"content": "There is one table."}]
     out = env["turn"]("viewer", "Which tables are there?").json()
     first, second, third = env["local"].requests
-    assert out["answer"] == "There is one table." and first["tools"] and second["tools"] and not third.get("tools")
+    assert out["answer"] == "There is one table." and first["tools"] == second["tools"] == third["tools"]
     assert third["messages"][-1] == {"role": "user", "content": ANSWER_NOW}
     env["local"].requests.clear()
     env["local"].script = [{"content": ""}, {"content": ""}, {"content": ""}, {"content": "too late"}]
@@ -276,6 +276,7 @@ def test_rows_never_go_to_a_cloud_fallback_unless_allowed(env, monkeypatch):
 
 
 def test_steps_are_bounded_and_history_is_validated(env, monkeypatch):
+    from openlakehouse.agent import ANSWER_NOW
     from openlakehouse.config import get_settings
 
     monkeypatch.setenv("OLH_ASSISTANT_AGENT_MAX_STEPS", "2")
@@ -283,7 +284,14 @@ def test_steps_are_bounded_and_history_is_validated(env, monkeypatch):
     env["local"].script = [call("list_pipelines", {}), call("list_pipelines", {}, "c2"), {"content": "stopped"}]
     out = env["turn"]("viewer", "loop forever").json()
     assert len(out["steps"]) == 2 and out["answer"] == "stopped"
-    assert "tools" not in env["local"].requests[-1]  # the last step must answer
+    first, *_, final = env["local"].requests
+    assert final["tools"] == first["tools"] and final["messages"][-1]["content"] == ANSWER_NOW  # it must answer
+    # A call at the last step is not run. The model is asked once more, now without tools.
+    env["local"].requests.clear()
+    env["local"].script = [*[call("list_pipelines", {}, f"c{i}") for i in range(3)], {"content": "stopped"}]
+    out = env["turn"]("viewer", "loop forever").json()
+    assert len(out["steps"]) == 2 and out["answer"] == "stopped"
+    assert [bool(r.get("tools")) for r in env["local"].requests] == [True, True, True, False]
     assert env["turn"]("viewer", "q", "a").status_code == 422  # last message must be the user's
 
 
@@ -383,7 +391,7 @@ def test_a_model_that_keeps_making_the_same_call_has_to_answer(env):  # ADR-0076
     out = env["turn"]("viewer", "Which tables are there?").json()
     assert out["answer"] == "There is one table." and len(out["steps"]) == MAX_SAME_CALL
     *_, before, last = env["local"].requests
-    assert before["tools"] and not last.get("tools")
+    assert before["tools"] == last["tools"]
     assert last["messages"][-1] == {"role": "user", "content": ANSWER_NOW}
     results = [m["content"] for m in last["messages"] if m["role"] == "tool"]
     assert [r.startswith("You made exactly this call") for r in results] == [False, False, True, True]
