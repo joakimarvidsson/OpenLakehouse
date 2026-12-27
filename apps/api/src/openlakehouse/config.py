@@ -28,7 +28,8 @@ def scoped_ident(environment: str, name: str) -> str:
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="OLH_", extra="ignore")
+    # Without hide_input_in_errors, a wrong or missing setting prints all others, passwords included, into the log.
+    model_config = SettingsConfigDict(env_prefix="OLH_", extra="ignore", hide_input_in_errors=True)
 
     version: str = "dev"
     environment: str = Field("dev", description="dev | test | prod; isolates catalog + bucket prefixes")
