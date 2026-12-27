@@ -561,6 +561,12 @@ _CREDIT_AVERAGE = (
     " JOIN (SELECT country_code, avg(private_service_pct) AS average "
     "FROM lakehouse.gld_credit.fct_country_quarter GROUP BY 1) a USING (country_code) WHERE"
 )
+_AIR = "lakehouse.gld_air"
+_AIR_NOW = f"year = (SELECT max(year) FROM {_AIR}.fct_trend)"  # noqa: S608
+_AIR_CHANGE = (
+    "SELECT format('{{:+.0f}} % since {{}}', change_pct, since) AS change "  # noqa: S608
+    f"FROM {_AIR}.fct_trend WHERE pollutant = '{{}}' ORDER BY since, year DESC LIMIT 1"
+)
 _ROADS = "lakehouse.gld_roads"
 _ROADS_NOW = f"year = (SELECT max(year) FROM {_ROADS}.fct_year)"  # noqa: S608
 _VOTE = "lakehouse.gld_elections"
@@ -3077,6 +3083,97 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 f"(SELECT max(reported_on) - INTERVAL 1 YEAR FROM {_ROADS}.fct_recall) ORDER BY units DESC LIMIT 25",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 21, "w": 12, "h": 7},
+            },
+        ],
+    },
+    "air-quality": {
+        "title": "Air quality in the USA",
+        "pipeline": "air_medallion",
+        "description": "Where the air is bad, what is in it and how it changed at stations that measured all the time. "
+        "Source: US Environmental Protection Agency (needs the air_medallion pipeline).",
+        "parameters": [],
+        "widgets": [
+            {
+                "title": "Days of unhealthy air",
+                "sql": "SELECT round(100.0 * sum(unhealthy_days) / sum(days), 1) || ' % in ' || year AS share "
+                f"FROM {_AIR}.fct_state_year WHERE {_AIR_NOW} GROUP BY year",
+                "chart": {"type": "kpi", "y": ["share"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Ozone",
+                "sql": _AIR_CHANGE.format("ozone"),
+                "chart": {"type": "kpi", "y": ["change"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Fine particles (PM2.5)",
+                "sql": _AIR_CHANGE.format("PM2.5"),
+                "chart": {"type": "kpi", "y": ["change"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Sulfur dioxide",
+                "sql": _AIR_CHANGE.format("SO2"),
+                "chart": {"type": "kpi", "y": ["change"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Change at the same stations (%)",
+                "sql": "SELECT year::VARCHAR AS year, max(change_pct) FILTER (pollutant = 'ozone') AS ozone, "
+                "max(change_pct) FILTER (pollutant = 'PM2.5') AS fine_particles, "
+                "max(change_pct) FILTER (pollutant = 'NO2') AS nitrogen_dioxide, "
+                "max(change_pct) FILTER (pollutant = 'SO2') AS sulfur_dioxide "
+                f"FROM {_AIR}.fct_trend WHERE since = "
+                f"(SELECT min(since) FROM {_AIR}.fct_trend WHERE pollutant = 'PM2.5') GROUP BY 1 ORDER BY 1",
+                "chart": {
+                    "type": "line",
+                    "x": "year",
+                    "y": ["ozone", "fine_particles", "nitrogen_dioxide", "sulfur_dioxide"],
+                },
+                "position": {"x": 0, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "Days of unhealthy air, by what was worst (%)",
+                "sql": "SELECT year::VARCHAR AS year, "
+                "round(100.0 * sum(unhealthy_ozone_days) / sum(days), 2) AS ozone, "
+                "round(100.0 * sum(unhealthy_pm25_days) / sum(days), 2) AS fine_particles, "
+                "round(100.0 * sum(unhealthy_days - unhealthy_ozone_days - unhealthy_pm25_days) / sum(days), 2) "
+                f"AS others FROM {_AIR}.fct_state_year WHERE is_whole GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "bar", "x": "year", "y": ["ozone", "fine_particles", "others"], "stacked": True},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "Fine particles at each station, newest whole year (micrograms per m3, limit 9)",
+                "sql": "SELECT s.name || ', ' || s.state_code AS station, s.latitude, s.longitude, "
+                f"round(f.level, 1) AS micrograms FROM {_AIR}.fct_station_year f JOIN {_AIR}.dim_station s "
+                f"USING (station_id) WHERE f.pollutant = 'PM2.5' AND f.is_complete AND f.{_AIR_NOW} "
+                "AND s.latitude IS NOT NULL ORDER BY 1",
+                "chart": {"type": "map", "places": "points", "x": "station", "y": ["micrograms"]},
+                "position": {"x": 0, "y": 8, "w": 12, "h": 8},
+            },
+            {
+                "title": "Counties with the most days of unhealthy air",
+                "sql": "SELECT any_value(s.county) || ', ' || f.state_code AS county, "
+                f"any_value(f.unhealthy_days) AS days FROM {_AIR}.fct_county_year f JOIN {_AIR}.dim_station s "
+                f"USING (county_code) WHERE f.{_AIR_NOW} GROUP BY f.county_code, f.state_code "
+                "ORDER BY 2 DESC, 1 LIMIT 15",
+                "chart": {"type": "bar", "x": "county", "y": ["days"]},
+                "position": {"x": 0, "y": 16, "w": 6, "h": 7},
+            },
+            {
+                "title": "Days of unhealthy air by state (%)",
+                "sql": f"SELECT state_code, unhealthy_pct FROM {_AIR}.fct_state_year WHERE {_AIR_NOW} ORDER BY 1",
+                "chart": {"type": "map", "places": "us_states", "x": "state_code", "y": ["unhealthy_pct"]},
+                "position": {"x": 6, "y": 16, "w": 6, "h": 7},
+            },
+            {
+                "title": "Worst days of the newest whole year",
+                "sql": "SELECT f.day, s.county, s.state_code, f.aqi, f.category, f.main_pollutant, s.name AS station "
+                f"FROM {_AIR}.fct_county_day f JOIN {_AIR}.dim_station s USING (station_id) "
+                f"WHERE f.{_AIR_NOW} ORDER BY f.aqi DESC, f.day LIMIT 25",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 23, "w": 12, "h": 7},
             },
         ],
     },

@@ -181,6 +181,7 @@ Done (ADR-0172): every small business loan that the US government backed since 1
 Done (ADR-0175): what Medicare and Medicaid spend on each drug, and on care in each county. Tests: `domains/medicare/tests`, e2e `test_64`, weekly `live-data.yml`.
 Done (ADR-0176): the money in US election campaigns, by candidate, PAC, race and party. Tests: `domains/elections/tests`, e2e `test_65`, weekly `live-data.yml`.
 Done (ADR-0181): deadly crashes on US roads and vehicle recalls. Tests: `domains/roads/tests`, e2e `test_66`, weekly `live-data.yml`.
+Done (ADR-0184): air quality in the USA with its measuring stations. Tests: `domains/air/tests`, e2e `test_68`, weekly `live-data.yml`.
 Done (ADR-0182): rebuild a lost catalog from the storage. Tests: `test_rebuild_catalog.py`, last step of `scripts/acceptance.sh`.
 Done (ADR-0183): models that choose one of several labels. Tests: `packages/ml/tests/test_categories.py`, e2e `test_67`.
 Done (ADR-0177): an open foundation model for tables. Tests: `packages/ml/tests/test_foundation.py`, weekly `packages/ml/tests/live.py`.
