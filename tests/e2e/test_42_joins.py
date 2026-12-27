@@ -51,6 +51,7 @@ PARAMS = dict.fromkeys(  # as recorded
     "colleges_medallion": {"first_year": 2021},
     "holders_medallion": "gld_holders",
     "trading_medallion": "gld_trading",
+    "insiders_medallion": "gld_insiders",
 }
 
 

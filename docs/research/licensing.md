@@ -307,7 +307,9 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
   [Form 13F data sets](https://www.sec.gov/data-research/sec-markets-data/form-13f-data-sets) of the US Securities and Exchange Commission: works of the US government. The SEC wants a
   contact with each request, which each installation gives itself.
 - The numbers of securities in the reports (CUSIP) belong to CUSIP Global Services. An installation loads them from the SEC for itself. None are in this repository.
-- No new dependency: both are part of `openlakehouse-filings`.
+- The [insider transactions data sets](https://www.sec.gov/data-research/sec-markets-data/insider-transactions-data-sets) (2026-12-27, ADR-0195) are works of the US government too. They
+  have the addresses of people, which are never stored, and are not in this repository.
+- No new dependency: all are part of `openlakehouse-filings`.
 
 ### US government contracts (2026-12-26, ADR-0153)
 - Sums of contracts from [USAspending.gov](https://www.usaspending.gov), the site of the US Department of the Treasury that the DATA Act requires: works of the US government. No key.

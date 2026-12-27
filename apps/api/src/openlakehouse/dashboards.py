@@ -530,6 +530,15 @@ _HELD = (
     f"WHERE f.period_end = {_HOLDERS_NOW}"
 )
 
+_INSIDERS = "lakehouse.gld_insiders"
+_INSIDER_MONTH = f"(SELECT max(month_end) FROM {_INSIDERS}.fct_market_month)"
+_INSIDERS_NOW = (
+    f"FROM {_INSIDERS}.fct_market_month WHERE who = 'Directors and officers' AND month_end = {_INSIDER_MONTH}"
+)
+_INSIDER_TRADES = (
+    f"FROM {_INSIDERS}.fct_trade WHERE role IN ('Officer', 'Director') AND NOT is_repeat "
+    f"AND trade_date > {_INSIDER_MONTH} - INTERVAL 3 MONTH"
+)
 _TRADED_MONTH = "(SELECT max(month_end) FROM lakehouse.gld_trading.fct_security_month)"
 _TRADED = (
     "FROM lakehouse.gld_trading.fct_security_month f JOIN lakehouse.gld_trading.dim_security s USING (ticker) "
@@ -3822,6 +3831,87 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 f"WHERE f.period_end = {_HOLDERS_NOW} ORDER BY 1 LIMIT 100",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 20, "w": 12, "h": 6},
+            },
+        ],
+    },
+    "insider-trades": {
+        "title": "What insiders buy and sell",
+        "pipeline": "insiders_medallion",
+        "description": "What directors, officers and large owners of US companies buy and sell of their own company at "
+        "the market, from their reports to the SEC (needs the insiders_medallion pipeline).",
+        "parameters": [
+            {"name": "ticker", "type": "string", "label": "Ticker symbol, such as NVDA", "default": "NVDA"},
+        ],
+        "widgets": [
+            {
+                "title": "Newest month",
+                "sql": f"SELECT strftime({_INSIDER_MONTH}, '%b %Y') AS month",
+                "chart": {"type": "kpi", "y": ["month"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Directors and officers bought",
+                "sql": f"SELECT '$' || round(bought_usd / 1e6) || ' million' AS bought {_INSIDERS_NOW}",
+                "chart": {"type": "kpi", "y": ["bought"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Directors and officers sold",
+                "sql": f"SELECT '$' || round(sold_usd / 1e9, 1) || ' billion' AS sold {_INSIDERS_NOW}",
+                "chart": {"type": "kpi", "y": ["sold"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Buyers of 100 who traded",
+                "sql": f"SELECT round(buyers_pct) AS buyers {_INSIDERS_NOW}",
+                "chart": {"type": "kpi", "y": ["buyers"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Directors and officers who bought, of 100",
+                "sql": f"SELECT month_end, round(buyers_pct, 1) AS buyers FROM {_INSIDERS}.fct_market_month "
+                "WHERE who = 'Directors and officers' ORDER BY 1",
+                "chart": {"type": "line", "x": "month_end", "y": ["buyers"]},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "Sold by month, with and without a plan ($ bn)",
+                "sql": "SELECT month_end, round(sold_by_plan_usd / 1e9, 2) AS by_a_plan, "
+                "round((sold_usd - sold_by_plan_usd) / 1e9, 2) AS without_a_plan "
+                f"FROM {_INSIDERS}.fct_market_month WHERE who = 'Directors and officers' ORDER BY 1",
+                "chart": {"type": "area", "x": "month_end", "y": ["by_a_plan", "without_a_plan"]},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "Where most insiders bought, last 3 months",
+                "sql": "SELECT company, ticker, count(DISTINCT insider_id) AS buyers, "
+                f"round(sum(value_usd) / 1e6, 2) AS million_usd {_INSIDER_TRADES} AND kind = 'Bought' "
+                "GROUP BY 1, 2 HAVING count(DISTINCT insider_id) > 1 ORDER BY 3 DESC, 4 DESC LIMIT 50",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 8, "w": 6, "h": 7},
+            },
+            {
+                "title": "Largest purchases, last 3 months",
+                "sql": "SELECT company, insider, coalesce(title, role) AS role, round(sum(value_usd) / 1e6, 2) AS "
+                f"million_usd, max(trade_date) AS last_day {_INSIDER_TRADES} AND kind = 'Bought' "
+                "AND value_usd IS NOT NULL GROUP BY 1, 2, 3 ORDER BY 4 DESC LIMIT 50",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 8, "w": 6, "h": 7},
+            },
+            {
+                "title": "This company by month ($ million)",
+                "sql": "SELECT month_end, round(sum(bought_usd) / 1e6, 2) AS bought, round(sum(sold_usd) / 1e6, 2) AS "
+                f"sold FROM {_INSIDERS}.fct_company_month WHERE ticker = upper($ticker) GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "bar", "x": "month_end", "y": ["bought", "sold"]},
+                "position": {"x": 0, "y": 15, "w": 6, "h": 7},
+            },
+            {
+                "title": "Newest trades at this company",
+                "sql": "SELECT trade_date, insider, kind, round(shares) AS shares, price_usd, "
+                f"round(change_pct, 1) AS change_pct FROM {_INSIDERS}.fct_trade "
+                "WHERE ticker = upper($ticker) ORDER BY 1 DESC, 2, 3 LIMIT 100",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 15, "w": 6, "h": 7},
             },
         ],
     },

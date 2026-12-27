@@ -8,7 +8,7 @@ import datetime as dt
 
 from openlakehouse.config import get_settings
 from openlakehouse.pipelines.download import client
-from openlakehouse_filings import holders, source, trading, trading_source
+from openlakehouse_filings import holders, insiders, insiders_source, source, trading, trading_source
 from openlakehouse_filings import pipeline as mod
 from pyiceberg.catalog.sql import SqlCatalog
 from test_filings import Ctx
@@ -97,3 +97,45 @@ def test_newest_quarter_of_fund_holdings(tmp_path):
     assert 3e12 < largest[0][4] < 1e13 and "United States" in {r[3] for r in largest}
     ((managers, places),) = ctx.rows(f"SELECT count(*), count(DISTINCT state_code) FROM {gold}.dim_manager")
     assert managers > 6000 and places >= 50
+
+
+def test_newest_quarters_of_insider_trades(tmp_path):
+    """ADR-0195."""
+    cat = SqlCatalog("t", uri=f"sqlite:///{tmp_path}/c.db", warehouse=f"file://{tmp_path}/wh")
+    ctx = Ctx(cat, insiders.pipeline.resolve_params({"quarters": 2}))
+    for step in insiders.pipeline.steps:
+        print(step.name, step.fn(ctx))
+    print(ctx.checks)
+    gold = "lakehouse.gld_insiders"
+    print(*ctx.rows("SELECT reason, count(*) FROM lakehouse.slv_insiders.rejects GROUP BY 1"), sep="\n")
+    print(*ctx.rows(f"SELECT * FROM {gold}.fct_market_month ORDER BY month_end DESC, who LIMIT 14"), sep="\n")
+    print(*ctx.rows(f"SELECT role, count(*) FROM {gold}.fct_trade GROUP BY 1"), sep="\n")
+    print(*ctx.rows(f"SELECT kind, direction, count(*) FROM {gold}.fct_trade GROUP BY 1, 2 ORDER BY 3 DESC"), sep="\n")
+    print(*ctx.rows(f"SELECT is_planned, count(*) FROM {gold}.fct_trade GROUP BY 1"), sep="\n")
+    columns = "trade_date, company, insider, role, kind, shares, price_usd, value_usd, is_repeat"
+    largest = f"SELECT {columns} FROM {gold}.fct_trade WHERE code IN ('P', 'S') ORDER BY value_usd DESC NULLS LAST"
+    print(*ctx.rows(f"{largest} LIMIT 25"), sep="\n")
+    doubtful = f"SELECT {columns} FROM {gold}.fct_trade WHERE is_price_doubtful"
+    print(*ctx.rows(f"{doubtful} LIMIT 25"), *ctx.rows(f"SELECT count(*) FROM ({doubtful})"), sep="\n")
+    repeats = f"SELECT {columns}, shares_after FROM {gold}.fct_trade WHERE is_repeat"
+    print(*ctx.rows(f"{repeats} ORDER BY company, trade_date LIMIT 25"), sep="\n")
+    print(*ctx.rows(f"SELECT count(*) FROM ({repeats})"))
+    ((companies, tickers, people, trades, newest),) = ctx.rows(
+        f"SELECT count(DISTINCT company_id), count(DISTINCT ticker), count(DISTINCT insider_id), count(*), "
+        f"max(trade_date) FROM {gold}.fct_trade"
+    )
+    print(companies, tickers, people, trades, newest)
+    assert companies > 3000 and tickers > 2800 and people > 10_000 and trades > 50_000
+    assert dt.date.today() - newest < dt.timedelta(days=200)
+    ((bought, sold),) = ctx.rows(
+        f"SELECT max(bought_usd), max(sold_usd) FROM {gold}.fct_market_month WHERE who = 'Directors and officers'"
+    )
+    assert 1e7 < bought < 1e10 and 1e9 < sold < 1e11
+    s = get_settings()
+    with client(headers=source.headers(s.sec_contact)) as http:
+        oldest = insiders_source.listed(http, s.sec_files_url)[-1]  # The oldest file has the same columns.
+        insiders_source.download(http, oldest, tmp_path / "old.zip")
+    for table in insiders_source.TABLES:
+        rows = sum(t.num_rows for t in insiders_source.read(tmp_path / "old.zip", table))
+        print(oldest.name, table, rows)
+        assert rows > 10_000

@@ -127,3 +127,55 @@ SECURITY_QUARTER_CONTRACT = pa.DataFrameSchema(
     },
     unique=["security_id", "period_end"],
 )
+
+_MONEY = pa.Check.in_range(0, 1e12)
+_WHO = pa.Column(str, pa.Check.isin(["Directors and officers", "Large owners"]), nullable=False)
+
+TRADE_KIND_CONTRACT = pa.DataFrameSchema(
+    {"code": pa.Column(str, nullable=False, unique=True), "kind": pa.Column(str, nullable=False, unique=True)}
+)
+
+INSIDER_COMPANY_CONTRACT = pa.DataFrameSchema(
+    {"company_id": pa.Column(str, _ID, nullable=False, unique=True), "name": pa.Column(str, nullable=False)}
+)
+
+INSIDER_CONTRACT = pa.DataFrameSchema(
+    {
+        "insider_id": pa.Column(str, _ID, nullable=False, unique=True),
+        "name": pa.Column(str, nullable=False),
+        "role": pa.Column(str, pa.Check.isin(["Officer", "Director", "Large owner", "Other"]), nullable=False),
+    }
+)
+
+INSIDER_TRADE_CONTRACT = pa.DataFrameSchema(
+    {
+        "trade_id": pa.Column(str, nullable=False, unique=True),
+        "company_id": pa.Column(str, _ID, nullable=False),
+        "insider_id": pa.Column(str, _ID, nullable=False),
+        "kind": pa.Column(str, nullable=False),
+        "direction": pa.Column(str, pa.Check.isin(["In", "Out"]), nullable=False),
+        "shares": pa.Column(float, pa.Check.gt(0), nullable=False),
+        "value_usd": pa.Column(float, _MONEY, nullable=True),
+        "days_to_report": pa.Column(None, pa.Check.ge(0), nullable=False),
+    }
+)
+
+INSIDER_COMPANY_MONTH_CONTRACT = pa.DataFrameSchema(
+    {
+        "company_id": pa.Column(str, _ID, nullable=False),
+        "month_end": pa.Column(nullable=False),
+        "who": _WHO,
+        "bought_usd": pa.Column(float, _MONEY, nullable=False),
+        "sold_usd": pa.Column(float, _MONEY, nullable=False),
+    },
+    unique=["company_id", "month_end", "who"],
+)
+
+INSIDER_MARKET_MONTH_CONTRACT = pa.DataFrameSchema(
+    {
+        "month_end": pa.Column(nullable=False),
+        "who": _WHO,
+        "buyers_pct": pa.Column(float, pa.Check.in_range(0, 100), nullable=True),
+    },
+    unique=["month_end", "who"],
+)

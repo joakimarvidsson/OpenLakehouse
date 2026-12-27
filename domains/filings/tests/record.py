@@ -1,5 +1,6 @@
-"""Record a small part of the SEC's files for end-to-end tests (ADR-0154, ADR-0155): real rows, with other numbers of
-securities, because those in the reports (CUSIP) are not free to copy. It needs a contact for the SEC:
+"""Record a small part of the SEC's files for end-to-end tests (ADR-0154, 0155, 0195): real rows, with other numbers of
+securities, because those in the reports (CUSIP) are not free to copy, and without the names of people. It needs a
+contact for the SEC:
 ``OLH_SEC_CONTACT="Name mail@example.com" uv run python domains/filings/tests/record.py sec_market.zip``."""
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ os.environ.update(OLH_S3_ROOT_PASSWORD="x" * 8, OLH_JWT_SECRET="x" * 48)
 
 from openlakehouse.config import get_settings
 from openlakehouse.pipelines.download import ask, client
-from openlakehouse_filings import holders_source, source, trading, trading_source
+from openlakehouse_filings import holders_source, insiders_source, source, trading, trading_source
 
 SITE = "https://www.sec.gov"
 # Berkshire Hathaway, Scion, Bridgewater, Pershing Square, Renaissance, the Swiss National Bank, Norges Bank and others.
@@ -31,6 +32,8 @@ TICKERS = set(
     "NVDA AAPL MSFT AMZN GOOGL META TSLA BRK.B JPM XOM KO AMD INTC F BAC PLTR T PFE WMT GME SPY QQQ IWM TLT GLD".split()
 )
 ROWS_EACH = 25
+# NVIDIA, Apple, Microsoft, Amazon, JPMorgan Chase, Exxon Mobil, Intel, Berkshire Hathaway, Occidental and Palantir.
+ISSUERS = {int(c) for c in "1045810 320193 789019 1018724 19617 34088 50863 1067983 797468 1321655".split()}
 
 
 def tsv(rows: list[dict[str, str | None]], columns: tuple[str, ...]) -> str:
@@ -48,6 +51,7 @@ def folder(tables: dict[str, str]) -> bytes:
 def main(target: str) -> None:
     http = client(headers=source.headers(get_settings().sec_contact))
     numbers: dict[str, str] = {}
+    people: dict[str, int] = {}
     parts: dict[str, bytes] = {}
     wanted: set[str] = set()
     with tempfile.TemporaryDirectory() as tmp:
@@ -81,6 +85,27 @@ def main(target: str) -> None:
                     "SUBMISSION.tsv": tsv(list(reports.values()), holders_source.REPORT),
                     "COVERPAGE.tsv": tsv(covers, holders_source.COVER),
                     "INFOTABLE.tsv": tsv(kept, holders_source.HOLDING),
+                }
+            )
+        for file in insiders_source.listed(http, SITE)[:2]:
+            path = Path(tmp) / "file.zip"
+            insiders_source.download(http, file, path)
+            read = {
+                table: [r for t in insiders_source.read(path, table) for r in t.to_pylist()]
+                for table in insiders_source.TABLES
+            }
+            read["SUBMISSION"] = [r for r in read["SUBMISSION"] if int(r["issuercik"]) in ISSUERS]
+            about = {r["accession_number"] for r in read["SUBMISSION"]}
+            for r in read["REPORTINGOWNER"]:
+                if r["accession_number"] in about:
+                    n = people.setdefault(str(r["rptownercik"]), len(people) + 1)
+                    r |= {"rptownercik": f"99{n:08d}", "rptownername": f"PERSON {n}"}
+            parts[f"{file.name}_form345.zip"] = folder(
+                {
+                    f"{table}.tsv": tsv(
+                        [r for r in rows if r["accession_number"] in about], insiders_source.TABLES[table]
+                    )
+                    for table, rows in read.items()
                 }
             )
     quarter, missing = trading.current(), 0
