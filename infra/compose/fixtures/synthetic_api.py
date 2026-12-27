@@ -39,6 +39,7 @@ Serves the same 250 generated records through several pagination styles plus two
   /bts/<file>, /ourairports/airports.csv  flights of a week in September and October 2026, five airports (ADR-0171)
   /sba/<file>  small business loans of the US islands, Vermont and Delaware, edition of September 2026 (ADR-0172)
   /cms/<file>  spending of Medicare and Medicaid on drugs and care, editions of 2026 (ADR-0175)
+  /fec/files/bulk-downloads/<file>  money in US election campaigns, 2022 to 2026 (ADR-0176)
   POST /usaspending/search/...          contracts and grants of the US government, from USAspending.gov (ADR-0153)
   POST /hyperliquid                     coins, open interest, candles and funding, a few written by hand (ADR-0118)
   POST /numerai, /numerai-files/v6.0/   Numerai's API and files, a few rows written by hand (ADR-0119)
@@ -79,6 +80,7 @@ OFR = Path(__file__).with_name("ofr_funding.zip")
 OECD = Path(__file__).with_name("oecd_economies.zip")
 EMISSIONS = Path(__file__).with_name("emissions.zip")
 COUNTIES = Path(__file__).with_name("us_counties.zip")
+ELECTIONS = Path(__file__).with_name("us_elections.zip")
 MEDICARE = Path(__file__).with_name("us_medicare.zip")
 LOANS = Path(__file__).with_name("us_business_loans.zip")
 FLIGHTS = Path(__file__).with_name("us_flights.zip")
@@ -280,6 +282,11 @@ class Handler(BaseHTTPRequestHandler):
         if u.path in ("/ofr/v1/series/dataset", "/ofr/hf/v1/series/dataset"):
             with zipfile.ZipFile(OFR) as z:
                 return self._send(200, z.read(f"{q['dataset']}.json"), "application/json")
+        if u.path.startswith("/fec/files/bulk-downloads/"):
+            with zipfile.ZipFile(ELECTIONS) as z:
+                if u.path[26:] not in z.namelist():
+                    return self._send(404, b"", "text/plain")
+                return self._send(200, z.read(u.path[26:]), "application/octet-stream")
         if u.path.startswith("/cms/"):
             with zipfile.ZipFile(MEDICARE) as z:
                 if u.path[5:] not in z.namelist():

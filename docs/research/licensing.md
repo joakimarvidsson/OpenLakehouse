@@ -200,6 +200,16 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - Real rows of a selection of years are in the repository for tests (`infra/compose/fixtures/emissions.zip`).
 - No new dependency: `openlakehouse-emissions` uses `openlakehouse-api` and `httpx`, already in use.
 
+### US election money (2026-12-27, ADR-0176)
+- [Bulk files](https://www.fec.gov/data/browse-data/?tab=bulk-data) of the US Federal Election Commission: works of the US government, without copyright in the USA. No key and no terms to accept. Every table
+  names the source.
+- One rule comes from the law ([52 U.S.C. 30111(a)(4)](https://www.fec.gov/updates/sale-or-use-contributor-information/)): names and addresses of individual contributors may not be sold or used to ask for
+  gifts or for commercial purposes. The file with these gifts is not loaded, and the pipeline drops the columns with treasurers, addresses, employers, occupations and people who were paid before it stores
+  anything.
+- Real rows are in the repository for tests (`infra/compose/fixtures/us_elections.zip`), with these columns empty.
+- No new dependency: `openlakehouse-elections` uses `openlakehouse-api` and `httpx`, already in use.
+
+
 ### Medicare and Medicaid (2026-12-27, ADR-0175)
 - Datasets of the US [Centers for Medicare & Medicaid Services](https://data.cms.gov/): the catalogue gives each of them as a [work of the US government](https://www.usa.gov/government-works), without
   copyright in the USA. No key and no terms to accept. Every table names the source.

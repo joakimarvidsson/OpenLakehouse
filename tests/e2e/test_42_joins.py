@@ -31,10 +31,11 @@ LOADED = {
     "flights_medallion": "gld_flights",
     "loans_medallion": "gld_loans",
     "medicare_medallion": "gld_medicare",
+    "elections_medallion": "gld_elections",
 }
 PARAMS = dict.fromkeys(  # as recorded
     ("contracts_medallion", "grants_medallion", "complaints_medallion"), {"years": 2, "end_year": 2025}
-) | {"flights_medallion": {"months": 2, "end_month": "2026-10"}}
+) | {"flights_medallion": {"months": 2, "end_month": "2026-10"}, "elections_medallion": {"first_cycle": 2022}}
 
 
 @pytest.fixture(scope="module")
@@ -131,6 +132,8 @@ def test_every_join_finds_its_rows(users, loaded):
         ("gld_loans.fct_lender_year", "gld_loans.dim_lender"),
         ("gld_medicare.fct_drug_year", "gld_medicare.dim_drug"),
         ("gld_medicare.fct_state_year", "gld_us_banks.dim_state"),
+        ("gld_elections.fct_support_cycle", "gld_elections.dim_committee"),
+        ("gld_elections.fct_candidate_cycle", "gld_us_banks.dim_state"),
         ("gld_complaints.fct_state_quarter", "gld_complaints.dim_state"),
         ("gld_complaints.dim_state", "gld_us_banks.dim_state"),
     } <= checked

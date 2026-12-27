@@ -561,6 +561,8 @@ _CREDIT_AVERAGE = (
     " JOIN (SELECT country_code, avg(private_service_pct) AS average "
     "FROM lakehouse.gld_credit.fct_country_quarter GROUP BY 1) a USING (country_code) WHERE"
 )
+_VOTE = "lakehouse.gld_elections"
+_VOTE_NOW = f"cycle = (SELECT max(cycle) FROM {_VOTE}.fct_cycle WHERE is_over)"  # noqa: S608
 _CARE = "lakehouse.gld_medicare"
 _CARE_NOW = f"FROM {_CARE}.fct_year WHERE age_group = 'All' AND year = (SELECT max(year) FROM {_CARE}.fct_year)"  # noqa: S608
 _LOANS = "lakehouse.gld_loans"
@@ -2880,6 +2882,100 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "ORDER BY 4 DESC LIMIT 25",
                 "chart": {"type": "table"},
                 "position": {"x": 6, "y": 21, "w": 6, "h": 7},
+            },
+        ],
+    },
+    "elections": {
+        "title": "Money in US elections",
+        "pipeline": "elections_medallion",
+        "description": "Who raises and spends the money in campaigns for Congress and President, in the last "
+        "cycle that is over. A cycle is two years. Payments in single races arrive months later than the totals. "
+        "Source: US Federal Election Commission (needs the elections_medallion pipeline).",
+        "parameters": [],
+        "widgets": [
+            {
+                "title": "Newest finished cycle",
+                "sql": f"SELECT 'Year ' || cycle AS cycle FROM {_VOTE}.fct_cycle WHERE {_VOTE_NOW}",
+                "chart": {"type": "kpi", "y": ["cycle"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Campaigns raised (bn USD)",
+                "sql": f"SELECT round(receipts_usd / 1e9, 2) AS billion FROM {_VOTE}.fct_cycle WHERE {_VOTE_NOW}",
+                "chart": {"type": "kpi", "y": ["billion"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Outside groups (bn USD)",
+                "sql": f"SELECT round(outside_usd / 1e9, 2) AS billion FROM {_VOTE}.fct_cycle WHERE {_VOTE_NOW}",
+                "chart": {"type": "kpi", "y": ["billion"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Candidates who ran",
+                "sql": f"SELECT candidates_running AS candidates FROM {_VOTE}.fct_cycle WHERE {_VOTE_NOW}",
+                "chart": {"type": "kpi", "y": ["candidates"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Raised by campaigns, by cycle (billion USD)",
+                "sql": "SELECT cycle::VARCHAR AS cycle, "
+                "round(sum(receipts_usd) FILTER (party_group = 'Democratic') / 1e9, 2) AS democratic, "
+                "round(sum(receipts_usd) FILTER (party_group = 'Republican') / 1e9, 2) AS republican, "
+                "round(sum(receipts_usd) FILTER (party_group = 'Other') / 1e9, 2) AS other "
+                f"FROM {_VOTE}.fct_party_cycle GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "bar", "x": "cycle", "y": ["democratic", "republican", "other"], "stacked": True},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "Outside spending, by cycle (billion USD)",
+                "sql": "SELECT cycle::VARCHAR AS cycle, "
+                "round(sum(outside_usd) FILTER (kind = 'super PAC') / 1e9, 2) AS super_pacs, "
+                "round(sum(outside_usd) FILTER (kind = 'hybrid PAC') / 1e9, 2) AS hybrid_pacs, "
+                "round(sum(outside_usd) FILTER (kind = 'party') / 1e9, 2) AS parties, "
+                "round(sum(outside_usd) FILTER (kind NOT IN ('super PAC', 'hybrid PAC', 'party')) / 1e9, 2) AS others "
+                f"FROM {_VOTE}.fct_committee_cycle WHERE NOT is_made_up GROUP BY 1 ORDER BY 1",
+                "chart": {
+                    "type": "bar",
+                    "x": "cycle",
+                    "y": ["super_pacs", "hybrid_pacs", "parties", "others"],
+                    "stacked": True,
+                },
+                "position": {"x": 6, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "Money in races for Congress, by state (million USD)",
+                "sql": f"SELECT state_code, round(sum(total_usd) / 1e6, 1) AS million_usd FROM {_VOTE}.fct_race_cycle "
+                f"WHERE office <> 'President' AND {_VOTE_NOW} GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "map", "places": "us_states", "x": "state_code", "y": ["million_usd"]},
+                "position": {"x": 0, "y": 8, "w": 6, "h": 7},
+            },
+            {
+                "title": "Most expensive races for Congress (million USD)",
+                "sql": "SELECT race, round(coalesce(spending_usd, 0) / 1e6, 1) AS campaigns, "
+                "round((outside_for_usd + outside_against_usd) / 1e6, 1) AS outside_groups "
+                f"FROM {_VOTE}.fct_race_cycle WHERE office <> 'President' AND {_VOTE_NOW} "
+                "ORDER BY total_usd DESC LIMIT 12",
+                "chart": {"type": "bar", "x": "race", "y": ["campaigns", "outside_groups"], "stacked": True},
+                "position": {"x": 6, "y": 8, "w": 6, "h": 7},
+            },
+            {
+                "title": "Outside groups that spent the most",
+                "sql": "SELECT left(committee, 34) AS committee, round(outside_usd / 1e6, 1) AS million_usd, kind "
+                f"FROM {_VOTE}.fct_committee_cycle WHERE outside_usd > 0 AND NOT is_made_up AND {_VOTE_NOW} "
+                "ORDER BY outside_usd DESC LIMIT 25",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 15, "w": 6, "h": 7},
+            },
+            {
+                "title": "Candidates who raised the most",
+                "sql": "SELECT candidate, round(receipts_usd / 1e6, 1) AS million_usd, "
+                "round(100 * own_money_usd / nullif(receipts_usd, 0)) AS own_pct, "
+                "concat_ws(' ', office, state_code) AS office "
+                f"FROM {_VOTE}.fct_candidate_cycle WHERE is_main AND is_running AND {_VOTE_NOW} "
+                "ORDER BY receipts_usd DESC NULLS LAST LIMIT 25",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 15, "w": 6, "h": 7},
             },
         ],
     },
