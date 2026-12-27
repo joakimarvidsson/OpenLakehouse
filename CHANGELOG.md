@@ -12,6 +12,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 ### Added
 - **Let the platform pick the kind of model** (ADR-0178). With `model_family=best`, `train_tabular` tries all seven families on the earlier training rows, measures them on the later ones and trains the best. The run
   says how each did, and warns when none beats always giving the average. The assistant proposes this now. The Models page shows what was compared.
+- **Know when a model needs training again** (ADR-0179). The new pipeline `check_model` measures a model on rows that are newer than all it has seen, says which inputs have moved, also before the answers are
+  known, and whether the newest trained version does better on the same rows. It writes `gld_ml.model_checks`, and the Models page shows the result. It never trains or promotes by itself.
 
 ### Fixed
 - A run that failed before its first step, for example because the catalog refused the platform, stayed "running" until the next restart, and was not tried again. It is recorded as failed now, with the reason.

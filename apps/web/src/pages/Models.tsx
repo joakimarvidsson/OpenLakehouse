@@ -8,7 +8,7 @@ import { Icon } from "../components/Icon";
 import { Card, EmptyState, PageHeader, QueryView } from "../components/ui";
 import { hasRole, useUser } from "../lib/auth";
 import { fmtRelative } from "../lib/format";
-import { bestIndex, canPromote, comparedFamilies, fmtMetric, higherIsBetter, mainColumns, mlflowUrl, runLink, shownMetrics } from "../lib/ml";
+import { bestIndex, canPromote, comparedFamilies, fmtMetric, higherIsBetter, lastCheck, mainColumns, mlflowUrl, runLink, shownMetrics } from "../lib/ml";
 
 type Selected = { model: string; version: number; runId: string };
 
@@ -55,6 +55,7 @@ function VersionRow({
   const family = v.params.model_family ?? v.tags["olh.model_family"] ?? "—";
   const rests = mainColumns(v.tags["olh.main_columns"]);
   const compared = comparedFamilies(v.tags["olh.compared"]);
+  const check = lastCheck(v.tags["olh.check"]);
   const giveaway = v.tags["olh.gives_answer_away"];
   const snapshot = v.params.feature_snapshot_id ?? v.tags["olh.feature_snapshot_id"];
   return (
@@ -80,6 +81,15 @@ function VersionRow({
               @{a}
             </span>
           ))}
+          {check && (
+            <span
+              className={`chip ${check.good ? "" : "chip-warn"}`}
+              title={`Last check on new rows: ${check.advice}`}
+              data-testid="model-check"
+            >
+              {check.status}
+            </span>
+          )}
         </span>
       </td>
       <td className="small" title={rests ? `Rests on ${rests}` : undefined}>

@@ -307,6 +307,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "ml",
+        "Checks of models on new data",
+        "implemented",
+        "M9",
+        "check_model measures a model on rows newer than all it has seen, names moved inputs, compares it with the "
+        "newest version and says when to train again (ADR-0179)",
+    ),
+    _c(
+        "ml",
         "Ask the assistant for a model",
         "implemented",
         "M9",

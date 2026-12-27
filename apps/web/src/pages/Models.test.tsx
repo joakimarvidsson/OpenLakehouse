@@ -14,7 +14,7 @@ vi.mock("../lib/auth", () => ({
   },
 }));
 
-import { comparedFamilies, higherIsBetter, mainColumns, shownMetrics } from "../lib/ml";
+import { comparedFamilies, higherIsBetter, lastCheck, mainColumns, shownMetrics } from "../lib/ml";
 import ModelsPage, { buildPredictRequest, computeLine, PredictPanel } from "./Models";
 
 afterEach(() => {
@@ -143,6 +143,18 @@ describe("models that answer yes or no", () => {
     const head = screen.getByTestId("models-table");
     expect(head).toHaveTextContent("Yes in top 10%");
     expect(head).not.toHaveTextContent("RMSE");
+  });
+  it("says how the model does on new rows", async () => {
+    role.value = "viewer";
+    const [m] = MODELS;
+    const check = JSON.stringify({ status: "worse", advice: "Train it again." });
+    setup([{ ...m!, versions: [{ ...m!.versions[0]!, tags: { "olh.check": check } }] }]);
+    const chip = await screen.findByTestId("model-check");
+    expect(chip).toHaveTextContent("worse");
+    expect(chip).toHaveClass("chip-warn");
+    expect(chip.title).toBe("Last check on new rows: Train it again.");
+    expect(lastCheck('{"status": "fine", "advice": ""}')?.good).toBe(true);
+    expect(lastCheck("x")).toBeNull();
   });
   it("says what the family was compared with", async () => {
     role.value = "viewer";

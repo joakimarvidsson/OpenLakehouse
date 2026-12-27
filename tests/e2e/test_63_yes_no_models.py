@@ -47,6 +47,19 @@ def test_it_is_measured_as_a_yes_no_question(users, model):
     assert run["metrics"]["test_brier"] < 0.25
 
 
+def test_it_is_checked_on_newer_loans(users, model):
+    eng, name = users["engineer"], model["model_name"]
+    params = {"model_name": name, "version": model["model_version"], "where": "is_paid_out = true"}
+    run = eng.assert_succeeded(eng.ok("POST", "/pipelines/check_model/runs", json={"params": params})["id"])
+    out = json.loads(run["steps"][0]["message"])
+    assert out["new_rows"] > 0 and out["status"] != "no new rows"
+    q = f"SELECT status, advice, new_rows FROM lakehouse.gld_ml.model_checks WHERE model_name = '{name}'"
+    ((status, advice, rows),) = users["analyst"].ok("POST", "/sql/execute", json={"sql": q, "engine": "duckdb"})["rows"]
+    assert (status, advice, int(rows)) == (out["status"], out["advice"], out["new_rows"])
+    listed = next(m for m in users["viewer"].ok("GET", "/ml/models") if m["name"] == name)
+    assert json.loads(listed["versions"][0]["tags"]["olh.check"])["status"] == status
+
+
 def test_the_platform_picks_the_kind_of_model(users, loans, suffix):
     out = train(users, f"e2e_best_{suffix}", KNOWN, family="best")
     tried = [f for f in out["compared"] if f != "average"]

@@ -272,6 +272,10 @@ Training and scoring are pipeline runs (`POST /pipelines/{name}/runs`, engineer+
   `{mlflow_run_id, model_name, model_version, feature_table, feature_snapshot_id, test_ic_mean, test_rmse}`; for a yes/no
   target `test_auc, test_avg_precision, test_base_rate, test_top10_capture` instead of the last two, with `main_columns`
   (`{column: share}`) and, if one column gives the answer away, `gives_answer_away` (ADR-0173).
+- `check_model` params: `model_name`, `alias` (`champion`) or `version`, `where` (default: the filter of the training).
+  Appends to `gld_ml.model_checks` and `gld_ml.model_check_columns`; step message `{model_name, model_version, status,
+  advice, new_rows, rows_with_answer, measure, error_when_tested, error_now, lead_when_tested, lead_now, columns_moved,
+  ...}`. `status`: `fine`, `worse`, `inputs moved`, `challenger better`, `no answers yet` or `no new rows` (ADR-0179).
 - `batch_inference` params: `model_name`, `alias` (`champion`) or `version`, `feature_table` (default: the one the
   model was trained on), `snapshot_id`, `since` (date), `where`, `output_table` (default `gld_ml.predictions_<model>`).
   Appends `{<entity>, <time>, prediction, model_name, model_version, model_alias, model_run_id, feature_table,

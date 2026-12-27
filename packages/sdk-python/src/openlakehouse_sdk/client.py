@@ -234,6 +234,10 @@ class Client:
             "batch_inference", {"model_name": model_name, **params}, wait=wait, timeout_s=timeout_s
         )
 
+    def check_model(self, model_name: str, wait: bool = True, timeout_s: float = 3600, **params: Any):
+        """Run the ``check_model`` pipeline: how ``model_name`` does on rows newer than all it has seen."""
+        return self.run_pipeline("check_model", {"model_name": model_name, **params}, wait=wait, timeout_s=timeout_s)
+
     # --- pipelines ---
     def pipelines(self) -> list[dict[str, Any]]:
         return self._request("GET", "/pipelines")

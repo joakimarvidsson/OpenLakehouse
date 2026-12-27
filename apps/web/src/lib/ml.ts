@@ -40,6 +40,17 @@ export function mainColumns(tag: string | undefined): string {
   }
 }
 
+/** What the last check on new rows said (ADR-0179). */
+export function lastCheck(tag: string | undefined): { status: string; advice: string; good: boolean } | null {
+  if (!tag) return null;
+  try {
+    const c = JSON.parse(tag) as { status: string; advice: string };
+    return { ...c, good: c.status === "fine" || c.status === "no new rows" || c.status === "no answers yet" };
+  } catch {
+    return null;
+  }
+}
+
 /** The families that were compared (ADR-0178), best first: "lightgbm 0.231, xgboost 0.234, average 0.252". */
 export function comparedFamilies(tag: string | undefined): { count: number; text: string } | null {
   if (!tag) return null;

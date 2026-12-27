@@ -209,6 +209,11 @@ engineers and admins can also change things. The AI gateway, secrets and assista
 - Training runs inside the API process in lite (a Dagster run worker in full). Each family uses a single thread by
   default (deterministic). Memory grows with the feature table (the snapshot is read into pandas) plus about
   300–400 MiB for the ML libraries.
+- Watch models (ADR-0179): schedule `check_model` (`model_name`) after the pipeline that brings new rows. It measures the
+  champion on rows newer than all it has seen and writes one row to `gld_ml.model_checks`, with a `status` and what to do.
+  The Models page shows the last result. `worse`: train again. `challenger better`: promote the newer version. `inputs
+  moved`: the rows look different now, so watch the next checks. If the training filter has an end date, give `where`
+  without it.
 - `model_family=best` (ADR-0178) tries every family with its standard settings: each learns from the first three quarters
   of the training periods (at most 50,000 rows) and is measured on the last quarter (at most 10,000). The best is then
   trained on all training rows. The run log and the Models page show how each did. It adds 5 to 30 seconds. `tabicl` takes
