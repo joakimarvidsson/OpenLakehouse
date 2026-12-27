@@ -53,6 +53,10 @@ describe("chart data", () => {
     expect(kpiValue(spec({ type: "kpi", y: ["close"] }), cols, rows)).toBe(10);
     expect(kpiValue(spec({ type: "kpi", y: ["close"], aggregation: "max" }), cols, rows)).toBe(20);
     expect(kpiValue(spec({ type: "kpi", y: ["close"] }), cols, [])).toBeNull();
+    const one = (name: string, type: string, v: string | number) => fmtKpi(kpiValue(spec({ type: "kpi", y: [name] }), [{ name, type }], [[v]]));
+    expect(one("warmest_year", "INTEGER", 2024)).toBe("2024");
+    expect(one("year", "VARCHAR", "2024")).toBe("2024");
+    expect(one("total", "DECIMAL(18,2)", "2024.50")).toBe((2024.5).toLocaleString());
     expect(fmtKpi(1234)).toBe((1234).toLocaleString());
     expect(fmtKpi(null)).toBe("—");
   });

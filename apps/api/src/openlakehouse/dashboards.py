@@ -69,6 +69,7 @@ class ChartSpec(BaseModel):
     aggregation: Aggregation = "none"
     stacked: bool = False
     places: Literal["countries", "us_states", "us_counties", "points"] | None = None  # for a map (ADR-0142, 0145, 0192)
+    middle: float | None = Field(default=None, allow_inf_nan=False)  # where the two colours of a map meet, else zero
 
     @field_validator("x", "series")
     @classmethod
@@ -3691,8 +3692,8 @@ TEMPLATES: dict[str, dict[str, Any]] = {
     "county-profiles": {
         "title": "US county profiles",
         "pipeline": "county_profiles",
-        "description": "People, incomes, house prices, moves, air, roads, storms and health care of every US county "
-        "together, from the other pipelines (needs county_profiles, which needs us_counties_medallion).",
+        "description": "People, incomes, house prices, moves, air, roads, storms, health care and climate of every US "
+        "county together, from the other pipelines (needs county_profiles, which needs us_counties_medallion).",
         "parameters": [],
         "widgets": [
             {
@@ -3727,7 +3728,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
             {
                 "title": "Score of every county (0 to 100)",
                 "sql": f"{_PLACES_GOOD} SELECT county_code, round(score, 1) AS score FROM good ORDER BY 1",
-                "chart": {"type": "map", "places": "us_counties", "x": "county_code", "y": ["score"]},
+                "chart": {"type": "map", "middle": 50, "places": "us_counties", "x": "county_code", "y": ["score"]},
                 "position": {"x": 6, "y": 2, "w": 6, "h": 7},
             },
             {
@@ -3823,7 +3824,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 f"FROM {_CLIMATE}.fct_county_month m JOIN {_CLIMATE}.fct_county_climate c USING (county_code) "
                 f"WHERE m.month > (SELECT max(month) FROM {_CLIMATE}.fct_usa_month) - INTERVAL 12 MONTH "
                 "GROUP BY 1 ORDER BY 1",
-                "chart": {"type": "map", "places": "us_counties", "x": "county_code", "y": ["pct"]},
+                "chart": {"type": "map", "middle": 100, "places": "us_counties", "x": "county_code", "y": ["pct"]},
                 "position": {"x": 0, "y": 9, "w": 6, "h": 7},
             },
             {
@@ -3958,7 +3959,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "title": "Mean percentile of every country (0 to 100)",
                 "sql": f"{_NATIONS_GOOD} SELECT p.country_code, p.country_name, round(g.score, 1) AS score "
                 f"FROM good g JOIN {_NATIONS}.fct_country_profile p USING (country_code) ORDER BY 1",
-                "chart": {"type": "map", "x": "country_code", "y": ["score"]},
+                "chart": {"type": "map", "middle": 50, "x": "country_code", "y": ["score"]},
                 "position": {"x": 6, "y": 2, "w": 6, "h": 7},
             },
             {

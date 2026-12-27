@@ -137,7 +137,10 @@ export function kpiValue(spec: ChartSpec, columns: Column[], rows: Cell[][]): nu
   const agg = spec.aggregation ?? "none";
   if (agg === "none") {
     const v = rows[0]![i];
-    return toNumber(v) ?? (v === null || v === undefined ? null : label(v));
+    if (v === null || v === undefined) return null;
+    // A year is a name and not an amount: 2024, not 2,024. Neither is text that the query wrote.
+    const asWritten = /^(var)?char|^text|^string/i.test(columns[i]!.type) || /(^|_)year$/i.test(columns[i]!.name);
+    return asWritten ? label(v) : (toNumber(v) ?? label(v));
   }
   return aggregate(
     rows.map((r) => toNumber(r[i])),

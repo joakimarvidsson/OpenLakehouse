@@ -1,5 +1,5 @@
 """County profiles on real rows: the Gold tables of the other domains for Delaware, the District of Columbia, Florida,
-Vermont and Wyoming since 2014, as they were on 2026-12-27."""
+Vermont and Wyoming since 2014 (the climate since 2011), as they were on 2026-12-27."""
 
 from __future__ import annotations
 
@@ -115,6 +115,34 @@ def test_rates_are_for_each_person_over_some_years(run):
         "AND year(month_end) BETWEEN 2016 AND 2025"
     )
     assert value(ctx, MIAMI, "storm_damage_per_person_usd") == pytest.approx((damage or 0) / people)
+
+
+def test_the_climate_is_the_mean_of_ten_years(run):
+    ctx = run()
+    for figure, column, month in (("july_high_c", "high_c", 7), ("january_low_c", "low_c", 1)):
+        ((last, mean),) = ask(
+            f"SELECT max(year), avg({column}) FILTER (year > (SELECT max(year) - 10 FROM gld_climate__fct_county_month "
+            f"WHERE month(month) = {month})) FROM gld_climate__fct_county_month "
+            f"WHERE county_code = '{TETON}' AND month(month) = {month}"
+        )
+        assert last == 2026 and value(ctx, TETON, figure) == pytest.approx(mean)
+        assert value(ctx, MIAMI, figure) > value(ctx, TETON, figure)
+    ((rain,),) = ask(
+        "SELECT avg(precipitation_mm) FROM gld_climate__fct_county_year "
+        f"WHERE county_code = '{MIAMI}' AND year BETWEEN 2016 AND 2025"
+    )
+    assert value(ctx, MIAMI, "precipitation_mm") == pytest.approx(rain)
+    # The year that has not ended does not count, and five years before is the mean of the ten years to then.
+    assert ctx.rows(
+        f"SELECT year, round(value_5y_before, 6) FROM {GOLD}.fct_county_figure "
+        f"WHERE county_code = '{MIAMI}' AND figure = 'precipitation_mm'"
+    ) == [
+        (2025, round(then, 6))
+        for (then,) in ask(
+            "SELECT avg(precipitation_mm) FROM gld_climate__fct_county_year "
+            f"WHERE county_code = '{MIAMI}' AND year BETWEEN 2011 AND 2020"
+        )
+    ]
 
 
 def test_a_county_without_deaths_has_zero_and_one_that_is_not_known_is_empty(run):

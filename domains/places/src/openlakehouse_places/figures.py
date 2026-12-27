@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import NamedTuple
 
 ROAD_YEARS, STORM_YEARS = 5, 10  # Deaths and damage of one year vary by chance in a small county.
+CLIMATE_YEARS = 10  # The weather of one year is not the climate.
 MOST_OF_A_YEAR = 180  # days with a reading
 
 
@@ -21,9 +22,10 @@ class Figure(NamedTuple):
     table: str
     query: str
     pipeline: str
+    only: str = "true"  # rows of the table that are needed
 
 
-_COUNTIES, _MOVES, _INCOMES, _AIR, _ROADS, _MEDICARE, _STORMS, _HEALTH = (
+_COUNTIES, _MOVES, _INCOMES, _AIR, _ROADS, _MEDICARE, _STORMS, _HEALTH, _MONTHS, _YEARS = (
     "gld_us_counties.fct_county_year",
     "gld_moves.fct_county_year",
     "gld_moves.fct_county_income_year",
@@ -32,6 +34,8 @@ _COUNTIES, _MOVES, _INCOMES, _AIR, _ROADS, _MEDICARE, _STORMS, _HEALTH = (
     "gld_medicare.fct_county_year",
     "gld_hazards.fct_storm_month",
     "gld_health.fct_county_measure",
+    "gld_climate.fct_county_month",
+    "gld_climate.fct_county_year",
 )
 _OF_AREA = "FROM source JOIN areas USING (county_code)"
 
@@ -45,6 +49,15 @@ def _share(measure: str) -> str:
         "SELECT area_code, max(year) AS year, sum(pct * people) / sum(people) AS value "
         f"FROM source JOIN areas USING (county_code) WHERE measure = '{measure}' GROUP BY 1"  # noqa: S608
     )
+
+
+def _climate(column: str) -> str:
+    """The mean of ten years, for each year that has them. The rows are one for each county and year."""
+    return f"""
+WITH yearly AS (SELECT area_code, year, avg({column}) AS measured {_OF_AREA} WHERE {column} IS NOT NULL GROUP BY ALL)
+SELECT area_code, year, avg(measured) OVER ten AS value FROM yearly
+WINDOW ten AS (PARTITION BY area_code ORDER BY year RANGE BETWEEN {CLIMATE_YEARS - 1} PRECEDING AND CURRENT ROW)
+QUALIFY count(*) OVER ten = {CLIMATE_YEARS}"""  # noqa: S608
 
 
 def _for_each_person(what: str, rows: str, years: int, last_year: str, times: float) -> str:
@@ -199,6 +212,39 @@ FIGURES = (
         _HEALTH,
         _share("uninsured"),
         "health_medallion",
+    ),
+    Figure(
+        "july_high_c",
+        f"Highest temperature of a day in July, mean of {CLIMATE_YEARS} years",
+        "climate",
+        "°C",
+        "",
+        _MONTHS,
+        _climate("high_c"),
+        "climate_medallion",
+        "month(month) = 7",
+    ),
+    Figure(
+        "january_low_c",
+        f"Lowest temperature of a day in January, mean of {CLIMATE_YEARS} years",
+        "climate",
+        "°C",
+        "",
+        _MONTHS,
+        _climate("low_c"),
+        "climate_medallion",
+        "month(month) = 1",
+    ),
+    Figure(
+        "precipitation_mm",
+        f"Rain and melted snow in a year, mean of {CLIMATE_YEARS} years",
+        "climate",
+        "mm",
+        "",
+        _YEARS,
+        _climate("precipitation_mm"),
+        "climate_medallion",
+        "is_whole",
     ),
 )
 NEEDED = "gld_us_counties.dim_county"

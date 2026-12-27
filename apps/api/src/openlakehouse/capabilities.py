@@ -708,8 +708,8 @@ CAPABILITIES: list[dict[str, Any]] = [
         "Real data: a profile of every US county across domains",
         "implemented",
         "M9",
-        "county_profiles: people, income, house prices, moves, air, roads, storms and health care in one row for each "
-        "county, its ranks, and the counties most like it, dashboard template (ADR-0188)",
+        "county_profiles: people, income, house prices, moves, air, roads, storms, health care and climate in one row "
+        "for each county, its ranks, and the counties most like it, dashboard template (ADR-0188)",
     ),
     _c(
         "domains",

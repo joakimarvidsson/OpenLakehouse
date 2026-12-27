@@ -31,6 +31,8 @@ describe("dashboard helpers", () => {
     const d = { title: "Failures", source: "sql", sql: "SELECT 1", savedId: "", metric: "", by: "", grain: "", since: "", until: "", engine: "duckdb", x: "state", y: "n", series: "", aggregation: "none", places: "us_states", w: 6, h: 4 } as const;
     expect(draftToWidget({ ...d, type: "map" }, 0).chart).toMatchObject({ type: "map", places: "us_states" });
     expect(draftToWidget({ ...d, type: "bar" }, 0).chart).not.toHaveProperty("places");
+    expect(draftToWidget({ ...d, type: "map", middle: "100" }, 0).chart).toMatchObject({ middle: 100 });
+    expect(draftToWidget({ ...d, type: "map", middle: "" }, 0).chart).not.toHaveProperty("middle");
   });
 
   it("sends a metric with its period, and no SQL", () => {

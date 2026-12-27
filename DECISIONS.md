@@ -207,6 +207,7 @@ licensing: [`docs/research/licensing.md`](docs/research/licensing.md).
 | [0206](docs/adr/0206-only-changed-tables-are-read-again.md) | Pages about all tables ask the catalog for each with the caller\'s rights, and read again only what changed | Accepted |
 | [0207](docs/adr/0207-the-climate-of-every-us-county.md) | Monthly temperature, rain and drought of every US county since 1895 from NOAA, against the mean of 1991 to 2020 | Accepted |
 | [0208](docs/adr/0208-figures-that-are-counted.md) | The assistant notices when a figure is counted where it should be added up, and gets the corrected query | Accepted |
+| [0209](docs/adr/0209-climate-in-county-profiles.md) | The county profiles have the heat of July, the cold of January and the rain, each as the mean of ten years | Accepted |
 | [0154](docs/adr/0154-trading-activity-of-us-stocks.md) | How US stocks and funds are traded, from the SEC | Accepted |
 | [0155](docs/adr/0155-what-large-investors-hold.md) | What large investors hold, from their reports to the SEC | Accepted |
 | [0044](docs/adr/0044-free-first-open-model-providers.md) | One model provider chain for AI features: local endpoint first, then opted-in free cloud tiers on open-weight models (OpenRouter, Cerebras, Groq, Hugging Face) with fallback on any failure; local tiers by host RAM (bonsai-2:9b, inkling-2-mini:26b-a5b, qwen4:35b-a3b); reasoning off locally by default; Ollama 0.40.24 | Accepted |

@@ -317,19 +317,19 @@ const ABOVE_ZERO = "#2a78d6";
 
 const MANY = 200;
 
-/** One colour for an amount. Two with gray between them when some values are below zero and some above. Among many places, the
+/** One colour for an amount. Two with gray between them when some values are below the middle and some above. Among many places, the
  * few that are far from all others get the last colour, or they would leave one pale colour for the rest: `cut` says at
  * which end that is so. */
-export function scale(values: number[], dark: boolean): { min: number; max: number; colors: string[]; cut: { min: boolean; max: boolean } } {
+export function scale(values: number[], dark: boolean, middle = 0): { min: number; max: number; colors: string[]; cut: { min: boolean; max: boolean } } {
   const sorted = [...values].sort((a, b) => a - b);
   const beyond = values.length > MANY ? Math.floor(values.length / 50) : 0;
   const [least, most] = [sorted[0]!, sorted[sorted.length - 1]!];
   let [min, max] = [sorted[beyond]!, sorted[sorted.length - 1 - beyond]!];
   if (min === max) [min, max] = [least, most];
-  const colors = min < 0 && max > 0 ? [BELOW_ZERO, dark ? "#383838" : "#efefef", ABOVE_ZERO] : dark ? [...AMOUNT].reverse() : AMOUNT;
-  if (min < 0 && max > 0) {
-    max = Math.max(-min, max);
-    min = -max;
+  const colors = min < middle && max > middle ? [BELOW_ZERO, dark ? "#383838" : "#efefef", ABOVE_ZERO] : dark ? [...AMOUNT].reverse() : AMOUNT;
+  if (min < middle && max > middle) {
+    const far = Math.max(middle - min, max - middle);
+    [min, max] = [middle - far, middle + far];
   } else if (max === min) max = min + 1;
   return { min, max, colors, cut: { min: least < min, max: most > max } };
 }

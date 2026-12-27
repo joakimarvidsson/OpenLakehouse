@@ -8,7 +8,11 @@ import pytest
 @pytest.fixture(scope="module")
 def profiles(users) -> dict:
     eng = users["engineer"]
-    for name, params in (("us_counties_medallion", {}), ("moves_medallion", {"first_year": 2021})):
+    for name, params in (
+        ("us_counties_medallion", {}),
+        ("moves_medallion", {"first_year": 2021}),
+        ("climate_medallion", {}),
+    ):
         eng.assert_succeeded(eng.ok("POST", f"/pipelines/{name}/runs", json={"params": params})["id"])
     return eng.assert_succeeded(eng.ok("POST", "/pipelines/county_profiles/runs", json={"params": {}})["id"])
 
@@ -25,6 +29,15 @@ def test_a_county_has_figures_of_several_pipelines_in_one_row(users, profiles):
         "WHERE p.high_income_pct IS NOT NULL ORDER BY 2 DESC LIMIT 1",
     )
     assert rows == [["Teton, Wyoming", 573580, True]]
+
+
+def test_the_climate_is_in_the_same_row(users, profiles):
+    rows = _ask(
+        users["analyst"],
+        "SELECT p.place, p.july_high_c > p.january_low_c + 5, p.precipitation_mm > 0, p.population > 0 "
+        "FROM lakehouse.gld_places.fct_county_profile p WHERE p.july_high_c IS NOT NULL",
+    )
+    assert len(rows) >= 10 and all(r[1:] == [True, True, True] for r in rows), rows
 
 
 def test_a_county_has_others_that_are_like_it(users, profiles):

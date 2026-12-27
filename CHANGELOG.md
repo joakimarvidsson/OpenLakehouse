@@ -9,6 +9,17 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.59.0] - 2026-12-27
+
+### Added
+- **The climate in the county profiles** (ADR-0209): highest temperature in July, lowest in January, and rain, each as the mean of ten years. The counties most like San Francisco are now its neighbours. Run `climate_medallion`, then
+  `county_profiles`.
+
+- Maps have a setting for the value where the two colours meet, such as 100 for "% of normal". Rain below normal is now red on the climate dashboard, and scores below the middle are red.
+
+### Fixed
+- A year as the big number of a dashboard reads 2024 and not 2,024. Text stays as the query wrote it.
+
 ## [1.58.0] - 2026-12-27
 
 ### Fixed
