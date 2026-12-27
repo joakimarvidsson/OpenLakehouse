@@ -9,6 +9,11 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.66.0] - 2026-12-27
+
+### Fixed
+- The first question to the assistant after a restart does not wait until the descriptions of all tables are read by the embedding model, which took up to 18 minutes without a graphics card (ADR-0218). They are kept in the control database, and new ones are read in the background. Until then, new tables are found by their words. One migration adds a table.
+
 ## [1.65.0] - 2026-12-27
 
 ### Added

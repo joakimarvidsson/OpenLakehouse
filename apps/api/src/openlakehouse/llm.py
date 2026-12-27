@@ -17,6 +17,8 @@ import hashlib
 import json
 import threading
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
@@ -219,6 +221,36 @@ def _wait_for_warm(tools: list[dict[str, Any]] | None) -> None:
         running[0].wait(WARM_TIMEOUT_S)
 
 
+_answers = threading.Condition()
+_answering = 0  # questions that the local model works on now
+_answered_at = float("-inf")
+QUIET_S = 20.0  # between two steps of an answer the model is free for a moment only
+
+
+@contextmanager
+def _answer() -> Iterator[None]:
+    global _answering, _answered_at
+    with _answers:
+        _answering += 1
+    try:
+        yield
+    finally:
+        with _answers:
+            _answering, _answered_at = _answering - 1, time.monotonic()
+            _answers.notify_all()
+
+
+def wait_until_quiet(timeout_s: float = 600.0) -> None:
+    """For work in the background: a question goes first, because both share the processor. After ``timeout_s`` the
+    work goes on anyway, so that many questions do not stop it for ever."""
+    end = time.monotonic() + timeout_s
+    with _answers:
+        while (now := time.monotonic()) < end:
+            if not _answering and (left := _answered_at + QUIET_S - now) <= 0:
+                return
+            _answers.wait(end - now if _answering else min(left, end - now))
+
+
 def complete(
     messages: list[dict[str, Any]],
     tools: list[dict[str, Any]] | None = None,
@@ -242,6 +274,8 @@ def complete(
         try:
             if p.local:
                 _wait_for_warm(tools)
+                with _answer():
+                    return _call(p, messages, tools, schema)
             return _call(p, messages, tools, schema)
         except ModelUnavailable as e:
             errors.append(str(e))
