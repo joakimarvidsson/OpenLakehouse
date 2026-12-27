@@ -28,6 +28,7 @@ def ask(
     wait_s: float = 1.0,
     expected: tuple[int, ...] = (200,),
     question: dict[str, Any] | None = None,
+    method: str | None = None,
     **options: Any,
 ) -> httpx.Response:
     """An answer with one of the ``expected`` status codes. ``what`` names the service in the message of an error. A
@@ -35,7 +36,7 @@ def ask(
     problem = ""
     for attempt in range(1, ATTEMPTS + 1):
         try:
-            r = http.request("GET" if question is None else "POST", url, json=question, **options)
+            r = http.request(method or ("GET" if question is None else "POST"), url, json=question, **options)
             if r.status_code in expected:
                 return r
             problem = f"HTTP {r.status_code}: {r.text[:300]}"

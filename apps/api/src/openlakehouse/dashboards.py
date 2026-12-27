@@ -614,6 +614,7 @@ _PLACES_GOOD = (
 )
 _AI = "lakehouse.gld_ai"
 _CLIMATE = "lakehouse.gld_climate"
+_NONPROFITS = "lakehouse.gld_nonprofits"
 _HOMES = "lakehouse.gld_homes"
 _JOBS = "lakehouse.gld_business"
 _JOBS_YEAR = f"(SELECT max(year) FROM {_JOBS}.fct_usa_year)"  # noqa: S608
@@ -4025,6 +4026,91 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                     "stacked": True,
                 },
                 "position": {"x": 0, "y": 16, "w": 12, "h": 7},
+            },
+        ],
+    },
+    "us-nonprofits": {
+        "title": "US nonprofits",
+        "pipeline": "nonprofits_medallion",
+        "description": "Every tax-exempt organization of the USA with its newest revenue and assets (needs "
+        "nonprofits_medallion). Source: Internal Revenue Service, Exempt Organizations Business Master File. Money "
+        "that one organization gives to another counts for both.",
+        "parameters": [
+            {"name": "words", "label": "Words in the name", "type": "string", "default": "RED CROSS"},
+        ],
+        "widgets": [
+            {
+                "title": "Organizations",
+                "sql": "SELECT format('{:.2f} million', count(*) / 1e6) AS organizations "
+                f"FROM {_NONPROFITS}.dim_organization",
+                "chart": {"type": "kpi", "y": ["organizations"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Revenue in a year",
+                "sql": "SELECT format('{:.2f} trillion USD', sum(revenue_usd) / 1e12) AS revenue "
+                f"FROM {_NONPROFITS}.dim_organization",
+                "chart": {"type": "kpi", "y": ["revenue"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Assets",
+                "sql": "SELECT format('{:.2f} trillion USD', sum(assets_usd) / 1e12) AS assets "
+                f"FROM {_NONPROFITS}.dim_organization",
+                "chart": {"type": "kpi", "y": ["assets"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Private foundations",
+                "sql": "SELECT format('{:,}', count(*)) AS foundations "
+                f"FROM {_NONPROFITS}.dim_organization WHERE charity_type = 'private foundation'",
+                "chart": {"type": "kpi", "y": ["foundations"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Revenue by field (billion USD)",
+                "sql": "SELECT field, round(sum(revenue_usd) / 1e9, 1) AS revenue_bn "
+                f"FROM {_NONPROFITS}.fct_state_field GROUP BY 1 ORDER BY 2 DESC LIMIT 15",
+                "chart": {"type": "bar", "x": "field", "y": ["revenue_bn"]},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "Revenue by state of the head office (billion USD)",
+                "sql": "SELECT state_code, round(sum(revenue_usd) / 1e9, 1) AS revenue_bn "
+                f"FROM {_NONPROFITS}.fct_state_field GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "map", "places": "us_states", "x": "state_code", "y": ["revenue_bn"]},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "Largest by revenue",
+                "sql": "SELECT name, state_code, field, round(revenue_usd / 1e9, 2) AS revenue_bn, "
+                f"round(assets_usd / 1e9, 2) AS assets_bn FROM {_NONPROFITS}.dim_organization "
+                "WHERE revenue_usd > 0 ORDER BY revenue_usd DESC, 1 LIMIT 50",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "Largest private foundations by assets",
+                "sql": "SELECT name, state_code, round(assets_usd / 1e9, 2) AS assets_bn, recognized_year "
+                f"FROM {_NONPROFITS}.dim_organization WHERE charity_type = 'private foundation' AND assets_usd > 0 "
+                "ORDER BY assets_usd DESC, 1 LIMIT 50",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "Organizations of today by the year they were recognized",
+                "sql": f"SELECT year, sum(organizations)::BIGINT AS organizations FROM {_NONPROFITS}.fct_field_year "
+                "GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "area", "x": "year", "y": ["organizations"]},
+                "position": {"x": 0, "y": 16, "w": 6, "h": 7},
+            },
+            {
+                "title": "Organizations with the chosen words",
+                "sql": "SELECT name, city, state_code, revenue_usd, assets_usd, tax_year_end "
+                f"FROM {_NONPROFITS}.dim_organization WHERE contains(name, upper($words)) "
+                "ORDER BY revenue_usd DESC NULLS LAST, 1 LIMIT 50",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 16, "w": 6, "h": 7},
             },
         ],
     },

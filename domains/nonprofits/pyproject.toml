@@ -1,0 +1,23 @@
+[project]
+name = "openlakehouse-nonprofits"
+version = "1.62.0"
+description = "OpenLakehouse domain plugin: every tax-exempt organization of the USA with its field, revenue and assets"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+dependencies = [
+  "openlakehouse-api",
+  "httpx==0.29.0",
+]
+
+[project.entry-points."openlakehouse.pipelines"]
+nonprofits_medallion = "openlakehouse_nonprofits.pipeline:pipeline"
+
+[build-system]
+requires = ["hatchling==1.32.4"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/openlakehouse_nonprofits"]
+
+[tool.uv.sources]
+openlakehouse-api = { workspace = true }

@@ -89,6 +89,7 @@ OLH_ROADS_URL=http://synthetic-api:8000/nhtsa
 OLH_CLIMATE_URL=http://synthetic-api:8000/climdiv
 OLH_BUSINESS_URL=http://synthetic-api:8000/cbp
 OLH_HOMES_URL=http://synthetic-api:8000/bps
+OLH_NONPROFITS_URL=http://synthetic-api:8000/irs-eo
 OLH_AIR_URL=http://synthetic-api:8000/airdata
 OLH_MOVES_URL=http://synthetic-api:8000/irs-soi
 OLH_COLLEGES_URL=http://synthetic-api:8000/scorecard/

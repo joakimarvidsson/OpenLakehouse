@@ -132,7 +132,12 @@ for _area, (_key, _names, _words) in _KEYS.items():
                 ("year", _INT, "Year"),
                 *_names,
                 *_ALL_FIGURES,
-                ("homes_change_pct", _NUM, "homes against the year before, %"),
+                (
+                    "homes_change_pct",
+                    _NUM,
+                    "homes against the year before, %. "
+                    "Large where few homes were built: for the most homes order by homes",
+                ),
             ],
             len(_key) + 1,
         ),
@@ -148,7 +153,12 @@ for _area, (_key, _names, _words) in _KEYS.items():
                 *_names,
                 *_ALL_FIGURES,
                 ("homes_year_before", _BIG, "homes in the same months of the year before"),
-                ("homes_change_pct", _NUM, "homes against the same months of the year before, %"),
+                (
+                    "homes_change_pct",
+                    _NUM,
+                    "homes against the same months of the year before, %. "
+                    "Large where few homes were built: for the most homes order by homes",
+                ),
             ],
             len(_key) + 1,
         ),

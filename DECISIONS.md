@@ -210,6 +210,7 @@ licensing: [`docs/research/licensing.md`](docs/research/licensing.md).
 | [0209](docs/adr/0209-climate-in-county-profiles.md) | The county profiles have the heat of July, the cold of January and the rain, each as the mean of ten years | Accepted |
 | [0210](docs/adr/0210-businesses-and-jobs-by-county.md) | Businesses, jobs and wages of every US county by industry since 2012, with one table for each level | Accepted |
 | [0211](docs/adr/0211-new-homes-by-county.md) | New homes of every US county by building permits, whole years and the year so far in different tables | Accepted |
+| [0212](docs/adr/0212-us-nonprofits.md) | Every US nonprofit from the list of the IRS, and contact persons and streets are never stored | Accepted |
 | [0154](docs/adr/0154-trading-activity-of-us-stocks.md) | How US stocks and funds are traded, from the SEC | Accepted |
 | [0155](docs/adr/0155-what-large-investors-hold.md) | What large investors hold, from their reports to the SEC | Accepted |
 | [0044](docs/adr/0044-free-first-open-model-providers.md) | One model provider chain for AI features: local endpoint first, then opted-in free cloud tiers on open-weight models (OpenRouter, Cerebras, Groq, Hugging Face) with fallback on any failure; local tiers by host RAM (bonsai-2:9b, inkling-2-mini:26b-a5b, qwen4:35b-a3b); reasoning off locally by default; Ollama 0.40.24 | Accepted |

@@ -9,6 +9,14 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.62.0] - 2026-12-27
+
+### Added
+- **Every nonprofit of the USA** (ADR-0212), from the list of the tax authority: two million charities, churches, foundations, universities, hospitals, unions and clubs with their field, revenue and assets, and totals by state and field. With a dashboard. Run the pipeline `nonprofits_medallion`. Names of contact persons and streets are never stored.
+
+### Changed
+- The columns on changes in new homes and employees now say that a change is large where the numbers are small. A small model had ranked the counties with the most new homes by the change.
+
 ## [1.61.0] - 2026-12-27
 
 ### Added

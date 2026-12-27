@@ -839,6 +839,10 @@ memory. The Census Bureau tells a year about 18 months after its end, in June. T
 network, set `OLH_BUSINESS_URL` to a mirror with the same folders and lists of files. The dashboard template is **US businesses and jobs**.
 "The places do not add up to the country" means that a file is not complete, and "have no name for" that the Bureau has a new list of industries. Gold keeps the last good load in both cases.
 
+## US nonprofits (ADR-0212)
+**Pipelines, US nonprofits: Bronze → Silver → Gold** loads four files with 345 MB from `www.irs.gov` without a key, in half a minute. The IRS writes the list new every month, and the weekly refresh does nothing until then. In a closed network, set `OLH_NONPROFITS_URL` to a mirror with the files `eo1.csv` to `eo4.csv`. The dashboard template is **US nonprofits**.
+"were there before" means that the new list has less than nine tenths of the last one, so a file is not complete. Gold keeps the last good load.
+
 ## New homes in the USA (ADR-0211)
 **Pipelines, New homes in the USA: Bronze → Silver → Gold** loads a small text file for each year from `www2.census.gov` without a key, 86 files and 15 MB, in seconds. The Census Bureau adds a month about four weeks after its end, and a whole year in the spring after it. The weekly refresh loads only files that changed, and replaces the months so far. `first_year` loads fewer years. In a closed network, set `OLH_HOMES_URL` to a mirror with the same folders and lists of files. The dashboard template is **New homes in the USA**.
 "The permits do not fit together" means that a file is not complete. Gold keeps the last good load.
