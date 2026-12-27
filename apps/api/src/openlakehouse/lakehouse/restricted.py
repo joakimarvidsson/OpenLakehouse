@@ -140,11 +140,13 @@ def sync(
 
 def forget_sessions() -> None:
     """Drop open catalog sessions, which may hold table credentials from before the change."""
+    from .. import assistant
     from .catalog import reset_catalog_cache
     from .query import query_service
 
     reset_catalog_cache()
     query_service().reset()
+    assistant.learn_columns()
 
 
 def enforced(admin: PolarisAdmin | None = None) -> set[str]:

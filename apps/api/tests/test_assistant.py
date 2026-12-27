@@ -91,10 +91,46 @@ def test_a_table_that_was_just_opened_is_not_opened_again_to_find_it(monkeypatch
         picked = assistant.gather_context("harvest of a place", [], 1)
         assert opened == ["gld_farm.fct_year"]
         assert [c for c, _ in picked[0].columns] == ["place", "harvest"]
+        # Old knowledge is still good for finding the table, and is renewed behind the question.
+        monkeypatch.setattr(catalog, "_COLUMNS_TTL", 0)
+        opened.clear()
+        learned = []
+        monkeypatch.setattr(assistant, "learn_columns", lambda: learned.append(1))
+        assert assistant.gather_context("harvest of a place", [], 1)[0].fqn.endswith("gld_farm.fct_year")
+        assert opened == ["gld_farm.fct_year"] and learned
         catalog.reset_catalog_cache()  # as when a schema becomes restricted
-        assert catalog.recent_columns("gld_farm", "fct_year") is None
+        assert catalog.known_columns("gld_farm", "fct_year") is None
     finally:
         catalog.reset_catalog_cache()
+
+
+def test_columns_are_read_ahead_once_at_a_time(monkeypatch):
+    opened, go = [], threading.Event()
+
+    def load(ns, table):
+        go.wait(5)
+        opened.append(table)
+        if table == "gone":
+            raise RuntimeError("no such table")
+        return []
+
+    monkeypatch.setattr(assistant, "list_all_tables", lambda: [("a", "one"), ("a", "gone"), ("a", "two")])
+    monkeypatch.setattr(assistant, "load_columns", load)
+    first = assistant.learn_columns()
+    assert first and assistant.learn_columns() is None
+    go.set()
+    first.join(5)
+    assert sorted(opened) == ["gone", "one", "two"]
+
+    def down():
+        raise RuntimeError("the catalog is down")
+
+    monkeypatch.setattr(assistant, "list_all_tables", down)
+    again = assistant.learn_columns()
+    again.join(5)
+    last = assistant.learn_columns()  # a failure does not block the next try
+    assert last
+    last.join(5)
 
 
 @pytest.mark.parametrize(

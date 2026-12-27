@@ -14,7 +14,9 @@ llama.cpp server and hosted providers speak the same protocol). The assistant:
 from __future__ import annotations
 
 import json
+import logging
 import re
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -25,6 +27,8 @@ from sqlglot import exp
 from . import joins, llm
 from .config import get_settings
 from .lakehouse.query import CATALOG_ALIAS, SqlRejected, check_allowed
+
+log = logging.getLogger(__name__)
 
 Engine = Literal["duckdb", "trino"]
 MAX_COLUMNS = 60  # per table in the prompt; wide tables are cut, and the prompt says so
@@ -143,17 +147,43 @@ def load_columns(namespace: str, table: str) -> list[tuple[str, str]]:
 
 
 def gather_context(question: str, pinned: list[str], k: int) -> list[TableContext]:
-    from .lakehouse.catalog import recent_columns
+    from .lakehouse.catalog import is_recent, known_columns
 
     tables = list_all_tables()
     ranked = len(tables) > k  # else every table goes in, and there is nothing to rank
-    known = {t: c for t in tables if (c := recent_columns(*t))} if ranked else {}
+    known = {t: c for t in tables if (c := known_columns(*t))} if ranked else {}
     loaded = _columns_of([t for t in tables if t not in known]) if ranked else {}
+    if not all(is_recent(*t) for t in known):
+        learn_columns()  # for the next question; what we know is good enough to find the tables for this one
     picked = rank_tables(question, tables, pinned, k, known | loaded)
     if ranked:
         picked += _joined(picked, set(tables))
     # What the model gets is read now: columns from a few minutes ago are only good for finding the tables.
     return [TableContext(ns, name, loaded.get((ns, name)) or load_columns(ns, name)) for ns, name in picked]
+
+
+_learning = threading.Lock()
+
+
+def learn_columns() -> threading.Thread | None:
+    """Read the columns of all tables in the background, so that nobody has to wait for that with a question. After a
+    start, this took longer than the answer. Does nothing while it is running already."""
+    from .lakehouse.catalog import is_recent
+
+    if not _learning.acquire(blocking=False):
+        return None
+
+    def learn() -> None:
+        try:
+            _columns_of([t for t in list_all_tables() if not is_recent(*t)])
+        except Exception as e:  # noqa: BLE001 - a question reads them itself then
+            log.warning("the columns of the tables could not be read ahead: %s", e)
+        finally:
+            _learning.release()
+
+    thread = threading.Thread(target=learn, name="learn-columns", daemon=True)
+    thread.start()
+    return thread
 
 
 def _joined(picked: list[tuple[str, str]], there: set[tuple[str, str]], limit: int = 3) -> list[tuple[str, str]]:

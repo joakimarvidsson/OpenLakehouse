@@ -12,6 +12,7 @@ from pyiceberg.exceptions import ForbiddenError
 from sqlalchemy import select
 
 from . import __version__
+from .assistant import learn_columns
 from .config import get_settings
 from .db import User, session_scope
 from .lakehouse import restricted
@@ -102,6 +103,7 @@ def startup() -> None:
     log.info("pipeline executor: %s", r.executor)
     if get_settings().scheduler_enabled:
         scheduler().start()
+    learn_columns()
 
 
 @asynccontextmanager
