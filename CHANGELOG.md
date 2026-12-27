@@ -16,7 +16,8 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
   small models sent the same query again when they were told only which condition to add.
 
 ### Fixed
-- The first question after a start no longer waits until the columns of several hundred tables are read. They are read ahead in the background, and old ones are renewed behind a question.
+- The first question after a start no longer waits until the columns of several hundred tables are read. They are read ahead in the background, after a
+  start and after each run that brings new tables, and a question waits 1.5 seconds for them at most.
 
 ## [1.50.0] - 2026-12-27
 
