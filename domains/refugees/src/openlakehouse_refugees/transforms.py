@@ -90,7 +90,7 @@ WITH left_ AS (
     sum(asylum_seekers) AS asylum_seekers_from, sum(others_in_need) AS others_in_need_from,
     sum(displaced_inside) AS displaced_inside, sum(returned_refugees) AS returned_refugees,
     sum(returned_inside) AS returned_inside, sum(new_applications) AS new_applications_from,
-    arg_max(host, {_FLED}) FILTER ({_FLED} > 0 AND host_code IS NOT NULL) AS main_host
+    arg_max(host, {_FLED}) FILTER ({_FLED} > 0 AND host_code IS NOT NULL) AS most_fled_to
   FROM pairs WHERE origin_code IS NOT NULL GROUP BY 1, 2
 ), came AS (
   SELECT host_code AS country_code, year, sum({_FLED}) AS hosted, sum(refugees) AS refugees_hosted,
@@ -98,7 +98,7 @@ WITH left_ AS (
     sum(stateless) AS stateless, sum(resettled) AS resettled_here, sum(naturalised) AS naturalised_here,
     sum(new_applications) AS new_applications_here, sum(decisions) AS decisions_here,
     {_RATE} AS protection_rate_pct,
-    arg_max(origin, {_FLED}) FILTER ({_FLED} > 0 AND origin_code IS NOT NULL) AS main_origin
+    arg_max(origin, {_FLED}) FILTER ({_FLED} > 0 AND origin_code IS NOT NULL) AS most_came_from
   FROM pairs WHERE host_code IS NOT NULL GROUP BY 1, 2
 ), years AS (SELECT DISTINCT year, as_of_date, is_complete FROM pairs),
 joined AS (
@@ -113,12 +113,12 @@ SELECT j.country_code, j.year, n.country, n.continent, y.as_of_date, y.is_comple
   j.fled_from::BIGINT AS fled_from,
   {", ".join(f"coalesce(j.{c}, 0)::BIGINT AS {c}" for c in ("refugees_from", "asylum_seekers_from"))},
   CASE WHEN j.year >= 2018 THEN coalesce(j.others_in_need_from, 0) END::BIGINT AS others_in_need_from,
-  (j.fled_from - coalesce(b.fled_from, 0))::BIGINT AS fled_from_change_1y, j.main_host,
+  (j.fled_from - coalesce(b.fled_from, 0))::BIGINT AS fled_from_change_1y, j.most_fled_to,
   coalesce(j.displaced_inside, 0)::BIGINT AS displaced_inside,
   j.hosted::BIGINT AS hosted,
   {", ".join(f"coalesce(j.{c}, 0)::BIGINT AS {c}" for c in ("refugees_hosted", "asylum_seekers_hosted"))},
   CASE WHEN j.year >= 2018 THEN coalesce(j.others_in_need_hosted, 0) END::BIGINT AS others_in_need_hosted,
-  (j.hosted - coalesce(b.hosted, 0))::BIGINT AS hosted_change_1y, j.main_origin,
+  (j.hosted - coalesce(b.hosted, 0))::BIGINT AS hosted_change_1y, j.most_came_from,
   coalesce(j.stateless, 0)::BIGINT AS stateless,
   {", ".join(f"coalesce(j.{c}, 0)::BIGINT AS {c}" for c in ("returned_refugees", "returned_inside"))},
   {", ".join(f"coalesce(j.{c}, 0)::BIGINT AS {c}" for c in ("resettled_here", "naturalised_here"))},

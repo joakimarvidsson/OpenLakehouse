@@ -658,3 +658,36 @@ def test_the_corrected_query_can_be_read_from_what_was_said():  # ADR-0221
     )
     joined = missed("How much is on deposit?", f"SELECT c.country_name, sum(f.deposits_usd) {JOIN} GROUP BY 1")
     assert joined and asked.better(joined) == ""  # with two tables it is not clear where the condition belongs
+
+
+BY_NAME = {
+    "fct_county_year": [
+        {"name": "county", "type": "string", "doc": "County"},
+        {"name": "state", "type": "string", "doc": "State"},
+        {"name": "year", "type": "int", "doc": "Year"},
+        {"name": "population", "type": "long", "doc": "People on 1 July"},  # does not say that years must stay apart
+        {"name": "deaths", "type": "long", "doc": "Deaths of the year"},
+        {"name": "population_change_pct", "type": "double", "doc": "Against the year before, %"},
+    ],
+    "dim_county": [
+        {"name": "county", "type": "string", "doc": ""},
+        {"name": "population", "type": "long", "doc": "In the newest year"},
+    ],
+}
+
+
+@pytest.mark.parametrize(
+    "sql, wrong",
+    [
+        ("SELECT state, sum(population) AS people FROM {t} GROUP BY 1 ORDER BY 2 DESC", True),
+        ("SELECT state, sum(population) AS people FROM {t} WHERE year = 2025 GROUP BY 1", False),
+        ("SELECT year, sum(population) FROM {t} GROUP BY 1", False),
+        ("SELECT state, 1e5 * sum(deaths) / sum(population) FROM {t} GROUP BY 1", False),  # of all years together
+        ("SELECT state, sum(deaths) FROM {t} GROUP BY 1", False),
+        ("SELECT sum(population) FROM lakehouse.gld_x.dim_county", False),  # each county once
+    ],
+)
+def test_people_are_not_added_up_over_years_even_where_nothing_says_so(sql, wrong):  # ADR-0221
+    text = asked.missed("How many?", sql.format(t="lakehouse.gld_x.fct_county_year"), lambda ns, table: BY_NAME[table])
+    assert text.startswith("population must not be added up over time") is wrong
+    assert ("WHERE year = (SELECT MAX(year)" in asked.better(text)) is wrong

@@ -4396,7 +4396,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
             {
                 "title": "Requests for asylum in the last full year, and how many were granted",
                 "sql": "SELECT country, new_applications_here AS new_requests, decisions_here AS decisions, "
-                "protection_rate_pct, main_origin AS most_people_from "
+                "protection_rate_pct, most_came_from "
                 f"FROM {_REFUGEES}.fct_country_year WHERE year = {_REFUGEES_FULL} AND new_applications_here > 0 "
                 "ORDER BY 2 DESC, 1 LIMIT 100",
                 "chart": {"type": "table"},

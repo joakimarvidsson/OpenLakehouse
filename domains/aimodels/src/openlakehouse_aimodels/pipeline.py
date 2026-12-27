@@ -140,8 +140,8 @@ _COMPANY: Column = ("company", _TEXT, "Company. Joins to dim_company")
 _H100 = "Computing power, as the number of NVIDIA H100 chips that would have as much"
 _COST_NOTE = "in billions of dollars of 2025, buildings and computers, an estimate of Epoch AI"
 _POWER: list[Column] = [
-    ("it_power_mw", _NUM, "Power of its computers in megawatts, an estimate"),
-    ("power_mw", _NUM, "Power of the whole site in megawatts, cooling included, an estimate"),
+    ("it_power_mw", _NUM, "Power of its computers in megawatts, an estimate. Never add months"),
+    ("power_mw", _NUM, "Power of the whole site in megawatts, cooling included, an estimate. Never add months"),
     ("h100_equivalents", _NUM, _H100),
     ("cost_bn_usd", _NUM, f"Cost so far {_COST_NOTE}"),
 ]

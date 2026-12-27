@@ -37,6 +37,13 @@ MOST = re.compile(r"\b(most|biggest|largest|strongest|top)\b", re.I)
 _ROLLING = re.compile(r"(^|_)(change_\d+y|last_\d+[wmy]|so_far|to_date|ytd)(_|$)", re.I)
 _LAST = re.compile(r"(^|_)last_(\d+[wmy])(_|$)", re.I)
 _NEVER_ADD = re.compile(r"\bnever add\b", re.I)
+# What there is at one moment. The next year or quarter counts the same people and the same money again (ADR-0221).
+_STOCK = re.compile(
+    r"(^|_)(population|residents|employees|headcount|students|assets|deposits|endowment|capacity)(_(usd|eur|gw|mw))?$",
+    re.I,
+)
+# Tables such as fct_county_year. Others have each thing once, some with the date of its last report.
+_BY_PERIOD = re.compile(r"_(year|quarter|month|week|day)$", re.I)
 # Said in the description of a column whose kinds of rows must not be added up, or not be ranked together.
 _NEVER_TOGETHER = re.compile(r"\b(never (add|mix|compare)|do not mix|choose one|take one of|one of them)\b", re.I)
 _RANK_ONE = re.compile(r"\b(before you rank|when you rank)\b", re.I)
@@ -154,19 +161,30 @@ def _one_period(c: exp.Column) -> bool:
 def _added_up(tree: exp.Expression, tables: dict[str, list[Column]], edits: Edits) -> str:
     for total in tree.find_all(exp.Sum):
         added = {c.name.lower() for c in total.find_all(exp.Column)}
+        # Deaths of all years for each person in all years is a fair rate.
+        ratio = total.find_ancestor(exp.Div)
+        stock = {n for n in added if _STOCK.search(n) and not (ratio and len(list(ratio.find_all(exp.Sum))) > 1)}
         for name, columns in tables.items():
             rolling = [
                 c["name"]
                 for c in columns
                 if c["name"].lower() in added
-                and (_ROLLING.search(c["name"]) or _NEVER_ADD.search(str(c.get("doc") or "")))
+                and (
+                    (c["name"].lower() in stock and _BY_PERIOD.search(name))
+                    or _ROLLING.search(c["name"])
+                    or _NEVER_ADD.search(str(c.get("doc") or ""))
+                )
             ]
             periods = [
                 c["name"]
                 for c in columns
                 if _is_date(c) and _WITH_PERIOD.search(c["name"]) and not c["name"].lower().startswith("as_of")
             ]
-            if not periods and any(_NEVER_ADD.search(str(c.get("doc") or "")) for c in columns if c["name"] in rolling):
+            if not periods and any(
+                c["name"].lower() in stock or _NEVER_ADD.search(str(c.get("doc") or ""))
+                for c in columns
+                if c["name"] in rolling
+            ):
                 # A table of years, such as the refugees in a country: the same people are counted again each year.
                 periods = [c["name"] for c in columns if _PERIOD_KEY.search(c["name"])]
             if not (rolling and periods):
