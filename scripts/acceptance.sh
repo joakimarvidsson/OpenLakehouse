@@ -4,6 +4,7 @@
 #   → backup → isolated restore ("olh-acc-restore") → persistence check on the restored stack
 #   → the catalog's database is lost and rebuilt from the storage → persistence check again.
 # Only the olh-acc* projects are created/destroyed; your main deployment is untouched.
+# OLH_ACC_UNIT_TESTS=0 leaves out the unit tests, for CI, where the job before this one ran them.
 # OLH_ACC_PROFILE=full deploys the full profile (Dagster executor + Marquez, ADR-0017) and runs the
 # full-profile e2e suites too (Dagster/Marquez, Trino/Spark engines) and a spark-submit job; the default
 # stays lite. The isolated restore check always uses lite.
@@ -30,8 +31,11 @@ cleanup() {
 }
 trap cleanup EXIT
 
-log "unit tests"
-uv run pytest apps domains packages -q -n auto --dist loadfile
+# In CI another job of the same run has passed these on the same commit, and this one waits for it.
+if [[ "${OLH_ACC_UNIT_TESTS:-1}" != "0" ]]; then
+  log "unit tests"
+  uv run pytest apps domains packages -q -n auto --dist loadfile
+fi
 
 log "fresh deploy ($OLH_PROJECT, profile $ACC_PROFILE)"
 cleanup
