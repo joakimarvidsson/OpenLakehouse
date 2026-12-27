@@ -4145,7 +4145,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "position": {"x": 3, "y": 0, "w": 3, "h": 2},
             },
             {
-                "title": "Forecasts that were right, last 10 years",
+                "title": "Forecasts right, last 10 years",
                 "sql": "SELECT format('{:.0f}%', sum(forecast_right_pct * matches) / sum(matches)) AS forecast_right "
                 f"FROM {_FOOTBALL}.fct_year WHERE year > (SELECT max(year) FROM {_FOOTBALL}.fct_year) - 10",
                 "chart": {"type": "kpi", "y": ["forecast_right"]},
@@ -4474,23 +4474,23 @@ TEMPLATES: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Became dearer in a year, medicines on prescription",
-                "sql": "SELECT medicine, kind, unit, price_usd, change_1y_pct, change_5y_pct "
+                "sql": "SELECT medicine, change_1y_pct, price_usd, unit, kind, change_5y_pct "
                 f"FROM {_MEDICINES}.dim_medicine WHERE is_current AND NOT over_the_counter AND change_1y_pct > 0 "
-                "ORDER BY 5 DESC, 1 LIMIT 100",
+                "ORDER BY change_1y_pct DESC, medicine LIMIT 100",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 10, "w": 6, "h": 7},
             },
             {
                 "title": "Became cheaper in a year, medicines on prescription",
-                "sql": "SELECT medicine, kind, unit, price_usd, change_1y_pct, change_5y_pct "
+                "sql": "SELECT medicine, change_1y_pct, price_usd, unit, kind, change_5y_pct "
                 f"FROM {_MEDICINES}.dim_medicine WHERE is_current AND NOT over_the_counter AND change_1y_pct < 0 "
-                "ORDER BY 5, 1 LIMIT 100",
+                "ORDER BY change_1y_pct, medicine LIMIT 100",
                 "chart": {"type": "table"},
                 "position": {"x": 6, "y": 10, "w": 6, "h": 7},
             },
             {
                 "title": "The chosen medicine: price of one unit, all strengths and forms",
-                "sql": "SELECT medicine, unit, price_usd, change_1y_pct, change_5y_pct, generic_price_usd, "
+                "sql": "SELECT medicine, price_usd, change_1y_pct, unit, change_5y_pct, generic_price_usd, "
                 f"first_month, as_of_date FROM {_MEDICINES}.dim_medicine WHERE lower(name) = lower($name) "
                 "ORDER BY is_current DESC, medicine LIMIT 100",
                 "chart": {"type": "table"},
