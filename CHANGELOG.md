@@ -9,6 +9,11 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Added
+- **What households, companies and governments owe** (ADR-0168). The new pipeline loads the debt of 43 countries, the euro area and four other groups by quarter, as % of GDP and in dollars, what
+  households and companies pay for it, and the credit gap that warns of banking crises. From the Bank for International Settlements, without a key and without a new address: it uses `data.bis.org`, like
+  the central banks. With a location dimension, a dashboard and a project template.
+
 ## [1.34.0] - 2026-12-27
 
 ### Added

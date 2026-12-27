@@ -77,6 +77,11 @@ TEMPLATES = [
         "description": "Which currencies gained and lost, and which are cheap or expensive (currencies_medallion).",
     },
     {
+        "name": "credit",
+        "title": "What countries owe",
+        "description": "Debt of households, companies and governments of 43 countries (credit_medallion).",
+    },
+    {
         "name": "countries",
         "title": "Countries of the world",
         "description": "Population, economy, health and energy of every country since 1960 (countries_medallion).",

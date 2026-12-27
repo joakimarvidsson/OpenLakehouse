@@ -73,6 +73,8 @@ def installed(monkeypatch):
         ("How much warming did the greenhouse gases of China cause?", "emissions_medallion"),
         ("Which currencies lost the most against the dollar this year?", "currencies_medallion"),
         ("Is the Swedish krona undervalued?", "currencies_medallion"),
+        ("Which countries have the most household debt compared with GDP?", "credit_medallion"),
+        ("How large is the credit gap of China?", "credit_medallion"),
         ("How far did home prices fall after 2007?", "house_prices_medallion"),
     ],
 )

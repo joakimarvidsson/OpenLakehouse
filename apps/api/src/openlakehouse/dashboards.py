@@ -549,6 +549,18 @@ _MONEY_NOW = (
     "WHERE NOT c.is_group AND r.month = (SELECT max(month) - INTERVAL 1 MONTH "
     "FROM lakehouse.gld_currencies.fct_currency_month)"
 )
+_CREDIT_ALL = (
+    "FROM lakehouse.gld_credit.fct_country_quarter WHERE country_code = 'ALL' AND total_usd_bn IS NOT NULL "
+    "ORDER BY quarter_end DESC LIMIT 1"
+)
+_CREDIT_NOW = (
+    "FROM lakehouse.gld_credit.fct_country_quarter f JOIN lakehouse.gld_credit.dim_country d USING (country_code) "
+    "WHERE NOT d.is_group AND f.quarter_end = (SELECT max(quarter_end) FROM lakehouse.gld_credit.fct_country_quarter)"
+)
+_CREDIT_AVERAGE = (
+    " JOIN (SELECT country_code, avg(private_service_pct) AS average "
+    "FROM lakehouse.gld_credit.fct_country_quarter GROUP BY 1) a USING (country_code) WHERE"
+)
 _EMISSIONS_YEAR = (
     "(SELECT max(year) FROM lakehouse.gld_emissions.fct_area_year WHERE area_code = 'WORLD' AND co2_tonnes IS NOT NULL)"
 )
@@ -2487,6 +2499,94 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "WHERE real_vs_10y_pct IS NOT NULL) AND m.real_vs_10y_pct IS NOT NULL ORDER BY 2 DESC",
                 "chart": {"type": "table"},
                 "position": {"x": 6, "y": 16, "w": 6, "h": 6},
+            },
+        ],
+    },
+    "credit": {
+        "title": "What countries owe",
+        "pipeline": "credit_medallion",
+        "description": "Debt of households, companies and governments, and what it costs. Source: Bank for "
+        "International Settlements (needs the credit_medallion pipeline).",
+        "parameters": [],
+        "widgets": [
+            {
+                "title": "Newest quarter",
+                "sql": "SELECT 'Q' || quarter(max(quarter_end)) || ' ' || year(max(quarter_end)) AS quarter "
+                "FROM lakehouse.gld_credit.fct_country_quarter",
+                "chart": {"type": "kpi", "y": ["quarter"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "All debt (trillion $)",
+                "sql": f"SELECT round(total_usd_bn / 1000) AS trillions {_CREDIT_ALL}",
+                "chart": {"type": "kpi", "y": ["trillions"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "All debt (% of GDP)",
+                "sql": f"SELECT round(total_pct_gdp, 1) AS percent {_CREDIT_ALL}",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "The same 5 years ago (%)",
+                "sql": "SELECT round(total_pct_gdp, 1) AS percent FROM lakehouse.gld_credit.fct_country_quarter "
+                "WHERE country_code = 'ALL' AND quarter_start = (SELECT max(quarter_start) - INTERVAL 5 YEAR "
+                "FROM lakehouse.gld_credit.fct_country_quarter)",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Debt of households and companies (% of GDP)",
+                "sql": f"SELECT d.country_code, f.private_pct_gdp AS percent {_CREDIT_NOW} ORDER BY 2 DESC",
+                "chart": {"type": "map", "x": "country_code", "y": ["percent"]},
+                "position": {"x": 0, "y": 2, "w": 12, "h": 8},
+            },
+            {
+                "title": "Households that owe the most (% of GDP)",
+                "sql": f"SELECT d.country_name AS country, f.households_pct_gdp AS percent {_CREDIT_NOW} "
+                "AND f.households_pct_gdp IS NOT NULL ORDER BY 2 DESC LIMIT 12",
+                "chart": {"type": "bar", "x": "country", "y": ["percent"]},
+                "position": {"x": 0, "y": 10, "w": 6, "h": 6},
+            },
+            {
+                "title": "Governments that owe the most (% of GDP)",
+                "sql": f"SELECT d.country_name AS country, f.government_pct_gdp AS percent {_CREDIT_NOW} "
+                "AND f.government_pct_gdp IS NOT NULL ORDER BY 2 DESC LIMIT 12",
+                "chart": {"type": "bar", "x": "country", "y": ["percent"]},
+                "position": {"x": 6, "y": 10, "w": 6, "h": 6},
+            },
+            {
+                "title": "Debt of households and companies since 2000 (% of GDP)",
+                "sql": "SELECT f.quarter_end, d.country_name, f.private_pct_gdp AS percent "
+                "FROM lakehouse.gld_credit.fct_country_quarter f JOIN lakehouse.gld_credit.dim_country d "
+                "USING (country_code) WHERE f.country_code IN ('USA', 'EMU', 'JPN', 'CHN', 'GBR') "
+                "AND f.quarter_end >= '2000-01-01' AND f.private_pct_gdp IS NOT NULL ORDER BY 1, 2",
+                "chart": {"type": "line", "x": "quarter_end", "y": ["percent"], "series": "country_name"},
+                "position": {"x": 0, "y": 16, "w": 6, "h": 6},
+            },
+            {
+                "title": "Above or below the long trend (credit gap)",
+                "sql": f"SELECT d.country_name AS country, round(f.gap_pp, 1) AS points {_CREDIT_NOW} "
+                "AND f.gap_pp IS NOT NULL ORDER BY 2 DESC LIMIT 12",
+                "chart": {"type": "bar", "x": "country", "y": ["points"]},
+                "position": {"x": 6, "y": 16, "w": 6, "h": 6},
+            },
+            {
+                "title": "What debt costs households and companies",
+                "sql": "SELECT d.country_name AS country, round(f.private_service_pct, 1) AS pct_of_income, "
+                "round(f.private_service_pct - a.average, 1) AS above_own_average "
+                f"{_CREDIT_NOW.replace(' WHERE', _CREDIT_AVERAGE)} "
+                "AND f.private_service_pct IS NOT NULL ORDER BY 3 DESC",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 22, "w": 6, "h": 6},
+            },
+            {
+                "title": "Private debt rose the most in five years (points)",
+                "sql": f"SELECT d.country_name AS country, f.private_change_5y_pp AS points {_CREDIT_NOW} "
+                "AND f.private_change_5y_pp IS NOT NULL ORDER BY 2 DESC",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 22, "w": 6, "h": 6},
             },
         ],
     },

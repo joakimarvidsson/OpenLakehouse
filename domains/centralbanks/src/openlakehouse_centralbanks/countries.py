@@ -8,6 +8,13 @@ import datetime as dt
 EURO_AREA = "EMU"  # the code of the World Bank
 WORLD = "WLD"  # the same
 WEST_AFRICA = "WAEMU"  # the West African union with one currency: no code of three letters
+# Groups that only the credit statistics have, with a name that fits a chart.
+CREDIT_GROUPS = {
+    "G2": ("G20", "G20 economies"),
+    "5R": ("ADVANCED", "Advanced economies"),
+    "4T": ("EMERGING", "Emerging market economies"),
+    "5A": ("ALL", "All reporting economies"),
+}
 # fmt: off
 ISO3 = {
     "AE": "ARE", "AF": "AFG", "AG": "ATG", "AI": "AIA", "AL": "ALB", "AM": "ARM", "AN": "ANT", "AO": "AGO",

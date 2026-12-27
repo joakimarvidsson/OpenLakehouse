@@ -236,7 +236,7 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - No new dependency: `openlakehouse-housing` uses `openlakehouse-api` and `httpx`, already in use.
 
 ### Central banks (2026-12-26, ADR-0137)
-- Policy rates, consumer prices, house prices (ADR-0144) and exchange rates (ADR-0164) of the Bank for International Settlements under its [terms of permitted use](https://data.bis.org/help/legal): unrestricted when the BIS is
+- Policy rates, consumer prices, house prices (ADR-0144), exchange rates (ADR-0164) and credit (ADR-0168) of the Bank for International Settlements under its [terms of permitted use](https://data.bis.org/help/legal): unrestricted when the BIS is
   named, nothing suggests its endorsement, and a paid product does not cost more because of them. The rows of twelve countries since 2015 are in the repository for tests
   (`infra/compose/fixtures/bis_statistics.zip`, edition of December 22, 2026, values unchanged).
 - No new dependency: `openlakehouse-centralbanks` uses `openlakehouse-api` and `httpx`, already in use.

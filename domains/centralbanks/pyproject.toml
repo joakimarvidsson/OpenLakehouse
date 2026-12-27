@@ -12,6 +12,7 @@ dependencies = [
 [project.entry-points."openlakehouse.pipelines"]
 central_banks_medallion = "openlakehouse_centralbanks.pipeline:pipeline"
 currencies_medallion = "openlakehouse_centralbanks.currencies:pipeline"
+credit_medallion = "openlakehouse_centralbanks.credit:pipeline"
 
 [build-system]
 requires = ["hatchling==1.32.4"]
