@@ -3,7 +3,8 @@ not those who bought the most. Small models get both wrong, and the result looks
 so many words is checked, and the answer is a note for the model: the query may be right after all. Figures that cover a
 whole year in each row, and are added up over the months, or are set against a single month, are found without the
 question (ADR-0157), and so are distances reckoned from degrees (ADR-0185), figures of a period that is not published
-in whole (ADR-0167) and rows that do not say what they are about (ADR-0190)."""
+in whole (ADR-0167), rows that do not say what they are about (ADR-0190), kinds of rows that must stay apart, and a
+ranking of a few names that the model chose itself (ADR-0199)."""
 
 from __future__ import annotations
 
@@ -31,6 +32,12 @@ MOST = re.compile(r"\b(most|biggest|largest|strongest|top)\b", re.I)
 _ROLLING = re.compile(r"(^|_)(change_\d+y|last_\d+[wmy]|so_far|to_date|ytd)(_|$)", re.I)
 _LAST = re.compile(r"(^|_)last_(\d+[wmy])(_|$)", re.I)
 _NEVER_ADD = re.compile(r"\bnever add\b", re.I)
+# Said in the description of a column whose kinds of rows must not be added up, or not be ranked together.
+_NEVER_TOGETHER = re.compile(r"\b(never (add|mix|compare)|do not mix|choose one|take one of|one of them)\b", re.I)
+_RANK_ONE = re.compile(r"\b(before you rank|when you rank)\b", re.I)
+RANKING = re.compile(
+    r"\b(which|what|who|most|least|highest|lowest|biggest|largest|smallest|strongest|best|worst|top|first)\b", re.I
+)
 _RANGE = (exp.GT, exp.GTE, exp.LT, exp.LTE, exp.Between)
 # Tables with this column say of each period whether all of it is published.
 COMPLETE = "is_complete"
@@ -161,11 +168,76 @@ def _by_degrees(tree: exp.Expression) -> str:
     return ""
 
 
+def _names(texts: list[str], question: str) -> list[str]:
+    """Those of the texts that the question has, as they are or in the singular or plural."""
+    said = f" {' '.join(re.findall(r'[a-z0-9]+', question.lower()))} "
+
+    def forms(text: str) -> set[str]:
+        words = " ".join(re.findall(r"[a-z0-9]+", text.lower()))
+        one = re.sub(r"(?<=[a-z]{2})ies$", "y", words) if words.endswith("ies") else words.removesuffix("s")
+        return {f for f in (words, one, f"{one}s", re.sub(r"y$", "ies", one)) if f}
+
+    return [t for t in texts if any(f" {f} " in said for f in forms(t))]
+
+
+def _adds(select: exp.Select) -> bool:
+    """Whether it adds up, counts or averages rows, in itself and not in a query within it. The newest day is a max."""
+    found = (f for part in select.expressions for f in part.find_all(exp.Sum, exp.Avg, exp.Count, exp.Median))
+    return any(f.find_ancestor(exp.Select) is select for f in found)
+
+
+def _kept_apart(question: str, tree: exp.Expression, tables: dict[str, list[Column]]) -> str:
+    """The rows of a table are of kinds that must not be added up or ranked together, and the query does not name the
+    column that says which kind a row is. The description of the column says so."""
+    named = {c.name.lower() for c in tree.find_all(exp.Column)}
+    chosen = any(isinstance(f.this, exp.Column) and _is_text(f) for f in tree.find_all(exp.EQ, exp.In, exp.Like))
+    for select in tree.find_all(exp.Select):
+        adds, ranks = _adds(select), bool(select.args.get("order")) and not chosen
+        own = [t for t in select.find_all(exp.Table) if t.find_ancestor(exp.Select) is select] if adds or ranks else []
+        for name, c in [(n, c) for n in (f"lakehouse.{t.db}.{t.name}" for t in own) for c in tables.get(n, [])]:
+            doc, kind = str(c.get("doc") or ""), str(c.get("type", "")).lower()
+            if c["name"].lower() in named or not (kind in ("string", "varchar") or "choose one" in doc.lower()):
+                continue
+            if not (adds and _NEVER_TOGETHER.search(doc) or ranks and _RANK_ONE.search(doc)):
+                continue
+            kinds = [k.strip() for k in re.split(r",| or | and ", re.split(r"[.:;(]", doc)[0]) if k.strip()]
+            asked = _names(kinds, question)
+            how = (
+                f"The question is about {asked[0]}. Add: {c['name']} = '{asked[0]}'"
+                if len(asked) == 1
+                else f"Add a condition on {c['name']}, or group by it"
+            )
+            return f"{name} has a column {c['name']} ({doc.rstrip('.')}), and this query mixes its rows. {how}"
+    return ""
+
+
+def _is_text(f: exp.Expression) -> bool:
+    texts = f.expressions if isinstance(f, exp.In) else [f.expression]
+    return bool(texts) and all(isinstance(x, exp.Literal) and x.is_string for x in texts)
+
+
+def _own_choice(question: str, tree: exp.Expression) -> str:
+    """A ranking of the states, companies or countries that the model thought of, and not of all."""
+    order = tree.args.get("order")
+    if not (RANKING.search(question) and order and (tree.args.get("limit") or order.expressions[0].args.get("desc"))):
+        return ""  # Rows in the order of time are no ranking.
+    for f in tree.find_all(exp.In):
+        if len(f.expressions) < 3 or not isinstance(f.this, exp.Column) or not _is_text(f) or f.find_ancestor(exp.Not):
+            continue
+        parts = [x for x in (*tree.expressions, tree.args.get("group")) if x]
+        shown = {c.name.lower() for part in parts for c in part.find_all(exp.Column)}
+        texts = [x.this for x in f.expressions]
+        if f.this.name.lower() in shown and not _names(texts, question):
+            return (
+                f"the question does not name {', '.join(texts[:3])} and others in {f.this.name} IN (...), so one "
+                "that you left out can be higher. Take this condition out, unless the question is about these only: "
+                "the order and the limit find the right ones"
+            )
+    return ""
+
+
 def missed(question: str, sql: str, describe: Describe) -> str:
     """What the query does otherwise than the question says. Empty: nothing that we can tell."""
-    words = PERIOD.search(question) or (LESS.search(question) and MOST.search(question))
-    if not words and "sum" not in sql.lower() and "last_" not in sql.lower() and "longitude" not in sql.lower():
-        return ""
     try:
         tree = sqlglot.parse_one(sql, read="duckdb")
     except sqlglot.errors.SqlglotError:
@@ -178,7 +250,13 @@ def missed(question: str, sql: str, describe: Describe) -> str:
         return added
     if compared := _set_against(tree, tables):
         return compared
-    return "; ".join(x for x in (_period(question, tree, tables), _direction(question, tree, tables)) if x)
+    found = (
+        _period(question, tree, tables),
+        _direction(question, tree, tables),
+        _own_choice(question, tree),
+        _kept_apart(question, tree, tables),
+    )
+    return "; ".join(x for x in found if x)
 
 
 def _open_periods(name: str, period: str, run: Callable[[str], list[list[Any]]]) -> list[str]:

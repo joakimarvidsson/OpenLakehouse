@@ -195,6 +195,7 @@ Done (ADR-0154, ADR-0155): fund holdings and trading activity from the SEC. Test
 Done (ADR-0195): trades of insiders from the SEC. Tests: `domains/filings/tests/test_insiders.py`, e2e `test_50`.
 Done (ADR-0196): private offerings from the SEC. Tests: `domains/filings/tests/test_offerings.py`, e2e `test_50`.
 Done (ADR-0198): a profile of every US listed company. Tests: `domains/filings/tests/test_company_profiles.py`, e2e `test_75`.
+Done (ADR-0199): the assistant keeps kinds of rows apart and ranks all, not a few it thought of. Tests: `apps/api/tests/test_asked.py`.
 Done (ADR-0185): places join by distance, for people and the assistant. Tests: `apps/api/tests/test_places.py`, e2e `test_68`, `test_07`.
 Done (ADR-0182): rebuild a lost catalog from the storage. Tests: `test_rebuild_catalog.py`, last step of `scripts/acceptance.sh`.
 Done (ADR-0183): models that choose one of several labels. Tests: `packages/ml/tests/test_categories.py`, e2e `test_67`.
