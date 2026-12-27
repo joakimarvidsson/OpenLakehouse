@@ -17,6 +17,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -751,6 +752,16 @@ class SchemaGroupShare(Base):
     )
     created_by: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class TextVector(Base):
+    """What an embedding model made of the description of a table (ADR-0218), so that a restart does not forget it.
+    ``key`` is a hash of the model and the text; the text itself is not here."""
+
+    __tablename__ = "text_vectors"
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    vector: Mapped[bytes] = mapped_column(LargeBinary)  # 32-bit floats, little-endian
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
 
 class AssetVersion(Base):

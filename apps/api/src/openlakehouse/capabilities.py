@@ -1159,7 +1159,8 @@ CAPABILITIES: list[dict[str, Any]] = [
         "implemented",
         "M9",
         "ADR-0049: local qwen3-embedding:0.6b ranks the caller's tables by meaning from metadata only; global "
-        "search, /api/catalog/semantic-search, MCP find_tables",
+        "search, /api/catalog/semantic-search, MCP find_tables. Vectors are kept in the control database and "
+        "made in the background, and new tables are found by their words until then (ADR-0218)",
     ),
 ]
 

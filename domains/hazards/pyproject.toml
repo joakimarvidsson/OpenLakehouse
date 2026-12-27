@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-hazards"
-version = "1.65.0"
+version = "1.66.0"
 description = "OpenLakehouse domain plugin: storms and their damage in the USA, and earthquakes worldwide"
 license = "Apache-2.0"
 requires-python = ">=3.12"

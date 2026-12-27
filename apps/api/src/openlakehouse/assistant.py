@@ -24,7 +24,7 @@ from typing import Any, Literal
 import sqlglot
 from sqlglot import exp
 
-from . import joins, llm
+from . import joins, llm, semantic
 from .config import get_settings
 from .lakehouse.query import CATALOG_ALIAS, SqlRejected, check_allowed
 
@@ -182,6 +182,7 @@ def learn_columns(new_only: bool = False) -> threading.Thread | None:
         try:
             there = known_columns if new_only else is_recent
             _columns_of([t for t in list_all_tables() if not there(*t)])
+            semantic.learn()
         except Exception as e:  # noqa: BLE001 - a question reads them itself then
             log.warning("the columns of the tables could not be read ahead: %s", e)
         finally:

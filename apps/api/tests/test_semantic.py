@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import threading
+import time
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -127,3 +128,96 @@ def test_mcp_find_tables(env):
     r = env["client"].post("/api/mcp", json=body, headers={**env["h"], "Accept": "application/json, text/event-stream"})
     res = r.json()["result"]
     assert res["isError"] is False and res["structuredContent"]["tables"][0]["table"] == "fct_orders"
+
+
+def test_a_restart_does_not_forget_the_vectors(env):  # ADR-0218
+    from openlakehouse import semantic
+    from openlakehouse.db import TextVector, session_scope
+    from sqlalchemy import func, select
+
+    first = semantic.search(env["cat"], "money of each client")
+    semantic._cache.clear()  # as after a restart
+    env["emb"].inputs.clear()
+    assert semantic.search(env["cat"], "money of each client") == first
+    assert [len(x) for x in env["emb"].inputs] == [1]  # the question alone
+    with session_scope() as db:  # and what a person asked is not kept
+        assert db.scalar(select(func.count()).select_from(TextVector)) == 2
+
+
+def test_vectors_come_back_as_they_were():
+    from openlakehouse import semantic
+
+    vector = [0.5, -0.25, 1.0]
+    assert semantic._packed(vector) == b"\x00\x00\x00?\x00\x00\x80\xbe\x00\x00\x80?"
+    assert semantic._floats(semantic._packed(vector)) == vector
+
+
+def test_a_search_does_not_wait_for_many_new_tables(env, monkeypatch):
+    """The first question after an installation waited until all 350 tables were read."""
+    from openlakehouse import semantic
+
+    semantic.search(env["cat"], "warm up")  # two tables are known
+    for i in range(semantic.AT_ONCE + 2):
+        env["cat"].create_table(f"slv_markets.other_{i}", schema=pa.schema([("symbol", pa.string())]))
+    env["cat"].create_table("slv_markets.volcanoes", schema=pa.schema([("eruptions", pa.int64())]))
+    env["emb"].inputs.clear()
+    started = []
+    with monkeypatch.context() as m:
+        m.setattr(semantic, "learn", started.append)
+        by_words = semantic.search(env["cat"], "How many eruptions were there?")
+        by_meaning = semantic.search(env["cat"], "money of each client", limit=1)
+    assert [len(x) for x in env["emb"].inputs] == [1, 1] and started == [env["cat"]] * 2
+    assert "volcanoes" in [t["table"] for t in by_words[:2]] and by_meaning[0]["table"] == "fct_orders"
+    env["emb"].inputs.clear()
+    semantic.learn(env["cat"]).join(20)
+    assert [len(x) for x in env["emb"].inputs] == [4, 4, 3]
+    env["emb"].inputs.clear()
+    assert len(semantic.search(env["cat"], "eruptions", limit=50)) == 13  # now all of them are ranked by meaning
+    assert [len(x) for x in env["emb"].inputs] == [1]
+
+
+def test_learning_ends_quietly_when_the_model_is_down(env, monkeypatch):
+    from openlakehouse import llm, semantic
+
+    def down(texts):
+        raise llm.ModelUnavailable("down")
+
+    monkeypatch.setattr(llm, "embed", down)
+    semantic.learn(env["cat"]).join(20)
+    assert semantic.learn(env["cat"]) is not None  # and it can start again
+    monkeypatch.setattr(llm, "embedding_configured", lambda: False)
+    assert semantic.learn(env["cat"]) is None
+
+
+def test_old_vectors_are_removed(env):
+    from openlakehouse import semantic
+    from openlakehouse.db import TextVector, session_scope, utcnow
+
+    with session_scope() as db:
+        db.add(TextVector(key="old", vector=b"", created_at=utcnow() - semantic.KEEP * 2))
+        db.add(TextVector(key="new", vector=b"", created_at=utcnow()))
+        db.commit()
+    semantic._forget_old()
+    with session_scope() as db:
+        assert db.get(TextVector, "old") is None and db.get(TextVector, "new")
+
+
+def test_a_question_goes_before_the_background(monkeypatch):
+    from openlakehouse import llm
+
+    monkeypatch.setattr(llm, "QUIET_S", 0.2)
+    monkeypatch.setattr(llm, "_answered_at", float("-inf"))
+    done = threading.Event()
+
+    def background():
+        llm.wait_until_quiet()
+        done.set()
+
+    with llm._answer():
+        threading.Thread(target=background, daemon=True).start()
+        assert not done.wait(0.3)
+        started = time.monotonic()
+        llm.wait_until_quiet(0.1)  # but it does not wait for ever
+        assert time.monotonic() - started < 5 and not done.is_set()
+    assert not done.wait(0.05)  # the next step of the answer can come
+    assert done.wait(5)
