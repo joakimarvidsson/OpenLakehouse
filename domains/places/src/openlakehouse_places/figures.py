@@ -25,7 +25,7 @@ class Figure(NamedTuple):
     only: str = "true"  # rows of the table that are needed
 
 
-_COUNTIES, _MOVES, _INCOMES, _AIR, _ROADS, _MEDICARE, _STORMS, _HEALTH, _MONTHS, _YEARS = (
+_COUNTIES, _MOVES, _INCOMES, _AIR, _ROADS, _MEDICARE, _STORMS, _HEALTH, _MONTHS, _YEARS, _JOBS = (
     "gld_us_counties.fct_county_year",
     "gld_moves.fct_county_year",
     "gld_moves.fct_county_income_year",
@@ -36,6 +36,7 @@ _COUNTIES, _MOVES, _INCOMES, _AIR, _ROADS, _MEDICARE, _STORMS, _HEALTH, _MONTHS,
     "gld_health.fct_county_measure",
     "gld_climate.fct_county_month",
     "gld_climate.fct_county_year",
+    "gld_business.fct_county_year",
 )
 _OF_AREA = "FROM source JOIN areas USING (county_code)"
 
@@ -125,6 +126,29 @@ FIGURES = (
         f"SELECT area_code, year, 100.0 * sum(returns_from_200k) / nullif(sum(returns), 0) AS value {_OF_AREA} "
         "GROUP BY ALL",
         "moves_medallion",
+    ),
+    Figure(
+        "pay_per_employee_usd",
+        "Pay of a job in a year, before tax",
+        "money",
+        "USD",
+        "high",
+        _JOBS,
+        f"SELECT area_code, year, sum(payroll_usd) / nullif(sum(employees), 0) AS value {_OF_AREA} GROUP BY ALL",
+        "businesses_medallion",
+    ),
+    Figure(
+        "jobs_change_5y_pct",
+        "Jobs in businesses compared with five years before",
+        "money",
+        "%",
+        "",
+        _JOBS,
+        "WITH jobs AS (SELECT area_code, year, sum(employees) AS jobs "
+        f"{_OF_AREA} GROUP BY ALL HAVING count(*) = count(employees)) "
+        "SELECT n.area_code, n.year, 100.0 * n.jobs / nullif(b.jobs, 0) - 100 AS value "
+        "FROM jobs n JOIN jobs b ON b.area_code = n.area_code AND b.year = n.year - 5",
+        "businesses_medallion",
     ),
     Figure(
         "moves_net_pct",

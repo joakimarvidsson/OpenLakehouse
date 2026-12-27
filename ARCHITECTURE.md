@@ -192,6 +192,7 @@ Domain plugins (`domains/*`) register pipelines via the `openlakehouse.pipelines
 - `domains/aimodels` (ADR-0194): AI models, benchmarks, chips, data centers and companies (`brz_ai` → `slv_ai` → `gld_ai.dim_model`, `dim_organization`, `dim_hardware`, `dim_benchmark`, `dim_company`,
   `dim_data_center`, `fct_cluster` and ten fact tables).
 - `domains/climate` (ADR-0207): temperature, rain and drought of every US county and state in each month since 1895 (`brz_climate` → `slv_climate` → `gld_climate.fct_county_month`, `fct_county_year`, `fct_county_climate`, and the same for states and the country).
+- `domains/businesses` (ADR-0210): businesses, jobs and wages by industry in every US county and state since 2012 (`brz_business` → `slv_business` → `gld_business.dim_industry`, `fct_county_year`, `fct_county_sector_year`, `fct_county_industry_year`, and the same for states and the country).
 - `domains/vulnerabilities` (ADR-0204): publicly known security flaws and attacks (`brz_vulnerabilities` → `slv_vulnerabilities` → `gld_vulnerabilities.dim_flaw`, `dim_maker`, `dim_weakness`,
   `fct_flaw_product`, `fct_flaw_weakness`, `fct_exploited`, `fct_month`, `fct_maker_year`, `fct_weakness_year`).
 - `domains/places` (ADR-0188): a profile of every US county from the Gold tables of the other domains (`gld_places.dim_county`, `dim_figure`, `fct_county_profile`, `fct_county_figure`, `fct_similar_county`).

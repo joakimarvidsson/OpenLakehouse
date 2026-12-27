@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-loans"
-version = "1.59.0"
+version = "1.60.0"
 description = "OpenLakehouse domain plugin: every loan that the US Small Business Administration backed, and how it ended"
 license = "Apache-2.0"
 requires-python = ">=3.12"

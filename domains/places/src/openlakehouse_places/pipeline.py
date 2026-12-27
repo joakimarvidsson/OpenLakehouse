@@ -98,9 +98,9 @@ GOLD: dict[str, tuple[Schema, str, Any]] = {
             PROFILE,
             [_CODE, _PLACE, _STATE, *((f.figure, _NUM, f"{f.title} ({f.unit})") for f in FIGURES)],
             1,
-            "Everything about a US county in one row: people, income, output, house prices, moves, air, road deaths, "
-            "storm damage, health care and climate. To compare counties or find those with several properties. Each "
-            "figure is of its newest year, see dim_figure. Empty: not known",
+            "Everything about a US county in one row: people, income, jobs, output, house prices, moves, air, road "
+            "deaths, storm damage, health care and climate. To compare counties or find those with several properties. "
+            "Each figure is of its newest year, see dim_figure. Empty: not known",
             pandera.DataFrameSchema(
                 {
                     "county_code": _ONCE,
@@ -241,10 +241,10 @@ def build(ctx: StepContext) -> StepOutcome:
 pipeline = Pipeline(
     name="county_profiles",
     title="US county profiles: Gold → Gold",
-    description="Puts what the other pipelines know about each US county in one row: people, income, output, house "
-    "prices, moves, air, road deaths, storm damage, health care and climate. Says how each county ranks, and which "
-    "counties are most like it. Loads nothing itself: run us_counties_medallion first, and those of moves, air, "
-    "roads, hazards, Medicare, health and climate for all figures.",
+    description="Puts what the other pipelines know about each US county in one row: people, income, jobs, output, "
+    "house prices, moves, air, road deaths, storm damage, health care and climate. Says how each county ranks, and "
+    "which counties are most like it. Loads nothing itself: run us_counties_medallion first, and those of moves, air, "
+    "roads, hazards, Medicare, health, climate and businesses for all figures.",
     domain="places",
     example="Which counties are most like Travis, Texas?",
     refresh=Refresh("0 8 * * 5"),

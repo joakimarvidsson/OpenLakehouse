@@ -325,6 +325,7 @@ def test_template_is_created_on_demand(client):
         "ai-models",
         "county-profiles",
         "climate",
+        "us-jobs",
         "security-flaws",
         "country-profiles",
         "company-profiles",

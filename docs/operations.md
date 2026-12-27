@@ -833,6 +833,12 @@ the last 100 days, because the source still completes those, for example with a 
 "executive orders are there, and their numbers say that there are" means that one is missing: the numbers have no gap. Gold keeps the last good load. Run it with `reload`. To search the summaries by meaning, use **AI columns**
 on the page of `gld_regulations.fct_document` with a filter such as one department: the local model reads each row once.
 
+## US businesses and jobs (ADR-0210)
+**Pipelines, US businesses and jobs by industry: Bronze → Silver → Gold** loads three zip files for each year since 2012 from `www2.census.gov` without a key, 25 MB a year. All years take about a minute and a half and 3 GB of
+memory. The Census Bureau tells a year about 18 months after its end, in June. The weekly refresh does nothing until then, and loads a year again when the Bureau corrects its files. `first_year` loads fewer years. In a closed
+network, set `OLH_BUSINESS_URL` to a mirror with the same folders and lists of files. The dashboard template is **US businesses and jobs**.
+"The places do not add up to the country" means that a file is not complete, and "have no name for" that the Bureau has a new list of industries. Gold keeps the last good load in both cases.
+
 ## US climate since 1895 (ADR-0207)
 **Pipelines, US climate since 1895: Bronze → Silver → Gold** loads ten files, 200 MB, from `www.ncei.noaa.gov` without a key. It takes about half a minute and 2 GB of memory. NOAA makes new files once a month, a few days after its
 end. The weekly refresh does nothing until then. In a closed network, set `OLH_CLIMATE_URL` to a folder with the same files and a page that lists them. The dashboard template is **US climate since 1895**.

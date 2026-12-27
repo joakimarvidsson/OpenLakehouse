@@ -135,6 +135,8 @@ class Settings(BaseSettings):
     roads_url: str = "https://static.nhtsa.gov"
     # Monthly climate of US counties and states since 1895 (ADR-0207), or a mirror with the same files.
     climate_url: str = "https://www.ncei.noaa.gov/monitoring-content/data/us/climdiv/monthly/current"
+    # Businesses, jobs and wages by county and industry (ADR-0210), or a mirror with the same folders.
+    business_url: str = "https://www2.census.gov/programs-surveys/cbp"
     # Air quality by US county and day, and measuring stations (ADR-0184), or a mirror with the same files.
     air_url: str = "https://aqs.epa.gov/aqsweb/airdata"
     # Who moves where in the USA, and incomes by county, from tax returns (ADR-0186), or a mirror with the same files.

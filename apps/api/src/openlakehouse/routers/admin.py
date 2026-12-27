@@ -171,6 +171,11 @@ TEMPLATES = [
         "description": "Temperature, rain and drought by county, and where it gets warmer (climate_medallion).",
     },
     {
+        "name": "us-jobs",
+        "title": "US businesses and jobs",
+        "description": "Jobs, wages and industries by county, and what each is known for (businesses_medallion).",
+    },
+    {
         "name": "security-flaws",
         "title": "Security flaws and attacks",
         "description": "Known security flaws by month, maker and kind, and which are used in attacks "

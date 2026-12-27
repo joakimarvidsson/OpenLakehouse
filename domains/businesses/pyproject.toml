@@ -1,0 +1,23 @@
+[project]
+name = "openlakehouse-businesses"
+version = "1.60.0"
+description = "OpenLakehouse domain plugin: businesses, jobs and wages by industry in every county of the USA"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+dependencies = [
+  "openlakehouse-api",
+  "httpx==0.29.0",
+]
+
+[project.entry-points."openlakehouse.pipelines"]
+businesses_medallion = "openlakehouse_businesses.pipeline:pipeline"
+
+[build-system]
+requires = ["hatchling==1.32.4"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/openlakehouse_businesses"]
+
+[tool.uv.sources]
+openlakehouse-api = { workspace = true }
