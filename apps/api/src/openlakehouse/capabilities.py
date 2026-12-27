@@ -1163,7 +1163,8 @@ CAPABILITIES: list[dict[str, Any]] = [
         "made in the background, and new tables are found by their words until then (ADR-0218). "
         "The tools for drafts are read only when something is to be made or changed (ADR-0219). An answer "
         "does not rest on a rejected result (ADR-0221), nor say no before a look at the tables (ADR-0222), "
-        "and makes what it promises (ADR-0224). A count taken for a yes or no is explained (ADR-0225)",
+        "and makes what it promises (ADR-0224). A count taken for a yes or no is explained (ADR-0225), "
+        "and money is no answer to how many (ADR-0226). The last step reads only what is new (ADR-0227)",
     ),
 ]
 

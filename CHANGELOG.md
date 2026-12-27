@@ -9,6 +9,12 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.69.0] - 2026-12-27
+
+### Fixed
+- "How many orders did we get?" could be answered with an amount of money, from a metric. The model is now told that a metric in euros or percent does not say how many (ADR-0226).
+- The last step of a long answer made a local model read the whole conversation again, for up to 15 minutes without a graphics card. It now reads only what is new (ADR-0227).
+
 ## [1.68.0] - 2026-12-27
 
 ### Fixed

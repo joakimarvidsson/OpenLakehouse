@@ -132,8 +132,11 @@ Rules:
 
 # Sent when a model stops without an answer or a tool call, which small models sometimes do after a tool result.
 NUDGE = "You have not answered yet. Call the next tool you need, or answer my question from the tool results."
-# Sent, without offering any tools, when it does so a second time.
-ANSWER_NOW = "Answer my question now from the tool results above. If they do not answer it, say what is missing."
+# Sent when it does so a second time, and at the last step. A tool call after it is not run.
+ANSWER_NOW = (
+    "Do not call a tool. Answer my question now from the tool results above. If they do not answer it, say what is "
+    "missing."
+)
 
 # Added to the result of a call the model already made; small models can repeat one until they run out of steps.
 SAME_CALL = (
@@ -1534,6 +1537,23 @@ def _insist(p: Principal, question: str, otherwise: str) -> str:
     return DO_IT.format(question=" ".join(question.split())[:500])
 
 
+HOW_MANY = re.compile(r"\b(how many|number of|count)\b", re.I)
+# Units in which nothing but money or a share is counted.
+NO_COUNT = re.compile(r"^([A-Z]{3}|[$€£¥%]|percent|dollars?|euros?)$")
+MONEY = re.compile(r"\b(dollars?|euros?|pounds?|usd|eur|gbp|money|percent)\b", re.I)
+
+
+def _not_a_count(question: str, result: dict[str, Any]) -> str:
+    """The user asked how many there are, and the metric is an amount of money or a share (ADR-0226)."""
+    unit = str(result.get("unit") or "")
+    if not HOW_MANY.search(question) or MONEY.search(question) or not NO_COUNT.search(unit):
+        return ""
+    return (
+        f"\nThis does not say how many: {result['metric']} is in {unit}. If the user asked for a number of things, "
+        "count them with run_sql on the table, without the filters of this metric"
+    )
+
+
 # A request to change something, not to write a query (ADR-0083).
 CHANGE = re.compile(
     r"\b(change|update|edit|modify|filter|fix|undo|revert|roll back|put back|rename|remove|add|leave out|only keep)\b",
@@ -1625,6 +1645,8 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn, question: s
             sql, res["structuredContent"], lambda ns, table: _about(p, ns, table), lambda q: _rows_of(p, q)
         ):
             text += f"\nWhat the codes mean. Answer with these names:\n{names}"
+    if not res["isError"] and name == "query_metric" and (other := _not_a_count(question, res["structuredContent"])):
+        text += f"{other}."
     if not res["isError"] and name == "search_rows":
         found = res["structuredContent"]
         for row, source in zip(found["rows"], ai_columns.sources(found), strict=False):
@@ -1746,14 +1768,21 @@ def run(
     for step in range(s.assistant_agent_max_steps + 1):
         local_only = unattended or (turn.rows_seen and not s.assistant_cloud_rows)
         last = step == s.assistant_agent_max_steps
-        # After a second empty reply the model gets no tools, so that all it can do is answer from what it has.
-        done = llm.complete(messages, tools=None if last or empty > 1 else tools, local_only=local_only)
+        # After a second empty reply the model is to answer from what it has.
+        final = last or empty > 1
+        if last and messages[-1].get("content") != ANSWER_NOW:
+            messages.append({"role": "user", "content": ANSWER_NOW})
+        # The tools stay, because they stand at the start of the prompt: without them a local model reads all of it
+        # again, which takes longer than all steps before (ADR-0227). They go only if it calls one anyway.
+        done = llm.complete(messages, tools=tools, local_only=local_only)
+        if final and done.tool_calls and not done.cut_off:
+            done = llm.complete(messages, tools=None, local_only=local_only)
         turn.model, turn.provider = done.model, done.provider
         if done.cut_off:  # more steps would only make the prompt longer, and a cut-off tool call is not usable
             text = re.sub(r"<think>.*?(</think>|$)", "", done.text, flags=re.S).strip()
             turn.answer = f"{text}\n\n{CUT_OFF}".strip()
             return turn
-        if not done.tool_calls or last:
+        if not done.tool_calls or final:
             text = re.sub(r"<think>.*?</think>", "", done.text, flags=re.S).strip()
             if not text and not last and empty < 2:
                 empty += 1

@@ -79,3 +79,19 @@ def test_a_count_that_is_taken_for_a_yes_or_no(model, control_db):  # noqa: F811
     assert "is a count" not in told(sql, "Which makers had exactly one flaw used in attacks?")
     assert "is a count" not in told(sql.replace("exploited = 1", "year = 1"))
     assert "is a count" not in told("SELEC")
+
+
+def test_money_does_not_say_how_many(model, control_db):  # noqa: F811 — ADR-0226
+    """bonsai-2:9b answered "How many orders did we get?" with a net revenue of 15.5 EUR."""
+    from openlakehouse import agent, evals
+    from openlakehouse.security import Principal
+
+    def told(question: str) -> str:
+        with evals.fake_tools(evals.Lake(metrics=True)):
+            args = {"metric": "net_revenue"}
+            return agent._call(Principal("1", "u", "analyst"), "query_metric", args, agent.Turn(), question)[0]
+
+    assert "This does not say how many: net_revenue is in EUR" in told("How many orders did we get in total?")
+    assert "does not say how many" not in told("How many euros did we earn?")
+    assert "does not say how many" not in told("What is our net revenue?")
+    assert agent._not_a_count("How many visits?", {"metric": "visits", "unit": "visits"}) == ""
