@@ -206,6 +206,11 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - New transitive packages: einops 0.8.2 and truststore 0.10.5 (MIT), huggingface-hub 2.8.0, hf-xet 1.8.2 and tokenizers 1.0.1 (Apache-2.0), httpx2 and httpcore2 2.18.2 (BSD-3-Clause).
 - Not used: TabPFN 2.5 and 3, whose weights are for non-commercial use only.
 
+### US health data (2026-12-27, ADR-0189)
+- Data sets of the Centers for Disease Control and Prevention on `data.cdc.gov`: PLACES county data, provisional drug overdose deaths (`xkb8-kh2a`, `gb4e-yj24`) and quarterly death rates (`489q-934x`). The record of
+  each data set says "Public Domain" or "Public Domain U.S. Government". The CDC [asks](https://www.cdc.gov/other/agencymaterials.html) to name it as the source and not to suggest that it endorses anything: every table
+  names it. No logo is used.
+
 ### US colleges (2026-12-27, ADR-0187)
 - Raw data of the College Scorecard of the US Department of Education. It is a work of the US government, which has no copyright in the USA (17 U.S.C. 105), and the Department
   [says](https://www.ed.gov/about/ed-overview/required-notices/website-policies/copyright-status-notice) that information on its website is in the public domain. No key and no terms to accept for the files.

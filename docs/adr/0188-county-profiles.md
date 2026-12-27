@@ -4,7 +4,7 @@
 - Date: 2026-12-27
 
 ## Context
-Seven pipelines have figures of US counties: people and incomes, moves, air, road deaths, storms and Medicare. A question such as "where are incomes high and roads safe" or "which counties are like Travis, Texas" needs
+Eight pipelines have figures of US counties: people and incomes, moves, air, road deaths, storms, Medicare and health. A question such as "where are incomes high and roads safe" or "which counties are like Travis, Texas" needs
 all of them, each with its own newest year, its own way to count and its own list of counties. A person or a small model gets such a join wrong easily.
 
 ## Decision
@@ -19,7 +19,7 @@ all of them, each with its own newest year, its own way to count and its own lis
 - **A pipeline that has not run is left out**, named in the message, and there after its first run. Only the list of counties is needed.
 
 ## Checked
-On 2026-12-27, on the full tables: 3,115 counties with 11 figures in 3 seconds. The county most like San Francisco is San Mateo, then Fairfax in Virginia, Washington County in Oregon, and Santa Clara. Every figure was
+On 2026-12-27, on the full tables: 3,115 counties with 13 figures in 3 seconds. The county most like San Francisco is San Mateo, then Fairfax in Virginia, Santa Clara, and Washington County in Oregon. Every figure was
 compared in tests with its source table.
 
 ## What it cannot say

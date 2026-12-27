@@ -185,6 +185,7 @@ Done (ADR-0184): air quality in the USA with its measuring stations. Tests: `dom
 Done (ADR-0186): moves and incomes in the USA from tax returns. Tests: `domains/moves/tests`, e2e `test_69`, weekly `live-data.yml`.
 Done (ADR-0187): colleges in the USA and what graduates earn. Tests: `domains/colleges/tests`, e2e `test_70`, weekly `live-data.yml`.
 Done (ADR-0188): a profile of every US county across domains. Tests: `domains/places/tests`, e2e `test_71`.
+Done (ADR-0189): health of US counties, causes of death and drug overdoses. Tests: `domains/health/tests`, e2e `test_72`, weekly `live-data.yml`.
 Done (ADR-0185): places join by distance, for people and the assistant. Tests: `apps/api/tests/test_places.py`, e2e `test_68`, `test_07`.
 Done (ADR-0182): rebuild a lost catalog from the storage. Tests: `test_rebuild_catalog.py`, last step of `scripts/acceptance.sh`.
 Done (ADR-0183): models that choose one of several labels. Tests: `packages/ml/tests/test_categories.py`, e2e `test_67`.

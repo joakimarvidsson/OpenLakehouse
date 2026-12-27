@@ -569,6 +569,7 @@ _PLACES_GOOD = (
     f"FROM {_PLACES}.fct_county_figure f JOIN {_PLACES}.dim_figure d USING (figure) WHERE d.better IS NOT NULL "
     f"GROUP BY 1 HAVING count(*) >= (SELECT 0.7 * count(better) FROM {_PLACES}.dim_figure))"
 )
+_HEALTH = "lakehouse.gld_health"
 _COLLEGES = "lakehouse.gld_colleges"
 _COLLEGES_NOW = f"year = (SELECT max(year) FROM {_COLLEGES}.fct_usa_year)"  # noqa: S608
 _MOVES = "lakehouse.gld_moves"
@@ -3357,6 +3358,96 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "WHERE f.main_degree = 'bachelor' AND f.students >= 1000 AND f.earnings_10y_usd IS NOT NULL "
                 "ORDER BY 3 DESC, 1 LIMIT 25",
                 "chart": {"type": "table"},
+                "position": {"x": 6, "y": 16, "w": 6, "h": 7},
+            },
+        ],
+    },
+    "us-health": {
+        "title": "Health in the USA",
+        "pipeline": "health_medallion",
+        "description": "Drug overdoses by month, what people die of, and the health of every county. Source: Centers "
+        "for Disease Control and Prevention (needs the health_medallion pipeline).",
+        "parameters": [],
+        "widgets": [
+            {
+                "title": "Overdose deaths in 12 months",
+                "sql": f"SELECT format('{{:,}}', deaths) AS deaths FROM {_HEALTH}.fct_usa_overdose_month "
+                "WHERE drug = 'any' ORDER BY month_end DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["deaths"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Change in a year",
+                "sql": f"SELECT format('{{: .1f}}%', change_pct) AS change FROM {_HEALTH}.fct_usa_overdose_month "
+                "WHERE drug = 'any' ORDER BY month_end DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["change"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "12 months to",
+                "sql": f"SELECT strftime(max(month_end), '%B %Y') AS newest FROM {_HEALTH}.fct_usa_overdose_month",
+                "chart": {"type": "kpi", "y": ["newest"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Adults with diabetes",
+                "sql": f"SELECT usa_crude_pct || '%' AS diabetes FROM {_HEALTH}.dim_measure WHERE measure = 'diabetes'",
+                "chart": {"type": "kpi", "y": ["diabetes"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Overdose deaths in 12 months, by drug found",
+                "sql": "SELECT month_end, max(deaths) FILTER (drug = 'any') AS any_drug, "
+                "max(deaths) FILTER (drug = 'synthetic_opioids') AS fentanyl_and_similar, "
+                "max(deaths) FILTER (drug = 'stimulants') AS methamphetamine_and_similar, "
+                "max(deaths) FILTER (drug = 'cocaine') AS cocaine, max(deaths) FILTER (drug = 'heroin') AS heroin "
+                f"FROM {_HEALTH}.fct_usa_overdose_month GROUP BY 1 ORDER BY 1",
+                "chart": {
+                    "type": "line",
+                    "x": "month_end",
+                    "y": ["any_drug", "fentanyl_and_similar", "methamphetamine_and_similar", "cocaine", "heroin"],
+                },
+                "position": {"x": 0, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "Overdose deaths, change in a year (%)",
+                "sql": f"SELECT state_code, change_pct FROM {_HEALTH}.fct_state_overdose_month "
+                f"WHERE drug = 'any' AND state_code <> 'PR' AND month_end = (SELECT max(month_end) "
+                f"FROM {_HEALTH}.fct_state_overdose_month) ORDER BY 1",
+                "chart": {"type": "map", "places": "us_states", "x": "state_code", "y": ["change_pct"]},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "What people die of (per 100,000 in 12 months)",
+                "sql": f"SELECT cause, adjusted_rate FROM {_HEALTH}.fct_usa_death_rate WHERE is_newest "
+                "AND breakdown = 'everybody' AND cause NOT IN ('All causes', 'Falls, ages 65 and over') "
+                "ORDER BY 2 DESC LIMIT 12",
+                "chart": {"type": "bar", "x": "cause", "y": ["adjusted_rate"]},
+                "position": {"x": 0, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "Suicides (per 100,000 in 12 months)",
+                "sql": f"SELECT state_code, adjusted_rate FROM {_HEALTH}.fct_state_death_rate "
+                "WHERE cause = 'Suicide' AND is_newest ORDER BY 1",
+                "chart": {"type": "map", "places": "us_states", "x": "state_code", "y": ["adjusted_rate"]},
+                "position": {"x": 6, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "Large counties: adults in poor health (%)",
+                "sql": "SELECT d.place, d.latitude, d.longitude, f.pct AS poor_health_pct "
+                f"FROM {_HEALTH}.fct_county_measure f JOIN {_HEALTH}.dim_county d USING (county_code) "
+                "WHERE f.measure = 'poor_health' ORDER BY d.population DESC, 1 LIMIT 400",
+                "chart": {"type": "map", "places": "points", "x": "place", "y": ["poor_health_pct"]},
+                "position": {"x": 0, "y": 16, "w": 6, "h": 7},
+            },
+            {
+                "title": "Large counties: smoking and obesity (% of adults)",
+                "sql": "SELECT d.place, max(f.pct) FILTER (f.measure = 'smoking') AS smoking_pct, "
+                "max(f.pct) FILTER (f.measure = 'obesity') AS obesity_pct "
+                f"FROM {_HEALTH}.fct_county_measure f JOIN {_HEALTH}.dim_county d USING (county_code) "
+                "WHERE f.measure IN ('smoking', 'obesity') GROUP BY d.place, d.population "
+                "ORDER BY d.population DESC, 1 LIMIT 300",
+                "chart": {"type": "scatter", "x": "smoking_pct", "y": ["obesity_pct"]},
                 "position": {"x": 6, "y": 16, "w": 6, "h": 7},
             },
         ],

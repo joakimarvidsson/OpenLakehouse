@@ -10,7 +10,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 ## [Unreleased]
 
 ### Added
-- **US county profiles** (ADR-0188). A new pipeline puts what seven others know about each US county in one row: people, income, output, house prices, moves, air, road deaths, storm damage and health care. It says how each
+- **Health in the USA** (ADR-0189). The new pipeline loads 40 health measures of every county, such as diabetes, obesity, smoking and health insurance, what people die of by age, sex and state, and deaths from drug
+  overdoses by month, drug, state and county. With a dashboard and a project template. No key. New address: `data.cdc.gov`.
+- **US county profiles** (ADR-0188). A new pipeline puts what eight others know about each US county in one row: people, income, output, house prices, moves, air, road deaths, storm damage, health and what care costs. It says how each
   county ranks in the country and which ten counties are most like it. It loads nothing itself and leaves out what has not been loaded. With a dashboard and a project template.
 
 ## [1.42.0] - 2026-12-27
