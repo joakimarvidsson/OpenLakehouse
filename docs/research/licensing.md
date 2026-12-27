@@ -200,6 +200,15 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - Real rows of a selection of years are in the repository for tests (`infra/compose/fixtures/emissions.zip`).
 - No new dependency: `openlakehouse-emissions` uses `openlakehouse-api` and `httpx`, already in use.
 
+### US small business loans (2026-12-27, ADR-0172)
+- [7(a) & 504 FOIA](https://data.sba.gov/) of the US Small Business Administration: the catalogue gives the licence as [public domain](https://www.usa.gov/publicdomain/label/1.0/). No key. Every table names
+  the source.
+- The files name the borrowers, many of them single persons. These columns are left out when a file is read, so no table has them.
+- Real rows of the US islands, Vermont and Delaware are in the repository for tests (`infra/compose/fixtures/us_business_loans.zip`), with the columns about the borrower emptied and nothing else changed.
+- Not used: the register of legal entity identifiers (GLEIF). Its data is CC0, but using the download binds the user to terms with a contractual penalty, and only a person can agree to that.
+- No new dependency: `openlakehouse-loans` uses `openlakehouse-api` and `httpx`, already in use.
+
+
 ### US flights (2026-12-27, ADR-0171)
 - [Reporting carrier on-time performance](https://www.transtats.bts.gov/) of the US Bureau of Transportation Statistics, an office of the Department of Transportation: a work of the US government, without
   copyright (17 U.S.C. 105). No key. Every table names the source.

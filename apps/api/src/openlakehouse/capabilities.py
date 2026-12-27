@@ -534,6 +534,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: every US small business loan and how it ended",
+        "implemented",
+        "M9",
+        "loans_medallion: two million loans since 1991 by industry, state, lender and franchise, "
+        "gld_loans.fct_age compares years fairly, borrowers are not stored, dashboard template (ADR-0172)",
+    ),
+    _c(
+        "domains",
         "Real data: farm goods by country from the USDA",
         "implemented",
         "M9",

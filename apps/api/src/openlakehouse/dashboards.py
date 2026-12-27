@@ -561,6 +561,9 @@ _CREDIT_AVERAGE = (
     " JOIN (SELECT country_code, avg(private_service_pct) AS average "
     "FROM lakehouse.gld_credit.fct_country_quarter GROUP BY 1) a USING (country_code) WHERE"
 )
+_LOANS = "lakehouse.gld_loans"
+_LOANS_NOW = f"FROM {_LOANS}.fct_year WHERE fiscal_year = (SELECT max(fiscal_year) FROM {_LOANS}.fct_year)"  # noqa: S608
+_LOANS_FAILED = "round(100.0 * sum(f.charged_off) / nullif(sum(f.paid_out), 0), 1) AS failed_pct"
 _FLIGHTS_NOW = (
     "FROM lakehouse.gld_flights.{} f WHERE f.month = (SELECT max(month) FROM lakehouse.gld_flights.fct_month)"
 )
@@ -2685,6 +2688,99 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "AND f.flights >= 50 ORDER BY 4 LIMIT 50",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 28, "w": 12, "h": 6},
+            },
+        ],
+    },
+    "small-business-loans": {
+        "title": "US small business loans",
+        "pipeline": "loans_medallion",
+        "description": "Who pays back and who fails: loans that the US government backed since 1991. Source: US Small "
+        "Business Administration (needs the loans_medallion pipeline).",
+        "parameters": [],
+        "widgets": [
+            {
+                "title": "Newest fiscal year",
+                "sql": f"SELECT 'FY ' || max(fiscal_year) AS year FROM {_LOANS}.fct_year",
+                "chart": {"type": "kpi", "y": ["year"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Loans approved",
+                "sql": f"SELECT sum(loans) AS loans {_LOANS_NOW}",
+                "chart": {"type": "kpi", "y": ["loans"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Billion USD",
+                "sql": f"SELECT round(sum(amount_usd) / 1e9, 1) AS billion_usd {_LOANS_NOW}",
+                "chart": {"type": "kpi", "y": ["billion_usd"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Average rate, 7(a) (%)",
+                "sql": f"SELECT round(max(avg_interest_rate_pct), 1) AS percent {_LOANS_NOW}",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Loans that failed within three years, by fiscal year of the approval (%)",
+                "sql": "SELECT fiscal_year::VARCHAR AS fiscal_year, "
+                "max(charged_off_pct) FILTER (program = '7a') AS bank_loans_7a, "
+                "max(charged_off_pct) FILTER (program = '504') AS building_loans_504 "
+                f"FROM {_LOANS}.fct_age WHERE years_after_approval = 3 GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "line", "x": "fiscal_year", "y": ["bank_loans_7a", "building_loans_504"]},
+                "position": {"x": 0, "y": 2, "w": 12, "h": 6},
+            },
+            {
+                "title": "Loans that failed by sector, since 1991 (%)",
+                "sql": f"SELECT i.sector, {_LOANS_FAILED} FROM {_LOANS}.fct_industry_year f "
+                f"JOIN {_LOANS}.dim_industry i USING (industry_code) "
+                "GROUP BY 1 HAVING sum(f.loans) >= 100 ORDER BY 2 DESC",
+                "chart": {"type": "bar", "x": "sector", "y": ["failed_pct"]},
+                "position": {"x": 0, "y": 8, "w": 6, "h": 7},
+            },
+            {
+                "title": "Loans that failed by state, since 1991 (%)",
+                "sql": f"SELECT f.state_code, {_LOANS_FAILED} FROM {_LOANS}.fct_state_year f GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "map", "places": "us_states", "x": "state_code", "y": ["failed_pct"]},
+                "position": {"x": 6, "y": 8, "w": 6, "h": 7},
+            },
+            {
+                "title": "Loans approved by fiscal year (billion USD)",
+                "sql": "SELECT fiscal_year::VARCHAR AS fiscal_year, "
+                "round(sum(amount_usd) FILTER (program = '7a') / 1e9, 1) AS bank_loans_7a, "
+                "round(sum(amount_usd) FILTER (program = '504') / 1e9, 1) AS building_loans_504 "
+                f"FROM {_LOANS}.fct_year GROUP BY 1 ORDER BY 1",
+                "chart": {
+                    "type": "bar",
+                    "x": "fiscal_year",
+                    "y": ["bank_loans_7a", "building_loans_504"],
+                    "stacked": True,
+                },
+                "position": {"x": 0, "y": 15, "w": 6, "h": 6},
+            },
+            {
+                "title": "Average interest rate of a 7(a) loan (%)",
+                "sql": "SELECT fiscal_year::VARCHAR AS fiscal_year, avg_interest_rate_pct AS percent "
+                f"FROM {_LOANS}.fct_year WHERE program = '7a' AND fiscal_year >= 2009 ORDER BY 1",
+                "chart": {"type": "line", "x": "fiscal_year", "y": ["percent"]},
+                "position": {"x": 6, "y": 15, "w": 6, "h": 6},
+            },
+            {
+                "title": "Lenders with the most loans in the newest fiscal year",
+                "sql": "SELECT l.lender_name AS lender, sum(f.loans) AS loans, "
+                f"round(sum(f.amount_usd) / 1e6) AS million_usd FROM {_LOANS}.fct_lender_year f "
+                f"JOIN {_LOANS}.dim_lender l USING (lender_id) WHERE f.fiscal_year = "
+                f"(SELECT max(fiscal_year) FROM {_LOANS}.fct_year) GROUP BY 1 ORDER BY 2 DESC LIMIT 25",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 21, "w": 6, "h": 7},
+            },
+            {
+                "title": "Franchises whose loans failed the most often",
+                "sql": "SELECT franchise, loans, charged_off_pct AS failed_pct, first_year, last_year "
+                f"FROM {_LOANS}.fct_franchise WHERE paid_out >= 100 ORDER BY 3 DESC LIMIT 25",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 21, "w": 6, "h": 7},
             },
         ],
     },

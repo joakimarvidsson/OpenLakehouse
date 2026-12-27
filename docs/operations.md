@@ -669,3 +669,11 @@ delete the tables of `brz_credit`, `slv_credit` and `gld_credit`.
 `end_month` such as `2019-12` loads an older year; what was loaded before stays. A month comes about six weeks after its end. The weekly refresh asks for three months and downloads only those that
 changed. A month takes about 60 MB of storage in all three layers. In a closed network, set `OLH_FLIGHTS_URL` and `OLH_AIRPORTS_URL` to mirrors. "The delays do not fit their causes" says that a file is
 not complete: Gold keeps the last good load. The dashboard template is **US flights**. To start again, delete the tables of `brz_flights`, `slv_flights` and `gld_flights`.
+
+## US small business loans (ADR-0172)
+**Pipelines, US small business loans: Bronze → Silver → Gold** loads six files, together 1 GB, from `data.sba.gov`, without a key, in about a minute with a fast connection. It takes 90 MB of storage and
+needs 3 GB of memory. A new edition comes about a month after each quarter and replaces the old one; until then the weekly refresh only reads the catalogue. In a closed network, set `OLH_LOANS_URL` to a
+mirror with the same paths, `data.json` among them. "Has no 7a file for the fiscal years from ..." says that the site lists its files in another way: Gold keeps the last good load. The dashboard template is
+**US small business loans**. To train a model that predicts which loan fails, use `gld_loans.fct_loan` with the target `is_charged_off`, loans that are at least ten years old, and only columns that are
+known at the approval: not `outcome`, `is_paid_out`, `first_paid_out_on`, `paid_in_full_on`, `charged_off_on`, `charged_off_usd` or `is_resold`. To start again, delete the tables of `brz_loans`,
+`slv_loans` and `gld_loans`.

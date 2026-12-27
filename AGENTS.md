@@ -37,6 +37,7 @@ domains/economies   Large economies plugin (OECD, months, quarters and forecasts
 domains/hazards     Storms and earthquakes plugin (NOAA, USGS, damage by county, location dimension)
 domains/counties    US counties plugin (BEA, Census Bureau, FHFA, location dimension by FIPS)
 domains/flights     US flights plugin (Bureau of Transportation Statistics, one row for each flight, location dimension of airports)
+domains/loans       US small business loans plugin (Small Business Administration, one row for each loan and how it ended)
 domains/emissions   Emissions of countries plugin (Global Carbon Budget, location dimension of countries and groups)
 domains/countries   Countries plugin (real yearly figures of the World Bank, location dimension)
 domains/filings     Company filings plugin (real yearly and quarterly figures from the SEC, company dimension)

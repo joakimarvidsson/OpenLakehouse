@@ -81,6 +81,7 @@ OLH_STORMS_URL=http://synthetic-api:8000/noaa
 OLH_EARTHQUAKES_URL=http://synthetic-api:8000/usgs
 OLH_BEA_URL=http://synthetic-api:8000/bea
 OLH_FLIGHTS_URL=http://synthetic-api:8000/bts
+OLH_LOANS_URL=http://synthetic-api:8000/sba
 OLH_AIRPORTS_URL=http://synthetic-api:8000/ourairports
 OLH_CENSUS_URL=http://synthetic-api:8000/census
 OLH_FHFA_COUNTIES_URL=http://synthetic-api:8000/fhfa-counties

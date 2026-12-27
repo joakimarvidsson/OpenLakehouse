@@ -306,6 +306,7 @@ def test_template_is_created_on_demand(client):
         "currencies",
         "credit",
         "flights",
+        "small-business-loans",
         "farm-goods",
         "food-and-prices",
         "commodities-overview",

@@ -29,10 +29,11 @@ LOADED = {
     "currencies_medallion": "gld_currencies",
     "credit_medallion": "gld_credit",
     "flights_medallion": "gld_flights",
+    "loans_medallion": "gld_loans",
 }
 PARAMS = dict.fromkeys(  # as recorded
     ("contracts_medallion", "grants_medallion", "complaints_medallion"), {"years": 2, "end_year": 2025}
-)
+) | {"flights_medallion": {"months": 2, "end_month": "2026-10"}}
 
 
 @pytest.fixture(scope="module")
@@ -125,6 +126,8 @@ def test_every_join_finds_its_rows(users, loaded):
         ("gld_flights.fct_flight", "gld_flights.dim_airline"),
         ("gld_flights.fct_airport_month", "gld_flights.dim_airport"),
         ("gld_flights.dim_airport", "gld_us_banks.dim_state"),
+        ("gld_loans.fct_loan", "gld_loans.dim_industry"),
+        ("gld_loans.fct_lender_year", "gld_loans.dim_lender"),
         ("gld_complaints.fct_state_quarter", "gld_complaints.dim_state"),
         ("gld_complaints.dim_state", "gld_us_banks.dim_state"),
     } <= checked

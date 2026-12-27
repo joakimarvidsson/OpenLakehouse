@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-holdings"
-version = "1.35.0"
+version = "1.36.0"
 description = "OpenLakehouse domain plugin: who holds American securities, from the US Treasury"
 license = "Apache-2.0"
 requires-python = ">=3.12"
