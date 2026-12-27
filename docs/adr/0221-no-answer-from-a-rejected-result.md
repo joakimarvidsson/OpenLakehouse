@@ -13,6 +13,8 @@ The small model was asked on the real tables which countries host the most refug
 - An answer whose last query was such a one goes back to the model once, with the reason. If it stays, the user sees a note with the reason under the answer.
 - The hint about figures that must not be added up over time now has the whole corrected query, as other hints do.
 - People and money that are there at one moment (population, employees, students, deposits, assets, endowment, capacity) must not be added up over the years of a table by period, also where the description does not say so. That holds for the tables of a user, too. A ratio of two sums over the same years is fine.
+- A query that groups by a number and calls it by the name of a text column, such as `hosted AS country_hosting`, is told which column has the name, with the corrected query.
+- The hint about a year that is not over (ADR-0167) is not given for figures of one moment, and it says how to take the newest whole year. Before, the model combined the newest year with `is_complete`, which leaves nothing.
 - In the tables of refugees the country that takes people in is called `host`, not `asylum`, and the description of `origin` says that it is not the host.
 
 ## Consequences

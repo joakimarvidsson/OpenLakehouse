@@ -691,3 +691,50 @@ def test_people_are_not_added_up_over_years_even_where_nothing_says_so(sql, wron
     text = asked.missed("How many?", sql.format(t="lakehouse.gld_x.fct_county_year"), lambda ns, table: BY_NAME[table])
     assert text.startswith("population must not be added up over time") is wrong
     assert ("WHERE year = (SELECT MAX(year)" in asked.better(text)) is wrong
+
+
+HOSTS = [
+    {"name": "country", "type": "string", "doc": "Country"},
+    {"name": "year", "type": "int", "doc": "Year"},
+    {"name": "is_complete", "type": "boolean", "doc": "False: half a year"},
+    {"name": "hosted", "type": "long", "doc": "People who found refuge in it. Never add years"},
+    {"name": "refugees_hosted", "type": "long", "doc": "Of hosted, refugees. Never add years"},
+    {"name": "returned", "type": "long", "doc": "Refugees who went home in the year"},
+]
+IN_YEAR = "lakehouse.gld_refugees.fct_country_year"
+
+
+@pytest.mark.parametrize("by", ["hosted", "1", "country_hosting"])
+def test_a_number_is_not_the_name_of_a_country(by):  # ADR-0221
+    """What bonsai-2:9b did next: ``hosted`` is how many people a country hosts, not which country it is."""
+    ask = "SELECT hosted AS country_hosting, sum(refugees_hosted) AS n FROM {} GROUP BY {} ORDER BY n DESC LIMIT 3"
+    text = asked.missed("Which countries host the most refugees?", ask.format(IN_YEAR, by), lambda ns, t: HOSTS)
+    assert text.startswith("hosted is a number, not the name of a country") and "must not be added up" in text
+    con = duckdb.connect()
+    con.execute("CREATE TABLE t (country TEXT, year INT, is_complete BOOLEAN, hosted BIGINT, refugees_hosted BIGINT)")
+    con.execute("INSERT INTO t VALUES ('A', 2025, true, 9, 8), ('A', 2026, false, 3, 2), ('B', 2026, false, 5, 4)")
+    assert con.execute(asked.better(text).replace(IN_YEAR, "t")).fetchall() == [("B", 4), ("A", 2)]
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT country, sum(returned) AS n FROM {} GROUP BY 1",
+        "SELECT country, returned AS country_returned FROM {} WHERE year = 2026",  # not grouped by it
+        "SELECT returned AS size, count(*) FROM {} GROUP BY 1",  # how many have each number
+        "SELECT year AS country_year, sum(returned) FROM {} GROUP BY 1",
+    ],
+)
+def test_a_number_can_be_grouped_by(sql):
+    assert asked.missed("How many?", sql.format(IN_YEAR), lambda ns, t: HOSTS) == ""
+
+
+def test_people_who_are_there_in_june_are_not_too_few(  # ADR-0221
+):
+    def told(what: str) -> str:
+        sql = f"SELECT country, {what} FROM {IN_YEAR} WHERE year = (SELECT max(year) FROM {IN_YEAR})"
+        return asked.unfinished(sql, {"rows": [["A", 1]]}, lambda ns, t: HOSTS, lambda q: [[2026]])
+
+    assert told("refugees_hosted") == ""
+    assert f"take year = (SELECT max(year) FROM {IN_YEAR} WHERE is_complete)" in told("returned")
+    assert told("returned, refugees_hosted")
