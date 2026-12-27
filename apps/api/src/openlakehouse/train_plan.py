@@ -193,7 +193,7 @@ def plan(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
         "model_name": model if model[:1].isalpha() else f"m_{model}"[:48],
     }
     actions.check_params("train_tabular", params)
-    told = [f"{x.name} ({min(x.tells, 1):.0%})" for x in sorted(after, key=lambda x: -x.tells)]
+    told = [f"{x.name} (tells {min(x.tells, 1):.0%} of it)" for x in sorted(after, key=lambda x: -x.tells)]
     kind = f"whether {target} is yes ({average:.1%} of the rows)" if yes_no else target
     reason = f"Learns {kind} from {len(features)} columns of {table}, and is tested on the newest rows by {times[0]}."
     if told:

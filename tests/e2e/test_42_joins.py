@@ -30,6 +30,7 @@ LOADED = {
     "credit_medallion": "gld_credit",
     "flights_medallion": "gld_flights",
     "loans_medallion": "gld_loans",
+    "medicare_medallion": "gld_medicare",
 }
 PARAMS = dict.fromkeys(  # as recorded
     ("contracts_medallion", "grants_medallion", "complaints_medallion"), {"years": 2, "end_year": 2025}
@@ -128,6 +129,8 @@ def test_every_join_finds_its_rows(users, loaded):
         ("gld_flights.dim_airport", "gld_us_banks.dim_state"),
         ("gld_loans.fct_loan", "gld_loans.dim_industry"),
         ("gld_loans.fct_lender_year", "gld_loans.dim_lender"),
+        ("gld_medicare.fct_drug_year", "gld_medicare.dim_drug"),
+        ("gld_medicare.fct_state_year", "gld_us_banks.dim_state"),
         ("gld_complaints.fct_state_quarter", "gld_complaints.dim_state"),
         ("gld_complaints.dim_state", "gld_us_banks.dim_state"),
     } <= checked

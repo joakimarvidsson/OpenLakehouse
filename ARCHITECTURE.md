@@ -185,6 +185,8 @@ Domain plugins (`domains/*`) register pipelines via the `openlakehouse.pipelines
   `gld_currencies.dim_currency`, `dim_country`, `fct_currency_month`, `fct_country_month`).
 - `domains/centralbanks` also has `credit_medallion` (ADR-0168): what households, companies and governments owe (`brz_credit` → `slv_credit` → `gld_credit.dim_country`,
   `fct_country_quarter`).
+- `domains/medicare` (ADR-0175): what the health insurance of the US government spends (`brz_medicare` → `slv_medicare` → `gld_medicare.dim_drug`, spending on each drug by program, year and maker and for
+  the last quarters, and people, payments, hospital use and kinds of care of the country, each state and each county).
 - `domains/loans` (ADR-0172): every loan that the US Small Business Administration backed since 1991, and how it ended (`brz_loans` → `slv_loans` → `gld_loans.dim_lender`, `dim_industry`, `fct_loan`
   with one row for each loan, the same figures by year, state, industry, lender and franchise, and `fct_age` with the share that had failed 1, 2, 3 ... years after the approval).
 - `domains/flights` (ADR-0171): every flight of the large US airlines, with delays, causes and cancellations (`brz_flights` → `slv_flights` → `gld_flights.dim_airport`, `dim_airline`,

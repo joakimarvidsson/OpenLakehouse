@@ -128,6 +128,8 @@ class Settings(BaseSettings):
     bea_url: str = "https://apps.bea.gov/regional/zip"
     census_url: str = "https://www2.census.gov/programs-surveys/popest/datasets"
     fhfa_counties_url: str = "https://www.fhfa.gov/hpi/download/annual"
+    # What Medicare and Medicaid spend in the USA (ADR-0175), or a mirror with the same paths.
+    medicare_url: str = "https://data.cms.gov"
     # US small business loans (ADR-0172), or a mirror with the same paths.
     loans_url: str = "https://data.sba.gov"
     # US flights (ADR-0171), or mirrors: the files of the Bureau of Transportation Statistics, the list of OurAirports.

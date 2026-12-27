@@ -684,3 +684,10 @@ mirror with the same paths, `data.json` among them. "Has no 7a file for the fisc
 **US small business loans**. To train a model that predicts which loan fails, use `gld_loans.fct_loan` with the target `is_charged_off`, loans that are at least ten years old, and only columns that are
 known at the approval: not `term_months` (see its description), `outcome`, `is_paid_out`, `first_paid_out_on`, `paid_in_full_on`, `charged_off_on`, `charged_off_usd` or `is_resold`. To start again, delete the tables of `brz_loans`,
 `slv_loans` and `gld_loans`.
+
+## Medicare and Medicaid (ADR-0175)
+**Pipelines, US Medicare and Medicaid: Bronze → Silver → Gold** loads five files, together 100 MB, from `data.cms.gov`, without a key, in about a minute. It needs 1.5 GB of memory. The figures by year come once a
+year, about 18 months after its end; the newest quarters of Part D come every three months. Until then the weekly refresh only reads the catalogue. In a closed network, set `OLH_MEDICARE_URL` to a mirror with
+the same paths, `data.json` among them. "Has no file for ..." says that the site gave a dataset another title, and "do not add up" that the parts and the whole of an edition differ: Gold keeps the last good
+load. The dashboard template is **Medicare and Medicaid**. Two things to know when you read the figures: rebates of the makers are not taken off, and payments for care are only those for people in Original
+Medicare, not in private plans. To start again, delete the tables of `brz_medicare`, `slv_medicare` and `gld_medicare`.

@@ -222,7 +222,8 @@ Step 98 (ADR-0134): pipelines and metrics name their joins. `test_joins.py`, `Ta
 Step 102 (ADR-0138): a table search of the assistant brings columns and joins. `test_evals.py`.
 Step 103 (ADR-0139): a query that mixes the rows of every year is noticed. `test_joins.py`, `test_evals.py`.
 Step 104 (ADR-0140): `us_banks_medallion` loads 27,845 banks, 241,765 bank quarters and 4,120 failures from the FDIC (2026-12-26). `domains/banks/tests` (14), e2e `test_45`, weekly `live-data.yml`.
-Step 136 (ADR-0174): ask the assistant for a model. On 2.2 million real loans it leaves out `outcome`, `charged_off_usd` and `term_months` by itself, in 3 seconds. `test_train_plan.py` (18), case `train_model`.
+Step 137 (ADR-0175): `medicare_medallion`, spending of Medicare and Medicaid (5,745 drugs, 3,156 counties; 627 rows without a place set aside, on 2026-12-27). `domains/medicare/tests`, e2e `test_64`, weekly `live-data.yml`.
+Step 136 (ADR-0174): ask the assistant for a model. On 2.2 million real loans it leaves out `outcome`, `charged_off_usd` and `term_months` by itself, in 3 seconds. `test_train_plan.py` (18), case `train_model`. `bonsai-2:9b` passed the case with its first wording.
 Step 135 (ADR-0173): models that answer yes or no, from text and numbers. On 810,000 real loans AUC 0.66, and 0.96 with a column that leaks, which the run names. `test_tabular.py` (14), e2e `test_63`.
 Step 134 (ADR-0172): `loans_medallion`, the loans of the US Small Business Administration (2,207,423 loans of 6,951 lenders, 3 rows set aside, on 2026-12-27). `domains/loans/tests`, e2e `test_62`, weekly `live-data.yml`.
 Step 133 (ADR-0171): `flights_medallion`, every flight of the large US airlines (7,680,733 flights of 13 months between 363 airports, loaded in four minutes, on 2026-12-27). `domains/flights/tests`, e2e `test_61`, weekly `live-data.yml`.

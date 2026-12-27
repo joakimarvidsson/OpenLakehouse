@@ -92,6 +92,11 @@ TEMPLATES = [
         "description": "Which industries, states, lenders and franchises pay their loans back (loans_medallion).",
     },
     {
+        "name": "medicare",
+        "title": "Medicare and Medicaid",
+        "description": "What the US spends on each drug, and on care in each state and county (medicare_medallion).",
+    },
+    {
         "name": "countries",
         "title": "Countries of the world",
         "description": "Population, economy, health and energy of every country since 1960 (countries_medallion).",

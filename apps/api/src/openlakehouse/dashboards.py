@@ -561,6 +561,8 @@ _CREDIT_AVERAGE = (
     " JOIN (SELECT country_code, avg(private_service_pct) AS average "
     "FROM lakehouse.gld_credit.fct_country_quarter GROUP BY 1) a USING (country_code) WHERE"
 )
+_CARE = "lakehouse.gld_medicare"
+_CARE_NOW = f"FROM {_CARE}.fct_year WHERE age_group = 'All' AND year = (SELECT max(year) FROM {_CARE}.fct_year)"  # noqa: S608
 _LOANS = "lakehouse.gld_loans"
 _LOANS_NOW = f"FROM {_LOANS}.fct_year WHERE fiscal_year = (SELECT max(fiscal_year) FROM {_LOANS}.fct_year)"  # noqa: S608
 _LOANS_FAILED = "round(100.0 * sum(f.charged_off) / nullif(sum(f.paid_out), 0), 1) AS failed_pct"
@@ -2779,6 +2781,103 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "title": "Franchises whose loans failed the most often",
                 "sql": "SELECT franchise, loans, charged_off_pct AS failed_pct, first_year, last_year "
                 f"FROM {_LOANS}.fct_franchise WHERE paid_out >= 100 ORDER BY 3 DESC LIMIT 25",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 21, "w": 6, "h": 7},
+            },
+        ],
+    },
+    "medicare": {
+        "title": "Medicare and Medicaid",
+        "pipeline": "medicare_medallion",
+        "description": "What the health insurance of the US government spends on drugs and care. Drug spending is "
+        "before rebates. Source: US Centers for Medicare & Medicaid Services (needs the medicare_medallion pipeline).",
+        "parameters": [],
+        "widgets": [
+            {
+                "title": "Newest full year",
+                "sql": f"SELECT 'Year ' || max(year) AS year FROM {_CARE}.fct_year",
+                "chart": {"type": "kpi", "y": ["year"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "People with Medicare (million)",
+                "sql": f"SELECT round(people / 1e6, 1) AS million {_CARE_NOW}",
+                "chart": {"type": "kpi", "y": ["million"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "In a private plan (%)",
+                "sql": f"SELECT round(private_plan_pct, 1) AS percent {_CARE_NOW}",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Care of a person (USD)",
+                "sql": f"SELECT round(per_person_usd) AS usd {_CARE_NOW}",
+                "chart": {"type": "kpi", "y": ["usd"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Drugs that Medicare spent the most on, newest year of Part D (billion USD)",
+                "sql": f"SELECT d.drug, round(f.spending_usd / 1e9, 1) AS billion_usd FROM {_CARE}.fct_drug_recent f "
+                f"JOIN {_CARE}.dim_drug d USING (drug_id) WHERE f.year = "
+                f"(SELECT max(year) FROM {_CARE}.fct_drug_recent WHERE is_whole_year) "
+                "ORDER BY f.spending_usd DESC LIMIT 15",
+                "chart": {"type": "bar", "x": "drug", "y": ["billion_usd"]},
+                "position": {"x": 0, "y": 2, "w": 12, "h": 6},
+            },
+            {
+                "title": "Care of a person at the same prices, by state (USD)",
+                "sql": f"SELECT state_code, round(per_person_same_price_usd) AS usd FROM {_CARE}.fct_state_year "
+                f"WHERE age_group = 'All' AND year = (SELECT max(year) FROM {_CARE}.fct_year) ORDER BY 1",
+                "chart": {"type": "map", "places": "us_states", "x": "state_code", "y": ["usd"]},
+                "position": {"x": 0, "y": 8, "w": 6, "h": 7},
+            },
+            {
+                "title": "What Medicare pays for (billion USD)",
+                "sql": f"SELECT service, round(payments_usd / 1e9, 1) AS billion_usd FROM {_CARE}.fct_service_year "
+                f"WHERE year = (SELECT max(year) FROM {_CARE}.fct_year) ORDER BY payments_usd DESC LIMIT 12",
+                "chart": {"type": "bar", "x": "service", "y": ["billion_usd"]},
+                "position": {"x": 6, "y": 8, "w": 6, "h": 7},
+            },
+            {
+                "title": "Spending on drugs by program (billion USD)",
+                "sql": "SELECT year::VARCHAR AS year, "
+                "round(sum(spending_usd) FILTER (program = 'Medicare Part D') / 1e9, 1) AS medicare_pharmacy, "
+                "round(sum(spending_usd) FILTER (program = 'Medicare Part B') / 1e9, 1) AS medicare_doctor, "
+                "round(sum(spending_usd) FILTER (program = 'Medicaid') / 1e9, 1) AS medicaid "
+                f"FROM {_CARE}.fct_program_year GROUP BY 1 ORDER BY 1",
+                "chart": {
+                    "type": "bar",
+                    "x": "year",
+                    "y": ["medicare_pharmacy", "medicare_doctor", "medicaid"],
+                    "stacked": True,
+                },
+                "position": {"x": 0, "y": 15, "w": 6, "h": 6},
+            },
+            {
+                "title": "People in private Medicare plans (%)",
+                "sql": "SELECT year::VARCHAR AS year, round(private_plan_pct, 1) AS percent "
+                f"FROM {_CARE}.fct_year WHERE age_group = 'All' ORDER BY 1",
+                "chart": {"type": "line", "x": "year", "y": ["percent"]},
+                "position": {"x": 6, "y": 15, "w": 6, "h": 6},
+            },
+            {
+                "title": "Large drugs of Part D whose price rose the most",
+                "sql": "SELECT d.drug, round(f.unit_price_change_pct, 1) AS price_change_pct, "
+                f"round(f.spending_usd / 1e6) AS million_usd, f.people FROM {_CARE}.fct_drug_year f "
+                f"JOIN {_CARE}.dim_drug d USING (drug_id) WHERE f.program = 'Medicare Part D' AND f.year = "
+                f"(SELECT max(year) FROM {_CARE}.fct_drug_year) AND f.spending_usd >= 1e8 AND NOT f.is_mixed "
+                "AND NOT f.is_price_doubtful AND f.unit_price_change_pct > 0 ORDER BY 3 DESC LIMIT 25",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 21, "w": 6, "h": 7},
+            },
+            {
+                "title": "Counties with the most expensive care",
+                "sql": "SELECT county, state_code, people, round(per_person_same_price_usd) AS usd, "
+                f"round(emergency_visits_per_1000) AS emergency_visits FROM {_CARE}.fct_county_year "
+                f"WHERE year = (SELECT max(year) FROM {_CARE}.fct_year) AND people_original >= 10000 "
+                "ORDER BY 4 DESC LIMIT 25",
                 "chart": {"type": "table"},
                 "position": {"x": 6, "y": 21, "w": 6, "h": 7},
             },
