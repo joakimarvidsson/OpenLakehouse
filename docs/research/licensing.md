@@ -200,6 +200,14 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - Real rows of a selection of years are in the repository for tests (`infra/compose/fixtures/emissions.zip`).
 - No new dependency: `openlakehouse-emissions` uses `openlakehouse-api` and `httpx`, already in use.
 
+### US flights (2026-12-27, ADR-0171)
+- [Reporting carrier on-time performance](https://www.transtats.bts.gov/) of the US Bureau of Transportation Statistics, an office of the Department of Transportation: a work of the US government, without
+  copyright (17 U.S.C. 105). No key. Every table names the source.
+- Airports: [OurAirports](https://ourairports.com/data/), "released to the Public Domain", without a guarantee. Credit is not required, and `dim_airport` gives it.
+- Real rows of five airports in two weeks are in the repository for tests (`infra/compose/fixtures/us_flights.zip`, unchanged).
+- No new dependency: `openlakehouse-flights` uses `openlakehouse-api` and `httpx`, already in use.
+
+
 ### Hedge funds and funding markets (2026-12-26, ADR-0158)
 - Series of the [Hedge Fund Monitor](https://www.financialresearch.gov/hedge-fund-monitor/) and the [Short-term Funding Monitor](https://www.financialresearch.gov/short-term-funding-monitor/)
   of the US Office of Financial Research, an office of the Treasury: works of the US government [without copyright; credit is requested](https://www.financialresearch.gov/legal-notices/), and every

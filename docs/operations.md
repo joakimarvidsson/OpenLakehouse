@@ -663,3 +663,9 @@ the log names a large agency that has not published: the dashboard stays at the 
 the end of a quarter, and a file that is loaded already is not stored again. `OLH_BIS_URL` works as for the central banks. Leave groups such as the euro area out of a ranking with
 `dim_country.is_group`. "The debts of the sectors do not fit together" says that a file is not complete: Gold keeps the last good load. The dashboard template is **What countries owe**. To start again,
 delete the tables of `brz_credit`, `slv_credit` and `gld_credit`.
+
+## US flights (ADR-0171)
+**Pipelines, US flights: Bronze → Silver → Gold** loads the newest 13 months from `transtats.bts.gov`, without a key, a file of 30 MB for each, in about four minutes. `months` can be up to 120, and
+`end_month` such as `2019-12` loads an older year; what was loaded before stays. A month comes about six weeks after its end. The weekly refresh asks for three months and downloads only those that
+changed. A month takes about 60 MB of storage in all three layers. In a closed network, set `OLH_FLIGHTS_URL` and `OLH_AIRPORTS_URL` to mirrors. "The delays do not fit their causes" says that a file is
+not complete: Gold keeps the last good load. The dashboard template is **US flights**. To start again, delete the tables of `brz_flights`, `slv_flights` and `gld_flights`.

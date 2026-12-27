@@ -82,6 +82,11 @@ TEMPLATES = [
         "description": "Debt of households, companies and governments of 43 countries (credit_medallion).",
     },
     {
+        "name": "flights",
+        "title": "US flights",
+        "description": "Which airlines, airports and routes are late, when and why (flights_medallion).",
+    },
+    {
         "name": "countries",
         "title": "Countries of the world",
         "description": "Population, economy, health and energy of every country since 1960 (countries_medallion).",

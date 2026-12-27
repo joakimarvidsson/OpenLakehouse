@@ -33,6 +33,7 @@ COPY domains/funding/pyproject.toml domains/funding/pyproject.toml
 COPY domains/economies/pyproject.toml domains/economies/pyproject.toml
 COPY domains/hazards/pyproject.toml domains/hazards/pyproject.toml
 COPY domains/counties/pyproject.toml domains/counties/pyproject.toml
+COPY domains/flights/pyproject.toml domains/flights/pyproject.toml
 COPY domains/emissions/pyproject.toml domains/emissions/pyproject.toml
 COPY domains/countries/pyproject.toml domains/countries/pyproject.toml
 COPY packages/sdk-python/pyproject.toml packages/sdk-python/pyproject.toml
@@ -63,6 +64,7 @@ COPY domains/funding/src domains/funding/src
 COPY domains/economies/src domains/economies/src
 COPY domains/hazards/src domains/hazards/src
 COPY domains/counties/src domains/counties/src
+COPY domains/flights/src domains/flights/src
 COPY domains/emissions/src domains/emissions/src
 COPY domains/countries/src domains/countries/src
 COPY packages/sdk-python/src packages/sdk-python/src
@@ -91,6 +93,7 @@ RUN uv sync --frozen --no-dev --no-editable --package openlakehouse-api --packag
       --package openlakehouse-economies \
       --package openlakehouse-hazards \
       --package openlakehouse-counties \
+      --package openlakehouse-flights \
       --package openlakehouse-emissions \
       --package openlakehouse-countries \
       --package openlakehouse-sdk --package openlakehouse-connectors --package openlakehouse-orchestration-dagster \

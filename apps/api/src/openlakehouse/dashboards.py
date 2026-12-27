@@ -561,6 +561,15 @@ _CREDIT_AVERAGE = (
     " JOIN (SELECT country_code, avg(private_service_pct) AS average "
     "FROM lakehouse.gld_credit.fct_country_quarter GROUP BY 1) a USING (country_code) WHERE"
 )
+_FLIGHTS_NOW = (
+    "FROM lakehouse.gld_flights.{} f WHERE f.month = (SELECT max(month) FROM lakehouse.gld_flights.fct_month)"
+)
+_FLIGHTS_AIRLINE = _FLIGHTS_NOW.format("fct_airline_month").replace(
+    " WHERE", " JOIN lakehouse.gld_flights.dim_airline d USING (airline_code) WHERE", 1
+)
+_FLIGHTS_AIRPORT = _FLIGHTS_NOW.format("fct_airport_month").replace(
+    " WHERE", " JOIN lakehouse.gld_flights.dim_airport d USING (airport_code) WHERE", 1
+)
 _EMISSIONS_YEAR = (
     "(SELECT max(year) FROM lakehouse.gld_emissions.fct_area_year WHERE area_code = 'WORLD' AND co2_tonnes IS NOT NULL)"
 )
@@ -2587,6 +2596,95 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "AND f.private_change_5y_pp IS NOT NULL ORDER BY 2 DESC",
                 "chart": {"type": "table"},
                 "position": {"x": 6, "y": 22, "w": 6, "h": 6},
+            },
+        ],
+    },
+    "flights": {
+        "title": "US flights",
+        "pipeline": "flights_medallion",
+        "description": "Which airlines, airports and routes are late, when and why, in the newest month. Source: US "
+        "Bureau of Transportation Statistics (needs the flights_medallion pipeline).",
+        "parameters": [],
+        "widgets": [
+            {
+                "title": "Newest month",
+                "sql": f"SELECT strftime(month, '%b %Y') AS month {_FLIGHTS_NOW.format('fct_month')}",
+                "chart": {"type": "kpi", "y": ["month"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Flights",
+                "sql": f"SELECT flights {_FLIGHTS_NOW.format('fct_month')}",
+                "chart": {"type": "kpi", "y": ["flights"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "On time (%)",
+                "sql": f"SELECT round(on_time_pct, 1) AS percent {_FLIGHTS_NOW.format('fct_month')}",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Cancelled (%)",
+                "sql": f"SELECT round(cancelled_pct, 1) AS percent {_FLIGHTS_NOW.format('fct_month')}",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Not on time by airport of departure (%), airports with 1,000 flights or more",
+                "sql": "SELECT d.airport_code || ' ' || d.city AS airport, d.latitude, d.longitude, "
+                f"round(100 - f.on_time_pct, 1) AS not_on_time_pct {_FLIGHTS_AIRPORT} "
+                "AND f.flights >= 1000 AND d.latitude IS NOT NULL ORDER BY 1",
+                "chart": {"type": "map", "places": "points", "x": "airport", "y": ["not_on_time_pct"]},
+                "position": {"x": 0, "y": 2, "w": 12, "h": 8},
+            },
+            {
+                "title": "Airlines: arrived on time (%)",
+                "sql": f"SELECT d.airline_name AS airline, f.on_time_pct {_FLIGHTS_AIRLINE} ORDER BY 2 DESC",
+                "chart": {"type": "bar", "x": "airline", "y": ["on_time_pct"]},
+                "position": {"x": 0, "y": 10, "w": 6, "h": 6},
+            },
+            {
+                "title": "Airlines: cancelled flights (%)",
+                "sql": f"SELECT d.airline_name AS airline, f.cancelled_pct {_FLIGHTS_AIRLINE} ORDER BY 2 DESC",
+                "chart": {"type": "bar", "x": "airline", "y": ["cancelled_pct"]},
+                "position": {"x": 6, "y": 10, "w": 6, "h": 6},
+            },
+            {
+                "title": "On time by hour of the planned departure (%)",
+                "sql": "SELECT departure_hour AS hour, "
+                "round(100.0 * count(*) FILTER (is_on_time) / count(*), 1) AS percent "
+                f"{_FLIGHTS_NOW.format('fct_flight')} GROUP BY 1 HAVING count(*) >= 30 ORDER BY 1",
+                "chart": {"type": "bar", "x": "hour", "y": ["percent"]},
+                "position": {"x": 0, "y": 16, "w": 6, "h": 6},
+            },
+            {
+                "title": "Why flights were late (million minutes)",
+                "sql": "SELECT month, round(airline_delay_min / 1e6, 2) AS airline, "
+                "round(late_aircraft_delay_min / 1e6, 2) AS aircraft_came_late, "
+                "round(air_traffic_delay_min / 1e6, 2) AS air_traffic, round(weather_delay_min / 1e6, 2) AS weather "
+                "FROM lakehouse.gld_flights.fct_month ORDER BY 1",
+                "chart": {
+                    "type": "bar",
+                    "x": "month",
+                    "y": ["airline", "aircraft_came_late", "air_traffic", "weather"],
+                    "stacked": True,
+                },
+                "position": {"x": 6, "y": 16, "w": 6, "h": 6},
+            },
+            {
+                "title": "Flights on time by day (%)",
+                "sql": "SELECT flight_date, on_time_pct FROM lakehouse.gld_flights.fct_day ORDER BY 1",
+                "chart": {"type": "line", "x": "flight_date", "y": ["on_time_pct"]},
+                "position": {"x": 0, "y": 22, "w": 12, "h": 6},
+            },
+            {
+                "title": "Routes that are late the most often",
+                "sql": "SELECT f.origin_code || ' - ' || f.destination_code AS route, d.airline_name AS airline, "
+                f"f.flights, f.on_time_pct {_FLIGHTS_AIRLINE.replace('fct_airline_month', 'fct_route_month')} "
+                "AND f.flights >= 50 ORDER BY 4 LIMIT 50",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 28, "w": 12, "h": 6},
             },
         ],
     },
