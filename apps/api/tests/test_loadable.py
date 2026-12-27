@@ -77,6 +77,8 @@ def installed(monkeypatch):
         ("How large is the credit gap of China?", "credit_medallion"),
         ("Which airline was late the most often last month?", "flights_medallion"),
         ("Which airport cancels the most flights?", "flights_medallion"),
+        ("In which industries do small business loans fail the most often?", "loans_medallion"),
+        ("Which franchises pay back their SBA loans?", "loans_medallion"),
         ("How far did home prices fall after 2007?", "house_prices_medallion"),
     ],
 )

@@ -9,7 +9,12 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.36.0] - 2026-12-27
+
 ### Added
+- **Two million loans to small businesses, and how they ended** (ADR-0172). The new pipeline loads every loan that the US Small Business Administration backed since 1991: amount, interest rate, industry,
+  state, lender, franchise, and whether it was paid back or failed. With the same figures by year, state, industry, lender and franchise, a table that compares old and new years at the same age, a
+  dashboard and a project template. Names and addresses of borrowers are not stored. No key. One new address: `data.sba.gov`.
 - **Every flight inside the USA** (ADR-0171). The new pipeline loads each flight of the large airlines since 1987, as many months as you want, half a million flights a month: how late it was and why, or
   why it was cancelled. From the US Bureau of Transportation Statistics, without a key. With airports and their coordinates as location dimension, airlines, figures by day, month, airline, airport and
   route, a dashboard and a project template. Two new addresses: `transtats.bts.gov` and `davidmegginson.github.io` (the list of airports of OurAirports).

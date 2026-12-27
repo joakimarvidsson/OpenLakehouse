@@ -87,6 +87,11 @@ TEMPLATES = [
         "description": "Which airlines, airports and routes are late, when and why (flights_medallion).",
     },
     {
+        "name": "small-business-loans",
+        "title": "US small business loans",
+        "description": "Which industries, states, lenders and franchises pay their loans back (loans_medallion).",
+    },
+    {
         "name": "countries",
         "title": "Countries of the world",
         "description": "Population, economy, health and energy of every country since 1960 (countries_medallion).",
