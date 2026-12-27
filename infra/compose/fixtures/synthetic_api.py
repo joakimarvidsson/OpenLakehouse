@@ -46,6 +46,7 @@ Serves the same 250 generated records through several pagination styles plus two
   /scorecard/<file>  colleges of five US states and what they teach (ADR-0187)
   /cdc/<path>  health of four US states and a few counties, causes of death and overdoses (ADR-0189)
   /federalregister/<path>  rules of two months and three years of presidential documents (ADR-0193)
+  /epoch/<file>                         AI models, benchmarks, chips and data centers of Epoch AI (ADR-0194)
   POST /usaspending/search/...          contracts and grants of the US government, from USAspending.gov (ADR-0153)
   POST /hyperliquid                     coins, open interest, candles and funding, a few written by hand (ADR-0118)
   POST /numerai, /numerai-files/v6.0/   Numerai's API and files, a few rows written by hand (ADR-0119)
@@ -86,6 +87,7 @@ OFR = Path(__file__).with_name("ofr_funding.zip")
 OECD = Path(__file__).with_name("oecd_economies.zip")
 EMISSIONS = Path(__file__).with_name("emissions.zip")
 COUNTIES = Path(__file__).with_name("us_counties.zip")
+AI_MODELS = Path(__file__).with_name("ai_models.zip")
 REGULATIONS = Path(__file__).with_name("us_regulations.zip")
 HEALTH = Path(__file__).with_name("us_health.zip")
 COLLEGES = Path(__file__).with_name("us_colleges.zip")
@@ -294,6 +296,20 @@ class Handler(BaseHTTPRequestHandler):
         if u.path in ("/ofr/v1/series/dataset", "/ofr/hf/v1/series/dataset"):
             with zipfile.ZipFile(OFR) as z:
                 return self._send(200, z.read(f"{q['dataset']}.json"), "application/json")
+        if u.path.startswith("/epoch/"):
+            wanted = u.path.removeprefix("/epoch/")
+            with zipfile.ZipFile(AI_MODELS) as z:
+                if wanted.endswith(".csv") and wanted in z.namelist():
+                    return self._send(200, z.read(wanted), "text/csv")
+                part = wanted.removesuffix(".zip").rsplit("/", 1)[-1] + "/"
+                inside = [n for n in z.namelist() if n.startswith(part)]
+                if not inside:
+                    return self._send(404, b"not found", "text/plain")
+                out = io.BytesIO()
+                with zipfile.ZipFile(out, "w") as packed:
+                    for n in inside:
+                        packed.writestr(n.removeprefix(part), z.read(n))
+            return self._send(200, out.getvalue(), "application/zip")
         if u.path.startswith("/federalregister/"):
             first, kind = q.get("conditions[publication_date][gte]", ""), q.get("conditions[type][]", "")
             name = f"presidential {first[:4]}" if kind == "PRESDOCU" else f"rules {first[:7]}"

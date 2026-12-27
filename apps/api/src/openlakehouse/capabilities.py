@@ -662,6 +662,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: AI models, chips and data centers",
+        "implemented",
+        "M9",
+        "ai_models_medallion: AI models with maker, size, access and capability, scores in tests, training, chips, "
+        "data centers and supercomputers with their place, companies, dashboard template (ADR-0194)",
+    ),
+    _c(
+        "domains",
         "Real data: a profile of every US county across domains",
         "implemented",
         "M9",

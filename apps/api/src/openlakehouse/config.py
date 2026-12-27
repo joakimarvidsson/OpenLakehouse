@@ -143,6 +143,8 @@ class Settings(BaseSettings):
     cdc_url: str = "https://data.cdc.gov"
     # Rules and executive orders of the US government: the interface of the Federal Register (ADR-0193), or a mirror.
     federal_register_url: str = "https://www.federalregister.gov/api/v1"
+    # AI models, chips and data centers (ADR-0194), CC BY 4.0, no key.
+    epoch_url: str = "https://epoch.ai/data"
     # What Medicare and Medicaid spend in the USA (ADR-0175), or a mirror with the same paths.
     medicare_url: str = "https://data.cms.gov"
     # US small business loans (ADR-0172), or a mirror with the same paths.

@@ -9,6 +9,11 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Added
+- **AI models, chips and data centers** (ADR-0194). The new pipeline loads 3,900 AI models with maker, size and whether anybody can download them, how able language models are and how far open ones are behind, scores in 14 tests,
+  what training took, chips by quarter, the largest data centers and supercomputers with their place, and what is reported about the companies, from Epoch AI. With a dashboard and a project template. No key.
+  New address: `epoch.ai`.
+
 ## [1.44.0] - 2026-12-27
 
 ### Added

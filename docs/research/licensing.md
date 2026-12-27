@@ -206,6 +206,11 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - New transitive packages: einops 0.8.2 and truststore 0.10.5 (MIT), huggingface-hub 2.8.0, hf-xet 1.8.2 and tokenizers 1.0.1 (Apache-2.0), httpx2 and httpcore2 2.18.2 (BSD-3-Clause).
 - Not used: TabPFN 2.5 and 3, whose weights are for non-commercial use only.
 
+### AI models, chips and data centers (2026-12-27, ADR-0194)
+- Tables of [Epoch AI](https://epoch.ai/data): "free to use, distribute, and reproduce provided the source and authors are credited" under CC BY 4.0. The credit stands in the comment of each table and on the dashboard. The
+  tests hold a part of the rows with the same credit.
+- [Results of other projects](https://epoch.ai/benchmarks/use-this-data) in the archive of benchmarks keep their own licences. Their files (`*_external.csv`) are never read. The Epoch Capabilities Index is Epoch AI's own number.
+
 ### Federal Register (2026-12-27, ADR-0193)
 - Documents of the [Federal Register](https://www.federalregister.gov/), asked for through its public interface without a key. [1 CFR 2.6](https://www.law.cornell.edu/cfr/text/1/2.6): any person may reproduce or republish
   its material without restriction. No logo or seal is used.

@@ -133,6 +133,12 @@ TEMPLATES = [
         "(regulations_medallion).",
     },
     {
+        "name": "ai-models",
+        "title": "AI models and data centers",
+        "description": "How able open and closed AI models are, what they need, and the data centers behind them "
+        "(ai_models_medallion).",
+    },
+    {
         "name": "county-profiles",
         "title": "US county profiles",
         "description": "Everything about each county together, and counties like it (county_profiles).",
