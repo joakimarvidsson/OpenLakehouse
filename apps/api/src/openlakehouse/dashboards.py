@@ -3945,28 +3945,28 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "position": {"x": 3, "y": 0, "w": 3, "h": 2},
             },
             {
-                "title": "Raised by companies",
+                "title": "Raised by them",
                 "sql": f"SELECT '$' || round(sum(raised_usd) / 1e9, 1) || ' billion' AS raised {_OFFERINGS_NOW} "
                 "AND who = 'Companies'",
                 "chart": {"type": "kpi", "y": ["raised"]},
                 "position": {"x": 6, "y": 0, "w": 3, "h": 2},
             },
             {
-                "title": "Raised by funds",
+                "title": "Raised by new funds",
                 "sql": f"SELECT '$' || round(sum(raised_usd) / 1e9, 1) || ' billion' AS raised {_OFFERINGS_NOW} "
                 "AND who = 'Funds'",
                 "chart": {"type": "kpi", "y": ["raised"]},
                 "position": {"x": 9, "y": 0, "w": 3, "h": 2},
             },
             {
-                "title": "Raised by companies each month ($ billion)",
+                "title": "Raised by new offerings of companies ($ bn)",
                 "sql": f"SELECT month_end, round(sum(raised_usd) / 1e9, 2) AS raised FROM {_OFFERINGS}.fct_month "
                 "WHERE who = 'Companies' GROUP BY 1 ORDER BY 1",
                 "chart": {"type": "bar", "x": "month_end", "y": ["raised"]},
                 "position": {"x": 0, "y": 2, "w": 6, "h": 6},
             },
             {
-                "title": "Raised by companies in 12 months, by state ($ bn)",
+                "title": "New offerings of companies, 12 months ($ bn)",
                 "sql": "SELECT state_code, round(sum(raised_usd) / 1e9, 2) AS raised "
                 f"FROM {_OFFERINGS}.fct_state_month "
                 f"WHERE who = 'Companies' AND {_OFFERING_YEAR} GROUP BY 1 ORDER BY 2 DESC",
@@ -3974,7 +3974,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "position": {"x": 6, "y": 2, "w": 6, "h": 6},
             },
             {
-                "title": "Raised by sector in 12 months ($ billion)",
+                "title": "The same by sector, 12 months ($ billion)",
                 "sql": f"SELECT sector, round(sum(raised_usd) / 1e9, 2) AS raised FROM {_OFFERINGS}.fct_month "
                 f"WHERE who = 'Companies' AND {_OFFERING_YEAR} GROUP BY 1 ORDER BY 2 DESC",
                 "chart": {"type": "bar", "x": "sector", "y": ["raised"]},
