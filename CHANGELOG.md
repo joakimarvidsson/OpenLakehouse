@@ -12,6 +12,7 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 ### Added
 - **The assistant notices rows that do not say what they are about** (ADR-0190). A small model that was asked for the best paid degrees got "bachelor" three times and stopped. It is now told which columns tell the
   rows apart. New evaluation case: `best_degrees`.
+- **The assistant gets the names of the codes in a result** (ADR-0191): `14.09 = Computer Engineering`, from the dimension that the table declares. Works for all sources, with the rights of the user.
 
 ## [1.43.0] - 2026-12-27
 

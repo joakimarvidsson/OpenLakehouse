@@ -40,6 +40,10 @@ BEST_DEGREES = (
     "SELECT degree, earnings_4y_usd FROM lakehouse.gld_colleges.fct_usa_program WHERE degree = 'bachelor' "
     "ORDER BY earnings_4y_usd DESC LIMIT 3"
 )
+CODED_DEGREES = (
+    "SELECT program_code, earnings_4y_usd FROM lakehouse.gld_colleges.fct_usa_program WHERE degree = 'bachelor' "
+    "ORDER BY 2 DESC LIMIT 3"
+)
 NAMED_DEGREES = (
     "SELECT p.program, f.earnings_4y_usd FROM lakehouse.gld_colleges.fct_usa_program f "
     "JOIN lakehouse.gld_colleges.dim_program p USING (program_code) WHERE f.degree = 'bachelor' ORDER BY 2 DESC LIMIT 3"
@@ -1448,3 +1452,15 @@ def test_a_year_that_is_not_published_in_whole_is_pointed_out(model):  # ADR-016
         [call("run_sql", {"sql": GRANTS_BY_YEAR}), {"content": "2026 shows 249 billion, but it is not complete yet."}]
     )
     assert evals.run_suite(["open_year"])["results"][0]["passed"]
+
+
+def test_codes_in_a_result_come_with_their_names(model):  # ADR-0191
+    from openlakehouse import evals
+
+    model.script.extend([call("run_sql", {"sql": CODED_DEGREES}), {"content": THREE_DEGREES}])
+    assert evals.run_suite(["best_degrees"])["results"][0]["passed"]
+    told = str(model.requests[-1]["messages"])
+    assert "What the codes mean" in told and "14.09 = Computer Engineering; 11.07 = Computer Science" in told
+    model.script.extend([call("run_sql", {"sql": NAMED_DEGREES}), {"content": THREE_DEGREES}])
+    evals.run_suite(["best_degrees"])
+    assert "What the codes mean" not in str(model.requests[-1]["messages"])

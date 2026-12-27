@@ -255,3 +255,70 @@ def alike(sql: str, result: dict[str, Any], describe: Describe) -> str:
         f"several rows have the same {same}, so they do not say what they are about. "
         f"Select a column that tells them apart, too: {', '.join(dict.fromkeys(others[:8]))}"
     )
+
+
+_KEY_ENDS = re.compile(r"_(code|key|id)$", re.I)
+CODES = 30  # that are looked up for one column
+
+
+def _name_column(table: str, key: str, columns: list[Column]) -> str | None:
+    """The column of a dimension that says in words what its key stands for, if one plainly does."""
+    texts = [c["name"] for c in columns if str(c.get("type", "")).lower() in ("string", "varchar") and c["name"] != key]
+    about = {_KEY_ENDS.sub("", key).lower(), table.lower().removeprefix("dim_")}
+    for fits in (
+        lambda c: c == "name" or any(c in (a, f"{a}_name") for a in about),
+        lambda c: any(a.endswith(f"_{c}") for a in about),
+        lambda c: c == "title" or c.endswith("_name"),
+    ):
+        if found := next((c for c in texts if fits(c.lower())), None):
+            return str(found)
+    return None
+
+
+def meanings(
+    sql: str,
+    result: dict[str, Any],
+    about: Callable[[str, str], dict[str, Any]],
+    run: Callable[[str], list[list[Any]]],
+) -> str:
+    """What the codes in the rows stand for, where a table says which dimension explains them (ADR-0191). ``about`` is
+    the description of a table with its joins. Empty: no codes, or the rows have the names already."""
+    rows, columns = result.get("rows") or [], [str(c["name"]) for c in result.get("columns") or []]
+    if not rows:
+        return ""
+    try:
+        tree = sqlglot.parse_one(sql, read="duckdb")
+    except sqlglot.errors.SqlglotError:
+        return ""
+    tables = {(t.db.lower(), t.name.lower()): t for t in tree.find_all(exp.Table) if t.db}
+    # program_code AS program is still a code
+    source = {
+        e.alias_or_name.lower(): e.unalias().name.lower() for e in tree.selects if isinstance(e.unalias(), exp.Column)
+    }
+    shown = {str(v) for row in rows for v in row if isinstance(v, str)}
+    out, done = [], set()
+    for t in list(tables.values())[:4]:
+        for j in about(t.db, t.name).get("joins") or []:
+            ns, _, dim = str(j["table"]).partition(".")
+            if j["matches"] != "one" or not dim.startswith("dim_") or (ns.lower(), dim.lower()) in tables:
+                continue
+            for i, column in enumerate(columns):
+                if i in done or source.get(column.lower(), column.lower()) != j["column"].lower():
+                    continue
+                codes = list(dict.fromkeys(row[i] for row in rows if isinstance(row[i], str)))[:CODES]
+                key = j["table_column"]
+                if not codes or not (name := _name_column(dim, key, about(ns, dim).get("schema") or [])):
+                    continue
+                done.add(i)
+                k, n = (exp.column(c, quoted=True) for c in (key, name))
+                query = (
+                    exp.select(k, n)
+                    .distinct()
+                    .from_(exp.table_(dim, db=ns, catalog=t.catalog or "lakehouse", quoted=True))
+                    .where(k.copy().isin(*codes))
+                )
+                names = {str(code): str(word) for code, word in run(query.sql("duckdb")) if word is not None}
+                said = [f"{c} = {names[c]}" for c in codes if c in names and names[c] not in shown | {c}]
+                if said:
+                    out.append(f"{column}: {'; '.join(said)}")
+    return "\n".join(out)

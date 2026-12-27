@@ -240,3 +240,83 @@ def test_rows_that_say_what_they_are_about_have_no_note(sql, columns, rows):
 def test_a_table_without_another_name_has_no_note():
     rows = {"columns": [{"name": "degree"}, {"name": "x"}], "rows": [["bachelor", 1], ["bachelor", 2]]}
     assert asked.alike(BEST, rows, lambda ns, table: [{"name": "degree", "type": "string"}]) == ""
+
+
+NAMES = {"51.20": "Pharmacy", "14.09": "Computer Engineering", "11.07": "Computer Science"}
+ABOUT = {
+    "fct_usa_program": {
+        "schema": PROGRAM_COLUMNS,
+        "joins": [
+            {
+                "column": "program_code",
+                "table": "gld_colleges.dim_program",
+                "table_column": "program_code",
+                "matches": "one",
+            },
+            {
+                "column": "program_code",
+                "table": "gld_colleges.fct_other",
+                "table_column": "program_code",
+                "matches": "many",
+            },
+        ],
+    },
+    "dim_program": {
+        "schema": [{"name": c, "type": "string"} for c in ("program_code", "field_code", "field", "program")]
+    },
+}
+
+
+def meanings(sql: str, columns: list[str], rows: list[list], asks: list[str] | None = None) -> str:
+    def run(query: str) -> list[list]:
+        if asks is not None:
+            asks.append(query)
+        return [[c, n] for c, n in NAMES.items() if f"'{c}'" in query]
+
+    result = {"columns": [{"name": c} for c in columns], "rows": rows}
+    return asked.meanings(sql, result, lambda ns, table: ABOUT.get(table, {}), run)
+
+
+def test_codes_get_the_names_of_their_dimension():
+    asks: list[str] = []
+    rows = [["51.20", 116539], ["14.09", 109015], ["51.20", 1], ["99.99", 2]]
+    text = meanings(f"SELECT program_code, earnings_4y_usd FROM {PROGRAMS}", ["program_code", "x"], rows, asks)
+    assert text == "program_code: 51.20 = Pharmacy; 14.09 = Computer Engineering"  # an unknown code is left out
+    assert len(asks) == 1 and '"lakehouse"."gld_colleges"."dim_program"' in asks[0]
+    # A code with another name is still a code, and a quote in a value stays in it.
+    sql = f"SELECT program_code AS program, earnings_4y_usd FROM {PROGRAMS}"
+    assert meanings(sql, ["program", "x"], [["11.07", 1], ["it's", 2]], asks) == "program: 11.07 = Computer Science"
+    assert "'it''s'" in asks[-1]
+
+
+@pytest.mark.parametrize(
+    "sql, columns, rows",
+    [
+        (f"SELECT program_code FROM {PROGRAMS}", ["program_code"], []),
+        (f"SELECT program_code, program FROM {PROGRAMS}", ["program_code", "program"], [["51.20", "Pharmacy"]]),
+        (f"SELECT degree FROM {PROGRAMS}", ["degree"], [["bachelor"]]),
+        ("SELECT FROM WHERE (", ["program_code"], [["51.20"]]),
+        (
+            f"SELECT f.program_code FROM {PROGRAMS} f JOIN lakehouse.gld_colleges.dim_program p USING (program_code)",
+            ["program_code"],
+            [["51.20"]],
+        ),
+    ],
+)
+def test_rows_with_names_or_without_codes_get_none(sql, columns, rows):
+    assert meanings(sql, columns, rows) == ""
+
+
+@pytest.mark.parametrize(
+    "table, key, columns, name",
+    [
+        ("dim_country", "country_code", ["country_code", "iso2", "country_name"], "country_name"),
+        ("dim_budget_line", "line_key", ["line_key", "side", "line"], "line"),
+        ("dim_company", "uei", ["uei", "registered_name", "company"], "company"),
+        ("dim_indicator", "indicator", ["indicator", "topic", "title"], "title"),
+        ("dim_location", "location_id", ["location_id", "name", "city"], "name"),
+        ("dim_maturity", "maturity_key", ["maturity_key", "curve"], None),  # that is no name of the maturity
+    ],
+)
+def test_the_name_of_a_code_is_found(table, key, columns, name):
+    assert asked._name_column(table, key, [{"name": c, "type": "string"} for c in columns]) == name

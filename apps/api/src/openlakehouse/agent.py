@@ -1241,6 +1241,11 @@ def _columns(p: Principal, namespace: str, table: str) -> list[dict[str, Any]]:
     return [] if about["isError"] else about["structuredContent"]["schema"]
 
 
+def _about(p: Principal, namespace: str, table: str) -> dict[str, Any]:
+    res = mcp.call_tool(p, {"name": "describe_table", "arguments": {"namespace": namespace, "table": table}})
+    return {} if res["isError"] else res["structuredContent"]
+
+
 def _rows_of(p: Principal, sql: str) -> list[list[Any]]:
     res = mcp.call_tool(p, {"name": "run_sql", "arguments": {"sql": sql}})
     return [] if res["isError"] else [list(row) for row in res["structuredContent"]["rows"]]
@@ -1513,6 +1518,10 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn, question: s
             sql, res["structuredContent"], lambda ns, table: _columns(p, ns, table), lambda q: _rows_of(p, q)
         ):
             text += f"\nNote: {other}."
+        if names := asked.meanings(
+            sql, res["structuredContent"], lambda ns, table: _about(p, ns, table), lambda q: _rows_of(p, q)
+        ):
+            text += f"\nWhat the codes mean. Answer with these names:\n{names}"
     if not res["isError"] and name == "search_rows":
         found = res["structuredContent"]
         for row, source in zip(found["rows"], ai_columns.sources(found), strict=False):
