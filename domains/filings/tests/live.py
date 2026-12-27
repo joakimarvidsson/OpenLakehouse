@@ -15,6 +15,7 @@ from openlakehouse_filings import (
     insiders_source,
     offerings,
     offerings_source,
+    profiles,
     source,
     trading,
     trading_source,
@@ -200,3 +201,39 @@ def test_newest_quarters_of_private_offerings(tmp_path):
         if table == "FORMDSUBMISSION":
             print(rows["filing_date"][:3], rows["submissiontype"][:3], rows["testorlive"][:3])
         assert rows.num_rows > 1000
+
+
+def test_profiles_of_all_companies(tmp_path):
+    """ADR-0198. Without trading, whose change of a year needs five of its large files."""
+    cat = SqlCatalog("t", uri=f"sqlite:///{tmp_path}/c.db", warehouse=f"file://{tmp_path}/wh")
+    for pipe, params in (
+        (mod.pipeline, {"years": 2, "end_year": dt.date.today().year - 1, "details": 150, "quarters": False}),
+        (insiders.pipeline, {"quarters": 4}),
+        (profiles.pipeline, {}),
+    ):
+        ctx = Ctx(cat, pipe.resolve_params(params))
+        for step in pipe.steps:
+            print(step.name, step.fn(ctx))
+    print(ctx.checks)
+    gold = "lakehouse.gld_companies"
+    figures = ctx.rows(f"SELECT figure, year, companies, median FROM {gold}.dim_figure ORDER BY 1")
+    extremes = ctx.rows(
+        f"SELECT figure, min(value), quantile_cont(value, 0.05), quantile_cont(value, 0.95), max(value) "
+        f"FROM {gold}.fct_company_figure GROUP BY 1 ORDER BY 1"
+    )
+    shown = "revenue_usd, revenue_growth_pct, net_margin_pct, return_on_equity_pct, paid_to_owners_pct, bad_news_1y"
+    largest = ctx.rows(
+        f"SELECT company, industry, {shown} FROM {gold}.fct_company_profile "
+        "ORDER BY revenue_usd DESC NULLS LAST LIMIT 25"
+    )
+    alike = ctx.rows(
+        f"SELECT s.company, similar_name, similar_industry, difference, figures FROM {gold}.fct_similar_company s "
+        f"JOIN {gold}.fct_company_profile p USING (company_id) WHERE place_in_list <= 3 "
+        "ORDER BY p.revenue_usd DESC NULLS LAST, 1, place_in_list LIMIT 60"
+    )
+    news = ctx.rows(f"SELECT company, bad_news_1y FROM {gold}.fct_company_profile ORDER BY 2 DESC NULLS LAST LIMIT 15")
+    print(*figures, *extremes, *largest, *alike, *news, sep="\n")
+    known = {figure: (companies, median) for figure, _, companies, median in figures}
+    assert known["assets_usd"][0] > 4000 and known["net_margin_pct"][0] > 2500 and known["insiders_net_usd"][0] > 2000
+    assert -20 < known["net_margin_pct"][1] < 20 and 0 < known["revenue_growth_pct"][1] < 20
+    assert 100 < known["bad_news_1y"][0] <= 150 and largest[0][2] > 5e11

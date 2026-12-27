@@ -102,6 +102,8 @@ def installed(monkeypatch):
         ("How far are open language models behind closed ones?", "ai_models_medallion"),
         ("Which are the largest AI data centers?", "ai_models_medallion"),
         ("What are the best counties to live in?", "county_profiles"),
+        ("Which companies are most like Nvidia?", "company_profiles"),
+        ("How does Pfizer rank in its industry?", "company_profiles"),
         ("Which prescription drugs became more expensive?", "medicare_medallion"),
         ("What are the largest holdings of Berkshire Hathaway?", "holders_medallion"),
         ("Which hedge funds bought Nvidia last quarter?", "holders_medallion"),

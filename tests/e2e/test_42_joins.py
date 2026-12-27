@@ -39,20 +39,25 @@ LOADED = {
     "health_medallion": "gld_health",
     "regulations_medallion": "gld_regulations",
     "ai_models_medallion": "gld_ai",
+    "holders_medallion": "gld_holders",
+    "trading_medallion": "gld_trading",
+    "insiders_medallion": "gld_insiders",
+    "offerings_medallion": "gld_offerings",
 }
+TOGETHER = {"county_profiles": "gld_places", "company_profiles": "gld_companies"}  # read the tables of the others
 PARAMS = dict.fromkeys(  # as recorded
     ("contracts_medallion", "grants_medallion", "complaints_medallion"), {"years": 2, "end_year": 2025}
 ) | {
+    **dict.fromkeys(
+        ("holders_medallion", "trading_medallion", "insiders_medallion", "offerings_medallion"),
+        {"quarters": 2, "end_year": 2026},
+    ),
     "flights_medallion": {"months": 2, "end_month": "2026-10"},
     "elections_medallion": {"first_cycle": 2022},
     "roads_medallion": {"first_year": 2021},
     "air_medallion": {"first_year": 2020},
     "moves_medallion": {"first_year": 2021},
     "colleges_medallion": {"first_year": 2021},
-    "holders_medallion": "gld_holders",
-    "trading_medallion": "gld_trading",
-    "insiders_medallion": "gld_insiders",
-    "offerings_medallion": "gld_offerings",
 }
 
 
@@ -60,13 +65,14 @@ PARAMS = dict.fromkeys(  # as recorded
 def loaded(users) -> None:
     eng = users["engineer"]
     there = {n["name"] for n in eng.ok("GET", "/catalog/namespaces")}
-    runs = [
-        eng.ok("POST", f"/pipelines/{p}/runs", json={"params": PARAMS.get(p, {})})["id"]
-        for p, ns in LOADED.items()
-        if ns not in there
-    ]
-    for run in runs:
-        eng.assert_succeeded(run)
+    for several in (LOADED, TOGETHER):
+        runs = [
+            eng.ok("POST", f"/pipelines/{p}/runs", json={"params": PARAMS.get(p, {})})["id"]
+            for p, ns in several.items()
+            if ns not in there
+        ]
+        for run in runs:
+            eng.assert_succeeded(run)
 
 
 def sql(api, q: str) -> list[list]:
