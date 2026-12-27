@@ -9,6 +9,11 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Added
+- **Every flight inside the USA** (ADR-0171). The new pipeline loads each flight of the large airlines since 1987, as many months as you want, half a million flights a month: how late it was and why, or
+  why it was cancelled. From the US Bureau of Transportation Statistics, without a key. With airports and their coordinates as location dimension, airlines, figures by day, month, airline, airport and
+  route, a dashboard and a project template. Two new addresses: `transtats.bts.gov` and `davidmegginson.github.io` (the list of airports of OurAirports).
+
 ## [1.35.0] - 2026-12-27
 
 ### Added

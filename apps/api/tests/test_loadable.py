@@ -75,6 +75,8 @@ def installed(monkeypatch):
         ("Is the Swedish krona undervalued?", "currencies_medallion"),
         ("Which countries have the most household debt compared with GDP?", "credit_medallion"),
         ("How large is the credit gap of China?", "credit_medallion"),
+        ("Which airline was late the most often last month?", "flights_medallion"),
+        ("Which airport cancels the most flights?", "flights_medallion"),
         ("How far did home prices fall after 2007?", "house_prices_medallion"),
     ],
 )

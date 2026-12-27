@@ -128,6 +128,9 @@ class Settings(BaseSettings):
     bea_url: str = "https://apps.bea.gov/regional/zip"
     census_url: str = "https://www2.census.gov/programs-surveys/popest/datasets"
     fhfa_counties_url: str = "https://www.fhfa.gov/hpi/download/annual"
+    # US flights (ADR-0171), or mirrors: the files of the Bureau of Transportation Statistics, the list of OurAirports.
+    flights_url: str = "https://transtats.bts.gov"
+    airports_url: str = "https://davidmegginson.github.io/ourairports-data"
     # Emissions of countries (ADR-0163), or a mirror of the folder.
     emissions_url: str = "https://owid-public.owid.io/data/co2"
     # Storms in the USA and earthquakes worldwide (ADR-0161), or mirrors of the folder of files and of the service.

@@ -222,6 +222,7 @@ Step 98 (ADR-0134): pipelines and metrics name their joins. `test_joins.py`, `Ta
 Step 102 (ADR-0138): a table search of the assistant brings columns and joins. `test_evals.py`.
 Step 103 (ADR-0139): a query that mixes the rows of every year is noticed. `test_joins.py`, `test_evals.py`.
 Step 104 (ADR-0140): `us_banks_medallion` loads 27,845 banks, 241,765 bank quarters and 4,120 failures from the FDIC (2026-12-26). `domains/banks/tests` (14), e2e `test_45`, weekly `live-data.yml`.
+Step 133 (ADR-0171): `flights_medallion`, every flight of the large US airlines (7,680,733 flights of 13 months between 363 airports, loaded in four minutes, on 2026-12-27). `domains/flights/tests`, e2e `test_61`, weekly `live-data.yml`.
 Step 132 (ADR-0170): an alert for the wrong direction is sent back to the model. `apps/api/tests/test_metric_alerts.py`.
 Step 131 (ADR-0169): sums in an answer of the assistant are worked out again, and corrected. `apps/api/tests/test_grounding.py`.
 Step 130 (ADR-0168): `credit_medallion`, debt of households, companies and governments of 43 countries (134,020 values, 10,319 quarters on 2026-12-27). `domains/centralbanks/tests/test_credit.py`, e2e `test_60`, weekly `live-data.yml`.

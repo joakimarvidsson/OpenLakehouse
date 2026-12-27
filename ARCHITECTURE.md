@@ -185,6 +185,8 @@ Domain plugins (`domains/*`) register pipelines via the `openlakehouse.pipelines
   `gld_currencies.dim_currency`, `dim_country`, `fct_currency_month`, `fct_country_month`).
 - `domains/centralbanks` also has `credit_medallion` (ADR-0168): what households, companies and governments owe (`brz_credit` → `slv_credit` → `gld_credit.dim_country`,
   `fct_country_quarter`).
+- `domains/flights` (ADR-0171): every flight of the large US airlines, with delays, causes and cancellations (`brz_flights` → `slv_flights` → `gld_flights.dim_airport`, `dim_airline`,
+  `fct_flight` with one row for each flight and one partition for each month, and the same figures by day, month, airline, airport and route).
 - `domains/emissions` (ADR-0163): CO2 and greenhouse gases of every country since 1750 (`brz_emissions` → `slv_emissions` → `gld_emissions.dim_area`, `fct_area_year`). `dim_area` joins
   `gld_countries.dim_country`.
 - `domains/yields` (ADR-0123, ADR-0126): daily interest rates of government bonds from the US Treasury and the ECB (`brz_yields` → `slv_yields` → `gld_yields.dim_maturity`,

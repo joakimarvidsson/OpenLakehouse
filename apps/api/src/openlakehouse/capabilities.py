@@ -526,6 +526,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: every flight inside the USA",
+        "implemented",
+        "M9",
+        "flights_medallion: half a million flights a month with delays, causes and cancellations, "
+        "gld_flights.dim_airport with coordinates, dashboard template (ADR-0171)",
+    ),
+    _c(
+        "domains",
         "Real data: farm goods by country from the USDA",
         "implemented",
         "M9",

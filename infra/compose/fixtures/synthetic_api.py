@@ -36,6 +36,7 @@ Serves the same 250 generated records through several pagination styles plus two
   /noaa/<file>, /usgs/query  storms in the USA and earthquakes, from NOAA and the USGS (ADR-0161)
   /bea/<table>.zip, /census/..., /fhfa-counties/...  US counties (BEA, Census Bureau, FHFA, ADR-0162)
   /owid/owid-co2-data.csv  emissions of countries, from Our World in Data (Global Carbon Budget, ADR-0163)
+  /bts/<file>, /ourairports/airports.csv  flights of a week in September and October 2026, five airports (ADR-0171)
   POST /usaspending/search/...          contracts and grants of the US government, from USAspending.gov (ADR-0153)
   POST /hyperliquid                     coins, open interest, candles and funding, a few written by hand (ADR-0118)
   POST /numerai, /numerai-files/v6.0/   Numerai's API and files, a few rows written by hand (ADR-0119)
@@ -76,6 +77,7 @@ OFR = Path(__file__).with_name("ofr_funding.zip")
 OECD = Path(__file__).with_name("oecd_economies.zip")
 EMISSIONS = Path(__file__).with_name("emissions.zip")
 COUNTIES = Path(__file__).with_name("us_counties.zip")
+FLIGHTS = Path(__file__).with_name("us_flights.zip")
 HAZARDS = Path(__file__).with_name("noaa_usgs_hazards.zip")
 TIC = Path(__file__).with_name("treasury_holdings.zip")
 USDA = Path(__file__).with_name("usda_psd.zip")
@@ -274,6 +276,12 @@ class Handler(BaseHTTPRequestHandler):
         if u.path in ("/ofr/v1/series/dataset", "/ofr/hf/v1/series/dataset"):
             with zipfile.ZipFile(OFR) as z:
                 return self._send(200, z.read(f"{q['dataset']}.json"), "application/json")
+        if u.path.startswith(("/bts/", "/ourairports/")):
+            file = u.path.split("/", 2)[2].replace("Download_Lookup.asp", "airlines.csv")
+            with zipfile.ZipFile(FLIGHTS) as z:
+                if file not in z.namelist():
+                    return self._send(404, b"", "text/plain")
+                return self._send(200, z.read(file), "application/octet-stream")
         if u.path == "/owid/owid-co2-data.csv":
             with zipfile.ZipFile(EMISSIONS) as z:
                 return self._send(200, z.read("owid-co2-data.csv"), "text/csv")
