@@ -1,6 +1,7 @@
 """Generic ingestion pipelines registered under ``openlakehouse.pipelines`` (ADR-0016).
 
 * ``ingest_sql``  – PostgreSQL/MySQL table or SELECT query → Bronze (append/replace/merge, watermark)
+* ``ingest_changes`` – inserts, updates and deletions of a PostgreSQL table → Bronze (ADR-0200)
 * ``ingest_rest`` – JSON REST API with pagination → Bronze
 * ``ingest_file`` – CSV/JSON/JSONL/Parquet from the landing zone, S3 or HTTP → Bronze
 
@@ -155,6 +156,61 @@ ingest_sql = ConnectorPipeline(
         )
     ],
     validator=validate_sql,
+)
+
+
+# ----------------------------------------------------------------------------------- ingest_changes
+
+
+def validate_changes(p: dict[str, Any]) -> None:
+    params.target(p.get("target_namespace"), p.get("target_table"))
+    if not (p.get("connection") or "").strip():
+        raise params.ParamError("connection is required")
+    if not (p.get("table") or "").strip():
+        raise params.ParamError("table is required")
+    params.sql_source(p["table"], None)
+    if not params.IDENT.match(p.get("publication") or ""):
+        raise params.ParamError(f"publication must match {params.IDENT.pattern}")
+    if not 1 <= int(p.get("chunk_size") or 0) <= 1_000_000:
+        raise params.ParamError("chunk_size must be between 1 and 1000000")
+
+
+def run_changes(ctx: StepContext, secrets: list[str | None]) -> StepOutcome:
+    from . import changes
+
+    p = ctx.params
+    validate_changes(p)
+    ident = params.target(p["target_namespace"], p["target_table"])
+    conn = _connection(p["connection"], ("postgres",))
+    secrets.append(conn.secret)
+    return changes.follow(ctx, conn, ident, p["table"].strip(), p["publication"])
+
+
+ingest_changes = ConnectorPipeline(
+    name="ingest_changes",
+    title="Ingest: changes of a PostgreSQL table → Bronze",
+    description="Keeps a Bronze table equal to a PostgreSQL table: the first run copies it, and each later run "
+    "brings in only the rows that were added, changed or deleted since, from the database's own log. Give it a "
+    "schedule to keep up.",
+    domain="connectors",
+    params=[
+        Param("connection", "string", None, "Name of a postgres connection"),
+        Param("table", "string", None, "Source table with a primary key (<table> or <schema>.<table>)"),
+        Param("publication", "string", "openlakehouse", "Publication in the database that has this table"),
+        *_target_params()[:2],
+        Param("stop", "boolean", False, "Stop following: the database may forget the changes, the table stays"),
+        Param("chunk_size", "integer", 50_000, "Rows per extraction chunk"),
+    ],
+    steps=[
+        Step(
+            "follow",
+            "Read the changed keys from the log, and put the rows as they are now in Bronze",
+            _guarded(run_changes),
+            inputs=["{connection}"],
+            outputs=["{target_namespace}.{target_table}"],
+        )
+    ],
+    validator=validate_changes,
 )
 
 

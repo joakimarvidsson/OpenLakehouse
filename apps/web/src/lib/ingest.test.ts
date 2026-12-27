@@ -69,6 +69,17 @@ describe("buildIngestParams", () => {
     });
   });
 
+  it("follows the changes of a table with its own pipeline and no write mode", () => {
+    const follow = { source: "sql", sqlConnection: "crm", sqlTable: "public.orders", sqlFollow: true, mode: "merge", incrementalColumn: "x" } as const;
+    expect(buildIngestParams(form(follow))).toEqual({
+      pipeline: "ingest_changes",
+      params: { target_namespace: "brz_sales", target_table: "orders", connection: "crm", table: "public.orders" },
+    });
+    expect(buildIngestParams(form({ ...follow, publication: "shop" })).params).toMatchObject({ publication: "shop" });
+    expect(() => buildIngestParams(form({ ...follow, sqlTable: "" }))).toThrow(/Source table/);
+    expect(buildIngestParams(form({ ...follow, sqlFrom: "query", sqlQuery: "SELECT 1", mode: "append" })).pipeline).toBe("ingest_sql");
+  });
+
   it("sends a query instead of a table and drops merge keys outside merge mode", () => {
     const b = buildIngestParams(form({ source: "sql", sqlConnection: "crm", sqlFrom: "query", sqlTable: "ignored", sqlQuery: "SELECT 1", mergeKeys: "id" }));
     expect(b.params).toMatchObject({ query: "SELECT 1", mode: "append" });

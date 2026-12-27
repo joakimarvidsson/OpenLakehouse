@@ -217,7 +217,15 @@ CAPABILITIES: list[dict[str, Any]] = [
         "ingest_sql (PostgreSQL/MySQL), ingest_rest (paginated JSON APIs), ingest_file (CSV/JSON/Parquet and "
         "documents from landing zone, S3, HTTP) into Bronze; encrypted connection secrets. MySQL 8.4 tested end to end",
     ),
-    _c("pipelines", "Change data capture (Debezium) and streaming ingestion", "planned", "M2"),
+    _c(
+        "pipelines",
+        "Change data capture (PostgreSQL)",
+        "implemented",
+        "M2",
+        "ingest_changes keeps a Bronze table equal to a PostgreSQL table through inserts, updates and deletions, from "
+        "the database's own log (logical decoding), on a schedule and without another service (ADR-0200)",
+    ),
+    _c("pipelines", "Streaming ingestion", "planned", "M2"),
     _c(
         "pipelines",
         "SQL models (dbt-style transformations)",

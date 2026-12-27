@@ -9,6 +9,12 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.50.0] - 2026-12-27
+
+### Added
+- **Follow the changes of a PostgreSQL table** (ADR-0200). The new pipeline `ingest_changes` copies a table once, and then brings in only the rows that were added, changed or deleted since, from the database's own log.
+  Nothing has to be installed. The form on the page Connections has a box for it, and a run that lacks something says which command the owner of the database has to run.
+
 ## [1.49.0] - 2026-12-27
 
 ### Added

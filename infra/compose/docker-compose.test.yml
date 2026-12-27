@@ -125,6 +125,21 @@ services:
       platform:
         aliases: [olh-mysql]
 
+  postgres-source:
+    # PostgreSQL whose changes are followed (tests/e2e/test_76_changes.py): logical decoding needs wal_level=logical.
+    image: postgres:17.12-alpine
+    command: ["postgres", "-c", "wal_level=logical"]
+    environment:
+      POSTGRES_PASSWORD: olh-e2e-postgres-not-for-production  # pragma: allowlist secret
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+    networks:
+      platform:
+        aliases: [olh-postgres-source]
+
 networks:
   platform:
     name: ${OLH_NETWORK:-openlakehouse}

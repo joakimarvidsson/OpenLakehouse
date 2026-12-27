@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-connectors"
-version = "1.49.0"
+version = "1.50.0"
 description = "OpenLakehouse ingestion connectors (SQL databases, REST APIs, files) landing data in Bronze Iceberg tables"
 license = "Apache-2.0"
 requires-python = ">=3.12"
@@ -15,6 +15,7 @@ dependencies = [
 
 [project.entry-points."openlakehouse.pipelines"]
 ingest_sql = "openlakehouse_connectors.pipelines:ingest_sql"
+ingest_changes = "openlakehouse_connectors.pipelines:ingest_changes"
 ingest_rest = "openlakehouse_connectors.pipelines:ingest_rest"
 ingest_file = "openlakehouse_connectors.pipelines:ingest_file"
 
