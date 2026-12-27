@@ -9,6 +9,13 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Added
+- **Get all tables back when the catalog is lost** (ADR-0182). `openlakehouse-api rebuild-catalog` finds the tables in the object storage that the catalog does not have and registers them again, with all rows and their
+  history. It lists them first and changes nothing without `--apply`. Until now a damaged catalog meant going back to the last backup. The steps are in `docs/runbook.md`.
+
+### Changed
+- A schema that lost its comment gets it back with the next run of its pipeline.
+
 ## [1.40.0] - 2026-12-27
 
 ### Added

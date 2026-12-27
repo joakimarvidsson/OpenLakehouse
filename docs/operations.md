@@ -610,6 +610,7 @@ deployment keeps running. Restore decrypts the archive inside the API image. To 
 Do not run table maintenance with `dry_run=false` (snapshot expiry, orphan cleanup) while a backup is running;
 snapshots expired before a backup are not in it (see Table maintenance).
 `scripts/acceptance.sh` exercises backup + isolated restore automatically.
+A lost catalog alone does not need a backup: see "The catalog is unavailable" in the [runbook](runbook.md) (ADR-0182).
 
 ## Credential rotation
 - Catalog service principals: `docker compose -p openlakehouse -f infra/compose/docker-compose.yml exec api openlakehouse-api rotate-catalog-credentials`

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Full acceptance run from scratch in an isolated compose project ("olh-acc" by default):
 #   unit tests → fresh deploy (new secrets) → e2e + security → browser → restart → persistence check
-#   → backup → isolated restore ("olh-acc-restore") → persistence check on the restored stack.
+#   → backup → isolated restore ("olh-acc-restore") → persistence check on the restored stack
+#   → the catalog's database is lost and rebuilt from the storage → persistence check again.
 # Only the olh-acc* projects are created/destroyed; your main deployment is untouched.
 # OLH_ACC_PROFILE=full deploys the full profile (Dagster executor + Marquez, ADR-0017) and runs the
 # full-profile e2e suites too (Dagster/Marquez, Trino/Spark engines) and a spark-submit job; the default
@@ -154,4 +155,25 @@ scripts/restore.sh "$ARCHIVE" --name "$RESTORE" --port-offset $((OFFSET + 100))
 OLH_ENV_FILE="$ROOT/.env.$RESTORE" OLH_NETWORK="$RESTORE" OLH_PROJECT="$RESTORE" OLH_E2E_FINGERPRINT="$FP" \
   OLH_E2E_REPORT=acc-restore scripts/test-e2e.sh tests/e2e/test_03_persistence.py
 rm -f "$ARCHIVE"
+
+log "lose the database of the catalog and rebuild it from the storage (docs/runbook.md, ADR-0182)"
+(
+  set -a; source "$ROOT/.env.$RESTORE"; set +a
+  export OLH_ENV_FILE="$ROOT/.env.$RESTORE"
+  rc() { docker compose -p "$RESTORE" --env-file "$OLH_ENV_FILE" -f infra/compose/docker-compose.yml "$@"; }
+  rc stop api polaris
+  rc exec -T postgres psql -v ON_ERROR_STOP=1 -U "${OLH_PG_USER:-olh}" -d postgres \
+    -c 'ALTER DATABASE polaris RENAME TO polaris_damaged' -c 'CREATE DATABASE polaris'
+  rc exec -T postgres psql -v ON_ERROR_STOP=1 -U "${OLH_PG_USER:-olh}" -d polaris -c 'CREATE SCHEMA polaris_schema'
+  rc run --rm -T polaris-bootstrap
+  rc up -d --wait --no-build
+  rc exec -T api openlakehouse-api rebuild-catalog | tee "$REPORTS/acc-rebuild-dry.log"
+  grep -q 'MISSING    gld_markets.fct_daily_features ' "$REPORTS/acc-rebuild-dry.log"
+  rc exec -T api openlakehouse-api rebuild-catalog --apply | tee "$REPORTS/acc-rebuild.log"
+  grep -q 'REGISTERED gld_markets.fct_daily_features ' "$REPORTS/acc-rebuild.log"
+  rc restart api
+  rc up -d --wait --no-build
+)
+OLH_ENV_FILE="$ROOT/.env.$RESTORE" OLH_NETWORK="$RESTORE" OLH_PROJECT="$RESTORE" OLH_E2E_FINGERPRINT="$FP" \
+  OLH_E2E_REPORT=acc-rebuild scripts/test-e2e.sh tests/e2e/test_03_persistence.py
 log "ALL ACCEPTANCE STEPS PASSED (profile $ACC_PROFILE)"

@@ -6,7 +6,7 @@ from typing import Any
 
 import pyarrow as pa
 from pyiceberg.catalog import Catalog
-from pyiceberg.exceptions import NoSuchTableError
+from pyiceberg.exceptions import NamespaceAlreadyExistsError, NoSuchTableError
 from pyiceberg.partitioning import PartitionSpec
 from pyiceberg.schema import Schema
 from pyiceberg.table import Table
@@ -23,7 +23,13 @@ DEFAULT_TABLE_PROPERTIES = {
 
 
 def ensure_namespace(catalog: Catalog, namespace: str, properties: dict[str, str] | None = None) -> None:
-    catalog.create_namespace_if_not_exists(namespace, properties or {})
+    try:
+        catalog.create_namespace(namespace, properties or {})
+    except NamespaceAlreadyExistsError:
+        comment = (properties or {}).get("comment")
+        # A schema that came back with ``rebuild-catalog`` (ADR-0182) has lost its comment. What a person wrote stays.
+        if comment and not catalog.load_namespace_properties(namespace).get("comment"):
+            catalog.update_namespace_properties(namespace, updates={"comment": comment})
 
 
 def ensure_table(

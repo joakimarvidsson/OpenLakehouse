@@ -136,6 +136,10 @@ class PolarisAdmin:
         c = r.json()["credentials"]
         return ClientCredential(c["clientId"], c["clientSecret"])
 
+    def principal_client_ids(self) -> dict[str, str]:
+        """The client id of each principal, by name."""
+        return {p["name"]: p.get("clientId", "") for p in self._req("GET", "/principals").json().get("principals", [])}
+
     def rotate_principal(self, name: str) -> ClientCredential:
         r = self._req("POST", f"/principals/{name}/rotate")
         c = r.json()["credentials"]

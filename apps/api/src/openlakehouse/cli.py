@@ -46,6 +46,13 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("migrate")
     sub.add_parser("bootstrap")
     sub.add_parser("rotate-catalog-credentials")
+    rc = sub.add_parser(
+        "rebuild-catalog", help="find tables in the storage that the catalog lost, and register them again (ADR-0182)"
+    )
+    rc.add_argument("--environment", action="append", default=[], help="only this environment (repeatable)")
+    rc.add_argument("--only", action="append", default=[], help="only this schema or schema.table (repeatable)")
+    rc.add_argument("--skip", action="append", default=[], help="leave out this schema or schema.table (repeatable)")
+    rc.add_argument("--apply", action="store_true", help="register them; without it, they are only listed")
     rp = sub.add_parser("reset-password", help="set a local user's password (read from stdin or a prompt)")
     rp.add_argument("username")
     ev = sub.add_parser("eval-agent", help="score the configured model on the workspace agent's tasks (ADR-0055)")
@@ -83,6 +90,16 @@ def main(argv: list[str] | None = None) -> None:
         print("rotated:", ", ".join(rotate_service_credentials()))
         print("Restart the api service so engines reconnect with the new secrets; in the full profile also")
         print("restart trino and spark, which read their re-rendered catalog credentials at start.")
+    elif args.cmd == "rebuild-catalog":
+        from .lakehouse import rebuild
+
+        try:
+            reports = rebuild.run(args.environment, args.only, args.skip, args.apply)
+        except ValueError as e:
+            raise SystemExit(str(e)) from None
+        print(rebuild.format_reports(reports, args.apply))
+        if any(r.refused for r in reports):
+            raise SystemExit(1)
     elif args.cmd == "eval-agent":
         from . import evals
 
