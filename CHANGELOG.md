@@ -9,10 +9,13 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.44.0] - 2026-12-27
+
 ### Added
 - **The assistant notices rows that do not say what they are about** (ADR-0190). A small model that was asked for the best paid degrees got "bachelor" three times and stopped. It is now told which columns tell the
   rows apart. New evaluation case: `best_degrees`.
 - **The assistant gets the names of the codes in a result** (ADR-0191): `14.09 = Computer Engineering`, from the dimension that the table declares. Works for all sources, with the rights of the user.
+- **Maps of the counties of the USA** (ADR-0192), for dashboards and for the assistant. The dashboards of county profiles and health show every county instead of circles for the largest. Among many places, a few extremes no longer take all colours.
 
 ## [1.43.0] - 2026-12-27
 

@@ -6,9 +6,9 @@ import * as echarts from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Cell, ChartSpec } from "../api/types";
-import { barLabels, categoryData, fmtKpi, kpiValue, missingFields, scatterData, SERIES_DARK, SERIES_LIGHT, type Column } from "../lib/charts";
+import { barLabels, categoryData, colIndex, fmtKpi, kpiValue, label, missingFields, scatterData, SERIES_DARK, SERIES_LIGHT, type Column } from "../lib/charts";
 import { useTheme } from "../lib/theme";
-import { around, bounds, loadWorld, mapData, pointData, pointSize, scale, type World } from "../lib/worldMap";
+import { around, asOf, bounds, loadWorld, mapData, pointData, pointSize, scale, type World } from "../lib/worldMap";
 import { ResultTable } from "./ResultTable";
 
 echarts.use([LineChart, BarChart, ScatterChart, MapChart, GeoComponent, GridComponent, LegendComponent, TooltipComponent, VisualMapContinuousComponent, CanvasRenderer]);
@@ -158,12 +158,21 @@ function pointOption(spec: ChartSpec, columns: Column[], rows: Cell[][], dark: b
   };
 }
 
-/** Countries or states in the colour of their value (ADR-0133, ADR-0142). Those without one stay gray. */
-function mapOption(spec: ChartSpec, columns: Column[], rows: Cell[][], dark: boolean, world: World): { option: echarts.EChartsCoreOption; note: string | null } {
+const register = (name: string, world: World) =>
+  echarts.registerMap(name, { type: "FeatureCollection", features: world.countries } as unknown as Parameters<typeof echarts.registerMap>[1]);
+
+/** Countries, states or counties in the colour of their value (ADR-0133, ADR-0142, ADR-0192). Those without one stay gray. */
+function mapOption(spec: ChartSpec, columns: Column[], rows: Cell[][], dark: boolean, whole: World): { option: echarts.EChartsCoreOption; note: string | null } {
   const ink = dark ? INK.dark : INK.light;
+  let [world, map] = [whole, spec.places ?? "countries"] as [World, string];
+  if (spec.places === "us_counties") {
+    const { world: then, kind } = asOf(whole, rows.map((r) => label(r[colIndex(columns, spec.x)])));
+    [world, map] = [then, `us_counties ${kind}`];
+    if (!echarts.getMap(map)) register(map, world);
+  }
   const d = mapData(spec, columns, rows, world);
   const [topLeft, bottomRight] = bounds(world, d.values.map((v) => v.name));
-  const { min, max, colors } = scale(d.values.length ? d.values.map((v) => v.value) : [0], dark);
+  const { min, max, colors, cut } = scale(d.values.length ? d.values.map((v) => v.value) : [0], dark);
   const titles = new Map(world.countries.map((c) => [c.properties.name, c.properties.title]));
   const unit = echarts.format.encodeHTML(spec.y[0] ?? "");
   return {
@@ -193,13 +202,13 @@ function mapOption(spec: ChartSpec, columns: Column[], rows: Cell[][], dark: boo
         itemWidth: 10,
         itemHeight: 110,
         calculable: false,
-        text: [fmtKpi(max), fmtKpi(min)],
+        text: [`${cut.max ? "≥ " : ""}${fmtKpi(max)}`, `${cut.min ? "≤ " : ""}${fmtKpi(min)}`],
         textStyle: { color: ink.muted },
       },
       series: [
         {
           type: "map",
-          map: spec.places ?? "countries",
+          map,
           left: 0,
           right: 0,
           top: 0,
@@ -208,7 +217,7 @@ function mapOption(spec: ChartSpec, columns: Column[], rows: Cell[][], dark: boo
           boundingCoords: [topLeft, bottomRight],
           aspectScale: world.fixed ? 1 : flatten([topLeft, bottomRight]),
           selectedMode: false,
-          itemStyle: { areaColor: ink.grid, borderColor: ink.surface, borderWidth: 0.5 },
+          itemStyle: { areaColor: ink.grid, borderColor: ink.surface, borderWidth: spec.places === "us_counties" ? 0.2 : 0.5 },
           emphasis: { label: { show: false }, itemStyle: { areaColor: "inherit", borderColor: ink.text, borderWidth: 1.5 } },
           data: d.values,
         },
@@ -226,7 +235,7 @@ function MapWidget({ spec, columns, rows }: { spec: ChartSpec; columns: Column[]
     let here = true;
     loadWorld(places)
       .then((w) => {
-        echarts.registerMap(places, { type: "FeatureCollection", features: w.countries } as unknown as Parameters<typeof echarts.registerMap>[1]);
+        register(places, w);
         if (here) setWorld(w);
       })
       .catch(() => here && setFailed(true));

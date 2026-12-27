@@ -30,8 +30,8 @@ WIDGETS_SCHEMA: dict[str, Any] = {
             "chart": {"type": "string", "enum": ["kpi", "bar", "line", "area", "scatter", "map", "table"]},
             "x": {
                 "type": "string",
-                "description": "Column on the x axis; for a map, the countries, the states of the USA, or the names of "
-                "points, whose query also has latitude and longitude",
+                "description": "Column on the x axis; for a map, the countries, the states of the USA, the county_code "
+                "of its counties, or the names of points, whose query also has latitude and longitude",
             },
             "y": {
                 "type": "array",
@@ -214,6 +214,7 @@ def check_model_edit(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+COUNTY_COLUMN = re.compile(r"(^|_)county_(code|fips)$", re.I)
 STATE_COLUMN = re.compile(r"(^|_)states?(_|$)", re.I)
 NUMERIC = re.compile(r"INT|DOUBLE|FLOAT|REAL|DECIMAL", re.I)
 
@@ -232,11 +233,13 @@ def _chart_fields(chart: str, x: Any, y: Any, columns: list[dict[str, Any]]) -> 
     return x, y
 
 
-def _places(x: str, columns: list[str]) -> Literal["countries", "us_states", "points"]:
+def _places(x: str, columns: list[str]) -> Literal["countries", "us_states", "us_counties", "points"]:
     """What a drafted map shows. Coordinates in the query are there for a reason."""
     names = {c.lower() for c in columns}
     if {"latitude", "longitude"} <= names:
         return "points"
+    if COUNTY_COLUMN.search(x):
+        return "us_counties"
     return "us_states" if STATE_COLUMN.search(x) else "countries"
 
 

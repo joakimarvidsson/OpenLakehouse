@@ -226,6 +226,7 @@ Step 143 (ADR-0181): `roads_medallion`, 1,872,464 deadly crashes with 2,080,576 
 Step 144 (ADR-0182): `openlakehouse-api rebuild-catalog` registers the tables of the storage that the catalog lost. 285 real tables came back in 16 seconds, rows compared. `test_rebuild_catalog.py`, last step of `scripts/acceptance.sh`.
 Step 152 (ADR-0190): the assistant is told when the rows of its result do not say what they are about. Found with `bonsai-2:9b` on the full college tables. `test_asked.py`, evaluation case `best_degrees`.
 Step 153 (ADR-0191): the assistant gets the names of the codes in a result, looked up in the declared dimension with the rights of the user. `test_asked.py`, `test_evals.py`.
+Step 154 (ADR-0192): maps of all 3,144 counties, seen with the real figures of health and county profiles. `worldMap.test.ts`, `test_agent_dashboards.py`, e2e `test_71`.
 Step 151 (ADR-0189): `health_medallion`, 114,609 health measures of 3,144 counties, 59,000 rows of overdoses by state and 235,650 by county (to July and March 2026), 21 causes of death, in a minute on 2026-12-27. `domains/health/tests`, e2e `test_72`, weekly `live-data.yml`.
 Step 150 (ADR-0188): `county_profiles`, 3,115 counties with 13 figures of eight pipelines, their ranks and similar counties, in 3 seconds on 2026-12-27. `domains/places/tests`, e2e `test_71`.
 Step 149 (ADR-0187): `colleges_medallion`, 12,533 colleges, 209,000 college years (1996 to 2025) and 205,000 programs of colleges in a minute on 2026-12-27. `domains/colleges/tests`, e2e `test_70`, weekly `live-data.yml`.

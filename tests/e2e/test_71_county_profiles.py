@@ -44,3 +44,6 @@ def test_the_ready_made_dashboard_shows_them(users, profiles, suffix):
     assert {r["status"] for r in results.values()} == {"ok"}, results
     ids = {w["title"]: w["id"] for w in board["widgets"]}
     assert results[ids["What the figures are"]]["rows"]
+    (map_,) = [w for w in board["widgets"] if w["chart"]["type"] == "map"]
+    assert map_["chart"]["places"] == "us_counties"
+    assert all(len(code) == 5 for code, _ in results[map_["id"]]["rows"])

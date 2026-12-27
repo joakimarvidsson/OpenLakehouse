@@ -68,7 +68,7 @@ class ChartSpec(BaseModel):
     series: str | None = Field(None, max_length=128)
     aggregation: Aggregation = "none"
     stacked: bool = False
-    places: Literal["countries", "us_states", "points"] | None = None  # for a map (ADR-0142, ADR-0145)
+    places: Literal["countries", "us_states", "us_counties", "points"] | None = None  # for a map (ADR-0142, 0145, 0192)
 
     @field_validator("x", "series")
     @classmethod
@@ -3433,11 +3433,10 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "position": {"x": 6, "y": 9, "w": 6, "h": 7},
             },
             {
-                "title": "Large counties: adults in poor health (%)",
-                "sql": "SELECT d.place, d.latitude, d.longitude, f.pct AS poor_health_pct "
-                f"FROM {_HEALTH}.fct_county_measure f JOIN {_HEALTH}.dim_county d USING (county_code) "
-                "WHERE f.measure = 'poor_health' ORDER BY d.population DESC, 1 LIMIT 400",
-                "chart": {"type": "map", "places": "points", "x": "place", "y": ["poor_health_pct"]},
+                "title": "Adults in poor health, by county (%)",
+                "sql": f"SELECT county_code, pct AS poor_health_pct FROM {_HEALTH}.fct_county_measure "
+                "WHERE measure = 'poor_health' ORDER BY 1",
+                "chart": {"type": "map", "places": "us_counties", "x": "county_code", "y": ["poor_health_pct"]},
                 "position": {"x": 0, "y": 16, "w": 6, "h": 7},
             },
             {
@@ -3489,12 +3488,9 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "position": {"x": 0, "y": 2, "w": 6, "h": 7},
             },
             {
-                "title": "Where they are: score of large counties",
-                "sql": f"{_PLACES_GOOD} SELECT d.place, d.latitude, d.longitude, round(g.score, 1) AS score "
-                f"FROM good g JOIN {_PLACES}.dim_county d USING (county_code) "
-                f"JOIN {_PLACES}.fct_county_profile p USING (county_code) "
-                "WHERE d.latitude IS NOT NULL ORDER BY p.population DESC, 1 LIMIT 400",
-                "chart": {"type": "map", "places": "points", "x": "place", "y": ["score"]},
+                "title": "Score of every county (0 to 100)",
+                "sql": f"{_PLACES_GOOD} SELECT county_code, round(score, 1) AS score FROM good ORDER BY 1",
+                "chart": {"type": "map", "places": "us_counties", "x": "county_code", "y": ["score"]},
                 "position": {"x": 6, "y": 2, "w": 6, "h": 7},
             },
             {

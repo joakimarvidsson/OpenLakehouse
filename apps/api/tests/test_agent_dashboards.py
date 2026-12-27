@@ -159,6 +159,7 @@ def test_chart_fields_are_filled_in_only_when_there_is_one_reading(chart, x, y, 
     [
         ("state_code", "map", "us_states"),
         ("State", "map", "us_states"),
+        ("county_code", "map", "us_counties"),
         ("country", "map", "countries"),
         ("statement", "map", "countries"),
         ("state_code", "bar", None),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChartSpec } from "../api/types";
-import { around, bounds, loadWorld, mapData, pointData, pointSize, scale } from "./worldMap";
+import { asOf, around, bounds, loadWorld, mapData, pointData, pointSize, scale } from "./worldMap";
 
 const spec: ChartSpec = { type: "map", x: "country", y: ["n"], aggregation: "none" };
 const columns = [
@@ -120,7 +120,60 @@ describe("the colours of a map", () => {
   it("are one colour for an amount, and two around zero", () => {
     expect(scale([3, 8], false)).toMatchObject({ min: 3, max: 8 });
     expect(scale([3, 8], true).colors).toEqual([...scale([3, 8], false).colors].reverse());
-    expect(scale([-2, 8], false)).toEqual({ min: -8, max: 8, colors: ["#e34948", "#efefef", "#2a78d6"] });
+    expect(scale([-2, 8], false)).toMatchObject({ min: -8, max: 8, colors: ["#e34948", "#efefef", "#2a78d6"] });
     expect(scale([5], false)).toMatchObject({ min: 5, max: 6 });
+  });
+});
+
+describe("the map of counties", async () => {
+  const counties = await loadWorld("us_counties");
+  const columns = [{ name: "county_code", type: "VARCHAR" }, { name: "n", type: "DOUBLE" }];
+  const spec = { type: "map", x: "county_code", y: ["n"], aggregation: "none", places: "us_counties" } as const;
+  const drawn = (rows: [string, number][]) => {
+    const { world, kind } = asOf(counties, rows.map((r) => r[0]));
+    return { kind, names: new Set(world.countries.map((c) => c.properties.name)), data: mapData({ ...spec, y: ["n"] }, columns, rows, world) };
+  };
+
+  it("has each county once, by its code, with its state", () => {
+    const { names } = drawn([]);
+    expect(names.size).toBe(3142 - 9 + 11); // those of 2017, with nine regions for eight counties and two parts for one
+    expect([...names].every((n) => /^\d{5}$/.test(n))).toBe(true);
+    expect(drawn([["06041", 1]]).data.values).toEqual([{ name: "06041", title: "Marin, California", value: 1 }]);
+    expect(drawn([["6041", 1]]).data.values[0]!.name).toBe("06041");
+    expect(drawn([["99999", 1]]).data.unknown).toEqual(["99999"]);
+  });
+
+  it("shows the kind of counties that the rows have", () => {
+    const today = drawn([["09110", 5], ["02063", 1]]);
+    expect(today.kind).toBe("");
+    expect(today.names.has("09001") || today.names.has("02261")).toBe(false);
+    expect(today.data.values[0]!.title).toBe("Capitol, Connecticut");
+    const before = drawn([["09001", 5], ["02063", 1]]);
+    expect(before.kind).toBe("09");
+    expect(before.names.has("09001") && !before.names.has("09110") && before.names.has("02063")).toBe(true);
+    // Rows of both: the new ones, and the note names the others
+    expect(drawn([["09110", 5], ["09001", 1]]).data.unknown).toEqual(["09001"]);
+  });
+
+  it("colours all parts of counties that are counted together", () => {
+    const { data } = drawn([["51901", 7]]);
+    expect(data.values.map((v) => [v.title, v.value])).toEqual([["Albemarle, Virginia", 7], ["Charlottesville, Virginia", 7]]);
+    const names = new Set(counties.countries.map((c) => c.properties.name));
+    expect([...counties.together!.values()].flat().filter((c) => !names.has(c))).toEqual([]);
+  });
+
+  it("draws the new regions of Connecticut where the old counties are", () => {
+    const box = (test: RegExp) => {
+      const points = counties.countries.filter((c) => test.test(c.properties.name)).flatMap((c) => c.geometry.coordinates.flat(2));
+      return [Math.min(...points.map((p) => p[0])), Math.max(...points.map((p) => p[0])), Math.min(...points.map((p) => p[1])), Math.max(...points.map((p) => p[1]))];
+    };
+    const old = box(/^090/);
+    box(/^091/).forEach((edge, i) => expect(Math.abs(edge - old[i]!)).toBeLessThan(0.5));
+  });
+
+  it("does not let a few extremes take all colours", () => {
+    const many = Array.from({ length: 1000 }, (_, i) => i / 10);
+    expect(scale([...many, 9999], false)).toMatchObject({ max: 98, cut: { min: true, max: true } });
+    expect(scale([1, 2, 9999], false)).toMatchObject({ min: 1, max: 9999, cut: { min: false, max: false } });
   });
 });
