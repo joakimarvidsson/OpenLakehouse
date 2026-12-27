@@ -139,6 +139,9 @@ def fdic_answer(data: dict, q: dict[str, str]) -> dict:
     return {"meta": meta, "data": [{"data": r, "score": 0} for r in rows[start : start + size]]}
 
 
+INBOX: dict[str, list] = {}
+
+
 class Handler(BaseHTTPRequestHandler):
     def _send(self, status: int, body: bytes, ctype: str = "application/json", headers: dict | None = None) -> None:
         self.send_response(status)
@@ -153,6 +156,10 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, json.dumps(obj).encode(), headers=headers)
 
     def do_POST(self):  # noqa: N802
+        if self.path.startswith("/inbox/"):  # what the platform tells people outside (ADR-0202)
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            INBOX.setdefault(self.path, []).append(body)
+            return self._json({})
         ask = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         if urlparse(self.path).path == "/numerai":
             name = ask["variables"]["filename"]
@@ -183,6 +190,8 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(422, b"Failed to deserialize the JSON body into the target type", "text/plain")
 
     def do_GET(self) -> None:  # noqa: N802 — http.server API
+        if self.path.startswith("/inbox/"):
+            return self._json(INBOX.get(self.path, []))
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         num = lambda k, d: int(q.get(k, d))  # noqa: E731

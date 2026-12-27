@@ -530,6 +530,22 @@ Values that are set aside are in `slv_weather.daily_rejects`, with the reason. T
 - Useful queries: `olh_pipeline_last_run_success == 0`, `olh_runs_oldest_queued_age_seconds`,
   `histogram_quantile(0.95, sum by (le, route) (rate(olh_http_request_duration_seconds_bucket[5m])))`.
 
+## Tell people when something fails (ADR-0202)
+Settings → **Notifications** (admins): choose where to send, give it a name and the address, and tick what to tell. A test message goes out at once. Messages say what happened and link to the page, without data or error texts.
+
+| Send to | What you need |
+|---|---|
+| Slack | An app with an [incoming webhook](https://api.slack.com/messaging/webhooks); paste its URL |
+| Mattermost | Integrations → Incoming webhooks; paste its URL |
+| ntfy (phone and desktop) | The URL of a topic on your own server or on ntfy.sh. Topics on ntfy.sh are public to whoever knows the name, so choose a long one or use an access token |
+| E-mail | A mail server with TLS (port 587 or 465), user name, password, sender and recipients |
+| Webhook | A URL that takes a JSON POST: `{type, timestamp, data:{title, text, url}}`. With a secret it is signed as in [Standard Webhooks](https://www.standardwebhooks.com) |
+
+- Links start with `OLH_PUBLIC_URL`, or else with the address the admin had open when adding the destination.
+- Told are scheduled and triggered runs that failed for good, the same failure once a day, and alerts whose owner ticked the box beside them on the page Metrics.
+- If a message does not arrive, it is tried again for about two and a half hours, and the page says why.
+- **Stop:** Pause or Delete. What happened while it was paused is not told later. Pause the destinations of a restored copy that runs next to the original.
+
 ## Follow the changes of a PostgreSQL table (ADR-0200)
 `ingest_sql` never learns that a row was deleted. `ingest_changes` does: the first run copies the table, each later run brings in what was added, changed or deleted. The owner of the database prepares it once:
 

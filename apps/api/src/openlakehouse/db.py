@@ -371,7 +371,46 @@ class MetricAlert(Base):
     usual: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)  # low, high, periods (ADR-0107)
     why: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)  # the groups that changed (ADR-0105)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    tell: Mapped[bool] = mapped_column(Boolean, default=False)  # also outside the platform (ADR-0202)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class NotifyTarget(Base):
+    """Where people are told about failed runs and alerts outside the platform (ADR-0202). Admins only."""
+
+    __tablename__ = "notify_targets"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(64), unique=True)
+    kind: Mapped[str] = mapped_column(String(16))  # webhook | slack | ntfy | email
+    address_encrypted: Mapped[str] = mapped_column(Text)  # URL, mail server and secret; never returned
+    shown: Mapped[str] = mapped_column(String(300))  # the part of the address people may see
+    origin: Mapped[str] = mapped_column(String(300), default="")
+    events: Mapped[list[str]] = mapped_column(JSON, default=list)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    since: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)  # what is older is not told
+    last_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class NotifyMessage(Base):
+    """One message to one destination, kept until it arrived or was given up. ``key`` says what it is about."""
+
+    __tablename__ = "notify_messages"
+    __table_args__ = (UniqueConstraint("target_id", "key", name="uq_notify_messages_target_key"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    target_id: Mapped[str] = mapped_column(String(32))
+    key: Mapped[str] = mapped_column(String(128))
+    event: Mapped[str] = mapped_column(String(32))
+    title: Mapped[str] = mapped_column(String(300))
+    text: Mapped[str] = mapped_column(Text)
+    path: Mapped[str] = mapped_column(String(300))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    state: Mapped[str] = mapped_column(String(16), default="pending")  # pending | sent | failed
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    next_try_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
 
 class AgentTask(Base):

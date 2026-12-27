@@ -9,6 +9,12 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.52.0] - 2026-12-27
+
+### Added
+- **People outside the platform are told when something fails** (ADR-0202). An admin adds a Slack or Mattermost channel, an ntfy topic, e-mail addresses or a webhook under Settings, Notifications. A scheduled run that failed
+  for good, or an alert whose owner allows it, then sends a message with a link. It never holds data or error texts.
+
 ## [1.51.0] - 2026-12-27
 
 ### Added

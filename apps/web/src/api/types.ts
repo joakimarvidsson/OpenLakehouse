@@ -463,6 +463,32 @@ export interface MetricUsual {
   periods: number;
 }
 
+export type NotifyKind = "webhook" | "slack" | "ntfy" | "email";
+export type NotifyEvent = "run_failed" | "alert";
+
+/** Where people are told about failed runs and alerts outside the platform. The address itself is never returned. */
+export interface NotifyTarget {
+  id: string;
+  name: string;
+  kind: NotifyKind;
+  shown: string;
+  events: NotifyEvent[];
+  enabled: boolean;
+  last_sent_at: string | null;
+  last_error: string | null;
+  created_by: string;
+  created_at: string;
+}
+
+export interface NotifyTargetIn {
+  name: string;
+  kind: NotifyKind;
+  events: NotifyEvent[];
+  url?: string;
+  secret?: string;
+  email?: { host: string; port: number; security: "starttls" | "tls"; username: string | null; sender: string; to: string[] };
+}
+
 export interface MetricAlertIn {
   metric: string;
   /** `unusual`: how far it is from its own history, in times the usual spread (ADR-0107). */
@@ -480,6 +506,8 @@ export interface MetricAlert extends MetricAlertIn {
   filters: { column: string; op: string; value: unknown }[];
   unit: string;
   enabled: boolean;
+  /** Also told outside the platform, where an admin set that up (ADR-0202). */
+  tell?: boolean;
   next_check_at: string | null;
   checked_at: string | null;
   state: "ok" | "alert" | "no_data" | "error" | null;

@@ -21,7 +21,8 @@ Person = Annotated[Principal, Depends(require_session("analyst"))]  # an app or 
 
 
 class AlertPatch(BaseModel):
-    enabled: bool
+    enabled: bool | None = None
+    tell: bool | None = None  # also outside the platform, where an admin set that up (ADR-0202)
 
 
 def _out(a: MetricAlert, units: dict[str, str]) -> dict[str, Any]:
@@ -31,6 +32,7 @@ def _out(a: MetricAlert, units: dict[str, str]) -> dict[str, Any]:
         **ma.definition(a).model_dump(),
         "unit": units.get(a.metric, ""),
         "enabled": a.enabled,
+        "tell": a.tell,
         "next_check_at": a.next_check_at if a.enabled else None,
         **{k: getattr(a, k) for k in state},
     }
@@ -107,13 +109,14 @@ def check_alert(alert_id: str, p: Person, db: DB) -> dict[str, Any]:
 
 @router.patch("/{alert_id}")
 def update_alert(alert_id: str, body: AlertPatch, p: Person, db: DB) -> dict[str, Any]:
-    """Pause an alert or start it again."""
+    """Pause an alert or start it again, or say whether it may be told outside the platform."""
     a = _mine(db, p, alert_id)
     if body.enabled and not a.enabled:
         a.next_check_at = _first(a.cron, a.timezone)
-    a.enabled = body.enabled
+    a.enabled = a.enabled if body.enabled is None else body.enabled
+    a.tell = a.tell if body.tell is None else body.tell
     db.commit()
-    audit("metric.alert.update", "allowed", p.username, a.id, f"enabled={a.enabled}")
+    audit("metric.alert.update", "allowed", p.username, a.id, f"enabled={a.enabled} tell={a.tell}")
     return _out(a, _units(db))
 
 

@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-emissions"
-version = "1.51.0"
+version = "1.52.0"
 description = "OpenLakehouse domain plugin: CO2 and greenhouse gases of every country since 1750"
 license = "Apache-2.0"
 requires-python = ">=3.12"

@@ -109,8 +109,11 @@ export function MetricAlerts({ metric }: { metric: Metric }) {
   const check = useMutation({ mutationFn: api.checkMetricAlert, onSuccess: refresh });
   const toggle = useMutation({ mutationFn: (a: MetricAlert) => api.setMetricAlert(a.id, !a.enabled), onSuccess: refresh });
   const remove = useMutation({ mutationFn: api.deleteMetricAlert, onSuccess: refresh });
-  const busy = check.isPending || toggle.isPending || remove.isPending;
-  const failed = create.error ?? check.error ?? toggle.error ?? remove.error;
+  const outside = useQuery({ queryKey: ["notify-alert-targets"], queryFn: api.notifyAlertTargets, retry: false });
+  const places = Array.isArray(outside.data) ? outside.data : [];
+  const tell = useMutation({ mutationFn: (a: MetricAlert) => api.tellMetricAlert(a.id, !a.tell), onSuccess: refresh });
+  const busy = tell.isPending || check.isPending || toggle.isPending || remove.isPending;
+  const failed = create.error ?? check.error ?? toggle.error ?? tell.error ?? remove.error;
   const mine = (Array.isArray(q.data) ? q.data : []).filter((a) => a.metric === metric.name);
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -119,7 +122,8 @@ export function MetricAlerts({ metric }: { metric: Metric }) {
   return (
     <Card title="Your alerts" testId="metric-alerts">
       <div className="stack">
-        <p className="muted small">Checked every day, and shown on your home page and in the menu. Only you see them.</p>
+        <p className="muted small">Checked every day, and shown on your home page and in the menu. Only you see them{places.length > 0 && ", unless you send them on"}.
+        </p>
         {mine.length > 0 && (
           <ul className="query-list">
             {mine.map((a) => (
@@ -134,6 +138,12 @@ export function MetricAlerts({ metric }: { metric: Metric }) {
                     {describeResult(a)}
                     {a.checked_at && `, checked ${fmtRelative(a.checked_at)}`}. {a.enabled ? when(a) : "Paused"}
                   </span>
+                  {(places.length > 0 || a.tell) && (
+                    <label className="row-wrap small" title="The message names the metric and links to it, without its value">
+                      <input type="checkbox" checked={!!a.tell} disabled={busy} onChange={() => tell.mutate(a)} />
+                      {places.length > 0 ? `Also tell ${places.join(", ")}` : "Also tell outside (no destination is set up)"}
+                    </label>
+                  )}
                   <button type="button" className="btn btn-sm" disabled={busy} onClick={() => check.mutate(a.id)}>
                     Check now
                   </button>

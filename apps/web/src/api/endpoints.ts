@@ -60,6 +60,8 @@ import type {
   Metric,
   MetricAlert,
   MetricAlertIn,
+  NotifyTarget,
+  NotifyTargetIn,
   MetricChangeQuery,
   MetricChangeResult,
   MetricIn,
@@ -355,6 +357,15 @@ export const api = {
   checkMetricAlert: (id: string) => request<MetricAlert>(`/metric-alerts/${enc(id)}/check`, { method: "POST" }),
   setMetricAlert: (id: string, enabled: boolean) =>
     request<MetricAlert>(`/metric-alerts/${enc(id)}`, { method: "PATCH", body: { enabled } }),
+  tellMetricAlert: (id: string, tell: boolean) =>
+    request<MetricAlert>(`/metric-alerts/${enc(id)}`, { method: "PATCH", body: { tell } }),
+  notifyTargets: () => request<NotifyTarget[]>("/notify-targets"),
+  notifyAlertTargets: () => request<string[]>("/notify-targets/for-alerts"),
+  createNotifyTarget: (body: NotifyTargetIn) => request<NotifyTarget>("/notify-targets", { method: "POST", body }),
+  testNotifyTarget: (id: string) => request<{ ok: boolean; error: string | null }>(`/notify-targets/${enc(id)}/test`, { method: "POST" }),
+  setNotifyTarget: (id: string, enabled: boolean) =>
+    request<NotifyTarget>(`/notify-targets/${enc(id)}`, { method: "PATCH", body: { enabled } }),
+  deleteNotifyTarget: (id: string) => request<void>(`/notify-targets/${enc(id)}`, { method: "DELETE" }),
   deleteMetricAlert: (id: string) => request<void>(`/metric-alerts/${enc(id)}`, { method: "DELETE" }),
   deletedMetrics: () => request<DeletedAsset[]>("/metric-definitions/deleted"),
   createFeatureView: (body: FeatureViewIn) => request<FeatureView>("/features/views", { method: "POST", body }),

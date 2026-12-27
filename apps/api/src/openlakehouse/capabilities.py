@@ -866,6 +866,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "ops",
+        "Notifications outside the platform",
+        "implemented",
+        "M6",
+        "Failed runs and alerts are told by Slack, Mattermost, ntfy, e-mail or a signed webhook that an admin sets up, "
+        "with a link and without data, and tried again when they do not arrive (ADR-0202)",
+    ),
+    _c(
+        "ops",
         "Prometheus metrics and alert rules",
         "implemented",
         "M6",

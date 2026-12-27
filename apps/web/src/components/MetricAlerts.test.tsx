@@ -130,6 +130,22 @@ describe("MetricAlerts", () => {
     await waitFor(() => expect(posted[0]?.body).toMatchObject({ measure: "unusual", period: "month", op: "above", threshold: 3 }));
   });
 
+  it("sends an alert on only when its owner wants that, and says where to", async () => {
+    const sent: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === "PATCH") sent.push([url, JSON.parse(String(init.body))]);
+        return new Response(JSON.stringify(url.endsWith("/for-alerts") ? ["Data team"] : init?.method === "PATCH" ? ALERT : [ALERT]));
+      }),
+    );
+    wrap(<MetricAlerts metric={METRIC} />);
+    const box = await screen.findByLabelText("Also tell Data team");
+    expect(box).not.toBeChecked();
+    await userEvent.click(box);
+    await waitFor(() => expect(sent).toEqual([["/api/metric-alerts/a1", { tell: true }]]));
+  });
+
   it("does not ask for a period without a time column", () => {
     stub([]);
     wrap(<MetricAlerts metric={{ ...METRIC, time_column: null }} />);
