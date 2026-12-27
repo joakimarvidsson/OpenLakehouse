@@ -772,6 +772,15 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: what medicines cost US pharmacies",
+        "implemented",
+        "M9",
+        "medicines_medallion: the price of 10,700 medicines in each month since November 2013 from the weekly lists of "
+        "Medicaid (public domain), changes in one and five years of the same packages, brands against their generics, "
+        "dashboard template (ADR-0228)",
+    ),
+    _c(
+        "domains",
         "Real data: security flaws of software and which are used in attacks",
         "implemented",
         "M9",

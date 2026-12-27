@@ -51,6 +51,7 @@ Serves the same 250 generated records through several pagination styles plus two
   /football/results.csv, goalscorers.csv, shootouts.csv  matches of 21 teams and all World Cups (ADR-0213)
   /ucdp/, /ucdp/ged/ged261-csv.zip, /ucdp/candidateged/*.csv  some conflict events, without headlines (ADR-0215)
   /unhcr/<list>/  refugees and asylum of sixteen origins in eleven years, as zip files (ADR-0217)
+  /nadac/<path>  what some medicines cost US pharmacies in six years (ADR-0228)
   /bps/<folder>/, /bps/<path>  building permits of all US counties and states in four years (ADR-0211)
   /airdata/<file>  air quality in four small US states (ADR-0184)
   /irs-soi/<file>  moves and incomes in five US states, from tax returns (ADR-0186)
@@ -114,6 +115,7 @@ NONPROFITS = Path(__file__).with_name("us_nonprofits.zip")
 FOOTBALL = Path(__file__).with_name("football.zip")
 CONFLICTS = Path(__file__).with_name("conflicts.zip")
 REFUGEES = Path(__file__).with_name("refugees.zip")
+MEDICINES = Path(__file__).with_name("us_medicines.zip")
 PERMITS = Path(__file__).with_name("us_building_permits.zip")
 ROADS = Path(__file__).with_name("us_roads.zip")
 ELECTIONS = Path(__file__).with_name("us_elections.zip")
@@ -452,6 +454,12 @@ class Handler(BaseHTTPRequestHandler):
                 if (name := u.path[7:].strip("/")) not in z.namelist():
                     return self._send(404, b"", "text/plain")
                 return self._send(200, z.read(name), "application/zip")
+        if u.path.startswith("/nadac/"):
+            with zipfile.ZipFile(MEDICINES) as z:
+                name = "items.json" if u.path.endswith("/items") else u.path.rsplit("/", 1)[-1]
+                if name not in z.namelist():
+                    return self._send(404, b"", "text/plain")
+                return self._send(200, z.read(name), "application/octet-stream")
         if u.path.startswith("/football/"):
             with zipfile.ZipFile(FOOTBALL) as z:
                 if u.path[10:] not in z.namelist():

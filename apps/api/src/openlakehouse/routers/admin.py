@@ -201,6 +201,11 @@ TEMPLATES = [
         "description": "Who fled from where to where since 1951, and requests for asylum (refugees_medallion).",
     },
     {
+        "name": "medicine-prices",
+        "title": "Prices of medicines in US pharmacies",
+        "description": "What each medicine costs, how that changed, and brands against generics (medicines_medallion).",
+    },
+    {
         "name": "security-flaws",
         "title": "Security flaws and attacks",
         "description": "Known security flaws by month, maker and kind, and which are used in attacks "

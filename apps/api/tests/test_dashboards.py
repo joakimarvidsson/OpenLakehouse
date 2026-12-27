@@ -331,6 +331,7 @@ def test_template_is_created_on_demand(client):
         "football",
         "conflicts",
         "refugees",
+        "medicine-prices",
         "security-flaws",
         "country-profiles",
         "company-profiles",

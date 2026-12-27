@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-aimodels"
-version = "1.69.0"
+version = "1.70.0"
 description = "OpenLakehouse domain plugin: AI models, benchmarks, chips, data centers and companies"
 license = "Apache-2.0"
 requires-python = ">=3.12"
