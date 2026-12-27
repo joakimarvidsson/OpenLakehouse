@@ -196,6 +196,7 @@ Done (ADR-0195): trades of insiders from the SEC. Tests: `domains/filings/tests/
 Done (ADR-0196): private offerings from the SEC. Tests: `domains/filings/tests/test_offerings.py`, e2e `test_50`.
 Done (ADR-0198): a profile of every US listed company. Tests: `domains/filings/tests/test_company_profiles.py`, e2e `test_75`.
 Done (ADR-0205): the last year is counted from the end of the data. Tests: `apps/api/tests/test_asked.py`, `test_evals.py`.
+Done (ADR-0208): figures are added up and not counted. Tests: `apps/api/tests/test_asked.py`, `test_evals.py`.
 Done (ADR-0206): pages about all tables stay fast with hundreds of them. Tests: `apps/api/tests/test_outline.py`, e2e `test_26`.
 Done (ADR-0204): publicly known security flaws and attacks. Tests: `domains/vulnerabilities/tests/test_vulnerabilities.py`, e2e `test_79`.
 Done (ADR-0207): the climate of every US county since 1895. Tests: `domains/climate/tests/test_climate.py`, e2e `test_80`.

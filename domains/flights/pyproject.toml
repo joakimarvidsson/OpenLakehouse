@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-flights"
-version = "1.57.0"
+version = "1.58.0"
 description = "OpenLakehouse domain plugin: every flight of the large US airlines, and how late it was"
 license = "Apache-2.0"
 requires-python = ">=3.12"

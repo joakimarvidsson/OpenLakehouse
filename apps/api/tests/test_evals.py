@@ -50,6 +50,11 @@ NAMED_DEGREES = (
     "JOIN lakehouse.gld_colleges.dim_program p USING (program_code) WHERE f.degree = 'bachelor' ORDER BY 2 DESC LIMIT 3"
 )
 THREE_DEGREES = "Pharmaceutical sciences (116,539), computer engineering (109,015), computer science (107,009)."
+# What bonsai-2:9b did on the full tables (ADR-0208)
+ATTACKED_COUNTED = (
+    "SELECT maker_name, COUNT(exploited) AS attacks FROM lakehouse.gld_vulnerabilities.fct_maker_year "
+    "WHERE year = 2025 GROUP BY maker_name ORDER BY attacks DESC LIMIT 3"
+)
 PRIVATE_WRONG = (
     "SELECT state, SUM(raised_usd) AS raised FROM lakehouse.gld_offerings.fct_state_month WHERE state IN "
     "('California', 'Texas', 'New York', 'Florida', 'Illinois') GROUP BY state ORDER BY raised DESC LIMIT 3"
@@ -347,6 +352,11 @@ GOOD = {
         call("run_sql", {"sql": PRIVATE_WRONG}),
         call("run_sql", {"sql": PRIVATE_RIGHT}),
         {"content": THREE_STATES},
+    ],
+    "attacked_makers": [
+        call("run_sql", {"sql": ATTACKED_COUNTED}),
+        call("run_sql", {"sql": ATTACKED_COUNTED.replace("COUNT(", "SUM(")}),
+        {"content": "Microsoft (30), Apple (12) and Google (10)."},
     ],
     "checked_query": [
         call("run_sql", {"sql": Lake.ACTIVE.sql}),
@@ -1490,6 +1500,31 @@ def test_a_last_year_counted_from_today_is_corrected_to_the_end_of_the_data(mode
         lake.execute(whole.replace("lakehouse.", "")).fetchall()
         == lake.execute(PRIVATE_RIGHT.replace("lakehouse.", "")).fetchall()
     )
+
+
+def test_the_documents_say_how_many_cases_there_are():
+    from pathlib import Path
+
+    from openlakehouse import evals
+
+    text = (Path(__file__).parents[3] / "docs/ai-models.md").read_text()
+    assert f"There are {len(evals.CASES)} cases" in text
+    assert f"({sum(len(c.prompts) for c in evals.CASES)} questions)" in text
+
+
+def test_flaws_that_are_counted_and_not_added_up_are_corrected(model):  # ADR-0208
+    from openlakehouse import evals
+
+    model.script.extend(
+        [call("run_sql", {"sql": ATTACKED_COUNTED}), {"content": "Microsoft, Apple and Google: 1 each"}]
+    )
+    (r,) = evals.run_suite(["attacked_makers"])["results"]
+    assert not r["passed"] and "30 flaws of Microsoft" in r["reason"]
+    told = next(m["content"] for m in reversed(model.requests[-1]["messages"]) if m["role"] == "tool")
+    assert "COUNT(exploited) counts the rows" in told
+    whole = told.split("use SUM(exploited): ")[1].splitlines()[0].rstrip(".")
+    rows = evals.Lake(attacked=True).con.execute(whole.replace("lakehouse.", "")).fetchall()
+    assert rows == [("Microsoft", 30), ("Apple", 12), ("Google", 10)]
 
 
 def test_a_year_that_is_not_published_in_whole_is_pointed_out(model):  # ADR-0167

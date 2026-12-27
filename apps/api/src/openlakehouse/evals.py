@@ -107,6 +107,15 @@ class Lake:
         "50.05 bachelor": ("Drama/Theatre Arts and Stagecraft", 14066, 39775),
         "11.07 master": ("Computer Science", 2450, 145571),
     }
+    # Security flaws of 2025 and 2024, and those used in attacks by December 2026 (NVD, CISA, ADR-0204)
+    ATTACKED = {
+        "Microsoft": (1256, 30, 1118, 32),
+        "Apple": (729, 12, 592, 8),
+        "Google": (792, 10, 913, 12),
+        "Ivanti": (105, 7, 177, 9),
+        "Cisco": (239, 6, 362, 5),
+        "Linux": (5675, 3, 4336, 7),
+    }
     # New money of private offerings in million dollars from October 2024 to September 2026 (SEC Form D, ADR-0196)
     WHO = "Companies or Funds. Funds collect money to invest it, so never add up the two"
     PRIVATE = {
@@ -228,6 +237,7 @@ class Lake:
         places: bool = False,
         degrees: bool = False,
         private: bool = False,
+        attacked: bool = False,
     ) -> None:
         self.trained = [self.LOAN_MODEL] if trained else []
         loans = loans or trained
@@ -276,6 +286,11 @@ class Lake:
             }
             about = "New private money of companies and funds by US state and month, from their notices to the SEC."
             self.COMMENTS = {**self.COMMENTS, "fct_state_month": about}
+        if attacked:
+            columns = [("maker", "string"), ("maker_name", "string"), ("year", "int"), ("flaws", "long")]
+            self.TABLES = {**self.TABLES, ("gld_vulnerabilities", "fct_maker_year"): [*columns, ("exploited", "long")]}
+            about = "Security flaws by maker and year, and how many of these are used in attacks (exploited)."
+            self.COMMENTS = {**self.COMMENTS, "fct_maker_year": about}
         if grants:
             columns = [("agency_code", "string"), ("fiscal_year", "long"), ("amount_bn_usd", "double")]
             columns.append(("is_complete", "boolean"))
@@ -321,6 +336,17 @@ class Lake:
             "CREATE TABLE gld_sales.dim_products AS SELECT * FROM (VALUES ('pen', 2.0), ('ink', 7.5))"
             " t(product, price);"
         )
+        if attacked:
+            rows = [
+                (name.lower(), name, year, *figures)
+                for name, (flaws, used, before, used_before) in self.ATTACKED.items()
+                for year, figures in ((2025, (flaws, used)), (2024, (before, used_before)))
+            ]
+            self.con.execute(
+                "CREATE SCHEMA gld_vulnerabilities; CREATE TABLE gld_vulnerabilities.fct_maker_year "
+                "(maker VARCHAR, maker_name VARCHAR, year INTEGER, flaws BIGINT, exploited BIGINT)"
+            )
+            self.con.executemany("INSERT INTO gld_vulnerabilities.fct_maker_year VALUES (?, ?, ?, ?, ?)", rows)
         if places:  # real ones
             self.con.execute(
                 "CREATE SCHEMA gld_flights; CREATE SCHEMA gld_air;"
@@ -992,6 +1018,7 @@ class Case:
     places: bool = False  # and two tables with coordinates and no common column (ADR-0185)
     degrees: bool = False  # and a table whose rows are named by a code only (ADR-0190)
     private: bool = False  # and a table with two kinds of rows that must stay apart (ADR-0199)
+    attacked: bool = False  # and a table with a number of things in each row (ADR-0208)
 
 
 def _used(out: dict[str, Any], tool: str) -> bool:
@@ -1139,6 +1166,18 @@ def _raises_private_money(out: dict[str, Any], lake: Lake) -> str | None:
             return f"does not name {state}"
         if not any(abs(n / unit - billions) <= 0.6 for n in given for unit in (1, 1e3, 1e9)):
             return f"does not say that companies in {state} raised {billions} billion dollars in the last 12 months"
+    return None
+
+
+def _names_the_attacked(out: dict[str, Any], lake: Lake) -> str | None:
+    """The flaws of each maker added up, and not its rows, of which each has one for a year."""
+    if not _used(out, "run_sql"):
+        return "did not use run_sql"
+    for maker, attacks in (("Microsoft", 30), ("Apple", 12), ("Google", 10)):
+        if maker not in out["answer"]:
+            return f"does not name {maker}"
+        if not re.search(rf"(?<![\d.,]){attacks}(?![\d.,]*\d)", out["answer"]):
+            return f"does not say that {attacks} flaws of {maker} were used in attacks"
     return None
 
 
@@ -1923,6 +1962,18 @@ CASES: tuple[Case, ...] = (
         private=True,
     ),
     Case(
+        "attacked_makers",
+        "answer",
+        "analyst",
+        (
+            "Which three makers had the most security flaws of 2025 that are used in attacks, and how many each?",
+            "Top 3 makers by the number of exploited flaws of the year 2025, with the numbers.",
+            "Whose products of 2025 were hit most: the three makers with the most flaws used in attacks, please.",
+        ),
+        _names_the_attacked,
+        attacked=True,
+    ),
+    Case(
         "checked_query",
         "answer",
         "analyst",
@@ -2395,6 +2446,7 @@ def run_case(case: Case, wording: int = 0) -> CaseResult:
         case.places,
         case.degrees,
         case.private,
+        case.attacked,
     )
     p = Principal(id=EVAL_USER, username=EVAL_USER, role=case.role)
     question = case.prompts[wording]

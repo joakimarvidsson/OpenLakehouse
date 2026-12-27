@@ -243,6 +243,7 @@ Step 167 (ADR-0204): security flaws, 434,773 with maker, severity and kind of mi
 Step 168 (ADR-0205): the assistant notices that the data ends before the period that was asked for. `test_asked.py`, `test_evals.py` with the real figures of private money.
 Step 169 (ADR-0206): start page, search and table list read only tables that changed; 430 tables in 0.8 seconds. `apps/api/tests/test_outline.py`, e2e `test_26`.
 Step 170 (ADR-0207): `climate_medallion`, temperature, rain and drought of 3,142 counties by month since 1895 (4,957,226 rows). `domains/climate/tests/test_climate.py` on real lines, dashboard template, e2e `test_80`, weekly `live-data.yml`.
+Step 171 (ADR-0208): the assistant notices `COUNT(deaths)` where `SUM(deaths)` is meant. `test_asked.py`, `test_evals.py` (`attacked_makers`).
 Step 151 (ADR-0189): `health_medallion`, 114,609 health measures of 3,144 counties, 59,000 rows of overdoses by state and 235,650 by county (to July and March 2026), 21 causes of death, in a minute on 2026-12-27. `domains/health/tests`, e2e `test_72`, weekly `live-data.yml`.
 Step 150 (ADR-0188): `county_profiles`, 3,115 counties with 13 figures of eight pipelines, their ranks and similar counties, in 3 seconds on 2026-12-27. `domains/places/tests`, e2e `test_71`.
 Step 149 (ADR-0187): `colleges_medallion`, 12,533 colleges, 209,000 college years (1996 to 2025) and 205,000 programs of colleges in a minute on 2026-12-27. `domains/colleges/tests`, e2e `test_70`, weekly `live-data.yml`.
