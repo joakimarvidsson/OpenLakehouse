@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-electricity"
-version = "1.67.0"
+version = "1.68.0"
 description = "OpenLakehouse domain plugin: electricity of every country by source, from Ember"
 license = "Apache-2.0"
 requires-python = ">=3.12"

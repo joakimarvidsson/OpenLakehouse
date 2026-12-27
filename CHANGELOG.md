@@ -9,6 +9,11 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.68.0] - 2026-12-27
+
+### Fixed
+- The assistant could say that it has no data about something without a look at the tables, for example about football. It now searches them first (ADR-0222).
+
 ## [1.67.0] - 2026-12-27
 
 ### Changed

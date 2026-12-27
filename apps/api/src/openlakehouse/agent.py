@@ -149,6 +149,17 @@ RAN_INSTEAD = "The same query would give the same wrong result, so this one ran 
 HAVE_IT = "The corrected query ran already, and its result is above. Answer from that one."
 DOUBT = "Your answer uses a result that you were told not to use: {why}. Run a corrected query, then answer again."
 DOUBTED = "Note from OpenLakehouse: check this answer before you use it, because {why}."
+# "I don't have access to sports data", said without a look at the tables (ADR-0222).
+DENIES = re.compile(
+    r"\b((don['’]t|do not|doesn['’]t|does not|didn['’]t|did not) (currently |actually )?"
+    r"(have|contain|include|hold|find|see)|"
+    r"(can['’]t|cannot|can not|unable to|not able to|couldn['’]t|could not) "
+    r"(\w+ )?(answer|access|find|provide|help|tell|look|see)|"
+    r"no (such |relevant |matching )?(data|information|tables?|access)|(outside|beyond) (of )?(my|the|this))\b",
+    re.I,
+)
+LOOKED = "You answered without a look at the tables. This is what find_tables returns for my question:\n{found}\n"
+LOOKED += "If one of these tables fits, use it to answer my question. If none does, say that there is no such data."
 MAX_SAME_CALL = 4  # then the model has to answer from what it has
 
 # An answer that only offers to propose something, or tells the user to call a tool (ADR-0078).
@@ -1721,6 +1732,18 @@ def run(
                     messages.append({"role": "assistant", "content": text})
                     messages.append({"role": "user", "content": missing})
                     continue
+            if text and "find_tables" in offered_tools and not (turn.steps or turn.proposals or last or empty > 1):
+                if DENIES.search(text):
+                    args = {"query": " ".join(question.split())[:300]}
+                    found, ok = _call(p, "find_tables", args, turn, question)
+                    turn.steps.append({"tool": "find_tables", "arguments": args, "ok": ok})  # so this comes once only
+                    if on_step:
+                        on_step(turn.steps[-1])
+                    if ok:
+                        sources.append(found)
+                        messages.append({"role": "assistant", "content": text})
+                        messages.append({"role": "user", "content": LOOKED.format(found=found)})
+                        continue
             if text and turn.doubt and not (doubted or last or empty > 1):
                 doubted = True
                 messages.append({"role": "assistant", "content": text})
