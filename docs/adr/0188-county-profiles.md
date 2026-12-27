@@ -15,6 +15,7 @@ all of them, each with its own newest year, its own way to count and its own lis
 - **The newest year is one that most counties have.** A year with a few counties is not taken.
 - **Rare events are for each person and over years**: road deaths over 5 years, storm damage over 10. A county that the source knows and that has no row had none: zero. One that the source does not know is empty.
 - **Similar counties** are those with the nearest percentiles in all figures that both have, at least 6. Percentiles, because one county with an extreme value would else decide the distance.
+- **Every table has the name of the county**, not only its code, so that a small model does not have to find the join.
 - **`better`** says high or low only for figures where most people would agree. The score on the dashboard is the mean of these percentiles. It is a way to sort, not a judgement of a place.
 - **A pipeline that has not run is left out**, named in the message, and there after its first run. Only the list of counties is needed.
 

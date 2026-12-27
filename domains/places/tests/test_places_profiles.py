@@ -157,6 +157,13 @@ def test_every_table_joins_the_counties_and_figures(run):
         ("fct_similar_county", "dim_county", "f.similar_county = d.county_code"),
     ):
         assert ctx.rows(f"SELECT count(*) FROM {GOLD}.{fact} f ANTI JOIN {GOLD}.{dim} d ON {on}") == [(0,)]
+    for fact, name, key in (
+        ("fct_county_profile", "place", "county_code"),
+        ("fct_county_figure", "place", "county_code"),
+        ("fct_similar_county", "similar_place", "similar_county"),
+    ):
+        same = f"{GOLD}.{fact} f JOIN {GOLD}.dim_county d ON d.county_code = f.{key} AND d.place = f.{name}"
+        assert ctx.rows(f"SELECT count(*) FROM {same}") == ctx.rows(f"SELECT count(*) FROM {GOLD}.{fact}")
     assert ctx.rows(f"SELECT place, round(latitude) FROM {GOLD}.dim_county WHERE county_code = '{TETON}'") == [
         ("Teton, Wyoming", 44.0)
     ]

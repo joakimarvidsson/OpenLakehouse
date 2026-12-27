@@ -46,6 +46,7 @@ def _schema(columns: list[Column], key: int) -> Schema:
 
 
 _CODE: Column = ("county_code", _TEXT, "Number of the county of five digits (FIPS). Joins to dim_county")
+_PLACE: Column = ("place", _TEXT, "Name with its state, such as Harris, Texas")
 _STATE: Column = ("state_code", _TEXT, "State such as TX. Joins to dim_state")
 _KEY = pandera.Column(str, pandera.Check.str_matches(r"^[0-9]{5}$"), nullable=False)
 _ONCE = pandera.Column(str, pandera.Check.str_matches(r"^[0-9]{5}$"), nullable=False, unique=True)
@@ -81,7 +82,7 @@ GOLD: dict[str, tuple[Schema, str, Any]] = {
             COUNTY,
             [
                 _CODE,
-                ("place", _TEXT, "Name with its state, such as Harris, Texas"),
+                _PLACE,
                 ("county", _TEXT, "Name alone. Many states have a county of the same name"),
                 _STATE,
                 ("region", _TEXT, "Northeast, Midwest, South or West"),
@@ -94,7 +95,7 @@ GOLD: dict[str, tuple[Schema, str, Any]] = {
         ),
         (
             PROFILE,
-            [_CODE, _STATE, *((f.figure, _NUM, f"{f.title} ({f.unit})") for f in FIGURES)],
+            [_CODE, _PLACE, _STATE, *((f.figure, _NUM, f"{f.title} ({f.unit})") for f in FIGURES)],
             1,
             "Everything about a US county in one row: people, income, output, house prices, moves, air, road deaths, "
             "storm damage and health care. To compare counties or find those with several properties. Each figure is "
@@ -111,6 +112,7 @@ GOLD: dict[str, tuple[Schema, str, Any]] = {
             [
                 _CODE,
                 ("figure", _TEXT, "Which figure. Joins to dim_figure"),
+                _PLACE,
                 ("year", _INT, "Year of the value"),
                 ("value", _NUM, "Value, in the unit of dim_figure"),
                 ("value_5y_before", _NUM, "Value five years before, where the source has one"),
@@ -130,6 +132,8 @@ GOLD: dict[str, tuple[Schema, str, Any]] = {
             [
                 _CODE,
                 ("place_in_list", _INT, "1 is the most similar"),
+                _PLACE,
+                ("similar_place", _TEXT, "Name of the similar county with its state"),
                 ("similar_county", _TEXT, "Number of the similar county. Joins to dim_county on county_code"),
                 (
                     "difference",
@@ -209,6 +213,7 @@ def build(ctx: StepContext) -> StepOutcome:
             | {"source_table": [f.table for f in FIGURES], "pipeline": [f.pipeline for f in FIGURES]}
         ),
     )
+    names = "SELECT DISTINCT area_code AS county_code, place, state_code FROM areas"
     pivot = ", ".join(f"max(value) FILTER (figure = '{f.figure}') AS {f.figure}" for f in FIGURES)
     queries = {
         FIGURE: "SELECT a.* REPLACE (nullif(better, '') AS better), max(r.year) AS year, max(r.counties) AS counties, "
@@ -216,17 +221,21 @@ def build(ctx: StepContext) -> StepOutcome:
         COUNTY: "SELECT DISTINCT ON (a.area_code) a.area_code AS county_code, a.place, a.county_name AS county, "
         "a.state_code, a.region, p.latitude, p.longitude FROM areas a LEFT JOIN places p ON p.place_code = a.area_code "
         "WHERE a.area_code IN (SELECT county_code FROM ranked) ORDER BY 1",
-        PROFILE: f"SELECT county_code, any_value(state_code) AS state_code, {pivot} FROM ranked "  # noqa: S608
-        "JOIN (SELECT DISTINCT area_code AS county_code, state_code FROM areas) USING (county_code) "
-        "GROUP BY 1 ORDER BY 1",
-        COUNTY_FIGURE: "FROM ranked ORDER BY county_code, figure",
+        PROFILE: f"SELECT county_code, any_value(place) AS place, any_value(state_code) AS state_code, {pivot} "  # noqa: S608
+        f"FROM ranked JOIN ({names}) USING (county_code) GROUP BY 1 ORDER BY 1",
+        COUNTY_FIGURE: f"SELECT * EXCLUDE (state_code) FROM ranked JOIN ({names}) USING (county_code) "  # noqa: S608
+        "ORDER BY county_code, figure",
     }
     ready = {ident: con.sql(query).to_arrow_table() for ident, query in queries.items()}
-    names = [f.figure for f in figures]
-    ranks = ", ".join(f"max(percentile) FILTER (figure = '{n}') AS {n}" for n in names)
+    columns = [f.figure for f in figures]
+    ranks = ", ".join(f"max(percentile) FILTER (figure = '{n}') AS {n}" for n in columns)
     wide = con.sql(f"SELECT county_code, {ranks} FROM ranked GROUP BY 1 ORDER BY 1").to_arrow_table()  # noqa: S608
-    matrix = np.column_stack([wide[n].to_numpy().astype(float) for n in names])
-    ready[SIMILAR] = similar(wide["county_code"].to_pylist(), matrix)
+    matrix = np.column_stack([wide[n].to_numpy().astype(float) for n in columns])
+    con.register("alike", similar(wide["county_code"].to_pylist(), matrix))
+    ready[SIMILAR] = con.sql(
+        f"WITH names AS ({names}) SELECT s.*, a.place, b.place AS similar_place FROM alike s "  # noqa: S608
+        "JOIN names a USING (county_code) JOIN names b ON b.county_code = s.similar_county ORDER BY 1, 2"
+    ).to_arrow_table()
     ensure_namespace(ctx.catalog, "gld_places", {"comment": f"Gold: profiles of US counties. {CREDIT}"})
     # Everything is checked before the first table changes.
     for ident, data in ready.items():
@@ -241,7 +250,7 @@ def build(ctx: StepContext) -> StepOutcome:
         rows_in=ready[COUNTY_FIGURE].num_rows,
         rows_out=sum(data.num_rows for data in ready.values()),
         snapshot_id=ctx.catalog.load_table(PROFILE).current_snapshot().snapshot_id,
-        message=f"{counties} counties with {len(names)} figures"
+        message=f"{counties} counties with {len(columns)} figures"
         + (f", without {', '.join(missing)}" if missing else ""),
     )
 
