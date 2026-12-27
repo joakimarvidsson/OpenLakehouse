@@ -1,6 +1,6 @@
 // The shapes of the countries for map widgets (ADR-0133): Natural Earth (public domain) from the package world-atlas, and
 // the ISO codes that find a country. States of the USA (ADR-0142) come from the Census Bureau (public domain) in the package
-// us-atlas. All are loaded only when a map is shown. No ECharts import here, so vitest can test it.
+// us-atlas, and so do its counties (ADR-0192). All are loaded only when a map is shown. No ECharts import here, so vitest can test it.
 import type { Cell, ChartSpec } from "../api/types";
 import { aggregate, colIndex, label, toNumber, type Column } from "./charts";
 
@@ -32,6 +32,8 @@ export interface World {
   find: Map<string, string>;
   /** The corners to show whatever has a value, top left and bottom right. Without them, the map shows the part with values. */
   fixed?: [Point, Point];
+  /** Areas that a source counts together, and the shapes that they are made of. */
+  together?: Map<string, string[]>;
 }
 
 const ANTARCTICA = "ATA";
@@ -119,6 +121,12 @@ export function buildGround(world: World, topology: Topology<"states">): World {
   return { countries: [...world.countries.filter((c) => c.properties.name !== "USA"), ...states], find: world.find };
 }
 
+/** The corners of the flat map of the USA. */
+const US: [Point, Point] = [
+  [-60, -10],
+  [960, -610],
+];
+
 /** States of the USA. The shapes are drawn flat already, with Alaska and Hawaii below the others, and y counts downwards. */
 export function buildStates(topology: Topology<"states">): World {
   const read = reader(topology);
@@ -131,11 +139,55 @@ export function buildStates(topology: Topology<"states">): World {
     const coordinates = read(g).map((p) => p.map((r) => r.map(([x, y]): Point => [x, -y])));
     return { type: "Feature", properties: { name, title }, geometry: { type: "MultiPolygon", coordinates } };
   });
-  const fixed: [Point, Point] = [
-    [-60, -10],
-    [960, -610],
+  return { countries, find, fixed: US };
+}
+
+/** Counties that the Bureau of Economic Analysis counts together: most cities in Virginia belong to no county, and it adds them to
+ * the county around them. */
+const TOGETHER =
+  "15901:15009,15005 51901:51003,51540 51903:51005,51580 51907:51015,51790,51820 51911:51031,51680 51913:51035,51640 " +
+  "51918:51053,51570,51730 51919:51059,51600,51610 51921:51069,51840 51923:51081,51595 51929:51089,51690 51931:51095,51830 " +
+  "51933:51121,51750 51939:51143,51590 51941:51149,51670 51942:51153,51683,51685 51944:51161,51775 51945:51163,51530,51678 " +
+  "51947:51165,51660 51949:51175,51620 51951:51177,51630 51953:51191,51520 51955:51195,51720 51958:51199,51735";
+
+export interface NewCounty {
+  id: string;
+  name: string;
+  rings: number[][][];
+}
+
+/** Counties of the USA by their code of five digits, the old and the new ones of states whose counties changed. */
+export function buildCounties(topology: Topology<"counties" | "states">, added: NewCounty[]): World {
+  const read = reader(topology);
+  const states = new Map(topology.objects.states.geometries.map((g) => [g.id, g.properties.name]));
+  const county = (id: string, title: string, polygons: Ring[][]): Country => ({
+    type: "Feature",
+    properties: { name: id, title: `${title}, ${states.get(id.slice(0, 2)) ?? ""}` },
+    geometry: { type: "MultiPolygon", coordinates: polygons.map((p) => p.map((r) => r.map(([x, y]): Point => [x, -y]))) },
+  });
+  const countries = [
+    ...topology.objects.counties.geometries
+      .filter((g) => g.arcs && states.has(g.id!.slice(0, 2)) && Number(g.id!.slice(0, 2)) <= 56) // without the territories, which the flat map has no place for
+      .map((g) => county(g.id!, g.properties.name, read(g))),
+    ...added.map((c) => county(c.id, c.name, c.rings.map((r) => [r as Ring]))),
   ];
-  return { countries, find, fixed };
+  const find = new Map(countries.map((c) => [c.properties.name, c.properties.name]));
+  for (const c of countries) if (/^0/.test(c.properties.name)) find.set(c.properties.name.slice(1), c.properties.name); // a number has lost its zero
+  const together = new Map(TOGETHER.split(" ").map((t) => [t.slice(0, 5), t.slice(6).split(",")]));
+  return { countries, find, together, fixed: US };
+}
+
+/** Counties that were replaced: those of Connecticut by nine regions in 2022, one in Alaska by two in 2019. Sources change to
+ * the new ones in different years, so the map shows the kind that the rows have. */
+const REPLACED = /^(02261|0900\d|0901[1-5])$/;
+const REPLACING = /^(0206[36]|091[1-9]0)$/;
+
+/** The map with one kind of counties in each state, and a name for it. */
+export function asOf(world: World, says: string[]): { world: World; kind: string } {
+  const codes = says.map((s) => world.find.get(s.trim()) ?? "");
+  const old = ["02", "09"].filter((s) => codes.some((c) => c.startsWith(s) && REPLACED.test(c)) && !codes.some((c) => c.startsWith(s) && REPLACING.test(c)));
+  const countries = world.countries.filter(({ properties: { name } }) => !(old.includes(name.slice(0, 2)) ? REPLACING : REPLACED).test(name));
+  return { world: { ...world, countries }, kind: old.join("-") };
 }
 
 export type Places = NonNullable<ChartSpec["places"]>;
@@ -150,6 +202,10 @@ const LOAD: Record<Places, () => Promise<World>> = {
       buildGround(world, shapes.default as unknown as Topology<"states">),
     ),
   us_states: () => import("us-atlas/states-albers-10m.json").then((shapes) => buildStates(shapes.default as unknown as Topology<"states">)),
+  us_counties: () =>
+    Promise.all([import("us-atlas/counties-albers-10m.json"), import("./newCounties.json")]).then(([shapes, added]) =>
+      buildCounties(shapes.default as unknown as Topology<"counties" | "states">, added.default),
+    ),
 };
 const loading: Partial<Record<Places, Promise<World>>> = {};
 
@@ -175,8 +231,9 @@ export function mapData(spec: ChartSpec, columns: Column[], rows: Cell[][], worl
   for (const r of rows) {
     const says = label(r[xi]);
     const code = world.find.get(says.trim().toLowerCase());
-    if (!code || !titles.has(code)) unknown.add(says);
-    else found.set(code, [...(found.get(code) ?? []), toNumber(r[yi])]);
+    const shapes = (world.together?.get(says.trim()) ?? (code ? [code] : [])).filter((c) => titles.has(c));
+    if (!shapes.length) unknown.add(says);
+    for (const c of shapes) found.set(c, [...(found.get(c) ?? []), toNumber(r[yi])]);
   }
   const values = [...found].flatMap(([name, all]) => {
     const value = aggregate(all, spec.aggregation ?? "none");
@@ -258,13 +315,21 @@ const AMOUNT = ["#9dc8f7", "#519ced", "#2370cd", "#0e3d7e"];
 const BELOW_ZERO = "#e34948";
 const ABOVE_ZERO = "#2a78d6";
 
-/** One colour for an amount. Two with gray between them when some values are below zero and some above. */
-export function scale(values: number[], dark: boolean): { min: number; max: number; colors: string[] } {
-  const min = Math.min(...values);
-  const max = Math.max(...values);
+const MANY = 200;
+
+/** One colour for an amount. Two with gray between them when some values are below zero and some above. Among many places, the
+ * few that are far from all others get the last colour, or they would leave one pale colour for the rest: `cut` says at
+ * which end that is so. */
+export function scale(values: number[], dark: boolean): { min: number; max: number; colors: string[]; cut: { min: boolean; max: boolean } } {
+  const sorted = [...values].sort((a, b) => a - b);
+  const beyond = values.length > MANY ? Math.floor(values.length / 50) : 0;
+  const [least, most] = [sorted[0]!, sorted[sorted.length - 1]!];
+  let [min, max] = [sorted[beyond]!, sorted[sorted.length - 1 - beyond]!];
+  if (min === max) [min, max] = [least, most];
+  const colors = min < 0 && max > 0 ? [BELOW_ZERO, dark ? "#383838" : "#efefef", ABOVE_ZERO] : dark ? [...AMOUNT].reverse() : AMOUNT;
   if (min < 0 && max > 0) {
-    const far = Math.max(-min, max);
-    return { min: -far, max: far, colors: [BELOW_ZERO, dark ? "#383838" : "#efefef", ABOVE_ZERO] };
-  }
-  return { min, max: max > min ? max : min + 1, colors: dark ? [...AMOUNT].reverse() : AMOUNT };
+    max = Math.max(-min, max);
+    min = -max;
+  } else if (max === min) max = min + 1;
+  return { min, max, colors, cut: { min: least < min, max: most > max } };
 }

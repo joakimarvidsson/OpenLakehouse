@@ -930,8 +930,8 @@ export interface ChartSpec {
   series?: string | null;
   aggregation: ChartAggregation;
   stacked?: boolean;
-  /** What a map shows (ADR-0142, ADR-0145). Countries when it says nothing. */
-  places?: "countries" | "us_states" | "points" | null;
+  /** What a map shows (ADR-0142, ADR-0145, ADR-0192). Countries when it says nothing. */
+  places?: "countries" | "us_states" | "us_counties" | "points" | null;
 }
 
 export interface WidgetPosition {

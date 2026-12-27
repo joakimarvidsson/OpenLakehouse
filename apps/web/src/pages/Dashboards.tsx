@@ -35,7 +35,7 @@ const CHART_TYPES: { id: ChartType; label: string }[] = [
   { id: "map", label: "Map" },
   { id: "kpi", label: "KPI (single number)" },
 ];
-const PLACE_LABEL: Record<Places, string> = { countries: "Country (code or name)", us_states: "State (code or name)", points: "Name of each point" };
+const PLACE_LABEL: Record<Places, string> = { countries: "Country (code or name)", us_states: "State (code or name)", us_counties: "County (code of five digits)", points: "Name of each point" };
 const AGGREGATIONS: ChartAggregation[] = ["none", "sum", "avg", "min", "max", "count"];
 
 // ------------------------------------------------------------------ parameters
@@ -344,6 +344,7 @@ function WidgetEditor({ dashboard, onDone }: { dashboard: Dashboard; onDone: () 
             <select value={d.places} onChange={(e) => set("places", e.target.value as Places)} data-testid="widget-places">
               <option value="countries">Countries</option>
               <option value="us_states">States of the USA</option>
+              <option value="us_counties">Counties of the USA</option>
               <option value="points">Points (latitude and longitude)</option>
             </select>
           </label>
