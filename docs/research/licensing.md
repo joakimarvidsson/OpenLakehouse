@@ -228,6 +228,11 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - About 27,800 real rows are in the repository for tests (`infra/compose/fixtures/refugees.zip`).
 - No new dependency: `openlakehouse-refugees` uses `openlakehouse-api` and `httpx`, already in use.
 
+### Prices of medicines (2026-12-27, ADR-0228)
+- [National Average Drug Acquisition Cost](https://data.medicaid.gov/nadac) of the US Centers for Medicare & Medicaid Services: the catalogue marks each year as a work of the US government or as [public domain](https://www.usa.gov/publicdomain/label/1.0/), no key.
+- About 3,400 real rows of 18 medicines are in the repository for tests (`infra/compose/fixtures/us_medicines.zip`), and 8 entries of the catalogue.
+- No new dependency: `openlakehouse-medicines` uses `openlakehouse-api` and `httpx`, already in use.
+
 ### International football (2026-12-27, ADR-0213)
 - [International football results](https://github.com/martj42/international_results) by Mart Jürisoo and contributors: CC0 1.0, no key. The source stands in the comment of each table and on the dashboard, although the licence does not ask for it.
 - 3,332 real matches with their goals and shootouts are in the repository for tests (`infra/compose/fixtures/football.zip`).

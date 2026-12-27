@@ -619,6 +619,7 @@ _FOOTBALL = "lakehouse.gld_football"
 _CONFLICTS = "lakehouse.gld_conflicts"
 _LAST_FULL_YEAR = f"(SELECT max(year) FROM {_CONFLICTS}.fct_country_year WHERE NOT is_preliminary)"
 _REFUGEES = "lakehouse.gld_refugees"
+_MEDICINES = "lakehouse.gld_medicines"
 _REFUGEES_YEAR = f"(SELECT max(year) FROM {_REFUGEES}.fct_country_year)"  # noqa: S608
 _REFUGEES_FULL = f"(SELECT max(year) FROM {_REFUGEES}.fct_country_year WHERE is_complete)"  # noqa: S608
 _HOMES = "lakehouse.gld_homes"
@@ -4401,6 +4402,91 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "ORDER BY 2 DESC, 1 LIMIT 100",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 23, "w": 12, "h": 7},
+            },
+        ],
+    },
+    "medicine-prices": {
+        "title": "Prices of medicines in US pharmacies",
+        "pipeline": "medicines_medallion",
+        "description": "What US pharmacies pay for each medicine, since November 2013 (needs medicines_medallion). "
+        "Averages before discounts, and not the prices for patients. Source: National Average Drug Acquisition Cost, "
+        "US Centers for Medicare & Medicaid Services.",
+        "parameters": [
+            {"name": "name", "label": "Medicine", "type": "string", "default": "Ozempic"},
+        ],
+        "widgets": [
+            {
+                "title": "Medicines in the newest price list",
+                "sql": "SELECT format('{:,}', count(*)) AS medicines "
+                f"FROM {_MEDICINES}.dim_medicine WHERE is_current",
+                "chart": {"type": "kpi", "y": ["medicines"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Day of the newest list",
+                "sql": f"SELECT max(as_of_date) AS day FROM {_MEDICINES}.dim_medicine",
+                "chart": {"type": "kpi", "y": ["day"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Half of the brands cost at least this many times their generic",
+                "sql": "SELECT round(median(times_generic_price), 1) AS times "
+                f"FROM {_MEDICINES}.dim_medicine WHERE is_current",
+                "chart": {"type": "kpi", "y": ["times"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Medicines that became cheaper in a year",
+                "sql": "SELECT format('{:.0f} %', 100 * avg((change_1y_pct < 0)::INTEGER)) AS share "
+                f"FROM {_MEDICINES}.dim_medicine WHERE is_current AND change_1y_pct IS NOT NULL",
+                "chart": {"type": "kpi", "y": ["share"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Brands that cost most compared with their generic: how many times its price",
+                "sql": f"SELECT medicine, times_generic_price FROM {_MEDICINES}.dim_medicine "
+                "WHERE is_current AND times_generic_price IS NOT NULL ORDER BY 2 DESC, 1 LIMIT 12",
+                "chart": {"type": "bar", "x": "medicine", "y": ["times_generic_price"]},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 8},
+            },
+            {
+                "title": "Medicines by how their price changed within a year",
+                "sql": "SELECT month, count(*) FILTER (change_1y_pct > 5) AS over_5_pct_dearer, "
+                "count(*) FILTER (change_1y_pct < -5) AS over_5_pct_cheaper "
+                f"FROM {_MEDICINES}.fct_medicine_month WHERE change_1y_pct IS NOT NULL GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "line", "x": "month", "y": ["over_5_pct_dearer", "over_5_pct_cheaper"]},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 8},
+            },
+            {
+                "title": "Became dearer in a year, medicines on prescription",
+                "sql": "SELECT medicine, kind, unit, price_usd, change_1y_pct, change_5y_pct "
+                f"FROM {_MEDICINES}.dim_medicine WHERE is_current AND NOT over_the_counter AND change_1y_pct > 0 "
+                "ORDER BY 5 DESC, 1 LIMIT 100",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 10, "w": 6, "h": 7},
+            },
+            {
+                "title": "Became cheaper in a year, medicines on prescription",
+                "sql": "SELECT medicine, kind, unit, price_usd, change_1y_pct, change_5y_pct "
+                f"FROM {_MEDICINES}.dim_medicine WHERE is_current AND NOT over_the_counter AND change_1y_pct < 0 "
+                "ORDER BY 5, 1 LIMIT 100",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 10, "w": 6, "h": 7},
+            },
+            {
+                "title": "The chosen medicine: price of one unit, all strengths and forms",
+                "sql": "SELECT medicine, unit, price_usd, change_1y_pct, change_5y_pct, generic_price_usd, "
+                f"first_month, as_of_date FROM {_MEDICINES}.dim_medicine WHERE lower(name) = lower($name) "
+                "ORDER BY is_current DESC, medicine LIMIT 100",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 17, "w": 6, "h": 7},
+            },
+            {
+                "title": "The chosen medicine: price of one unit in each month, US dollars",
+                "sql": "SELECT month, medicine, price_usd "
+                f"FROM {_MEDICINES}.fct_medicine_month WHERE lower(name) = lower($name) ORDER BY 1, 2",
+                "chart": {"type": "line", "x": "month", "y": ["price_usd"], "series": "medicine"},
+                "position": {"x": 6, "y": 17, "w": 6, "h": 7},
             },
         ],
     },

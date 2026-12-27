@@ -847,6 +847,10 @@ network, set `OLH_BUSINESS_URL` to a mirror with the same folders and lists of f
 **Pipelines, Refugees and asylum: Bronze → Silver → Gold** loads four zip files with 3 MB from `api.unhcr.org` without a key, in about 20 seconds. The weekly refresh does nothing until the figures change: the end of a year is published in June, and its first half in autumn. In a closed network, set `OLH_REFUGEES_URL` to a mirror with `population/`, `asylum-applications/`, `asylum-decisions/` and `solutions/`. The dashboard template is **Refugees and asylum**.
 "countries that have no name here" means that UNHCR has a new code: add it to `domains/refugees/src/openlakehouse_refugees/countries.csv`. Gold keeps the last good load.
 
+## Prices of medicines (ADR-0228)
+**Pipelines, Prices of medicines in US pharmacies: Bronze → Silver → Gold** loads one file for each year since 2013 (1.6 GB together, 130 MB at a time in the temporary folder) from `download.medicaid.gov` without a key, in about a minute. The weekly refresh loads only the file of this year, because its name has the day of the newest list. In a closed network, set `OLH_MEDICAID_URL` to a mirror of the catalogue (`api/1/metastore/schemas/dataset/items`) and `OLH_MEDICAID_FILES_URL` to one of the files. The dashboard template is **Prices of medicines in US pharmacies**.
+"the longest step from one list to the next is 2 months" means that a file is not complete. Gold keeps the last good load.
+
 ## International football (ADR-0213)
 **Pipelines, International football: Bronze → Silver → Gold** loads three files with 7 MB from `raw.githubusercontent.com` without a key, in a few seconds, and works out all ratings and forecasts anew. The weekly refresh runs on Monday, after the matches of a weekend. In a closed network, set `OLH_FOOTBALL_URL` to a mirror with `results.csv`, `goalscorers.csv` and `shootouts.csv`. The dashboard template is **International football**, where you choose two teams.
 "were there before" means that the new list has less than 98% of the matches of the last one. Gold keeps the last good load.

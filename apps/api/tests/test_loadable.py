@@ -50,6 +50,8 @@ def installed(monkeypatch):
         ("Which countries host the most refugees?", "refugees_medallion"),
         ("Where did people from Syria seek asylum?", "refugees_medallion"),
         ("How many people are displaced inside Sudan?", "refugees_medallion"),
+        ("Which brands cost the most compared with their generic?", "medicines_medallion"),
+        ("What does insulin cost pharmacies?", "medicines_medallion"),
         ("Are treasury yields rising?", "yields_medallion"),
         ("How much more do euro area bonds pay than last year?", "yields_medallion"),
         ("How high is the US national debt?", "debt_medallion"),

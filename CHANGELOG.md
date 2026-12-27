@@ -9,6 +9,11 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.70.0] - 2026-12-27
+
+### Added
+- What medicines cost US pharmacies (ADR-0228): the price of 10,700 medicines in each month since November 2013, how it changed in one and five years, and what a brand costs against its generic. Pipeline `medicines_medallion`, dashboard template **Prices of medicines in US pharmacies**. Public domain, no key.
+
 ## [1.69.0] - 2026-12-27
 
 ### Fixed
