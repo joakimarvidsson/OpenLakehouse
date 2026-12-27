@@ -9,15 +9,11 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
-## [Unreleased]
+## [1.44.0] - 2026-12-27
 
 ### Added
 - **Rules and executive orders of the US government** (ADR-0193). The new pipeline loads every rule and proposed rule since 2015 with its agency, summary and dates, and every executive order, proclamation and other document
   of a president since 1994, from the Federal Register. With a dashboard and a project template. No key. New address: `www.federalregister.gov`.
-
-## [1.44.0] - 2026-12-27
-
-### Added
 - **The assistant notices rows that do not say what they are about** (ADR-0190). A small model that was asked for the best paid degrees got "bachelor" three times and stopped. It is now told which columns tell the
   rows apart. New evaluation case: `best_degrees`.
 - **The assistant gets the names of the codes in a result** (ADR-0191): `14.09 = Computer Engineering`, from the dimension that the table declares. Works for all sources, with the rights of the user.
