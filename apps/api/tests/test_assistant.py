@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 
@@ -131,6 +132,40 @@ def test_columns_are_read_ahead_once_at_a_time(monkeypatch):
     last = assistant.learn_columns()  # a failure does not block the next try
     assert last
     last.join(5)
+
+
+def test_only_new_tables_are_read_after_a_run(monkeypatch):
+    opened = []
+    monkeypatch.setattr(assistant, "list_all_tables", lambda: [("a", "old"), ("a", "new")])
+    monkeypatch.setattr(assistant, "load_columns", lambda ns, table: opened.append(table) or [])
+    monkeypatch.setattr(catalog, "_columns", {("a", "old"): (-1e9, [("day", "date")])})
+    assistant.learn_columns(new_only=True).join(5)
+    assert opened == ["new"]
+    assistant.learn_columns().join(5)
+    assert sorted(opened) == ["new", "new", "old"]
+
+
+def test_a_question_does_not_wait_for_the_columns_of_all_tables(monkeypatch):
+    """A few hundred tables that arrived a moment ago: those that fit by their names are read first."""
+    go = threading.Event()
+
+    def load(ns, table):
+        if table != "fct_harvest":
+            go.wait(20)
+        return [("day", "date")]
+
+    tables = [*((f"gld_a{i}", "fct_day") for i in range(40)), ("gld_farm", "fct_harvest")]
+    monkeypatch.setattr(assistant, "list_all_tables", lambda: tables)
+    monkeypatch.setattr(assistant, "load_columns", load)
+    monkeypatch.setattr(assistant, "_PATIENCE_S", 0.2)
+    monkeypatch.setattr(catalog, "_columns", {})
+    started = time.monotonic()
+    try:
+        picked = assistant.gather_context("the harvest", [], 1)
+    finally:
+        go.set()
+    assert picked[0].fqn.endswith("gld_farm.fct_harvest") and picked[0].columns == [("day", "date")]
+    assert time.monotonic() - started < 5
 
 
 @pytest.mark.parametrize(

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -176,3 +177,24 @@ def test_api_table_trigger_schedules(client):
     assert (
         client.post("/api/schedules", json={"name": "t5", "pipeline": "p", "watch_tables": ["a.b"]}).status_code == 403
     )
+
+
+def test_the_columns_of_new_tables_are_read_after_a_run(sensor, monkeypatch):
+    """Tables that runs write after the start are known before somebody asks about them."""
+    from openlakehouse import assistant
+
+    db, sch, _, _ = sensor
+    asked, free = [], [None, True]
+    monkeypatch.setattr(assistant, "learn_columns", lambda new_only=False: asked.append(new_only) or free.pop(0))
+    sch._read_new_tables()
+    assert not asked  # no run ended
+    with db.session_scope() as s:
+        run = db.PipelineRun(id="r1", pipeline="p", status="succeeded", triggered_by="eng", finished_at=db.utcnow())
+        s.add(run)
+        s.commit()
+    sch._read_new_tables()
+    sch._read_new_tables()  # it was still reading the first time
+    assert asked == [True, True]
+    sch._last_new_tables_check += timedelta(seconds=10)
+    sch._read_new_tables()
+    assert asked == [True, True]

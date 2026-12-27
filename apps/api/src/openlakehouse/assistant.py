@@ -17,7 +17,7 @@ import json
 import logging
 import re
 import threading
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -152,7 +152,9 @@ def gather_context(question: str, pinned: list[str], k: int) -> list[TableContex
     tables = list_all_tables()
     ranked = len(tables) > k  # else every table goes in, and there is nothing to rank
     known = {t: c for t in tables if (c := known_columns(*t))} if ranked else {}
-    loaded = _columns_of([t for t in tables if t not in known]) if ranked else {}
+    # The ones that fit by their names first, in case there is no time for all.
+    unknown = rank_tables(question, [t for t in tables if t not in known], [], len(tables)) if ranked else []
+    loaded = _columns_of(unknown, _PATIENCE_S)
     if not all(is_recent(*t) for t in known):
         learn_columns()  # for the next question; what we know is good enough to find the tables for this one
     picked = rank_tables(question, tables, pinned, k, known | loaded)
@@ -163,19 +165,22 @@ def gather_context(question: str, pinned: list[str], k: int) -> list[TableContex
 
 
 _learning = threading.Lock()
+_PATIENCE_S = 1.5  # how long a question waits for the columns of tables nobody opened yet
 
 
-def learn_columns() -> threading.Thread | None:
+def learn_columns(new_only: bool = False) -> threading.Thread | None:
     """Read the columns of all tables in the background, so that nobody has to wait for that with a question. After a
-    start, this took longer than the answer. Does nothing while it is running already."""
-    from .lakehouse.catalog import is_recent
+    start, this took longer than the answer. With ``new_only``, those of tables that were not read before, as after a
+    run. Does nothing while it is running already."""
+    from .lakehouse.catalog import is_recent, known_columns
 
     if not _learning.acquire(blocking=False):
         return None
 
     def learn() -> None:
         try:
-            _columns_of([t for t in list_all_tables() if not is_recent(*t)])
+            there = known_columns if new_only else is_recent
+            _columns_of([t for t in list_all_tables() if not there(*t)])
         except Exception as e:  # noqa: BLE001 - a question reads them itself then
             log.warning("the columns of the tables could not be read ahead: %s", e)
         finally:
@@ -198,15 +203,21 @@ def _joined(picked: list[tuple[str, str]], there: set[tuple[str, str]], limit: i
     return out[:limit]
 
 
-def _columns_of(tables: list[tuple[str, str]]) -> dict[tuple[str, str], list[tuple[str, str]]]:
+def _columns_of(
+    tables: list[tuple[str, str]], timeout_s: float | None = None
+) -> dict[tuple[str, str], list[tuple[str, str]]]:
+    """The columns of ``tables``. After ``timeout_s``, those that were read by then; the others are read behind it."""
+
     def load(t: tuple[str, str]) -> list[tuple[str, str]]:
         try:
             return load_columns(*t)
         except Exception:  # noqa: BLE001 - one unreadable table must not stop the answer
             return []
 
-    with ThreadPoolExecutor(8) as pool:
-        return dict(zip(tables, pool.map(load, tables), strict=True))
+    pool = ThreadPoolExecutor(8, thread_name_prefix="columns")
+    reading = {pool.submit(load, t): t for t in tables}
+    pool.shutdown(wait=False)
+    return {reading[f]: f.result() for f in wait(reading, timeout=timeout_s).done}
 
 
 # ---- prompts ----------------------------------------------------------------------------------------------------

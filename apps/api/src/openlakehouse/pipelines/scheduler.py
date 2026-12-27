@@ -187,6 +187,7 @@ class Scheduler:
         self._last_sensor_check = None
         self._last_file_check = None
         self._last_grants_check = None
+        self._last_new_tables_check = utcnow()
         self._stop = threading.Event()
         self._wake = threading.Event()
         self._thread: threading.Thread | None = None
@@ -244,6 +245,20 @@ class Scheduler:
         self._ask_questions()
         self._check_metric_alerts()
         self._explain_failures()
+        self._read_new_tables()
+
+    def _read_new_tables(self) -> None:
+        """What runs wrote since the last look: the assistant reads the columns now, not with the next question."""
+        from ..assistant import learn_columns
+
+        now = utcnow()
+        with session_scope() as db:
+            ended = db.scalar(
+                select(PipelineRun.id).where(PipelineRun.finished_at >= self._last_new_tables_check).limit(1)
+            )
+        # While it is reading already, the next tick looks again.
+        if not ended or learn_columns(new_only=True):
+            self._last_new_tables_check = now - timedelta(seconds=5)  # a run sets its end a moment before it is saved
 
     def _show_new_schemas(self) -> None:
         """While a schema is restricted, readers need a grant on every new one (ADR-0086)."""
