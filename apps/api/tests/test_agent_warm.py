@@ -222,3 +222,21 @@ def test_the_model_can_get_the_tools_for_drafts_itself(env):  # noqa: F811
     env["local"].script = [{"content": "Shall I propose a dashboard for that?"}, {"content": "Here it is."}]
     env["turn"]("engineer", "Show the revenue nicely")
     assert agent.DRAFT_TOOLS <= names(env["local"].requests[-1])
+
+
+@pytest.mark.parametrize(
+    "question, asked",
+    [
+        ("Which countries host the most refugees, and where do they come from?", False),
+        ("Which countries are the origin of most refugees?", False),
+        ("Where does total_usd in fct_orders come from?", True),
+        ("Where does the number of visits come from?", True),
+        ("What is the origin of this column?", True),
+    ],
+)
+def test_where_people_come_from_is_no_question_about_columns(control_db, question, asked):
+    from openlakehouse import agent
+    from openlakehouse.security import Principal
+
+    tools = agent.tool_specs(Principal("1", "u", "engineer"), question)
+    assert ("column_lineage" in {t["function"]["name"] for t in tools}) is asked

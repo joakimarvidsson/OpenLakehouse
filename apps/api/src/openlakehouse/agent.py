@@ -613,8 +613,11 @@ SAYS_FILE = re.compile(
 FILE_TOOLS = {"list_files"}
 # And for where a value comes from (ADR-0095).
 SAYS_ORIGIN = re.compile(
-    r"\b(lineage|(com(e|es|ing)|came) from|origin\w*|deriv\w*|computed|calculated|upstream|downstream|"
-    r"trac(e|es|ed|ing)|fe(d|ed|eds) (by|from|into)|goes into)\b",
+    # Not where people or goods come from: another tool in the prompt makes a local model read all of it again.
+    r"\b(lineage|(columns?|values?|numbers?|figures?|fields?|data|tables?|metrics?|totals?|amounts?|[a-z]+_[a-z_]+|"
+    r"it|this|that)\b[^.?!]{0,60}\b(com(e|es|ing)|came) from|origins? of (the |this |that |a )?"
+    r"(columns?|values?|numbers?|figures?|fields?|data|tables?|metrics?)|deriv\w*|computed|calculated|upstream|"
+    r"downstream|trac(e|es|ed|ing)|fe(d|ed|eds) (by|from|into)|goes into)\b",
     re.I,
 )
 ORIGIN_TOOLS = {"column_lineage"}
