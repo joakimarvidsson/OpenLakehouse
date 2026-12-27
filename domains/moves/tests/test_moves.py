@@ -169,7 +169,9 @@ def test_every_county_of_a_fact_has_a_name(run):
     names = {r[0]: r[1:] for r in ctx.rows(f"SELECT county_code, county, state, is_current FROM {GOLD}.dim_county")}
     assert names["12086"] == ("Miami-Dade County", "Florida", True)
     assert names["11001"] == ("District of Columbia", "District of Columbia", True)
-    assert len(names) == 67 + 3 + 1 + 14 + 23
+    for side in ("from_county", "to_county"):
+        lost = f"SELECT count(*) FROM {GOLD}.fct_county_move ANTI JOIN {GOLD}.dim_county d ON d.county_code = {side}"
+        assert ctx.rows(lost) == [(0,)]
 
 
 def test_names_that_the_source_cuts_are_whole():
@@ -181,7 +183,7 @@ def test_names_that_the_source_cuts_are_whole():
         "('09130', 'CT', 2022, 'came', 'stayed', 'Lower Connecticut River Valley Pl Non-migrants'), "
         "('09180', 'CT', 2022, 'came', 'stayed', 'Southeastern Connecticut Planning Non-migrants'), "
         "('09001', 'CT', 2021, 'came', 'stayed', 'Fairfield County Non-migrants')) "
-        "t(county_code, state_code, year, way, other, other_name)"
+        "t(other_county_code, other_state_code, year, way, other, other_name)"
     )
     con.execute("CREATE TABLE groups AS SELECT 'CT' AS state_code, 'Connecticut' AS state, 2022 AS year")
     rows = con.sql(sql.COUNTY_SQL.format(flows="flows", groups="groups")).fetchall()

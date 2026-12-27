@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from openlakehouse import assistant, evals, joins
+from openlakehouse import asked, assistant, evals, joins
 from openlakehouse.lakehouse import trino_engine
 from openlakehouse.lakehouse.query import check_allowed, connect
 
@@ -83,3 +83,25 @@ def test_the_case_of_the_evaluation_has_the_answer_it_expects():
     said = {"steps": [{"tool": "run_sql", "ok": True}], "answer": "Utah Technical Center, 3.1 km away."}
     assert evals._nearest(said, lake) is None
     assert evals._nearest(said | {"answer": "ROSE PARK, 4.1 km away."}, lake)
+
+
+@pytest.mark.parametrize(
+    ("sql", "noticed"),
+    [
+        (
+            "SELECT sqrt(pow((s.latitude - a.latitude) * 9, 2) + pow((s.longitude - a.longitude) * 9, 2)) FROM s, a",
+            True,
+        ),
+        (
+            "SELECT s.name FROM s, a ORDER BY abs(s.latitude - a.latitude) + abs(s.longitude - a.longitude) LIMIT 1",
+            True,
+        ),
+        ("SELECT min(distance_km(s.latitude, s.longitude, a.latitude, a.longitude)) FROM s, a", False),
+        ("SELECT s.name FROM s, a WHERE s.longitude BETWEEN a.longitude - 1 AND a.longitude + 1", False),
+        ("SELECT acos(cos(radians(s.latitude)) * cos(radians(s.longitude - a.longitude))) FROM s, a", False),
+    ],
+)
+def test_a_distance_from_degrees_is_noticed(sql, noticed):
+    """A small model did this, and said 4.0 km in place of 3.1."""
+    note = asked.missed("Which station is closest to the airport?", sql, lambda ns, table: [])
+    assert ("distance_km(a.latitude, a.longitude, s.latitude, s.longitude)" in note) == noticed == bool(note)

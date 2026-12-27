@@ -13,6 +13,8 @@ tends to join them by the name of the city, which finds the wrong station or non
 - A place that is not known gives no distance. `least()` in DuckDB leaves out an empty value, which first made an unknown place look 20,000 km away; a test keeps that from coming back.
 - **A table with `latitude` and `longitude` says how to use it,** in what `describe_table` returns and in the list of tables for the SQL editor. The hint has the join on a band of latitudes, because comparing each row
   with each other row is 100 times slower (0.2 against 18 seconds for 5,000 by 50,000 places).
+- **A distance from the differences of coordinates is noticed.** The small local model subtracted longitudes, as if the earth were flat, and said 4.0 in place of 3.1 kilometers. The assistant is told then to use the function,
+  before it answers.
 - An evaluation case with real airports and stations, where the closest station has not the closest name.
 
 ## Alternatives
