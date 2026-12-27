@@ -30,13 +30,13 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from sqlalchemy import delete, select
 
 from .config import get_settings
-from .db import MetricAlert, NotifyMessage, NotifyTarget, PipelineRun, session_scope, utcnow
+from .db import AgentTask, MetricAlert, NotifyMessage, NotifyTarget, PipelineRun, session_scope, utcnow
 from .failures import _signature
 from .security import audit, decrypt_secret, encrypt_secret
 
 log = logging.getLogger(__name__)
 
-Event = Literal["run_failed", "alert"]
+Event = Literal["run_failed", "alert", "answer"]
 RECENT = timedelta(hours=1)  # what is older is no news any more, as after the platform was down
 RETRY = [timedelta(minutes=m) for m in (1, 5, 30, 120)]
 KEEP = timedelta(days=30)
@@ -283,6 +283,24 @@ def _reached_alerts(db, since: datetime) -> list[dict[str, Any]]:
     ]
 
 
+def _answers(db, since: datetime) -> list[dict[str, Any]]:
+    """Answers to scheduled questions, where their owner wants them told. The question itself stays inside."""
+    told = (AgentTask.tell, AgentTask.enabled, AgentTask.last_run_at >= since, AgentTask.conversation_id.is_not(None))
+    return [
+        {
+            "key": f"answer:{t.id}:{int(t.last_run_at.timestamp())}",
+            "event": "answer",
+            "title": "A scheduled question could not be answered"
+            if t.last_error
+            else "A scheduled question has an answer",
+            "text": "Only the person who asked can read it, on the page of the assistant.",
+            "path": f"/assistant?conversation={quote(t.conversation_id)}",
+            "at": t.last_run_at,
+        }
+        for t in db.scalars(select(AgentTask).where(*told))
+    ]
+
+
 def collect(now: datetime | None = None) -> int:
     """Write down what each destination is to be told and was not told yet."""
     now, new = now or utcnow(), 0
@@ -290,7 +308,7 @@ def collect(now: datetime | None = None) -> int:
         targets = db.scalars(select(NotifyTarget).where(NotifyTarget.enabled)).all()
         if not targets:
             return 0
-        news = _failed_runs(db, now - RECENT) + _reached_alerts(db, now - RECENT)
+        news = [n for find in (_failed_runs, _reached_alerts, _answers) for n in find(db, now - RECENT)]
         for t in targets:
             mine = [n for n in news if n["event"] in t.events and _utc(n["at"]) >= _utc(t.since)]
             keys = [n["key"] for n in mine]

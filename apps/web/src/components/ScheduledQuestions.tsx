@@ -42,7 +42,10 @@ export function ScheduledQuestions({ onOpen, disabled }: { onOpen: (conversation
   });
   const toggle = useMutation({ mutationFn: (t: AgentTask) => api.setAgentTask(t.id, !t.enabled), onSuccess: refresh });
   const remove = useMutation({ mutationFn: api.deleteAgentTask, onSuccess: refresh });
-  const failed = toggle.error ?? remove.error;
+  const outside = useQuery({ queryKey: ["notify-answer-targets"], queryFn: api.notifyAnswerTargets, retry: false });
+  const places = Array.isArray(outside.data) ? outside.data : [];
+  const tell = useMutation({ mutationFn: (t: AgentTask) => api.tellAgentTask(t.id, !t.tell), onSuccess: refresh });
+  const failed = toggle.error ?? tell.error ?? remove.error;
   const list = Array.isArray(q.data) ? q.data : [];
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -73,6 +76,12 @@ export function ScheduledQuestions({ onOpen, disabled }: { onOpen: (conversation
                   >
                     Read the answers
                   </button>
+                )}
+                {(places.length > 0 || t.tell) && (
+                  <label className="row-wrap small" title="The message links to the answer, without the question or the answer">
+                    <input type="checkbox" checked={!!t.tell} disabled={tell.isPending} onChange={() => tell.mutate(t)} />
+                    {places.length > 0 ? `Also tell ${places.join(", ")}` : "Also tell outside (no destination is set up)"}
+                  </label>
                 )}
                 <button type="button" className="btn btn-sm" disabled={toggle.isPending} onClick={() => toggle.mutate(t)}>
                   {t.enabled ? "Pause" : "Resume"}

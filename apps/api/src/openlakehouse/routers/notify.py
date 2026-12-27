@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from .. import notify, oauth
 from ..db import NotifyMessage, NotifyTarget, get_db, new_id, utcnow
-from ..security import Analyst, Principal, audit, require_session
+from ..security import Analyst, Principal, Viewer, audit, require_session
 
 router = APIRouter(prefix="/notify-targets", tags=["notifications"])
 DB = Annotated[Session, Depends(get_db)]
@@ -58,6 +58,13 @@ def alert_targets(p: Analyst, db: DB) -> list[str]:
     """The names of the destinations that alerts go to, for those who decide whether theirs may."""
     rows = db.scalars(select(NotifyTarget).where(NotifyTarget.enabled).order_by(NotifyTarget.name))
     return [t.name for t in rows if "alert" in t.events]
+
+
+@router.get("/for-answers")
+def answer_targets(p: Viewer, db: DB) -> list[str]:
+    """The names of the destinations that hear of answers to scheduled questions."""
+    rows = db.scalars(select(NotifyTarget).where(NotifyTarget.enabled).order_by(NotifyTarget.name))
+    return [t.name for t in rows if "answer" in t.events]
 
 
 @router.post("", response_model=TargetOut, status_code=201)

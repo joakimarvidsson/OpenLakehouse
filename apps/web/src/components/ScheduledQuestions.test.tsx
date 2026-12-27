@@ -17,7 +17,7 @@ const TASK: AgentTask = {
   conversation_id: "c1",
 };
 
-function show(tasks: AgentTask[]) {
+function show(tasks: AgentTask[], places: string[] = []) {
   const sent: [string, string, unknown][] = [];
   vi.stubGlobal(
     "fetch",
@@ -26,6 +26,7 @@ function show(tasks: AgentTask[]) {
         sent.push([init.method, url, init.body ? JSON.parse(String(init.body)) : null]);
         if (init.method === "DELETE") return new Response(null, { status: 204 });
       }
+      if (url.endsWith("/for-answers")) return new Response(JSON.stringify(places), { headers: { "Content-Type": "application/json" } });
       return new Response(JSON.stringify(url.endsWith("/tasks") && !init?.body ? tasks : TASK), {
         headers: { "Content-Type": "application/json" },
       });
@@ -79,5 +80,13 @@ describe("ScheduledQuestions", () => {
       ["PATCH", "/api/assistant/tasks/t1", { enabled: false }],
       ["DELETE", "/api/assistant/tasks/t2", null],
     ]);
+  });
+
+  it("tells a place outside when the owner ticks that", async () => {
+    const { sent } = show([TASK], ["Team chat"]);
+    const user = userEvent.setup();
+    await user.click(await screen.findByText("Scheduled questions (1)"));
+    await user.click(await screen.findByRole("checkbox", { name: "Also tell Team chat" }));
+    await waitFor(() => expect(sent).toEqual([["PATCH", "/api/assistant/tasks/t1", { tell: true }]]));
   });
 });

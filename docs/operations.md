@@ -542,7 +542,8 @@ Settings → **Notifications** (admins): choose where to send, give it a name an
 | Webhook | A URL that takes a JSON POST: `{type, timestamp, data:{title, text, url}}`. With a secret it is signed as in [Standard Webhooks](https://www.standardwebhooks.com) |
 
 - Links start with `OLH_PUBLIC_URL`, or else with the address the admin had open when adding the destination.
-- Told are scheduled and triggered runs that failed for good, the same failure once a day, and alerts whose owner ticked the box beside them on the page Metrics.
+- Told are scheduled and triggered runs that failed for good, the same failure once a day, alerts whose owner ticked the box beside them on the page Metrics, and answers to
+  scheduled questions whose owner ticked the box beside them on the page Assistant. Neither the question nor the answer is in the message.
 - If a message does not arrive, it is tried again for about two and a half hours, and the page says why.
 - **Stop:** Pause or Delete. What happened while it was paused is not told later. Pause the destinations of a restored copy that runs next to the original.
 

@@ -427,6 +427,7 @@ class AgentTask(Base):
     last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     conversation_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    tell: Mapped[bool] = mapped_column(Boolean, default=False)  # also outside the platform (ADR-0202)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
