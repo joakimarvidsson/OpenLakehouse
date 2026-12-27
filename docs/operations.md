@@ -743,3 +743,9 @@ Internal Revenue Service adds a year of moves about once a year, in autumn, and 
 there. In a closed network, set `OLH_MOVES_URL` to a mirror with the same files. The dashboard template is **Moves and incomes in the USA**. "do not add up", "differ" and "does not know" say that the source
 changed its files: Gold keeps the last good load. `year` is the year of the second of two tax returns for a move, and the year in which the money was earned for an income. To start again, delete the tables
 of `brz_moves`, `slv_moves` and `gld_moves`.
+
+## US colleges (ADR-0187)
+**Pipelines, US colleges: Bronze → Silver → Gold** loads one archive of 560 MB with a link on `collegescorecard.ed.gov`, from `ed-public-download.scorecard.network`, without a key, in about a minute. It needs 1 GB of
+free space for temporary files. The Department of Education publishes a new archive a few times a year. The weekly refresh reads the page and loads only an archive that changed. `first_year` (default 1996)
+keeps fewer years. In a closed network, set `OLH_COLLEGES_URL` to a page on a mirror, with the archive next to it and a link to it. The dashboard template is **Colleges in the USA**. `year` is the year in which
+the school year begins. "lacks" says that the archive is not whole or has another format: Gold keeps the last good load. To start again, delete the tables of `brz_colleges`, `slv_colleges` and `gld_colleges`.

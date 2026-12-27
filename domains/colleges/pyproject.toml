@@ -1,0 +1,23 @@
+[project]
+name = "openlakehouse-colleges"
+version = "1.42.0"
+description = "OpenLakehouse domain plugin: colleges of the USA, what they cost, and what their graduates earn"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+dependencies = [
+  "openlakehouse-api",
+  "httpx==0.29.0",
+]
+
+[project.entry-points."openlakehouse.pipelines"]
+colleges_medallion = "openlakehouse_colleges.pipeline:pipeline"
+
+[build-system]
+requires = ["hatchling==1.32.4"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/openlakehouse_colleges"]
+
+[tool.uv.sources]
+openlakehouse-api = { workspace = true }

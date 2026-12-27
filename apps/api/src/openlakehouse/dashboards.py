@@ -561,6 +561,8 @@ _CREDIT_AVERAGE = (
     " JOIN (SELECT country_code, avg(private_service_pct) AS average "
     "FROM lakehouse.gld_credit.fct_country_quarter GROUP BY 1) a USING (country_code) WHERE"
 )
+_COLLEGES = "lakehouse.gld_colleges"
+_COLLEGES_NOW = f"year = (SELECT max(year) FROM {_COLLEGES}.fct_usa_year)"  # noqa: S608
 _MOVES = "lakehouse.gld_moves"
 _MOVES_NOW = f"year = (SELECT max(year) FROM {_MOVES}.fct_state_year)"  # noqa: S608
 _AIR = "lakehouse.gld_air"
@@ -3258,6 +3260,95 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 f"WHERE f.year = (SELECT max(year) FROM {_MOVES}.fct_county_income_year) AND f.returns >= 10000 "
                 "ORDER BY 2 DESC, 1 LIMIT 15",
                 "chart": {"type": "bar", "x": "county", "y": ["from_200k_pct"]},
+                "position": {"x": 6, "y": 16, "w": 6, "h": 7},
+            },
+        ],
+    },
+    "colleges": {
+        "title": "Colleges in the USA",
+        "pipeline": "colleges_medallion",
+        "description": "What colleges cost, who finishes, and which degrees pay. Source: US Department of Education, "
+        "College Scorecard (needs the colleges_medallion pipeline).",
+        "parameters": [],
+        "widgets": [
+            {
+                "title": "Undergraduate students",
+                "sql": "SELECT format('{:,.1f} million', sum(students) / 1e6) AS students "
+                f"FROM {_COLLEGES}.fct_usa_year WHERE {_COLLEGES_NOW}",
+                "chart": {"type": "kpi", "y": ["students"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Tuition, public, in state",
+                "sql": f"SELECT format('{{:,}} USD', tuition_in_state_usd) AS tuition FROM {_COLLEGES}.fct_usa_year "
+                f"WHERE {_COLLEGES_NOW} AND owner = 'public' AND main_degree = 'bachelor'",
+                "chart": {"type": "kpi", "y": ["tuition"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Students who finish",
+                "sql": f"SELECT round(sum(completion_pct * students) / sum(students), 1) || '%' AS finish "
+                f"FROM {_COLLEGES}.fct_usa_year WHERE {_COLLEGES_NOW} AND completion_pct IS NOT NULL",
+                "chart": {"type": "kpi", "y": ["finish"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Newest year with students",
+                "sql": f"SELECT max(year) || ' to ' || (max(year) + 1) AS school_year FROM {_COLLEGES}.fct_usa_year",
+                "chart": {"type": "kpi", "y": ["school_year"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Bachelor's degrees that pay the most (USD)",
+                "sql": f"SELECT p.program, f.earnings_4y_usd FROM {_COLLEGES}.fct_usa_program f "
+                f"JOIN {_COLLEGES}.dim_program p USING (program_code) "
+                "WHERE f.degree = 'bachelor' AND f.earners_4y >= 1000 AND f.earnings_4y_usd IS NOT NULL "
+                "ORDER BY 2 DESC, 1 LIMIT 15",
+                "chart": {"type": "bar", "x": "program", "y": ["earnings_4y_usd"]},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "Bachelor's degrees that pay the least (USD)",
+                "sql": f"SELECT p.program, f.earnings_4y_usd FROM {_COLLEGES}.fct_usa_program f "
+                f"JOIN {_COLLEGES}.dim_program p USING (program_code) "
+                "WHERE f.degree = 'bachelor' AND f.earners_4y >= 1000 AND f.earnings_4y_usd IS NOT NULL "
+                "ORDER BY 2, 1 LIMIT 15",
+                "chart": {"type": "bar", "x": "program", "y": ["earnings_4y_usd"]},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "Tuition of colleges with bachelor's degrees (USD)",
+                "sql": "SELECT year, max(tuition_in_state_usd) FILTER (owner = 'public') AS public_in_state, "
+                "max(tuition_out_of_state_usd) FILTER (owner = 'public') AS public_out_of_state, "
+                "max(tuition_in_state_usd) FILTER (owner = 'private, not for profit') AS private "
+                f"FROM {_COLLEGES}.fct_usa_year WHERE main_degree = 'bachelor' AND tuition_in_state_usd IS NOT NULL "
+                "GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "line", "x": "year", "y": ["public_in_state", "public_out_of_state", "private"]},
+                "position": {"x": 0, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "Price of a public college after grants (USD)",
+                "sql": f"SELECT state_code, net_price_usd FROM {_COLLEGES}.fct_state_year "
+                f"WHERE {_COLLEGES_NOW} AND owner = 'public' ORDER BY 1",
+                "chart": {"type": "map", "places": "us_states", "x": "state_code", "y": ["net_price_usd"]},
+                "position": {"x": 6, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "Debt and earnings of large colleges (USD)",
+                "sql": "SELECT d.college, f.earnings_10y_usd, f.median_debt_usd "
+                f"FROM {_COLLEGES}.fct_college f JOIN {_COLLEGES}.dim_college d USING (college_id) "
+                "WHERE f.earnings_10y_usd IS NOT NULL AND f.median_debt_usd IS NOT NULL "
+                "ORDER BY f.students DESC NULLS LAST, 1 LIMIT 300",
+                "chart": {"type": "scatter", "x": "earnings_10y_usd", "y": ["median_debt_usd"]},
+                "position": {"x": 0, "y": 16, "w": 6, "h": 7},
+            },
+            {
+                "title": "Colleges whose students earn the most",
+                "sql": "SELECT d.college, d.state_code, f.earnings_10y_usd, f.net_price_usd, f.completion_pct "
+                f"FROM {_COLLEGES}.fct_college f JOIN {_COLLEGES}.dim_college d USING (college_id) "
+                "WHERE f.main_degree = 'bachelor' AND f.students >= 1000 AND f.earnings_10y_usd IS NOT NULL "
+                "ORDER BY 3 DESC, 1 LIMIT 25",
+                "chart": {"type": "table"},
                 "position": {"x": 6, "y": 16, "w": 6, "h": 7},
             },
         ],

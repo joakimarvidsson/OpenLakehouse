@@ -9,6 +9,11 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Added
+- **Colleges in the USA** (ADR-0187). The new pipeline loads every college, university and career school since 1996 with its place, students, admission, tuition, price after grants, completion, debt and earnings, and what
+  graduates of 390 programs owe and earn, at each college and in the whole country. With a dashboard and a project template. No key. New addresses: `collegescorecard.ed.gov` and
+  `ed-public-download.scorecard.network`.
+
 ## [1.42.0] - 2026-12-27
 
 ### Added

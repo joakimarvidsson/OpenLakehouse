@@ -88,6 +88,7 @@ OLH_ELECTIONS_URL=http://synthetic-api:8000/fec
 OLH_ROADS_URL=http://synthetic-api:8000/nhtsa
 OLH_AIR_URL=http://synthetic-api:8000/airdata
 OLH_MOVES_URL=http://synthetic-api:8000/irs-soi
+OLH_COLLEGES_URL=http://synthetic-api:8000/scorecard/
 # No weights of TabICL there: the tests do not depend on Hugging Face (ADR-0178).
 OLH_TABICL_WEIGHTS_URL=http://synthetic-api:8000/no-weights
 OLH_AIRPORTS_URL=http://synthetic-api:8000/ourairports

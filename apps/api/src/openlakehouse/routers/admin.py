@@ -117,6 +117,11 @@ TEMPLATES = [
         "description": "Which places win and lose people, who they are, and what they earn (moves_medallion).",
     },
     {
+        "name": "colleges",
+        "title": "Colleges in the USA",
+        "description": "What colleges cost, who finishes, and which degrees pay (colleges_medallion).",
+    },
+    {
         "name": "countries",
         "title": "Countries of the world",
         "description": "Population, economy, health and energy of every country since 1960 (countries_medallion).",
