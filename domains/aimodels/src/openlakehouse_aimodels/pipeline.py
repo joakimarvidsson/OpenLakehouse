@@ -6,7 +6,7 @@ Tables (all Iceberg, catalog-managed by Polaris):
 * ``brz_ai.rows_raw``   every row of every file, as delivered
 * ``slv_ai.*``   one table for each subject, with types
 * ``gld_ai.dim_model``, ``dim_organization``, ``dim_hardware``, ``dim_benchmark``, ``dim_company``
-* ``gld_ai.dim_data_center``, ``dim_cluster``   where the computers are
+* ``gld_ai.dim_data_center``, ``fct_cluster``   where the computers are
 * ``gld_ai.fct_model_organization``, ``fct_training``, ``fct_score``, ``fct_capability``, ``fct_frontier_month``
 * ``gld_ai.fct_country_year``, ``fct_data_center_step``, ``fct_data_center_month``, ``fct_chip_quarter``
 * ``gld_ai.fct_company_report``
@@ -51,10 +51,11 @@ from . import transforms as sql
 
 RAW = "brz_ai.rows_raw"
 SILVER = {name: f"slv_ai.{name}" for name in sql.SILVER_SQL}
-MODEL, ORGANIZATION, HARDWARE, BENCHMARK, COMPANY, DATA_CENTER, CLUSTER = (
-    f"gld_ai.dim_{n}" for n in ("model", "organization", "hardware", "benchmark", "company", "data_center", "cluster")
+MODEL, ORGANIZATION, HARDWARE, BENCHMARK, COMPANY, DATA_CENTER = (
+    f"gld_ai.dim_{n}" for n in ("model", "organization", "hardware", "benchmark", "company", "data_center")
 )
 (
+    CLUSTER,
     MODEL_ORGANIZATION,
     TRAINING,
     SCORE,
@@ -68,6 +69,7 @@ MODEL, ORGANIZATION, HARDWARE, BENCHMARK, COMPANY, DATA_CENTER, CLUSTER = (
 ) = (
     f"gld_ai.fct_{n}"
     for n in (
+        "cluster",
         "model_organization",
         "training",
         "score",
@@ -434,7 +436,7 @@ GOLD: dict[str, tuple[Schema, str, Any, str]] = {
             "AI supercomputers that work, with their place on the map, most of them from 2017 to 2025. Newer sites are "
             "in dim_data_center",
             rules.CLUSTER,
-            sql.DIM_CLUSTER_SQL,
+            sql.FCT_CLUSTER_SQL,
         ),
         (
             CHIP_QUARTER,

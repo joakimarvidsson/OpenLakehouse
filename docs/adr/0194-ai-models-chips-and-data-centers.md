@@ -15,7 +15,7 @@ moves the markets, power and companies that other pipelines are about. Epoch AI 
 - **Only results that Epoch AI measured itself.** The archive also holds results of other projects with licences of their own. Those files are never read.
 - **No names of people.** Columns with authors and with who changed a row are dropped before anything is stored.
 - **Plans are kept apart.** Data centers have rows for days to come. `is_planned` marks them, and `dim_data_center` shows today.
-- **Two tables of places.** `dim_data_center` has the newest sites with address and state. `dim_cluster` has supercomputers with a position for maps, most of them older.
+- **Two tables of places.** `dim_data_center` has the newest sites with address and state. `fct_cluster` has supercomputers with a position for maps, most of them older.
 - What newspapers say about revenue, staff and users stays one row for each report with its source, because the numbers differ in what they count.
 
 ## Checked

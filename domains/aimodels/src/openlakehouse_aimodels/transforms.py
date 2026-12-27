@@ -322,7 +322,7 @@ SELECT h.*, h.best_ops / nullif(h.power_w, 0) AS ops_per_watt, h.best_ops / null
 FROM hardware h
 """
 
-DIM_CLUSTER_SQL = f"""
+FCT_CLUSTER_SQL = f"""
 SELECT c.cluster, c.owner, c.users, c.sector, c.certainty, c.country, {_CODE.format("c.country")} AS country_code,
   c.place, c.latitude, c.longitude, c.started_on, h.hardware, c.hardware AS chip_type, c.chips, c.h100_equivalents,
   c.power_mw, c.hardware_cost_usd
