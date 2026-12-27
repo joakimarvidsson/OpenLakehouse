@@ -637,6 +637,14 @@ CAPABILITIES: list[dict[str, Any]] = [
         "and income groups, and what people in each county earn, from tax returns, dashboard template (ADR-0186)",
     ),
     _c(
+        "domains",
+        "Real data: colleges in the USA and what graduates earn",
+        "implemented",
+        "M9",
+        "colleges_medallion: every college since 1996 with place, students, prices, aid, completion and debt, "
+        "and awards, debt and earnings by program and degree, dashboard template (ADR-0187)",
+    ),
+    _c(
         "sql",
         "Places join by distance",
         "implemented",

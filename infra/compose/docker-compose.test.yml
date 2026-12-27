@@ -41,6 +41,7 @@ services:
       - ./fixtures/us_roads.zip:/app/us_roads.zip:ro
       - ./fixtures/us_air.zip:/app/us_air.zip:ro
       - ./fixtures/us_moves.zip:/app/us_moves.zip:ro
+      - ./fixtures/us_colleges.zip:/app/us_colleges.zip:ro
       - ./fixtures/emissions.zip:/app/emissions.zip:ro
       - ./fixtures/usda_psd.zip:/app/usda_psd.zip:ro
       - ./fixtures/hyperliquid_example.json:/app/hyperliquid_example.json:ro

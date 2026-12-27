@@ -312,6 +312,7 @@ def test_template_is_created_on_demand(client):
         "road-safety",
         "air-quality",
         "moves-and-incomes",
+        "colleges",
         "farm-goods",
         "food-and-prices",
         "commodities-overview",

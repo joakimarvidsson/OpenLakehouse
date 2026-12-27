@@ -9,7 +9,7 @@ dependencies = []
 package = false
 
 [tool.uv.workspace]
-members = ["apps/api", "domains/markets", "domains/numerai", "domains/weather", "domains/filings", "domains/crypto", "domains/positions", "domains/commodities", "domains/agriculture", "domains/yields", "domains/countries", "domains/debt", "domains/europe", "domains/electricity", "domains/centralbanks", "domains/banks", "domains/housing", "domains/holdings", "domains/contracts", "domains/complaints", "domains/funding", "domains/economies", "domains/hazards", "domains/counties", "domains/flights", "domains/loans", "domains/medicare", "domains/elections", "domains/roads", "domains/air", "domains/moves", "domains/emissions", "packages/sdk-python", "packages/connectors", "packages/orchestration-dagster", "packages/notebooks", "packages/ml"]
+members = ["apps/api", "domains/markets", "domains/numerai", "domains/weather", "domains/filings", "domains/crypto", "domains/positions", "domains/commodities", "domains/agriculture", "domains/yields", "domains/countries", "domains/debt", "domains/europe", "domains/electricity", "domains/centralbanks", "domains/banks", "domains/housing", "domains/holdings", "domains/contracts", "domains/complaints", "domains/funding", "domains/economies", "domains/hazards", "domains/counties", "domains/flights", "domains/loans", "domains/medicare", "domains/elections", "domains/roads", "domains/air", "domains/moves", "domains/colleges", "domains/emissions", "packages/sdk-python", "packages/connectors", "packages/orchestration-dagster", "packages/notebooks", "packages/ml"]
 
 [dependency-groups]
 dev = [
@@ -47,6 +47,7 @@ dev = [
   "openlakehouse-roads",
   "openlakehouse-air",
   "openlakehouse-moves",
+  "openlakehouse-colleges",
   "openlakehouse-emissions",
   "openlakehouse-countries",
   "openlakehouse-connectors",
@@ -95,6 +96,7 @@ openlakehouse-elections = { workspace = true }
 openlakehouse-roads = { workspace = true }
 openlakehouse-air = { workspace = true }
 openlakehouse-moves = { workspace = true }
+openlakehouse-colleges = { workspace = true }
 openlakehouse-emissions = { workspace = true }
 openlakehouse-countries = { workspace = true }
 openlakehouse-connectors = { workspace = true }
@@ -147,6 +149,7 @@ testpaths = [
   "domains/roads/tests",
   "domains/air/tests",
   "domains/moves/tests",
+  "domains/colleges/tests",
   "domains/emissions/tests",
   "domains/countries/tests",
   "packages/sdk-python/tests",
