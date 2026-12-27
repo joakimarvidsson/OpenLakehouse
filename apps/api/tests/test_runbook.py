@@ -33,7 +33,7 @@ def test_scripts_and_compose_services_exist():
         r"\./olh (?:logs|compose restart|compose exec|compose run --rm --no-deps) ([a-z -]+)", RUNBOOK
     ):
         for name in names.split():
-            if name in ("openlakehouse-api", "python", "and"):
+            if name in ("openlakehouse-api", "python", "psql", "and"):  # a program in the container
                 break
             assert name in services, name
 
