@@ -260,7 +260,11 @@ GOLD: dict[str, tuple[Schema, str, Any, str]] = {
                 ("name", _TEXT, "Name, such as Starlink 1008"),
                 ("series", _TEXT, "Name without its number, such as Starlink. Only for satellites"),
                 _KIND,
-                ("launch_id", _TEXT, "Launch that brought it. Joins to fct_launch"),
+                (
+                    "launch_id",
+                    _TEXT,
+                    "Launch that brought it. Joins to fct_launch. Empty for a flight that was not one into orbit",
+                ),
                 ("launch_date", _DAY, "Day of the launch"),
                 ("launch_year", _INT, "Year of the launch"),
                 ("owner_code", _TEXT, "Joins to dim_operator"),
