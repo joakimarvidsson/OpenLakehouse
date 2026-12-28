@@ -112,7 +112,8 @@ def test_a_wrong_sum_is_corrected_even_after_the_model_got_stuck(env, monkeypatc
     out = env["turn"]("analyst", "How much more?").json()
     assert (out["answer"], out["unverified"]) == (right, [])
     assert "= 33,023,338,021.47" in env["local"].requests[-1]["messages"][-1]["content"]
-    assert not env["local"].requests[-1].get("tools")
+    assert env["local"].requests[-1].get("tools")  # they stay at the last step (ADR-0227), and none is run
+    assert [s["tool"] for s in out["steps"]] == ["run_sql"] * 4
     env["local"].script = [again, {"content": wrong}, {"content": wrong}]
     (left,) = env["turn"]("analyst", "How much more?").json()["unverified"]
     assert left.startswith("32,973,338,021.47 (correct: ") and left.endswith("= 33,023,338,021.47)")
