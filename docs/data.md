@@ -2,7 +2,7 @@
 
 <!-- Written by scripts/data_catalog.py from the pipelines themselves. Do not edit it by hand. -->
 
-66 pipelines load real data from its original source into Bronze, Silver and Gold, with 372 Gold tables in all. Nothing is generated, and no source needs an account or a key. Load one on its page under **Pipelines**, or all that are missing with **Load all** on the home page. Each has a schedule that keeps it up to date, and most have a dashboard that is ready to use.
+67 pipelines load real data from its original source into Bronze, Silver and Gold, with 378 Gold tables in all. Nothing is generated, and no source needs an account or a key. Load one on its page under **Pipelines**, or all that are missing with **Load all** on the home page. Each has a schedule that keeps it up to date, and most have a dashboard that is ready to use.
 
 What each source allows stands in [licensing.md](research/licensing.md), and each table names its source. Sizes, times and settings for mirrors stand in [operations.md](operations.md). Some data of the SEC needs a contact in `OLH_SEC_CONTACT`, because the SEC asks programs for one.
 
@@ -69,6 +69,7 @@ What each source allows stands in [licensing.md](research/licensing.md), and eac
 | US counties | [apps.bea.gov](https://apps.bea.gov/regional/downloadzip.htm), [census.gov](https://www.census.gov/programs-surveys/popest.html), [fhfa.gov](https://www.fhfa.gov/data/hpi) | 3 | US counties | Which counties of Texas gained the most people last year? | `us_counties_medallion` |
 | US county profiles | made from other tables here | 5 | US county profiles | Which counties are most like Travis, Texas? | `county_profiles` |
 | US house prices | [fhfa.gov](https://www.fhfa.gov/data/hpi) | 3 | US house prices | In which states did house prices rise most in the last year? | `house_prices_medallion` |
+| US mortgages | [ffiec.cfpb.gov](https://ffiec.cfpb.gov/data-browser/) | 6 | US mortgages | In which states do lenders refuse mortgages the most often? | `mortgages_medallion` |
 | US moves and incomes | [irs.gov](https://www.irs.gov/pub/irs-soi) | 8 | Moves and incomes in the USA | Which states lost the most people to other states? | `moves_medallion` |
 | US nonprofits | [irs.gov](https://www.irs.gov/charities-non-profits/exempt-organizations-business-master-file-extract-eo-bmf) | 4 | US nonprofits | Which nonprofits have the most revenue? | `nonprofits_medallion` |
 | US state profiles | made from other tables here | 5 | US state profiles | Which states are most like Oregon? | `state_profiles` |

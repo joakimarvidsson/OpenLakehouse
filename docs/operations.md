@@ -819,6 +819,10 @@ delete the tables of `gld_places`.
 run names those that are missing. Industries, tickers and bad news are there for the companies whose details `filings_medallion` loaded (`details`). The weekly refresh is on Friday, after the others. The dashboard
 template is **US company profiles**. To start again, delete the tables of `gld_companies`.
 
+## US mortgages (ADR-0257)
+**Pipelines, US mortgages: Bronze → Silver → Gold** asks the HMDA service of the Consumer Financial Protection Bureau, without a key. The first load is 3,350 small questions and takes about four minutes. It writes year by year, so a run that stops goes on where it was. The weekly refresh asks one question for each year, and reads a year again only when its numbers changed: lenders correct their reports for three years. In a closed network, set `OLH_MORTGAGES_URL` to a mirror that answers the same questions. The dashboard template is **US mortgages**.
+A run that stops with "totals differ" means that the service has a new kind of loan, home or applicant: add it to `names.py`. To start again, delete the tables of `brz_mortgages`, `slv_mortgages` and `gld_mortgages`.
+
 ## Occupations and AI (ADR-0253)
 **Pipelines, Occupations and AI: Bronze → Silver → Gold** loads the O*NET database (16 MB) and three small files of the Anthropic Economic Index, without a key, in about 20 seconds. The weekly refresh asks both for their version and reads only what is new. In a closed network, set `OLH_OCCUPATIONS_URL` to a page with a link to `db_<version>_csv.zip`, and `OLH_OCCUPATIONS_AI_URL` to a mirror of `https://huggingface.co` with the same paths. The dashboard template is **Occupations and AI**.
 A run that stops with "the AI use is known for" means that O*NET has rewritten more than 30% of its tasks since the index was made. Gold keeps the version before. To start again, delete the tables of `brz_occupations`, `slv_occupations` and `gld_occupations`.

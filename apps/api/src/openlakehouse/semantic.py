@@ -33,6 +33,8 @@ AHEAD = 4  # texts at once in the background: the model is free again for a ques
 AT_ONCE = 8  # a search embeds that many tables itself, and leaves more to the background
 KEEP = timedelta(days=180)
 RRF = 60  # the usual constant of reciprocal rank fusion
+LAYERS = ("gld", "slv", "brz")
+RAW = re.compile(r"\b(raw|bronze|silver|brz|slv|reject\w*|quarantin\w*|source rows?)(\b|_)", re.I)
 WORDS = 0.1  # how much shared words add to a similarity of 0 to 1 (measured in ADR-0229)
 # Words of a question that say nothing about its subject, and are rare enough in descriptions to mislead.
 FILLER = frozenset(
@@ -219,8 +221,26 @@ def search(cat: Any, query: str, limit: int = 10) -> list[dict[str, Any]]:
         order = sorted((i for i, x in enumerate(points) if x > 0), key=lambda i: -points[i])
     return [
         {k: tables[i][k] for k in ("namespace", "table", "comment")} | {"score": round(score[i], 4)}
-        for i in order[:limit]
+        for i in _finished_first(tables, order[:limit], query)
     ]
+
+
+def _finished_first(tables: list[dict[str, Any]], order: list[int], query: str) -> list[int]:
+    """The tables of one source by layer: Gold, Silver, Bronze, on the places that they have together. Otherwise raw
+    rows can stand before the table that is made for the question. Not for who asks for raw rows."""
+    if RAW.search(query):
+        return order
+    places: dict[str, list[int]] = {}
+    for place, i in enumerate(order):
+        layer, _, source = str(tables[i]["namespace"]).partition("_")
+        if layer in LAYERS:
+            places.setdefault(source, []).append(place)
+    out = list(order)
+    for at in places.values():
+        by_layer = sorted((order[p] for p in at), key=lambda i: LAYERS.index(tables[i]["namespace"][:3]))
+        for place, i in zip(at, by_layer, strict=True):
+            out[place] = i
+    return out
 
 
 def _nearness(cat: Any, tables: list[dict[str, Any]], query: str) -> list[float | None]:

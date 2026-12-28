@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-space"
-version = "1.86.0"
+version = "1.87.0"
 description = "OpenLakehouse domain plugin: every orbital rocket launch since 1957 and every object in orbit, from GCAT"
 license = "Apache-2.0"
 requires-python = ">=3.12"

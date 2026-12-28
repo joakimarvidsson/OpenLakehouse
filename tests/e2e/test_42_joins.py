@@ -58,6 +58,7 @@ LOADED = {
     "foods_medallion": "gld_foods",
     "government_cash_medallion": "gld_government_cash",
     "occupations_medallion": "gld_occupations",
+    "mortgages_medallion": "gld_mortgages",
     "holders_medallion": "gld_holders",
     "trading_medallion": "gld_trading",
     "insiders_medallion": "gld_insiders",

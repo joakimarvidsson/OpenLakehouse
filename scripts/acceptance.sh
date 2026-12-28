@@ -113,6 +113,7 @@ OLH_HURRICANES_RECENT_URL=http://synthetic-api:8000/nhc/btk
 OLH_FOODS_URL=http://synthetic-api:8000/download-datasets
 OLH_OCCUPATIONS_URL=http://synthetic-api:8000/occupations/database.html
 OLH_OCCUPATIONS_AI_URL=http://synthetic-api:8000/occupations
+OLH_MORTGAGES_URL=http://synthetic-api:8000/hmda
 OLH_AIR_URL=http://synthetic-api:8000/airdata
 OLH_MOVES_URL=http://synthetic-api:8000/irs-soi
 OLH_COLLEGES_URL=http://synthetic-api:8000/scorecard/

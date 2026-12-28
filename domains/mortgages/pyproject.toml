@@ -1,0 +1,23 @@
+[project]
+name = "openlakehouse-mortgages"
+version = "1.87.0"
+description = "OpenLakehouse domain plugin: mortgages in the United States by year, state, lender and group of applicants, from the public HMDA data"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+dependencies = [
+  "openlakehouse-api",
+  "httpx==0.29.0",
+]
+
+[project.entry-points."openlakehouse.pipelines"]
+mortgages_medallion = "openlakehouse_mortgages.pipeline:pipeline"
+
+[build-system]
+requires = ["hatchling==1.32.4"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/openlakehouse_mortgages"]
+
+[tool.uv.sources]
+openlakehouse-api = { workspace = true }
