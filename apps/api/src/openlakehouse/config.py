@@ -161,6 +161,8 @@ class Settings(BaseSettings):
     space_url: str = "https://planet4589.org/space/gcat/tsv"
     # Distributional Financial Accounts of the Federal Reserve (ADR-0244), or a mirror with the same archive
     wealth_url: str = "https://www.federalreserve.gov/releases/z1/dataviz/download/zips/dfa.zip"
+    # People, cars and trucks that enter the USA by land (ADR-0247), or a mirror
+    borders_url: str = "https://data.bts.gov/resource/keg4-3bc2.csv"
     # World Population Prospects of the UN (ADR-0240), or a mirror with the same files
     population_url: str = "https://population.un.org/wpp/assets/Excel%20Files/1_Indicator%20(Standard)/CSV_FILES"
     # Air quality by US county and day, and measuring stations (ADR-0184), or a mirror with the same files.

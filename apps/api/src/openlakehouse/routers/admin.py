@@ -217,6 +217,12 @@ TEMPLATES = [
         "(vulnerabilities_medallion).",
     },
     {
+        "name": "borders",
+        "title": "Who enters the USA by land",
+        "description": "People, cars and trucks from Mexico and Canada since 1996, and the busiest border crossings on "
+        "the map (borders_medallion).",
+    },
+    {
         "name": "wealth",
         "title": "Who owns the wealth of the USA",
         "description": "Shares of the top 1%, the bottom half, generations, ages and others in wealth, stocks and "

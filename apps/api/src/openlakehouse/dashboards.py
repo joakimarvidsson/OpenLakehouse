@@ -624,6 +624,7 @@ _PLANET = "lakehouse.gld_planet"
 _PEOPLE = "lakehouse.gld_population"
 _SPACE = "lakehouse.gld_space"
 _WEALTH = "lakehouse.gld_wealth"
+_BORDERS = "lakehouse.gld_borders"
 _AI = "lakehouse.gld_ai"
 _CLIMATE = "lakehouse.gld_climate"
 _NONPROFITS = "lakehouse.gld_nonprofits"
@@ -4688,6 +4689,80 @@ TEMPLATES: dict[str, dict[str, Any]] = {
             },
         ],
     },
+    "borders": {
+        "title": "Who enters the USA by land",
+        "pipeline": "borders_medallion",
+        "description": "People, cars and trucks from Mexico and Canada since 1996, and the busiest border crossings on "
+        "the map, from the Bureau of Transportation Statistics (needs borders_medallion).",
+        "parameters": [
+            {"name": "port", "type": "string", "label": "Border crossing", "default": "Laredo, Texas"},
+        ],
+        "widgets": [
+            {
+                "title": "From Mexico in 12 months",
+                "sql": "SELECT round(sum(people) / 1e6, 1) AS million_people "
+                f"FROM {_BORDERS}.fct_port WHERE country = 'Mexico'",
+                "chart": {"type": "kpi", "y": ["million_people"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "From Canada in 12 months",
+                "sql": "SELECT round(sum(people) / 1e6, 1) AS million_people "
+                f"FROM {_BORDERS}.fct_port WHERE country = 'Canada'",
+                "chart": {"type": "kpi", "y": ["million_people"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Trucks in 12 months",
+                "sql": f"SELECT round(sum(trucks) / 1e6, 1) AS million FROM {_BORDERS}.fct_port",
+                "chart": {"type": "kpi", "y": ["million"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Counted until",
+                "sql": f"SELECT strftime(max(until_month), '%B %Y') AS month FROM {_BORDERS}.fct_port",
+                "chart": {"type": "kpi", "y": ["month"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "People who enter by land each month (million)",
+                "sql": f"SELECT month, country, round(people / 1e6, 2) AS million FROM {_BORDERS}.fct_border_month "
+                "ORDER BY month, country",
+                "chart": {"type": "line", "x": "month", "y": ["million"], "series": "country"},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "Border crossings by people in the last 12 months (million)",
+                "sql": "SELECT port, latitude, longitude, round(people / 1e6, 2) AS million "
+                f"FROM {_BORDERS}.fct_port WHERE latitude IS NOT NULL AND people > 0 ORDER BY people DESC",
+                "chart": {"type": "map", "places": "points", "x": "port", "y": ["million"]},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "Trucks that enter each year (million, full years)",
+                "sql": f"SELECT year, country, round(trucks / 1e6, 2) AS million FROM {_BORDERS}.fct_border_year "
+                "WHERE is_complete ORDER BY year, country",
+                "chart": {"type": "line", "x": "year", "y": ["million"], "series": "country"},
+                "position": {"x": 0, "y": 8, "w": 6, "h": 6},
+            },
+            {
+                "title": "The border crossing above: people and trucks each month (thousand)",
+                "sql": "SELECT month, round(people / 1000, 1) AS people, round(trucks / 1000, 1) AS trucks "
+                f"FROM {_BORDERS}.fct_port_month WHERE port = $port ORDER BY month",
+                "chart": {"type": "line", "x": "month", "y": ["people", "trucks"]},
+                "position": {"x": 6, "y": 8, "w": 6, "h": 6},
+            },
+            {
+                "title": "The busiest border crossings in the last 12 months",
+                "sql": "SELECT rank_people AS rank, port, country, people, pedestrians, cars, trucks, "
+                "round(people_change_1y_pct, 1) AS people_change_pct, round(trucks_change_1y_pct, 1) AS "
+                "trucks_change_pct, round(share_of_border_pct, 1) AS share_of_border_pct, busiest_year "
+                f"FROM {_BORDERS}.fct_port ORDER BY rank_people LIMIT 40",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 14, "w": 12, "h": 7},
+            },
+        ],
+    },
     "wealth": {
         "title": "Who owns the wealth of the USA",
         "pipeline": "wealth_medallion",
@@ -4725,7 +4800,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "In the top 1% from a wealth of",
-                "sql": "SELECT format('{:.1f} million USD', enter_at_usd / 1e6) AS wealth "
+                "sql": "SELECT format('{:.1f} million USD', minimum_to_be_in_it_usd / 1e6) AS wealth "
                 f"FROM {_WEALTH}.fct_group WHERE group_name = 'Top 1%'",
                 "chart": {"type": "kpi", "y": ["wealth"]},
                 "position": {"x": 9, "y": 0, "w": 3, "h": 2},
@@ -4784,7 +4859,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "round(net_worth_per_household_usd)::BIGINT AS usd_per_household, "
                 "round(net_worth_change_1y_pct, 1) AS change_1y_pct, round(debts_of_assets_pct, 1) AS debts_pct, "
                 "round(share_of_all_stocks_pct, 1) AS of_all_stocks_pct, largest_asset, "
-                "enter_at_usd::BIGINT AS from_usd "
+                "minimum_to_be_in_it_usd::BIGINT AS from_usd "
                 f"FROM {_WEALTH}.fct_group f JOIN {_WEALTH}.dim_group g USING (group_code) ORDER BY sort_order",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 14, "w": 12, "h": 7},

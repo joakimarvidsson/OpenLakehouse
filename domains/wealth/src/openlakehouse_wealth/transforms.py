@@ -68,7 +68,7 @@ WHERE w.households > 0 ORDER BY 1, 2"""  # noqa: S608
 # group is several of them, it is that of the lowest.
 SUMMARY_SQL = f"""
 WITH enter AS (
-    SELECT p.group_code, arg_max(low, quarter_end) AS enter_at_usd, max(quarter_end) AS enter_at_quarter
+    SELECT p.group_code, arg_max(low, quarter_end) AS minimum_to_be_in_it_usd, max(quarter_end) AS minimum_quarter
     FROM (SELECT p.group_code, t.quarter_end, min(t.amount) AS low FROM typed t JOIN parts p ON p.part = t.group_code
           WHERE t.measure IN ({", ".join(f"'{m}'" for m in ENTER)}) AND t.amount > 0 AND p.group_code <> 'All'
           GROUP BY ALL) p GROUP BY 1
@@ -85,7 +85,7 @@ largest AS (
 SELECT q.group_code, q.grouping, q.group_name, q.quarter_end, q.households, q.share_of_households_pct, q.net_worth_usd,
        q.share_of_net_worth_pct, q.net_worth_per_household_usd, q.net_worth_change_1y_pct, q.assets_usd, q.debts_usd,
        q.debts_of_assets_pct, q.share_of_all_stocks_pct, l.largest_asset, l.largest_asset_pct,
-       e.enter_at_usd, e.enter_at_quarter, f.first_quarter, f.share AS share_of_net_worth_first_pct,
+       e.minimum_to_be_in_it_usd, e.minimum_quarter, f.first_quarter, f.share AS share_of_net_worth_first_pct,
        q.share_of_net_worth_pct - f.share AS share_change_points, f.each AS net_worth_per_household_first_usd
 FROM quarters q JOIN first f USING (group_code) JOIN largest l USING (group_code) LEFT JOIN enter e USING (group_code)
 JOIN groups g USING (group_code) WHERE q.is_newest ORDER BY g.sort_order"""  # noqa: S608

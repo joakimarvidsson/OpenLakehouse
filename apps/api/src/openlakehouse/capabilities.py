@@ -847,6 +847,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: who enters the USA by land",
+        "implemented",
+        "M9",
+        "borders_medallion: people, cars and trucks from Mexico and Canada by border crossing and month since 1996, "
+        "crossings on the map, dashboard template (ADR-0247)",
+    ),
+    _c(
+        "domains",
         "Real data: a profile of every US listed company across pipelines",
         "implemented",
         "M9",

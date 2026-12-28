@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-population"
-version = "1.80.0"
+version = "1.81.0"
 description = "OpenLakehouse domain plugin: people of every country since 1950 and the forecast to 2100, from the United Nations"
 license = "Apache-2.0"
 requires-python = ">=3.12"

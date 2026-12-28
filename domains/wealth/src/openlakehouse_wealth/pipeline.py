@@ -113,7 +113,11 @@ _HOUSEHOLDS: Column = ("households", _LONG, "Households in the group")
 _OF_HOUSEHOLDS: Column = ("share_of_households_pct", _NUM, "% of all US households")
 _WORTH: Column = ("net_worth_usd", _NUM, "Wealth: all that the group owns without its debts, US dollars")
 _SHARE: Column = ("share_of_net_worth_pct", _NUM, "% of the wealth of all US households")
-_EACH: Column = ("net_worth_per_household_usd", _NUM, "Wealth per household, a mean and not the median, US dollars")
+_EACH: Column = (
+    "net_worth_per_household_usd",
+    _NUM,
+    "Wealth per household, a mean. Not the median, and not what one needs to be in the group. US dollars",
+)
 _YEAR_AGO: Column = ("net_worth_change_1y_pct", _NUM, "Wealth compared with a year before, %")
 _ASSETS: Column = ("assets_usd", _NUM, "All that the group owns, US dollars")
 _DEBTS: Column = ("debts_usd", _NUM, "All that the group owes, US dollars")
@@ -175,12 +179,16 @@ GOLD: dict[str, tuple[Schema, str, Any]] = {
                 ("largest_asset", _TEXT, "What most of its assets are, such as Homes"),
                 ("largest_asset_pct", _NUM, "This, % of its assets"),
                 (
-                    "enter_at_usd",
+                    "minimum_to_be_in_it_usd",
                     _NUM,
-                    "The least wealth (grouping wealth) or yearly income (grouping income) of a household in it, "
-                    "US dollars. Empty: no limit",
+                    "How much one needs to be in the group: the least wealth (grouping wealth) or yearly income "
+                    "(grouping income) of a household in it, US dollars. Empty: no limit",
                 ),
-                ("enter_at_quarter", _DAY, "Quarter of enter_at_usd: that of the newest survey, every three years"),
+                (
+                    "minimum_quarter",
+                    _DAY,
+                    "Quarter of minimum_to_be_in_it_usd: that of the newest survey, every three years",
+                ),
                 ("first_quarter", _DAY, "First quarter with the group: 1989, later for Millennials"),
                 ("share_of_net_worth_first_pct", _NUM, "% of all wealth in first_quarter"),
                 ("share_change_points", _NUM, "Change of its share of all wealth since first_quarter, in points"),

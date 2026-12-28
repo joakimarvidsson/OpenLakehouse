@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-football"
-version = "1.80.0"
+version = "1.81.0"
 description = "OpenLakehouse domain plugin: every international football match since 1872, with a rating of each team and a forecast"
 license = "Apache-2.0"
 requires-python = ">=3.12"
