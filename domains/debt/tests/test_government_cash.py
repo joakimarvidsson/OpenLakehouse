@@ -105,6 +105,25 @@ def test_each_line_of_a_day_joins_to_its_name(cat):
     assert ctx.rows(f"SELECT DISTINCT theme FROM {G}.dim_item WHERE item = 'NASA'") == [("Other",)]
 
 
+def test_tariffs_paid_back_stand_beside_the_tariffs_taken_in(cat):
+    # The small model added up customs_usd for "paid back", because no column of the day said it (ADR-0251)
+    ctx = run(cat)
+    back = sum(
+        float(r["transaction_today_amt"])
+        for r in LINES
+        if r["transaction_type"] == "Withdrawals"
+        and "2026-05-01" <= r["record_date"] <= "2026-09-30"
+        and "Customs" in _name(r)
+    )
+    sums = f"SELECT sum(customs_paid_out_usd) / 1e6 FROM {G}.fct_day WHERE day BETWEEN '2026-05-01' AND '2026-09-30'"
+    assert ctx.rows(sums) == [(pytest.approx(back),)] and 140_000 < back < 146_000
+    a, b = ctx.rows(
+        "SELECT sum(customs_paid_out_usd), max_by(customs_paid_out_12m_usd, day) "
+        f"FROM {G}.fct_day WHERE day > '2025-12-23'"
+    )[0]
+    assert a == pytest.approx(b)
+
+
 def test_later_only_the_newest_year_is_asked_and_nothing_gets_lost(cat):
     first = run(cat)
     again = run(cat)
