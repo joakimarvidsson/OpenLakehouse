@@ -162,7 +162,13 @@ DENIES = re.compile(
     re.I,
 )
 LOOKED = "You answered without a look at the tables. This is what find_tables returns for my question:\n{found}\n"
-LOOKED += "If one of these tables fits, use it to answer my question. If none does, say that there is no such data."
+FITS = "If one of these tables fits, use it to answer my question. If none does, say that there is no such data."
+LOOKED += FITS
+# The same after a look, when the tables that fit best were never read (ADR-0239).
+UNREAD = "You did not read these tables, which find_tables returns for my question:\n{found}\n"
+UNREAD += FITS.replace("say that there is no such data", "repeat your answer")
+BEST = 3  # tables that a search puts first
+SEARCHES = ("find_tables", "search_catalog")
 MAX_SAME_CALL = 4  # then the model has to answer from what it has
 
 # An answer that only offers to propose something, or tells the user to call a tool (ADR-0078).
@@ -1481,6 +1487,14 @@ def _not_loaded_yet(p: Principal, text: str, turn: Turn, can_propose: bool) -> s
     return f"\n\nThe pipeline {turn.missing[0]} loads data on this, and nobody has run it yet. {who} under Pipelines."
 
 
+def _unread(found: str, steps: list[dict[str, Any]]) -> bool:
+    """None of the tables that a search puts first was used in a call that worked."""
+    names = [m[1] for m in re.finditer(r'"table": "(\w+)"', found)][:BEST]
+    read = " ".join(json.dumps(x["arguments"]) for x in steps if x["ok"] and x["tool"] not in SEARCHES)
+    # After a search alone, the no is about the tables that it found.
+    return bool(names and read) and not any(re.search(rf"\b{n}\b", read) for n in names)
+
+
 def _propose_run(p: Principal, name: str, turn: Turn) -> None:
     _propose(p, "propose_pipeline_run", {"pipeline": name, "reason": "It loads the data that you asked about."}, turn)
 
@@ -1488,7 +1502,7 @@ def _propose_run(p: Principal, name: str, turn: Turn) -> None:
 def _propose_load(p: Principal, question: str, text: str, turn: Turn) -> str:
     """Told once, some small models name the pipeline and still do not call the tool. If they did no more than
     search, we propose the run: the user approves it or not, as with any other proposal. Empty: nothing proposed."""
-    if turn.proposals or any(x["tool"] not in ("find_tables", "search_catalog") for x in turn.steps):
+    if turn.proposals or any(x["tool"] not in SEARCHES for x in turn.steps):
         return ""
     name = next((x for x in turn.missing if x in text and x not in question), "")
     if not name:
@@ -1688,7 +1702,7 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn, question: s
         found = res["structuredContent"]
         for row, source in zip(found["rows"], ai_columns.sources(found), strict=False):
             turn.passages.append(("\n".join(v for v in row if isinstance(v, str)), source))
-    if not res["isError"] and name in ("find_tables", "search_catalog"):
+    if not res["isError"] and name in SEARCHES:
         text += _pipeline_note(p, str(args.get("query") or ""))
         found = res["structuredContent"]
         if name == "find_tables":
@@ -1788,7 +1802,7 @@ def run(
     known = checked.everything() if "run_sql" in offered_tools else []
     if fitting := checked.close_to(question, known):
         messages[0]["content"] += CHECKED_HEADER.format(queries=checked.for_prompt(fitting))
-    challenged = offered = claimed = told = doubted = finished = listed = False
+    challenged = offered = claimed = told = doubted = finished = listed = looked = False
 
     def offer_drafts() -> None:
         nonlocal tools, offered_tools
@@ -1832,17 +1846,20 @@ def run(
                     messages.append({"role": "assistant", "content": text})
                     messages.append({"role": "user", "content": missing})
                     continue
-            if text and "find_tables" in offered_tools and not (turn.steps or turn.proposals or last or empty > 1):
-                if DENIES.search(text):
+            if text and "find_tables" in offered_tools and not (turn.proposals or last or looked):
+                if DENIES.search(text) and (empty < 2 or turn.steps):
+                    looked = True
                     args = {"query": " ".join(question.split())[:300]}
+                    before = list(turn.steps)
                     found, ok = _call(p, "find_tables", args, turn, question)
-                    turn.steps.append({"tool": "find_tables", "arguments": args, "ok": ok})  # so this comes once only
-                    if on_step:
-                        on_step(turn.steps[-1])
-                    if ok:
+                    if ok and (not before or _unread(found, before)):
+                        turn.steps.append({"tool": "find_tables", "arguments": args, "ok": ok})
+                        if on_step:
+                            on_step(turn.steps[-1])
+                        empty = 0  # also when it was sent to answer because it went round in circles
                         sources.append(found)
                         messages.append({"role": "assistant", "content": text})
-                        messages.append({"role": "user", "content": LOOKED.format(found=found)})
+                        messages.append({"role": "user", "content": (UNREAD if before else LOOKED).format(found=found)})
                         continue
             if text and turn.doubt and not (doubted or last or empty > 1):
                 doubted = True

@@ -104,6 +104,7 @@ OLH_GLOBAL_TEMPERATURE_URL=http://synthetic-api:8000/planet/temperature
 OLH_GASES_URL=http://synthetic-api:8000/planet/gases
 OLH_SEA_ICE_URL=http://synthetic-api:8000/planet/ice
 OLH_SEA_LEVEL_URL=http://synthetic-api:8000/planet/sea_level
+OLH_POPULATION_URL=http://synthetic-api:8000/unpop
 OLH_AIR_URL=http://synthetic-api:8000/airdata
 OLH_MOVES_URL=http://synthetic-api:8000/irs-soi
 OLH_COLLEGES_URL=http://synthetic-api:8000/scorecard/

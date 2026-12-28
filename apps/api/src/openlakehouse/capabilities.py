@@ -822,6 +822,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: population of the world to 2100",
+        "implemented",
+        "M9",
+        "population_medallion: people, births, deaths, migration and ages of every country since 1950 and the UN's "
+        "forecast to 2100 with its limits and scenarios, one row for each country, dashboard template (ADR-0240)",
+    ),
+    _c(
+        "domains",
         "Real data: a profile of every US listed company across pipelines",
         "implemented",
         "M9",

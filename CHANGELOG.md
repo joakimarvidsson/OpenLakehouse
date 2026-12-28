@@ -9,6 +9,15 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.77.0] - 2026-12-28
+
+### Added
+- Population of the world to 2100 (ADR-0240): people, births, deaths, migration, life expectancy and ages of 237 countries and areas since 1950, the forecast of the United Nations with its limits, five scenarios, and one row for each country with the year in which it has the most people. Pipeline `population_medallion`, dashboard template **Population of the world to 2100**. CC BY 3.0 IGO, no key.
+
+### Changed
+- Before the assistant says that there is no data, it reads the tables that fit the question best (ADR-0239).
+- `standing` in the profiles says "best" or "worst" where one end is better, such as "worst of 51", and "highest" or "lowest" elsewhere.
+
 ## [1.76.0] - 2026-12-28
 
 ### Added
