@@ -622,6 +622,7 @@ _STATES_GOOD = (
 )
 _PLANET = "lakehouse.gld_planet"
 _PEOPLE = "lakehouse.gld_population"
+_SPACE = "lakehouse.gld_space"
 _AI = "lakehouse.gld_ai"
 _CLIMATE = "lakehouse.gld_climate"
 _NONPROFITS = "lakehouse.gld_nonprofits"
@@ -4683,6 +4684,100 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "ORDER BY attack_probability DESC, 1 LIMIT 25",
                 "chart": {"type": "table"},
                 "position": {"x": 6, "y": 15, "w": 6, "h": 7},
+            },
+        ],
+    },
+    "space": {
+        "title": "Rockets, satellites and space debris",
+        "pipeline": "space_medallion",
+        "description": "Every rocket launch into orbit since 1957, where rockets start, who has the most satellites, "
+        "and how much debris flies around the Earth (needs space_medallion).",
+        "parameters": [{"name": "country", "type": "string", "label": "Country, such as Japan", "default": "China"}],
+        "widgets": [
+            {
+                "title": "Launches into orbit this year",
+                "sql": f"SELECT count(*) AS launches FROM {_SPACE}.fct_launch "
+                f"WHERE year = (SELECT max(year) FROM {_SPACE}.fct_launch)",
+                "chart": {"type": "kpi", "y": ["launches"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Success this year",
+                "sql": "SELECT round(100.0 * count(*) FILTER (is_success) / count(*), 1) AS percent "
+                f"FROM {_SPACE}.fct_launch WHERE year = (SELECT max(year) FROM {_SPACE}.fct_launch)",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Satellites that work",
+                "sql": f"SELECT count(*) AS satellites FROM {_SPACE}.fct_object WHERE is_active",
+                "chart": {"type": "kpi", "y": ["satellites"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Stages, parts and debris in orbit",
+                "sql": f"SELECT sum(debris_in_orbit)::BIGINT AS pieces FROM {_SPACE}.fct_country",
+                "chart": {"type": "kpi", "y": ["pieces"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Launches in a year, by country",
+                "sql": "SELECT make_date(year, 1, 1) AS year, CASE WHEN country IN ('Soviet Union', 'Russia') "
+                "THEN 'Soviet Union, Russia' WHEN country IN ('United States', 'China') THEN country "
+                "ELSE 'All others' END AS country, "
+                f"sum(launches)::BIGINT AS launches FROM {_SPACE}.fct_country_year GROUP BY ALL ORDER BY 1, 2",
+                "chart": {"type": "area", "x": "year", "y": ["launches"], "series": "country", "stacked": True},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "What is in orbit at the end of each year",
+                "sql": "SELECT make_date(year, 1, 1) AS year, kind, in_orbit "
+                f"FROM {_SPACE}.fct_orbit_year ORDER BY 1, 2",
+                "chart": {"type": "area", "x": "year", "y": ["in_orbit"], "series": "kind", "stacked": True},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "Where rockets start: launches into orbit since 1957",
+                "sql": f"SELECT launch_site AS place, latitude, longitude, launches FROM {_SPACE}.dim_site "
+                "WHERE latitude IS NOT NULL ORDER BY launches DESC",
+                "chart": {"type": "map", "places": "points", "x": "place", "y": ["launches"]},
+                "position": {"x": 0, "y": 8, "w": 6, "h": 6},
+            },
+            {
+                "title": "Rockets with the most launches in the last two years",
+                "sql": f"SELECT rocket_family, count(*) AS launches FROM {_SPACE}.fct_launch "
+                f"WHERE year >= (SELECT max(year) - 1 FROM {_SPACE}.fct_launch) GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 12",
+                "chart": {"type": "bar", "x": "rocket_family", "y": ["launches"]},
+                "position": {"x": 6, "y": 8, "w": 6, "h": 6},
+            },
+            {
+                "title": "Satellites that work, by name",
+                "sql": f"SELECT series, count(*) AS satellites FROM {_SPACE}.fct_object WHERE is_active "
+                "AND series IS NOT NULL GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 12",
+                "chart": {"type": "bar", "x": "series", "y": ["satellites"]},
+                "position": {"x": 0, "y": 14, "w": 6, "h": 6},
+            },
+            {
+                "title": "The country above: launches in a year",
+                "sql": f"SELECT make_date(year, 1, 1) AS year, successes, failures FROM {_SPACE}.fct_country_year "
+                "WHERE country = $country ORDER BY 1",
+                "chart": {"type": "bar", "x": "year", "y": ["successes", "failures"], "stacked": True},
+                "position": {"x": 6, "y": 14, "w": 6, "h": 6},
+            },
+            {
+                "title": "Countries in space",
+                "sql": "SELECT country, launches, launches_this_year, launches_last_year, success_pct, "
+                f"satellites_ever, active_satellites, debris_in_orbit, first_satellite FROM {_SPACE}.fct_country "
+                "ORDER BY active_satellites DESC, launches DESC, country",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 20, "w": 6, "h": 7},
+            },
+            {
+                "title": "The newest launches",
+                "sql": "SELECT launch_date, mission, rocket, launch_site, operator, country, result, satellites "
+                f"FROM {_SPACE}.fct_launch ORDER BY launch_date DESC, launch_id DESC LIMIT 50",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 20, "w": 6, "h": 7},
             },
         ],
     },

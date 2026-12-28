@@ -830,6 +830,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: rockets, satellites and space debris",
+        "implemented",
+        "M9",
+        "space_medallion: every launch into orbit since 1957 with a location dimension of launch sites, rockets and "
+        "operators, every satellite and piece of debris, one row for each country, dashboard template (ADR-0241)",
+    ),
+    _c(
+        "domains",
         "Real data: a profile of every US listed company across pipelines",
         "implemented",
         "M9",

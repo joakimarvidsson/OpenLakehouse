@@ -217,6 +217,12 @@ TEMPLATES = [
         "(vulnerabilities_medallion).",
     },
     {
+        "name": "space",
+        "title": "Rockets, satellites and space debris",
+        "description": "Rocket launches into orbit since 1957, launch sites, working satellites and debris "
+        "(space_medallion).",
+    },
+    {
         "name": "population",
         "title": "Population of the world to 2100",
         "description": "People of the world and of every country since 1950 and to 2100, births, deaths and ages "

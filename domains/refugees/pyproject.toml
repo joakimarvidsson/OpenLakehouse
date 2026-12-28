@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-refugees"
-version = "1.77.0"
+version = "1.78.0"
 description = "OpenLakehouse domain plugin: refugees and asylum seekers by country of origin and of asylum since 1951"
 license = "Apache-2.0"
 requires-python = ">=3.12"

@@ -249,6 +249,11 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - A part of the files of 2024 is in the repository for tests (`infra/compose/fixtures/un_population.zip`): the world, two regions and eight countries with all figures, the others with their people only.
 - No new dependency: `openlakehouse-population` uses `openlakehouse-api` and `httpx`, already in use.
 
+### Rocket launches and objects in orbit (2026-12-28, ADR-0241)
+- [GCAT, the General Catalog of Artificial Space Objects](https://planet4589.org/space/gcat/) by J. McDowell: "GCAT is released under the Creative Commons CC-BY licence", CC BY 4.0 on its first page. The citation it asks for, the licence and what was changed stand in the comment of each table.
+- A part of its rows is in the repository for tests (`infra/compose/fixtures/space.zip`): 181 launches, 564 objects, and their sites, rockets and organizations.
+- No new dependency: `openlakehouse-space` uses `openlakehouse-api` and `httpx`, already in use.
+
 ### International football (2026-12-27, ADR-0213)
 - [International football results](https://github.com/martj42/international_results) by Mart Jürisoo and contributors: CC0 1.0, no key. The source stands in the comment of each table and on the dashboard, although the licence does not ask for it.
 - 3,332 real matches with their goals and shootouts are in the repository for tests (`infra/compose/fixtures/football.zip`).
