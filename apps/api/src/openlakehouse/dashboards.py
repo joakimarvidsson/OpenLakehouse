@@ -5036,8 +5036,9 @@ TEMPLATES: dict[str, dict[str, Any]] = {
     "country-profiles": {
         "title": "Country profiles",
         "pipeline": "country_profiles",
-        "description": "People, economy, spending, debts, electricity, CO2 and AI models of every country of the world "
-        "together, from the other pipelines (needs country_profiles, which needs countries_medallion).",
+        "description": "People, economy, spending, debts, electricity, CO2, AI models, war, ages and satellites of "
+        "every country of the world together, from the other pipelines (needs country_profiles, which needs "
+        "countries_medallion).",
         "parameters": [],
         "widgets": [
             {

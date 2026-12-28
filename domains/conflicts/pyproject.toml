@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-conflicts"
-version = "1.78.0"
+version = "1.79.0"
 description = "OpenLakehouse domain plugin: every known event of war and organized violence since 1989"
 license = "Apache-2.0"
 requires-python = ">=3.12"
