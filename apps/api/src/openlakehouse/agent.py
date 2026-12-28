@@ -169,6 +169,7 @@ UNREAD = "You did not read these tables, which find_tables returns for my questi
 UNREAD += FITS.replace("say that there is no such data", "repeat your answer")
 BEST = 3  # tables that a search puts first
 SEARCHES = ("find_tables", "search_catalog")
+LISTS = ("list_namespaces", "list_tables", "list_pipelines", "list_runs")
 MAX_SAME_CALL = 4  # then the model has to answer from what it has
 
 # An answer that only offers to propose something, or tells the user to call a tool (ADR-0078).
@@ -1065,10 +1066,23 @@ def _propose(p: Principal, name: str, args: dict[str, Any], turn: Turn) -> str:
 def _draft(turn: Turn, kind: str, check: Callable[[], dict[str, Any]], ok: str) -> str:
     """Propose a draft that passes its check (drafts.py), or tell the model what to fix."""
     try:
-        turn.proposals.append({"kind": kind, **check()})
+        draft = {"kind": kind, **check()}
     except ValueError as e:
         return f"Error: {e}"
+    if kind in NAMED:  # Some models draft a thing again to change it: the user gets the last one (ADR-0246).
+        same = _named(draft)
+        turn.proposals = [x for x in turn.proposals if x["kind"] != kind or _named(x) != same]
+    turn.proposals.append(draft)
     return ok
+
+
+# Proposals of a thing with a name, of which there can be only one.
+NAMED = ("dashboard", "notebook", "model", "metric")
+
+
+def _named(draft: dict[str, Any]) -> tuple[str, str]:
+    about = draft["metric"] if draft["kind"] == "metric" else draft
+    return str(about.get("project") or ""), str(about.get("name") or "").strip().lower()
 
 
 def _no_values(result: dict[str, Any]) -> bool:
@@ -1510,7 +1524,9 @@ def _propose_run(p: Principal, name: str, turn: Turn) -> None:
 def _propose_load(p: Principal, question: str, text: str, turn: Turn) -> str:
     """Told once, some small models name the pipeline and still do not call the tool. If they did no more than
     search, we propose the run: the user approves it or not, as with any other proposal. Empty: nothing proposed."""
-    if turn.proposals or any(x["tool"] not in SEARCHES for x in turn.steps):
+    # Some look at the list of pipelines and runs too. Then only a no counts: the question may be about the runs.
+    looked = (*SEARCHES, *LISTS) if DENIES.search(text) else SEARCHES
+    if turn.proposals or any(x["tool"] not in looked for x in turn.steps):
         return ""
     name = next((x for x in turn.missing if x in text and x not in question), "")
     if not name:
