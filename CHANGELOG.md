@@ -16,6 +16,7 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ### Fixed
 - Without an embedding model, as with some cloud services, the assistant's search for tables failed. It now searches by words. `/api/catalog/semantic-search` no longer answers 503 then.
+- When a local model stopped in the middle of an answer, for example because memory ran out, the whole answer was lost. It is now asked once more, and the message says what to do when that fails too (ADR-0230).
 
 ## [1.70.0] - 2026-12-27
 

@@ -155,3 +155,53 @@ def test_a_picture_is_only_read_by_the_local_model(settings):  # ADR-0101
     settings(url="http://127.0.0.1:9/v1")
     with pytest.raises(llm.ModelUnavailable, match="unreachable"):
         llm.read_picture(b"jpeg")
+
+
+class Stops(Endpoint):
+    """The server answers with an error the first times, as when the process with the model has ended."""
+
+    def __init__(self, times: int, error: str):
+        super().__init__(content="done")
+        ep, plain = self, self.server.RequestHandlerClass.do_POST
+
+        def do_POST(handler):  # noqa: N802
+            if len(ep.requests) >= times:
+                return plain(handler)
+            handler.rfile.read(int(handler.headers["Content-Length"]))
+            ep.requests.append({})
+            if not error:  # the connection ends without an answer
+                return handler.connection.close()
+            data = json.dumps({"error": {"message": error}}).encode()
+            handler.send_response(500)
+            handler.send_header("Content-Length", str(len(data)))
+            handler.end_headers()
+            handler.wfile.write(data)
+
+        self.server.RequestHandlerClass.do_POST = do_POST
+
+
+@pytest.mark.parametrize("error", ["an error was encountered while running the model: unexpected EOF", ""])
+def test_a_local_model_that_stopped_is_asked_once_more(settings, monkeypatch, error):
+    monkeypatch.setattr(llm, "AGAIN_AFTER_S", 0)
+    ep = Stops(1, error)
+    settings(url=ep.url, model="m")
+    assert llm.complete([{"role": "user", "content": "x"}]).text == "done"
+    assert len(ep.requests) == 2
+
+
+def test_a_model_that_stops_twice_says_what_to_do(settings, monkeypatch):
+    monkeypatch.setattr(llm, "AGAIN_AFTER_S", 0)
+    ep = Stops(5, "llama runner process has terminated: signal: killed")
+    settings(url=ep.url, model="m")
+    with pytest.raises(llm.ModelUnavailable, match="more memory than is free"):
+        llm.complete([{"role": "user", "content": "x"}])
+    assert len(ep.requests) == 2
+
+
+def test_other_errors_are_not_tried_again(settings, monkeypatch):
+    monkeypatch.setattr(llm, "AGAIN_AFTER_S", 0)
+    ep = Stops(5, "the tools are not in the right form")
+    settings(url=ep.url, model="m")
+    with pytest.raises(llm.ModelUnavailable, match="not in the right form"):
+        llm.complete([{"role": "user", "content": "x"}])
+    assert len(ep.requests) == 1
