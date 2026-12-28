@@ -209,6 +209,7 @@ Done (ADR-0231): sums that count a row many times, because a join repeats it. Te
 Done (ADR-0232): how Americans live, by state, city and county. Tests: `domains/households/tests/test_households.py`, `tests/e2e/test_88_households.py`.
 Done (ADR-0235): a profile of every US state across domains. Tests: `domains/places/tests/test_state_profiles.py`, e2e `test_89`.
 Done (ADR-0238): how the planet changes. Tests: `domains/planet/tests/test_planet.py`, e2e `test_90`, weekly `live-data.yml`.
+Done (ADR-0240): population of the world to 2100. Tests: `domains/population/tests/test_population.py`, e2e `test_91`, weekly `live-data.yml`.
 Done (ADR-0233): the assistant answers both halves of a question. Tests: `apps/api/tests/test_agent.py`.
 Done (ADR-0230): a local model that stopped is asked once more. Tests: `apps/api/tests/test_llm.py`.
 Done (ADR-0229): tables found by meaning and by words, also without an embedding model. Tests: `apps/api/tests/test_semantic.py`.

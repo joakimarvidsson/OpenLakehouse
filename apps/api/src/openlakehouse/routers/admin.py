@@ -217,6 +217,12 @@ TEMPLATES = [
         "(vulnerabilities_medallion).",
     },
     {
+        "name": "population",
+        "title": "Population of the world to 2100",
+        "description": "People of the world and of every country since 1950 and to 2100, births, deaths and ages "
+        "(population_medallion).",
+    },
+    {
         "name": "planet",
         "title": "How the planet changes",
         "description": "Temperature since 1850, CO2 and methane in the air, sea ice and sea level (planet_medallion).",

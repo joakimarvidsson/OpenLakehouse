@@ -274,12 +274,12 @@ def test_each_figure_names_a_pipeline_that_makes_its_table():
 
 def test_best_and_worst_go_by_the_better_end(run):
     rows = run().rows(
-        "SELECT a.better, r.standing LIKE 'highest%', r.best_rank = 1, r.worst_rank = 1, count(*) "
+        "SELECT a.better, split_part(r.standing, ' ', 1), r.best_rank = 1, r.worst_rank = 1, count(*) "
         f"FROM {GOLD}.fct_county_figure r JOIN {GOLD}.dim_figure a USING (figure) "
         "WHERE r.rank_in_usa = 1 AND r.title = a.title AND r.unit = a.unit GROUP BY ALL"
     )
     assert {r[:4] for r in rows} == {
-        ("high", True, True, False),
-        ("low", True, False, True),
-        (None, True, None, None),
+        ("high", "best", True, False),
+        ("low", "worst", False, True),
+        (None, "highest", None, None),
     }, rows

@@ -621,6 +621,7 @@ _STATES_GOOD = (
     "GROUP BY ALL)"
 )
 _PLANET = "lakehouse.gld_planet"
+_PEOPLE = "lakehouse.gld_population"
 _AI = "lakehouse.gld_ai"
 _CLIMATE = "lakehouse.gld_climate"
 _NONPROFITS = "lakehouse.gld_nonprofits"
@@ -4685,6 +4686,95 @@ TEMPLATES: dict[str, dict[str, Any]] = {
             },
         ],
     },
+    "population": {
+        "title": "Population of the world to 2100",
+        "pipeline": "population_medallion",
+        "description": "People of the world and of every country since 1950, the forecast to 2100 with its limits, "
+        "births, deaths and ages, from the United Nations (needs population_medallion).",
+        "parameters": [{"name": "country", "type": "string", "label": "Country, such as Japan", "default": "Nigeria"}],
+        "widgets": [
+            {
+                "title": "People in the world this year",
+                "sql": "SELECT format('{:.2f} billion', population_now / 1e9) AS people "
+                f"FROM {_PEOPLE}.fct_area WHERE kind = 'world'",
+                "chart": {"type": "kpi", "y": ["people"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "The most people",
+                "sql": "SELECT format('{:.2f} billion in {}', peak_population / 1e9, peak_year) AS most "
+                f"FROM {_PEOPLE}.fct_area WHERE kind = 'world'",
+                "chart": {"type": "kpi", "y": ["most"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Children per woman",
+                "sql": f"SELECT round(births_per_woman, 2) AS children FROM {_PEOPLE}.fct_area WHERE kind = 'world'",
+                "chart": {"type": "kpi", "y": ["children"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Countries past their peak",
+                "sql": f"SELECT count(*) AS countries FROM {_PEOPLE}.fct_area WHERE kind = 'country' AND is_past_peak",
+                "chart": {"type": "kpi", "y": ["countries"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "World: people in billions, with the limits of the forecast (95%)",
+                "sql": "SELECT make_date(year, 1, 1) AS year, population / 1e9 AS people, "
+                "population_low_95 / 1e9 AS low, population_high_95 / 1e9 AS high "
+                f"FROM {_PEOPLE}.fct_area_year WHERE kind = 'world' ORDER BY 1",
+                "chart": {"type": "line", "x": "year", "y": ["people", "low", "high"]},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "The country above: people in millions, with the limits (95%)",
+                "sql": "SELECT make_date(year, 1, 1) AS year, population / 1e6 AS people, "
+                "population_low_95 / 1e6 AS low, population_high_95 / 1e6 AS high "
+                f"FROM {_PEOPLE}.fct_area_year WHERE kind = 'country' AND area = $country ORDER BY 1",
+                "chart": {"type": "line", "x": "year", "y": ["people", "low", "high"]},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "The country above: births and deaths in a year",
+                "sql": f"SELECT make_date(year, 1, 1) AS year, births, deaths FROM {_PEOPLE}.fct_area_year "
+                "WHERE kind = 'country' AND area = $country ORDER BY 1",
+                "chart": {"type": "line", "x": "year", "y": ["births", "deaths"]},
+                "position": {"x": 0, "y": 8, "w": 6, "h": 6},
+            },
+            {
+                "title": "The country above: ages now and in 2050 (% of people)",
+                "sql": "SELECT age_group, max(pct) FILTER (year = year(current_date)) AS now, "
+                f"max(pct) FILTER (year = 2050) AS in_2050 FROM {_PEOPLE}.fct_age_year "
+                "WHERE kind = 'country' AND area = $country GROUP BY age_from, age_group ORDER BY age_from",
+                "chart": {"type": "bar", "x": "age_group", "y": ["now", "in_2050"]},
+                "position": {"x": 6, "y": 8, "w": 6, "h": 6},
+            },
+            {
+                "title": "Countries with the most people in 2050 (millions)",
+                "sql": f"SELECT area, population_2050 / 1e6 AS in_2050 FROM {_PEOPLE}.fct_area "
+                "WHERE kind = 'country' ORDER BY rank_2050 LIMIT 12",
+                "chart": {"type": "bar", "x": "area", "y": ["in_2050"]},
+                "position": {"x": 0, "y": 14, "w": 6, "h": 6},
+            },
+            {
+                "title": "The world in 2100, if births change (billions)",
+                "sql": f"SELECT scenario, population / 1e9 AS people FROM {_PEOPLE}.fct_scenario_year "
+                "WHERE kind = 'world' AND year = 2100 ORDER BY 2",
+                "chart": {"type": "bar", "x": "scenario", "y": ["people"]},
+                "position": {"x": 6, "y": 14, "w": 6, "h": 6},
+            },
+            {
+                "title": "Countries by people",
+                "sql": "SELECT area, population_now, population_2050, change_to_2050_pct, peak_year, "
+                "more_deaths_than_births_from, round(births_per_woman, 2) AS births_per_woman, "
+                "round(median_age, 1) AS median_age, aged_65_pct, aged_65_pct_2050 "
+                f"FROM {_PEOPLE}.fct_area WHERE kind = 'country' ORDER BY rank_now",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 20, "w": 12, "h": 7},
+            },
+        ],
+    },
     "planet": {
         "title": "How the planet changes",
         "pipeline": "planet_medallion",
@@ -4821,7 +4911,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "title": "What each state is first and last in",
                 "sql": "SELECT state, split_part(standing, ' ', 1) AS place, title, "
                 f"round(value, 1) AS value, unit FROM {_STATES}.fct_state_figure "
-                "WHERE standing LIKE 'highest%' OR standing LIKE 'lowest%' ORDER BY 1, 2, 3",
+                "WHERE standing NOT LIKE 'number%' ORDER BY 1, 2, 3",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 9, "w": 6, "h": 7},
             },

@@ -44,6 +44,24 @@ def test_after_a_look_and_for_other_answers_nothing_is_added(ask):
     assert not turn.steps and "without a look" not in told
 
 
+def test_a_no_after_reading_another_table_is_asked_to_read_the_best_ones(ask):
+    # Asked what a state is best at, it read a list of states five times and said that there is no data (ADR-0239).
+    question = "Who are the customers?"
+    other = call("run_sql", {"sql": "SELECT 1 AS one"})
+    no = {"content": "The available tables don't contain comprehensive data about that."}
+    for wrong_trail in ([other], [other] * 4):  # the second is sent to answer because it goes round in circles
+        turn, told = ask(question, *wrong_trail, no, {"content": "They are in dim_customers."})
+        assert turn.answer.startswith("They are in dim_customers.")
+        assert turn.steps[-1] == {"tool": "find_tables", "arguments": {"query": question}, "ok": True}
+        assert "You did not read these tables" in told and "dim_customers" in told
+
+
+def test_a_no_after_reading_the_best_table_stands(ask):
+    read = call("run_sql", {"sql": "SELECT * FROM lakehouse.gld_sales.dim_customers"})
+    turn, told = ask("Who are the customers?", read, {"content": "The table does not have their names."})
+    assert turn.answer.startswith("The table does not have") and "did not read" not in told
+
+
 @pytest.mark.parametrize(
     "text, denies",
     [

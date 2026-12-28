@@ -54,6 +54,7 @@ Serves the same 250 generated records through several pagination styles plus two
   /nadac/<path>  what some medicines cost US pharmacies in six years (ADR-0228)
   /acs/<path>  three editions of the American Community Survey for some areas (ADR-0232)
   /planet/<path>  temperatures, gases, sea ice and sea level of the planet (ADR-0238)
+  /unpop/<file>   population of the world to 2100, a part of the UN's files (ADR-0240)
   /bps/<folder>/, /bps/<path>  building permits of all US counties and states in four years (ADR-0211)
   /airdata/<file>  air quality in four small US states (ADR-0184)
   /irs-soi/<file>  moves and incomes in five US states, from tax returns (ADR-0186)
@@ -120,6 +121,7 @@ REFUGEES = Path(__file__).with_name("refugees.zip")
 MEDICINES = Path(__file__).with_name("us_medicines.zip")
 HOUSEHOLDS = Path(__file__).with_name("us_households.zip")
 PLANET = Path(__file__).with_name("planet.zip")
+PEOPLE = Path(__file__).with_name("un_population.zip")
 PERMITS = Path(__file__).with_name("us_building_permits.zip")
 ROADS = Path(__file__).with_name("us_roads.zip")
 ELECTIONS = Path(__file__).with_name("us_elections.zip")
@@ -470,6 +472,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(*site(HOUSEHOLDS, u.path[5:]))
         if u.path.startswith("/planet/"):
             return self._send(*site(PLANET, u.path[8:]))
+        if u.path.startswith("/unpop/"):  # the texts lie in the fixture as they are, and go out compressed
+            status, body, kind = site(PEOPLE, u.path[7:].removesuffix(".gz"))
+            return self._send(status, gzip.compress(body, mtime=0) if body else b"", kind)
         if u.path.startswith("/nadac/"):
             with zipfile.ZipFile(MEDICINES) as z:
                 name = "items.json" if u.path.endswith("/items") else u.path.rsplit("/", 1)[-1]

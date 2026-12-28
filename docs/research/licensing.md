@@ -244,6 +244,11 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - The files of 2026-12-28 are in the repository for tests (`infra/compose/fixtures/planet.zip`).
 - No new dependency: `openlakehouse-planet` uses `openlakehouse-api` and `httpx`, already in use.
 
+### Population of the world (2026-12-28, ADR-0240)
+- [World Population Prospects](https://population.un.org/wpp/) of the United Nations, Department of Economic and Social Affairs, Population Division: "made available under a Creative Commons license CC BY 3.0 IGO", as its files say. The source, the licence and what was changed stand in the comment of each table. The UN does not endorse this platform.
+- A part of the files of 2024 is in the repository for tests (`infra/compose/fixtures/un_population.zip`): the world, two regions and eight countries with all figures, the others with their people only.
+- No new dependency: `openlakehouse-population` uses `openlakehouse-api` and `httpx`, already in use.
+
 ### International football (2026-12-27, ADR-0213)
 - [International football results](https://github.com/martj42/international_results) by Mart Jürisoo and contributors: CC0 1.0, no key. The source stands in the comment of each table and on the dashboard, although the licence does not ask for it.
 - 3,332 real matches with their goals and shootouts are in the repository for tests (`infra/compose/fixtures/football.zip`).
