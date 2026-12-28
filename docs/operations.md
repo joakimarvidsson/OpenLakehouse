@@ -814,6 +814,10 @@ delete the tables of `gld_places`.
 run names those that are missing. Industries, tickers and bad news are there for the companies whose details `filings_medallion` loaded (`details`). The weekly refresh is on Friday, after the others. The dashboard
 template is **US company profiles**. To start again, delete the tables of `gld_companies`.
 
+## What is in food (ADR-0250)
+**Pipelines, What is in food: Bronze → Silver → Gold** loads three archives of the US Department of Agriculture without a key, 14 MB, in about 10 seconds. New ones come in April and October, and the weekly refresh reads only those. In a closed network, set `OLH_FOODS_URL` to a page with links to the same archives. The dashboard template is **What is in food**.
+A run that stops with "is not complete" means that the source sent an archive without some of its files eight times. One of its servers had such a copy in December 2026. Run it again later. To start again, delete the tables of `brz_foods`, `slv_foods` and `gld_foods`.
+
 ## Hurricanes (ADR-0248)
 **Pipelines, Hurricanes since 1851: Bronze → Silver → Gold** loads the records of the National Hurricane Center without a key: 11 MB for all past seasons, and a small file for each storm of this season. It takes about 15 seconds. The daily refresh reads only files that changed, which is mostly from May to November. In a closed network, set `OLH_HURRICANES_URL` to a copy of the folder with the files `hurdat2-*.txt`, and `OLH_HURRICANES_RECENT_URL` to one with the files `b*.dat`. The dashboard template is **Hurricanes**.
 This is a record and not a forecast. For warnings go to [nhc.noaa.gov](https://www.nhc.noaa.gov/). To start again, delete the tables of `brz_hurricanes`, `slv_hurricanes` and `gld_hurricanes`.

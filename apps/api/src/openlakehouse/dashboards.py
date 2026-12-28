@@ -626,6 +626,7 @@ _SPACE = "lakehouse.gld_space"
 _WEALTH = "lakehouse.gld_wealth"
 _BORDERS = "lakehouse.gld_borders"
 _HURRICANES = "lakehouse.gld_hurricanes"
+_FOODS = "lakehouse.gld_foods"
 _AI = "lakehouse.gld_ai"
 _CLIMATE = "lakehouse.gld_climate"
 _NONPROFITS = "lakehouse.gld_nonprofits"
@@ -4685,6 +4686,90 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 f"FROM {_FLAWS}.dim_flaw WHERE NOT is_exploited AND attack_probability IS NOT NULL "
                 f"AND published_on > (SELECT max(published_on) FROM {_FLAWS}.dim_flaw) - INTERVAL 90 DAY "
                 "ORDER BY attack_probability DESC, 1 LIMIT 25",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 15, "w": 6, "h": 7},
+            },
+        ],
+    },
+    "foods": {
+        "title": "What is in food",
+        "pipeline": "foods_medallion",
+        "description": "Which foods have the most of a nutrient, what one food has of all of them, protein and sugar, "
+        "from FoodData Central of the US Department of Agriculture (needs foods_medallion).",
+        "parameters": [
+            {"name": "nutrient", "type": "string", "label": "Nutrient", "default": "Iron"},
+            {"name": "food", "type": "string", "label": "Food", "default": "Broccoli, raw"},
+        ],
+        "widgets": [
+            {
+                "title": "Foods",
+                "sql": f"SELECT count(*) AS foods FROM {_FOODS}.fct_food",
+                "chart": {"type": "kpi", "y": ["foods"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Need of an adult in a day",
+                "sql": "SELECT format('{:g} {}', daily_value, unit) AS daily_value "
+                f"FROM {_FOODS}.dim_nutrient WHERE nutrient = $nutrient",
+                "chart": {"type": "kpi", "y": ["daily_value"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Calories in 100 g of the food",
+                "sql": f"SELECT energy_kcal FROM {_FOODS}.fct_food WHERE food = $food ORDER BY food_source LIMIT 1",
+                "chart": {"type": "kpi", "y": ["energy_kcal"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "A usual portion of it",
+                "sql": "SELECT portion || ' (' || round(portion_g)::INTEGER || ' g)' AS portion "
+                f"FROM {_FOODS}.fct_food WHERE food = $food ORDER BY portion IS NULL, food_source LIMIT 1",
+                "chart": {"type": "kpi", "y": ["portion"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Most of the nutrient above in a usual portion (% of the need of a day)",
+                "sql": "SELECT round(day_share_per_portion_pct) AS percent, food, portion, round(portion_g) AS grams, "
+                f"amount_per_portion, unit FROM {_FOODS}.fct_food_nutrient WHERE nutrient = $nutrient "
+                "AND food_source = 'As people eat them' ORDER BY day_share_per_portion_pct DESC NULLS LAST, "
+                "amount_per_portion DESC LIMIT 50",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "What 100 g of the food above have (% of the need of a day)",
+                "sql": f"SELECT nutrient, max(day_share_per_100g_pct) AS percent FROM {_FOODS}.fct_food_nutrient "
+                "WHERE food = $food AND day_share_per_100g_pct > 0 GROUP BY nutrient ORDER BY percent DESC LIMIT 20",
+                "chart": {"type": "bar", "x": "nutrient", "y": ["percent"]},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "Protein in 100 g, by group of foods (g, middle food)",
+                "sql": f"SELECT food_group, protein_g FROM {_FOODS}.fct_food_group WHERE foods >= 10 "
+                "ORDER BY protein_g DESC LIMIT 20",
+                "chart": {"type": "bar", "x": "food_group", "y": ["protein_g"]},
+                "position": {"x": 0, "y": 9, "w": 6, "h": 6},
+            },
+            {
+                "title": "Sugar in 100 g, by group of foods (g, middle food)",
+                "sql": f"SELECT food_group, sugar_g FROM {_FOODS}.fct_food_group WHERE foods >= 10 "
+                "ORDER BY sugar_g DESC LIMIT 20",
+                "chart": {"type": "bar", "x": "food_group", "y": ["sugar_g"]},
+                "position": {"x": 6, "y": 9, "w": 6, "h": 6},
+            },
+            {
+                "title": "Most protein for the calories (g in 100 kcal)",
+                "sql": "SELECT round(protein_per_100_kcal_g) AS protein_g, food, food_group, energy_kcal AS kcal_in_100g "
+                f"FROM {_FOODS}.fct_food WHERE food_source = 'As people eat them' AND fct_food.protein_g >= 5 "
+                "ORDER BY protein_per_100_kcal_g DESC NULLS LAST LIMIT 50",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 15, "w": 6, "h": 7},
+            },
+            {
+                "title": "Too much of a good thing: high in salt, fat or cholesterol in one portion",
+                "sql": f"SELECT portion_kcal AS kcal, food, high_in, portion FROM {_FOODS}.fct_food "
+                "WHERE food_source = 'As people eat them' AND high_in IS NOT NULL "
+                "ORDER BY len(string_split(high_in, ', ')) DESC, portion_kcal DESC LIMIT 50",
                 "chart": {"type": "table"},
                 "position": {"x": 6, "y": 15, "w": 6, "h": 7},
             },

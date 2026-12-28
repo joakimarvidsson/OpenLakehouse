@@ -55,6 +55,7 @@ services:
       - ./fixtures/wealth.zip:/app/wealth.zip:ro
       - ./fixtures/borders.zip:/app/borders.zip:ro
       - ./fixtures/hurricanes.zip:/app/hurricanes.zip:ro
+      - ./fixtures/foods.zip:/app/foods.zip:ro
       - ./fixtures/us_air.zip:/app/us_air.zip:ro
       - ./fixtures/us_moves.zip:/app/us_moves.zip:ro
       - ./fixtures/us_colleges.zip:/app/us_colleges.zip:ro
