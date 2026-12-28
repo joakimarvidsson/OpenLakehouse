@@ -781,7 +781,7 @@ The dashboard template is **Money in US elections**. The law forbids to use the 
 **Pipelines, US road deaths and vehicle recalls: Bronze → Silver → Gold** loads 52 files, together 640 MB, from `static.nhtsa.gov`, without a key, in about four minutes. `first_year` (default 1975) loads fewer
 years of crashes. The weekly refresh asks for every file, and the site sends only those that changed: the recalls, which change every day, and now and then a year of crashes. A year of crashes comes in the
 spring of the second year after it. In a closed network, set `OLH_ROADS_URL` to a mirror with the same paths. "The files do not fit together" says that a file is not complete: Gold keeps the last good load.
-The dashboard template is **Road deaths and recalls**. Two things to know when you read the figures: only crashes in which somebody died are in the source, and the number of units of a recall stands for all its
+The dashboard template is **Road deaths and recalls**. Deaths for each 100,000 people need `us_counties_medallion`; run it first, or this pipeline again after it. Two things to know when you read the figures: only crashes in which somebody died are in the source, and the number of units of a recall stands for all its
 models together. To start again, delete the tables of `brz_roads`, `slv_roads` and `gld_roads`.
 
 ## US air quality (ADR-0184)

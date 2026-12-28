@@ -3070,7 +3070,8 @@ TEMPLATES: dict[str, dict[str, Any]] = {
         "title": "Road deaths and recalls",
         "pipeline": "roads_medallion",
         "description": "Who dies on US roads, when and why, in the newest year of the source, and which vehicles are "
-        "recalled. Source: US National Highway Traffic Safety Administration (needs the roads_medallion pipeline).",
+        "recalled. Source: US National Highway Traffic Safety Administration (needs the roads_medallion pipeline, "
+        "and us_counties_medallion for the deaths by 100,000 people).",
         "parameters": [],
         "widgets": [
             {
@@ -3125,11 +3126,23 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "position": {"x": 6, "y": 2, "w": 6, "h": 6},
             },
             {
+                "title": "Killed for each 100,000 people, by state",
+                "sql": f"SELECT state_code, deaths_per_100k FROM {_ROADS}.fct_state_year WHERE {_ROADS_NOW} ORDER BY 1",
+                "chart": {"type": "map", "places": "us_states", "x": "state_code", "y": ["deaths_per_100k"]},
+                "position": {"x": 0, "y": 8, "w": 6, "h": 7},
+            },
+            {
+                "title": "Killed for each 100,000 people, by year",
+                "sql": f"SELECT year::VARCHAR AS year, deaths_per_100k FROM {_ROADS}.fct_year ORDER BY 1",
+                "chart": {"type": "line", "x": "year", "y": ["deaths_per_100k"]},
+                "position": {"x": 6, "y": 8, "w": 6, "h": 7},
+            },
+            {
                 "title": "Pedestrians, % of the deaths in each state",
                 "sql": "SELECT state_code, round(100 * pedestrian_deaths / deaths, 1) AS pedestrians_pct "
                 f"FROM {_ROADS}.fct_state_year WHERE {_ROADS_NOW} ORDER BY 1",
                 "chart": {"type": "map", "places": "us_states", "x": "state_code", "y": ["pedestrians_pct"]},
-                "position": {"x": 0, "y": 8, "w": 6, "h": 7},
+                "position": {"x": 0, "y": 15, "w": 6, "h": 7},
             },
             {
                 "title": "Deaths by hour of the day",
@@ -3137,14 +3150,14 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "sum(deaths) FILTER (isodow(day) > 5)::BIGINT AS weekend "
                 f"FROM {_ROADS}.fct_crash WHERE hour IS NOT NULL AND {_ROADS_NOW} GROUP BY 1 ORDER BY 1",
                 "chart": {"type": "bar", "x": "hour", "y": ["monday_to_friday", "weekend"], "stacked": True},
-                "position": {"x": 6, "y": 8, "w": 6, "h": 7},
+                "position": {"x": 6, "y": 15, "w": 6, "h": 7},
             },
             {
                 "title": "Vehicles recalled, by year (million)",
                 "sql": f"SELECT year::VARCHAR AS year, round(units / 1e6, 1) AS million FROM {_ROADS}.fct_recall_year "
                 "WHERE kind = 'vehicle' ORDER BY 1",
                 "chart": {"type": "bar", "x": "year", "y": ["million"]},
-                "position": {"x": 0, "y": 15, "w": 6, "h": 6},
+                "position": {"x": 0, "y": 22, "w": 6, "h": 6},
             },
             {
                 "title": "Vehicles recalled in 12 months, by part (million)",
@@ -3153,7 +3166,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 f"(SELECT max(reported_on) - INTERVAL 1 YEAR FROM {_ROADS}.fct_recall) "
                 "GROUP BY 1 ORDER BY 2 DESC LIMIT 12",
                 "chart": {"type": "bar", "x": "component", "y": ["million"]},
-                "position": {"x": 6, "y": 15, "w": 6, "h": 6},
+                "position": {"x": 6, "y": 22, "w": 6, "h": 6},
             },
             {
                 "title": "Largest recalls of the last 12 months",
@@ -3161,7 +3174,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 f"FROM {_ROADS}.fct_recall WHERE reported_on > "
                 f"(SELECT max(reported_on) - INTERVAL 1 YEAR FROM {_ROADS}.fct_recall) ORDER BY units DESC LIMIT 25",
                 "chart": {"type": "table"},
-                "position": {"x": 0, "y": 21, "w": 12, "h": 7},
+                "position": {"x": 0, "y": 28, "w": 12, "h": 7},
             },
         ],
     },

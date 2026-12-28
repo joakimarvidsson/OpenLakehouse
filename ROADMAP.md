@@ -205,6 +205,7 @@ Done (ADR-0213): international football with a measured forecast. Tests: `domain
 Done (ADR-0214): descriptions of tables follow the version. Tests: `apps/api/tests/test_table_descriptions.py`.
 Done (ADR-0215): war and organized violence. Tests: `domains/conflicts/tests/test_conflicts.py`, `tests/e2e/test_85_conflicts.py`.
 Done (ADR-0217): refugees and asylum. Tests: `domains/refugees/tests/test_refugees.py`, `tests/e2e/test_86_refugees.py`.
+Done (ADR-0231): sums that count a row many times, because a join repeats it. Tests: `apps/api/tests/test_repeats.py`.
 Done (ADR-0230): a local model that stopped is asked once more. Tests: `apps/api/tests/test_llm.py`.
 Done (ADR-0229): tables found by meaning and by words, also without an embedding model. Tests: `apps/api/tests/test_semantic.py`.
 Done (ADR-0228): what medicines cost US pharmacies. Tests: `domains/medicines/tests/test_medicines.py`, `tests/e2e/test_87_medicines.py`.

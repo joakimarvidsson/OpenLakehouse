@@ -8,7 +8,8 @@ Tables (all Iceberg, catalog-managed by Polaris):
 * ``slv_roads.deaths``               people who died, in groups by year, state, road user, age and sex
 * ``slv_roads.recalls``, ``recalled``  recalls, and the models they are about
 * ``gld_roads.fct_crash``            one row for each crash
-* ``gld_roads.fct_year``, ``fct_month``, ``fct_state_year``, ``fct_county_year``   deaths and what was behind them
+* ``gld_roads.fct_year``, ``fct_month``, ``fct_state_year``, ``fct_county_year``   deaths and what was behind them,
+  by year and by state also for each 100,000 people when ``gld_us_counties`` is there
 * ``gld_roads.fct_deaths_year``      who died: road user, age and sex
 * ``gld_roads.fct_recall``, ``fct_recalled_model``   each recall, and the models it is about
 * ``gld_roads.fct_recall_year``, ``fct_maker_year``   recalls by year, by kind and by maker
@@ -63,6 +64,7 @@ STATE_YEAR, COUNTY_YEAR = "gld_roads.fct_state_year", "gld_roads.fct_county_year
 DEATHS_YEAR = "gld_roads.fct_deaths_year"
 RECALL, RECALLED_MODEL = "gld_roads.fct_recall", "gld_roads.fct_recalled_model"
 RECALL_YEAR, MAKER_YEAR = "gld_roads.fct_recall_year", "gld_roads.fct_maker_year"
+PEOPLE = "gld_us_counties.fct_state_year"
 SOURCE = "https://static.nhtsa.gov"
 CREDIT = "Source: US National Highway Traffic Safety Administration"
 TOGETHER = 5  # years in one file of a table
@@ -163,6 +165,10 @@ _FIGURES: list[Column] = [
     ("dark_pct", _NUM, "Deaths in the dark, on lit roads too, % of all"),
     ("country_pct", _NUM, "Deaths on rural roads, % of those where it is known"),
 ]
+_RATE: list[Column] = [
+    ("population", _LONG, "People who live there. Empty when the pipeline of the US counties has not run"),
+    ("deaths_per_100k", _NUM, "Deaths for each 100,000 people. Use it to compare states or years"),
+]
 _ROAD_USER: Column = (
     "road_user",
     _TEXT,
@@ -231,7 +237,7 @@ GOLD: dict[str, tuple[Schema, str, str, Any]] = {
             "",
             rules.CRASH,
         ),
-        (YEAR, [_YEAR, *_FIGURES], 1, f"US road deaths by year. {_FEW}", sql.YEAR_SQL, rules.YEAR),
+        (YEAR, [_YEAR, *_FIGURES, *_RATE], 1, f"US road deaths by year. {_FEW}", sql.YEAR_SQL, rules.YEAR),
         (
             MONTH,
             [
@@ -250,10 +256,10 @@ GOLD: dict[str, tuple[Schema, str, str, Any]] = {
         ),
         (
             STATE_YEAR,
-            [_STATE, _YEAR, *_FIGURES],
+            [_STATE, _YEAR, ("state_name", _TEXT, "State such as Texas"), *_FIGURES, *_RATE],
             2,
-            "US road deaths by state and year. To compare states divide by the population in "
-            f"gld_us_counties.fct_state_year. {_FEW}",
+            "US road deaths by state and year, also for each 100,000 people, which tells where driving is most "
+            f"dangerous. {_FEW}",
             sql.STATE_YEAR_SQL,
             rules.STATE_YEAR,
         ),
@@ -455,18 +461,27 @@ def refine(ctx: StepContext) -> StepOutcome:
     )
 
 
+def _people(ctx: StepContext) -> Any:
+    """The people of each state and year, if the pipeline of the US counties has loaded them."""
+    if ctx.catalog.table_exists(PEOPLE):
+        return ctx.sql(f"SELECT state_code, year, population FROM {_t(PEOPLE)}")  # noqa: S608
+    ctx.log(f"{PEOPLE} is not there, so deaths per 100,000 people stay empty", "WARNING")
+    return pa.schema([("state_code", pa.string()), ("year", pa.int32()), ("population", pa.int64())]).empty_table()
+
+
 def build_gold(ctx: StepContext) -> StepOutcome:
     ensure_namespace(ctx.catalog, "gld_roads", {"comment": f"Gold: US road deaths and vehicle recalls. {CREDIT}"})
     con = duckdb.connect()
     con.register("deaths", ctx.sql(f"SELECT * FROM {_t(DEATHS)}"))  # noqa: S608
     con.register("recalls", ctx.sql(f"SELECT * FROM {_t(RECALLS)}"))  # noqa: S608
     con.register("recalled", ctx.sql(f"SELECT * FROM {_t(RECALLED)}"))  # noqa: S608
+    con.register("people", _people(ctx))
     names = ", ".join(name for name, _, _ in _CRASH)
     crashes = ctx.sql(f"SELECT {names} FROM {_t(CRASHES)} ORDER BY crash_id")  # noqa: S608
     con.register("crash", crashes)
     validate(ctx, CRASH, rules.CRASH, crashes)
     ready = {CRASH: crashes}
-    places = {name: name for name in ("crash", "deaths", "recalls", "recalled")}
+    places = {name: name for name in ("crash", "deaths", "recalls", "recalled", "people")}
     for ident, (_, _, query, contract) in GOLD.items():
         if ident != CRASH:
             ready[ident] = con.sql(query.format_map(places)).to_arrow_table()
@@ -480,7 +495,7 @@ def build_gold(ctx: StepContext) -> StepOutcome:
         schema, comment, _, _ = GOLD[ident]
         tbl = ensure_table(ctx.catalog, ident, schema, properties={"comment": comment})
         tbl.overwrite(conform(data, tbl), snapshot_properties={"olh.run_id": ctx.run_id})
-    ctx.lineage(list(SILVER), list(GOLD))
+    ctx.lineage([*SILVER, *([PEOPLE] if ctx.catalog.table_exists(PEOPLE) else [])], list(GOLD))
     return StepOutcome(
         rows_in=crashes.num_rows,
         rows_out=sum(data.num_rows for data in ready.values()),
@@ -494,7 +509,8 @@ pipeline = Pipeline(
     title="US road deaths and vehicle recalls: Bronze → Silver → Gold",
     description="Loads every deadly crash on the roads of the USA since 1975, 1.9 million, with place, hour, light, "
     "weather, who died, alcohol and speed, and every recall of a vehicle, tire or child seat since 1966 with its "
-    "defect. Builds figures by year, month, state, county, road user, age and maker in Gold.",
+    "defect. Builds figures by year, month, state, county, road user, age and maker in Gold. Run "
+    "us_counties_medallion first for deaths by 100,000 people.",
     domain="roads",
     example="In which states are the most pedestrians killed?",
     refresh=Refresh("30 7 * * 2"),
@@ -540,6 +556,8 @@ pipeline = Pipeline(
         "recalls",
         "recalled",
         "road safety",
+        "dangerous to drive",
+        "dangerous roads",
     ),
     params=[
         Param(
@@ -560,6 +578,6 @@ pipeline = Pipeline(
             [*RAW.values(), RECALLS_RAW],
             list(SILVER),
         ),
-        Step("build_gold", "Build crashes, recalls and all figures", build_gold, list(SILVER), list(GOLD)),
+        Step("build_gold", "Build crashes, recalls and all figures", build_gold, [*SILVER, PEOPLE], list(GOLD)),
     ],
 )

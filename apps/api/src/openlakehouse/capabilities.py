@@ -626,7 +626,7 @@ CAPABILITIES: list[dict[str, Any]] = [
         "implemented",
         "M9",
         "roads_medallion: 1.9 million deadly crashes since 1975 with place, hour, light, weather, alcohol and speed, "
-        "who died, and 30,600 recalls with their models and defects, dashboard template (ADR-0181)",
+        "who died, deaths by 100,000 people, and 30,600 recalls with models and defects, dashboard template (ADR-0181)",
     ),
     _c(
         "domains",
@@ -1175,7 +1175,8 @@ CAPABILITIES: list[dict[str, Any]] = [
         "does not rest on a rejected result (ADR-0221), nor say no before a look at the tables (ADR-0222), "
         "and makes what it promises (ADR-0224). A count taken for a yes or no is explained (ADR-0225), "
         "and money is no answer to how many (ADR-0226). The last step reads only what is new (ADR-0227). "
-        "A local model that stopped is asked once more (ADR-0230)",
+        "A local model that stopped is asked once more (ADR-0230). "
+        "A sum over rows that a join repeats is found (ADR-0231)",
     ),
 ]
 

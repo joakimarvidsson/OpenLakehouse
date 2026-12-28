@@ -40,6 +40,7 @@ from . import (
     metric_forecast,
     metric_review,
     news,
+    repeats,
     series_forecast,
 )
 from .lakehouse.query import connect
@@ -568,7 +569,14 @@ class Lake:
         if found:
             return joins.note(found)
         mixed = joins.mixed_periods(sql, lambda t: [c for c, _ in self.TABLES.get(tuple(t.split(".", 1)), [])])
-        return joins.mixed_note(mixed) if mixed else ""
+        if mixed:
+            return joins.mixed_note(mixed)
+        columns = {t: [{"name": c} for c, _ in found] for t, found in self.TABLES.items()}
+        return repeats.multiplied(
+            sql,
+            lambda ns, t: columns.get((ns, t), []),
+            lambda q: [list(r) for r in self.con.execute(q.replace("lakehouse.", "")).fetchall()],
+        )
 
     def metric_names(self, limit: int = 40) -> list[str]:
         return [f"{m.name}: {m.description}" for m in self.metrics]
