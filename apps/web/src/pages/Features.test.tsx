@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FeatureView } from "../api/types";
-import { BuildTrainingSetForm, CreateViewForm, fmtDuration, parseDuration } from "./Features";
+import { BuildTrainingSetForm, CreateViewForm, OnlineCell, fmtDuration, parseDuration } from "./Features";
 
 const VIEW: FeatureView = {
   id: "1",
@@ -131,5 +131,42 @@ describe("BuildTrainingSetForm", () => {
       labels: "target_ret_fwd_5d",
       feature_views: "fund,px",
     });
+  });
+});
+
+describe("OnlineCell", () => {
+  const ONLINE = { entities: 1200, published_at: new Date().toISOString(), snapshot_id: 1 };
+
+  it("puts a view online with publish_features and links the run", async () => {
+    const fetchMock = vi.fn(
+      async (_url: string, _init?: RequestInit) =>
+        new Response(JSON.stringify({ id: "run-2", pipeline: "publish_features", status: "queued" }), {
+          status: 201,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    wrap(<OnlineCell view={{ ...VIEW, online: null }} canEdit />);
+    expect(screen.queryByText("Take offline")).toBeNull();
+    await userEvent.setup().click(screen.getByText("Put online"));
+    expect(await screen.findByText("Follow the run")).toHaveAttribute("href", "/pipelines/runs/run-2");
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe("/api/pipelines/publish_features/runs");
+    expect(JSON.parse(String(init?.body)).params).toEqual({ feature_views: "px" });
+  });
+
+  it("shows how many entities are online, and takes the view offline", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+    wrap(<OnlineCell view={{ ...VIEW, online: ONLINE }} canEdit />);
+    expect(screen.getByTestId("online-px")).toHaveTextContent("1,200 entities");
+    await userEvent.setup().click(screen.getByText("Take offline"));
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect([url, init?.method]).toEqual(["/api/features/views/px/online", "DELETE"]);
+  });
+
+  it("offers no buttons to people who cannot change views", () => {
+    wrap(<OnlineCell view={{ ...VIEW, online: ONLINE }} canEdit={false} />);
+    expect(screen.queryByRole("button")).toBeNull();
   });
 });

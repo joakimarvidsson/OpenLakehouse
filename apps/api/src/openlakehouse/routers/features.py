@@ -11,6 +11,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import re
+import time
 from typing import Annotated, Any
 
 import pandas as pd
@@ -25,6 +26,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import features as fv
+from .. import online_features as online
 from ..db import FeatureView, get_db, utcnow
 from ..lakehouse.catalog import principal_catalog
 from ..lakehouse.restricted import visible_tables
@@ -67,6 +69,9 @@ def _out(v: FeatureView) -> dict[str, Any]:
         "created_at": v.created_at,
         "updated_by": v.updated_by,
         "updated_at": v.updated_at,
+        "online": {"entities": v.online_entities, "published_at": v.online_at, "snapshot_id": v.online_snapshot_id}
+        if v.online_at
+        else None,
     }
 
 
@@ -132,6 +137,8 @@ def update_view(name: str, body: ViewPatch, p: Engineer, db: DB) -> dict[str, An
     if body.clear_ttl:
         d["ttl_s"] = None
     _check(p, d)
+    if d != fv.spec(v):  # what is online belongs to the old definition
+        online.take_offline(db, v)
     for k, val in d.items():
         if k != "name":
             setattr(v, k, val)
@@ -146,6 +153,7 @@ def update_view(name: str, body: ViewPatch, p: Engineer, db: DB) -> dict[str, An
 @router.delete("/views/{name}", status_code=204)
 def delete_view(name: str, p: Engineer, db: DB) -> Response:
     v = _get(db, name)
+    online.take_offline(db, v)
     db.delete(v)
     db.commit()
     audit("features.view.delete", "allowed", p.username, name)
@@ -218,6 +226,44 @@ async def view_values(
     out = await run_in_threadpool(_read)
     audit("features.view.lookup", "allowed", p.username, name, f"entity={entity}")
     return out
+
+
+class OnlineIn(BaseModel):
+    views: list[str] = Field(min_length=1, max_length=20)
+    entities: list[Annotated[str, Field(min_length=1, max_length=online.MAX_ENTITY_CHARS)]] = Field(
+        min_length=1, max_length=500
+    )
+
+
+def online_rows(p: Principal, db: Session, names: list[str], entities: list[str]) -> list[dict[str, Any]]:
+    """The online values of these views. The caller must be able to read the table of each view, which the catalog
+    decides anew for every request: the copy opens nothing that the table keeps closed."""
+    views = [_get(db, n) for n in dict.fromkeys(names)]
+    if off := [v.name for v in views if v.online_at is None]:
+        raise HTTPException(409, f"Not online: {', '.join(off)}. An engineer can run the pipeline publish_features")
+    for table in dict.fromkeys(v.source_table for v in views):
+        _load_table(p, table)
+    return online.read(db, views, entities)
+
+
+@router.post("/online")
+def online_values(body: OnlineIn, p: Analyst, db: DB) -> dict[str, Any]:
+    """The newest values of up to 500 entities from the online store (ADR-0258), with the names that a training set
+    gives them. As fresh as the last run of ``publish_features``: ``published_at`` says when that was."""
+    t0 = time.perf_counter()
+    rows = online_rows(p, db, body.views, body.entities)
+    at = {n: _get(db, n).online_at for n in dict.fromkeys(body.views)}
+    audit("features.online.read", "allowed", p.username, ",".join(at), f"{len(rows)} entities")
+    return {"rows": rows, "published_at": at, "took_ms": round((time.perf_counter() - t0) * 1000, 1)}
+
+
+@router.delete("/views/{name}/online", status_code=204)
+def take_offline(name: str, p: Engineer, db: DB) -> Response:
+    """Remove the copy. The view and its table stay."""
+    online.take_offline(db, _get(db, name))
+    db.commit()
+    audit("features.online.remove", "allowed", p.username, name)
+    return Response(status_code=204)
 
 
 def _total_records(snap: Any) -> int | None:

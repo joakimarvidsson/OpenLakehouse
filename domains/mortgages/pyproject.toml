@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-mortgages"
-version = "1.87.0"
+version = "1.88.0"
 description = "OpenLakehouse domain plugin: mortgages in the United States by year, state, lender and group of applicants, from the public HMDA data"
 license = "Apache-2.0"
 requires-python = ">=3.12"

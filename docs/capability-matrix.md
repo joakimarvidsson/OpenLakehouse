@@ -2,7 +2,7 @@
 
 Statuses: **Implemented and tested** · **Partially implemented** · **Planned** · **Unsupported**.
 "Implemented and tested" requires an automated test listed in `ACCEPTANCE.md`. Each row is a capability
-teams expect from a lakehouse platform. Last reviewed: 2026-12-28 (1.86.0).
+teams expect from a lakehouse platform. Last reviewed: 2026-12-28 (1.88.0).
 
 | Capability | OpenLakehouse equivalent | Status |
 |---|---|---|
@@ -32,7 +32,7 @@ teams expect from a lakehouse platform. Last reviewed: 2026-12-28 (1.86.0).
 | Dashboards | Native dashboards: SELECT widgets checked at save and refresh, run with the refreshing user's role, cached (ADR-0020) | Implemented and tested; the assistant drafts dashboards and widgets that you approve |
 | MLflow tracking + registry | MLflow 3.19 server and registry behind platform auth (ADR-0022) | Implemented and tested |
 | ML runtime (GPU clusters, PyTorch) | `train_tabular` families incl. PyTorch MLP; GPU detection and opt-in CUDA build with GPU reservation on the host (ADR-0040) | Implemented (CPU tested in CI; GPU path not CI-tested) |
-| Feature store | Feature views over Iceberg tables, point-in-time training sets, as-of lookup API (ADR-0033); no online store | Partially implemented (offline only) |
+| Feature store | Feature views over Iceberg tables, point-in-time training sets, as-of lookup API (ADR-0033); online store for the newest values by key (ADR-0258) | Implemented and tested |
 | Yes/no models from text and numbers | `train_tabular` with a boolean target: probabilities, AUC, what the result rests on, a warning about columns that give the answer away (ADR-0173) | Implemented and tested |
 | Foundation model for tables | `model_family=tabicl` in `train_tabular`: open weights with a fixed checksum, reads up to 50,000 rows and is not trained (ADR-0177) | Implemented and tested (CPU in CI; GPU path not CI-tested) |
 | Automatic choice of the model | `model_family=best` in `train_tabular`: all families compared on later training rows, never on the test rows (ADR-0178) | Implemented and tested |

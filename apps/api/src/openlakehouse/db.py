@@ -677,6 +677,22 @@ class FeatureView(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The newest values of each entity are in ``online_features`` as of then (ADR-0258). Empty: not online.
+    online_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    online_entities: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    online_snapshot_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+
+
+class OnlineFeature(Base):
+    """The newest values of one entity of a feature view, for models that answer at once (ADR-0258)."""
+
+    __tablename__ = "online_features"
+    view_id: Mapped[str] = mapped_column(
+        String(32), ForeignKey("feature_views.id", ondelete="CASCADE"), primary_key=True
+    )
+    entity: Mapped[str] = mapped_column(String(256), primary_key=True)
+    event_time: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    values: Mapped[dict[str, Any]] = mapped_column(JSON)
 
 
 class SqlModel(Base):

@@ -1561,6 +1561,8 @@ export interface FeatureView {
   created_at: string;
   updated_by: string | null;
   updated_at: string | null;
+  /** The newest values of each entity are in the online store (ADR-0258). */
+  online?: { entities: number; published_at: string; snapshot_id: number } | null;
 }
 
 export interface FeatureViewIn {
