@@ -86,6 +86,16 @@ def test_dockerfile_reinstalls_the_locked_torch_version_from_the_index():
     assert '--reinstall-package torch "torch==$v"' in text and "assert torch.version.cuda" in text
 
 
+def test_a_new_domain_adds_no_layer_to_the_image():
+    # Docker refuses more than 125 layers ("max depth exceeded"), which the 53rd domain reached
+    text = (ROOT / "apps/api/Dockerfile").read_text()
+    assert "\nCOPY domains domains\n" in text and "COPY domains/" not in text
+    assert sum(line.startswith(("COPY", "RUN", "ADD")) for line in text.splitlines()) < 40
+    for folder in (ROOT / "domains").iterdir():
+        if (folder / "pyproject.toml").exists():  # the image installs openlakehouse-<folder>
+            assert f'name = "openlakehouse-{folder.name}"' in (folder / "pyproject.toml").read_text()
+
+
 def test_olh_gpu_command_uses_the_override():
     olh = (ROOT / "olh").read_text()
     assert "docker-compose.gpu.yml" in olh and "cmd_gpu" in olh and "OLH_TORCH_INDEX" in olh
