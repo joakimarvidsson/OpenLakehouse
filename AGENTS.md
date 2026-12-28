@@ -57,6 +57,7 @@ domains/space       Space plugin (every rocket launch into orbit since 1957, lau
 domains/wealth      Wealth plugin (who owns the wealth of US households since 1989, by wealth, income, age, generation and race)
 domains/borders     Borders plugin (people, cars and trucks that enter the USA by land from Mexico and Canada, by port and month)
 domains/hurricanes  Hurricanes plugin (every hurricane of the Atlantic since 1851 and the eastern Pacific since 1949, with track and landfalls)
+domains/foods       Foods plugin (what is in 13,600 foods: calories, protein, vitamins, minerals and portions, USDA FoodData Central)
 domains/roads       US road deaths and vehicle recalls plugin (crashes, who died, alcohol, speed, defects)
 domains/air         US air quality plugin (index of each county and day, measuring stations, pollutants, trends)
 domains/moves       US moves plugin (who moves from which county and state to which, with ages and incomes, from tax returns)

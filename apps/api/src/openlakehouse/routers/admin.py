@@ -217,6 +217,12 @@ TEMPLATES = [
         "(vulnerabilities_medallion).",
     },
     {
+        "name": "foods",
+        "title": "What is in food",
+        "description": "Which foods have the most of a nutrient, what one food has of all of them, protein and sugar "
+        "by group (foods_medallion).",
+    },
+    {
         "name": "hurricanes",
         "title": "Hurricanes",
         "description": "The newest season against the normal, hurricanes since 1851, where they came ashore, and the "

@@ -110,6 +110,7 @@ OLH_WEALTH_URL=http://synthetic-api:8000/dfa.zip
 OLH_BORDERS_URL=http://synthetic-api:8000/borders.csv
 OLH_HURRICANES_URL=http://synthetic-api:8000/nhc/hurdat
 OLH_HURRICANES_RECENT_URL=http://synthetic-api:8000/nhc/btk
+OLH_FOODS_URL=http://synthetic-api:8000/download-datasets
 OLH_AIR_URL=http://synthetic-api:8000/airdata
 OLH_MOVES_URL=http://synthetic-api:8000/irs-soi
 OLH_COLLEGES_URL=http://synthetic-api:8000/scorecard/

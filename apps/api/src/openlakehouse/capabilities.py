@@ -863,6 +863,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: what is in food",
+        "implemented",
+        "M9",
+        "foods_medallion: 43 nutrients of 13,600 foods in 100 g and in a usual portion, weights of portions, groups of "
+        "foods, dashboard template (ADR-0250)",
+    ),
+    _c(
+        "domains",
         "Real data: a profile of every US listed company across pipelines",
         "implemented",
         "M9",

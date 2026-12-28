@@ -9,6 +9,11 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.83.0] - 2026-12-28
+
+### Added
+- What is in food (ADR-0250): 43 nutrients of 13,600 foods and dishes, from the US Department of Agriculture: in 100 g, in a usual portion and as part of the need of a day, what a cup or a slice weighs, and groups of foods compared. Pipeline `foods_medallion`, dashboard template **What is in food**, setting `OLH_FOODS_URL` for a mirror.
+
 ## [1.82.0] - 2026-12-28
 
 ### Added

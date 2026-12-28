@@ -271,6 +271,13 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - The tracks since 1975 in the Atlantic and a part of those in the Pacific are in the repository for tests (`infra/compose/fixtures/hurricanes.zip`, 0.3 MB).
 - No new dependency: `openlakehouse-hurricanes` uses `openlakehouse-api` and `httpx`, already in use.
 
+### What is in food (2026-12-28, ADR-0250)
+- [FoodData Central](https://fdc.nal.usda.gov/) of the US Department of Agriculture: "in the public domain and they are not copyrighted. They are published under CC0 1.0 Universal". The Department asks to be named as the source, and each table names it.
+- The packaged foods of the makers (450 MB) are not read.
+- 670 foods are in the repository for tests (`infra/compose/fixtures/foods.zip`, 0.6 MB).
+- The Daily Values are those of the Food and Drug Administration, [21 CFR 101.9](https://www.ecfr.gov/current/title-21/chapter-I/subchapter-B/part-101/subpart-A/section-101.9), public domain.
+- No new dependency: `openlakehouse-foods` uses `openlakehouse-api` and `httpx`, already in use.
+
 ### International football (2026-12-27, ADR-0213)
 - [International football results](https://github.com/martj42/international_results) by Mart Jürisoo and contributors: CC0 1.0, no key. The source stands in the comment of each table and on the dashboard, although the licence does not ask for it.
 - 3,332 real matches with their goals and shootouts are in the repository for tests (`infra/compose/fixtures/football.zip`).
