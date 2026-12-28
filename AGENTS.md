@@ -50,6 +50,7 @@ domains/football  International football plugin (every match since 1872, rating 
 domains/conflicts  War and organized violence plugin (every known event since 1989 with place, parties and deaths)
 domains/refugees  Refugees and asylum plugin (who fled from where to where since 1951, returns, decisions on asylum)
 domains/medicines Prices of medicines plugin (what US pharmacies pay each month since 2013, brands against generics)
+domains/households How Americans live plugin (rent, incomes, poverty, jobs, commutes, schooling by state, city and county)
 domains/roads       US road deaths and vehicle recalls plugin (crashes, who died, alcohol, speed, defects)
 domains/air         US air quality plugin (index of each county and day, measuring stations, pollutants, trends)
 domains/moves       US moves plugin (who moves from which county and state to which, with ages and incomes, from tax returns)

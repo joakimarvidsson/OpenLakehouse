@@ -150,6 +150,8 @@ class Settings(BaseSettings):
     # What medicines cost US pharmacies (ADR-0228): the catalogue, and the files that it names, or mirrors.
     medicaid_url: str = "https://data.medicaid.gov"
     medicaid_files_url: str = "https://download.medicaid.gov"
+    # The American Community Survey (ADR-0232), or a mirror with the same folders.
+    households_url: str = "https://www2.census.gov/programs-surveys/acs/summary_file"
     # Air quality by US county and day, and measuring stations (ADR-0184), or a mirror with the same files.
     air_url: str = "https://aqs.epa.gov/aqsweb/airdata"
     # Who moves where in the USA, and incomes by county, from tax returns (ADR-0186), or a mirror with the same files.
