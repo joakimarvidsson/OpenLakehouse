@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-28
-- Refines: ADR-0044 (chain of models), ADR-0062 (long answers of local models)
+- Refines: ADR-0044 (chain of models)
 
 ## Context
 The process with a local model can end in the middle of an answer, most often because the memory of the machine ran out for a moment. Its server then answers "unexpected EOF" and starts a new process for the next request. An answer has several steps, and on a machine without a graphics card they take minutes. All of them were lost, and the person saw only the error of the server.
