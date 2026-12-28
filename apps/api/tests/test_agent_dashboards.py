@@ -70,6 +70,21 @@ def test_a_good_draft_is_proposed_and_the_user_creates_it(env):  # noqa: F811
     assert r.json()["widget_count"] == 3
 
 
+def test_a_draft_that_is_drafted_again_replaces_the_one_before(env):  # noqa: F811 — ADR-0246
+    """MiniCPM5 proposed the same dashboard three times in one turn, and the user got three cards."""
+    env["local"].script = [
+        call("propose_dashboard", {"name": "Sales", "widgets": [_w(title="First")]}),
+        call("propose_dashboard", {"name": "Costs", "widgets": [_w()]}),
+        call("propose_dashboard", {"name": "sales ", "widgets": [_w(title="Second")]}),
+        {"content": "I drafted them."},
+    ]
+    out = env["turn"]("analyst", "Draft a sales and a costs dashboard").json()
+    assert [(p["name"], p["widgets"][0]["title"]) for p in out["proposals"]] == [
+        ("Costs", "Orders"),
+        ("sales", "Second"),
+    ]
+
+
 def _board(env, role="analyst"):  # noqa: F811
     chart = {"type": "bar", "x": "n", "y": ["n"], "aggregation": "sum", "stacked": True}
     body = {"name": "Sales", "widgets": [{"title": "Orders", "sql": SQL, "chart": chart}]}

@@ -452,6 +452,10 @@ def check_model_tests(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
     return {"project": project, "model": name, "tests": new}
 
 
+_NOTHING = ("", "none", "null", "n/a", "{}", "[]")
+_FILLED = {"filter": (*_NOTHING, "true", "1=1"), "time_column": _NOTHING, "goal": _NOTHING, "unit": _NOTHING}
+
+
 def check_metric(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
     """A metric to define, or a change of one (ADR-0096), checked against its table like a connected app's request."""
     from . import actions
@@ -462,6 +466,12 @@ def check_metric(p: Principal, args: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("name is required, for example net_revenue")
     fields = ("description", "table", "expression", "filter", "time_column", "dimensions", "lookups", "unit", "goal")
     given = {k: args[k] for k in fields if args.get(k) is not None}
+    # Some models fill every field: "none" is no filter, and a goal of 0 no goal (ADR-0246).
+    for k, words in _FILLED.items():
+        if k in given and str(given[k]).strip().lower() in words:
+            given[k] = "" if k in ("filter", "unit") else None
+    if isinstance(given.get("goal"), dict) and not given["goal"].get("value"):
+        del given["goal"]
     if "table" in given:
         given["table"] = str(given["table"]).removeprefix("lakehouse.")
     with session_scope() as db:

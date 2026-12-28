@@ -1102,6 +1102,8 @@ def test_a_run_that_the_model_only_talks_about_is_proposed(model):  # ADR-0124
     question = "What does a US government bond of 10 years pay?"
     gave_up = {"content": "I have no financial data."}
     talks = {"content": "yields_medallion is not loaded yet, and I cannot run it without your approval."}
+    # MiniCPM5 looked at the pipelines first
+    denies = {"content": "The lakehouse has no data on bonds: yields_medallion exists, but has never run."}
     search = call("find_tables", {"query": "government bonds"})
     for role, asked, script, proposed in (
         ("engineer", question, [gave_up, talks], True),
@@ -1119,6 +1121,7 @@ def test_a_run_that_the_model_only_talks_about_is_proposed(model):  # ADR-0124
             False,
         ),  # asks about the pipeline
         ("engineer", question, [search, call("list_pipelines", {}), talks, talks], False),
+        ("engineer", question, [search, call("list_pipelines", {}), denies, denies], True),
         ("analyst", question, [gave_up, talks], False),
     ):
         model.script.extend(script)

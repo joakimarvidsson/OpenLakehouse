@@ -479,12 +479,18 @@ def test_the_assistant_proposes_a_metric_and_a_change_of_one(lake):
     (change,) = ask("Count only Norway in this KPI", {"name": "revenue", "filter": "country = 'NO'"})["proposals"]
     assert change["before"]["name"] == "revenue" and change["metric"]["expression"] == new["metric"]["expression"]
     assert "NO" in change["metric"]["filter"]
+    (all_of_it,) = ask("Drop the filter of this KPI", {"name": "revenue", "filter": "none"})["proposals"]  # ADR-0246
+    assert all_of_it["before"]["filter"] and not all_of_it["metric"]["filter"]
     wrong = ask("Define a metric", {"name": "x", "table": "gld_sales.orders", "expression": "amount"})
     assert wrong["proposals"] == [] and wrong["steps"][0]["ok"] is False
     ask("Define a metric", {"name": "average", "expression": "avg(amount)", "time_column": "nope"})
     told = str(lake["local"].requests[-1]["messages"][-1])
     assert "average is a new metric and needs table: table is the namespace.table" in told
     assert "To change one that exists, use its name: revenue" in told
+    filled = {"filter": "none", "time_column": "None", "goal": {"period": "month", "value": 0}, "unit": ""}  # ADR-0246
+    average = {"name": "average", "table": "gld_sales.orders", "expression": "avg(amount)", **filled}
+    (plain,) = ask("Define a metric for the average order", average)["proposals"]
+    assert [plain["metric"][k] for k in ("time_column", "goal")] == [None, None] and not plain["metric"]["filter"]
     copy = {**REVENUE, "name": "money_in", "goal": {"period": "month", "value": 100}}
     assert ask("Our target for revenue is 100 a month", copy)["proposals"] == []  # the goal belongs on revenue
     told = str(lake["local"].requests[-1]["messages"][-1])

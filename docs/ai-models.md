@@ -26,11 +26,12 @@ model: tables are found by the words of the question (ADR-0229).
 one to two minutes a page without a GPU. `OLH_ASSISTANT_OCR_MODEL` picks another model on the same server (empty: off, the default).
 
 Newer models checked on 2026-12-22 that are not a tier, but work as `./olh assistant enable <tag>`. We have run our
-evaluation only on `ornith-1.5:9b` and `mimo-v2.6:9b`, and the vendors' scores are not comparable with each other:
+evaluation only on `ornith-1.5:9b`, `mimo-v2.6:9b` and MiniCPM5, and the vendors' scores are not comparable with each other:
 
 | Ollama tag | Download | Licence | Why it is not a tier (yet) |
 |---|---|---|---|
 | `ornith-1.5:9b` | 6.6 GB | MIT | as good as the small tier on all 58 cases that we had on 2026-12-26 (55 passed, like `bonsai-2:9b`) and twice as fast there (median 295 s a case, against 575 s). It needs twice the memory: take it when the machine has 16 GB free |
+| `hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M` | 9.1 GB | Apache-2.0 | checked on 2026-12-28: 52 of 58 questions right, and three times as fast as `bonsai-2:9b` (median 185 s a question on 4 CPU cores, against 575 s), because only 2.5B of its weights are active. `bonsai-2:9b` had 63 of 67 right and needs a third of the memory. Take it when the machine has 16 GB free and answers should come sooner |
 | `flint-1.1:40b-a2b` | 24 GB | Apache-2.0 | about 2.5B active, so likely faster than the medium tier on CPU; needs more memory |
 | `muse-glimmer-1.5:30b` | 19 GB | Apache-2.0 | the page lists no active-parameter count; probably dense, so meant for a GPU with 24 GB |
 | `mimo-v2.6:9b` | 6.6 GB | MIT | tuned for agents; twice the size of the small tier and no better on 8 of our cases (6 of 8 passed, like `bonsai-2:9b`) |
