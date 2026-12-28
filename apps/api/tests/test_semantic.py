@@ -164,6 +164,17 @@ def test_mcp_find_tables(env):
     assert res["isError"] is False and res["structuredContent"]["tables"][0]["table"] == "fct_orders"
 
 
+def test_a_table_that_moves_up_keeps_the_list_in_the_order_of_its_scores(env, monkeypatch):
+    from openlakehouse import semantic
+
+    before = semantic.search(env["cat"], "money of each client")
+    assert len(before) > 1
+    monkeypatch.setattr(semantic, "_finished_first", lambda tables, order, query: order[::-1])
+    after = semantic.search(env["cat"], "money of each client")
+    assert [h["table"] for h in after] == [h["table"] for h in before][::-1]
+    assert [h["score"] for h in after] == [h["score"] for h in before]
+
+
 def test_a_restart_does_not_forget_the_vectors(env):  # ADR-0218
     from openlakehouse import semantic
     from openlakehouse.db import TextVector, session_scope

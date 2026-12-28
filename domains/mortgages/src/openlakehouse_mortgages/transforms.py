@@ -18,7 +18,7 @@ SELECT count(*) FROM (
 """
 
 _MEASURES = """
-    sum(loans) FILTER (action <> 6)::BIGINT AS applications,
+    coalesce(sum(loans) FILTER (action <> 6), 0)::BIGINT AS applications,
     coalesce(sum(loans) FILTER (action <= 3), 0)::BIGINT AS decided,
     coalesce(sum(loans) FILTER (action = 1), 0)::BIGINT AS loans,
     coalesce(sum(loans) FILTER (action = 3), 0)::BIGINT AS denied,

@@ -172,12 +172,12 @@ def _left_out(tree: exp.Expression, rolling: set[str]) -> str:
     for e in tree.expressions:
         (
             gone
-            if any(c.name in rolling for total in e.find_all(exp.Sum) for c in total.find_all(exp.Column))
+            if any(c.name.lower() in rolling for total in e.find_all(exp.Sum) for c in total.find_all(exp.Column))
             else kept
         ).append(e)
     names = {e.alias.lower() for e in gone if e.alias}
     order, group = tree.args.get("order"), tree.args.get("group")
-    if order and any(c.name in rolling or c.name.lower() in names for c in order.find_all(exp.Column)):
+    if order and any(c.name.lower() in rolling | names for c in order.find_all(exp.Column)):
         return ""
     if any(clause and list(clause.find_all(exp.Literal)) for clause in (order, group)):  # by place, which changes
         return ""
@@ -222,7 +222,7 @@ def _added_up(tree: exp.Expression, tables: dict[str, list[Column]], edits: Edit
             used = [c for c in tree.find_all(exp.Column) if c.name.lower() in {p.lower() for p in periods}]
             if any(_one_period(c) for c in used):
                 continue
-            if rest := _left_out(tree, set(rolling)):
+            if rest := _left_out(tree, {r.lower() for r in rolling}):
                 return (
                     f"{rolling[0]} is a total of a longer time in each row already, and must not be added up. "
                     f"Leave it out; {WHOLE}{rest}"

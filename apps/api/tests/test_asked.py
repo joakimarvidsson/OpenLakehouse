@@ -685,6 +685,9 @@ def test_a_total_of_twelve_months_beside_the_payments_of_each_day_is_left_out():
     assert "day = (SELECT max(day)" in why("fiscal_year, sum(paid_12m_usd) AS year")
     assert "day = (SELECT max(day)" in why("sum(paid_usd) AS paid, sum(paid_12m_usd) AS year", "year")
     assert why("fiscal_year, sum(paid_usd) AS paid, max(paid_12m_usd) AS year") == ""
+    assert "SUM(paid_usd) AS paid FROM" in asked.better(
+        why("fiscal_year, sum(paid_usd) AS paid, sum(PAID_12M_USD) AS y")
+    )
 
 
 def test_the_corrected_query_can_be_read_from_what_was_said():  # ADR-0221

@@ -219,9 +219,10 @@ def search(cat: Any, query: str, limit: int = 10) -> list[dict[str, Any]]:
             for rank, i in enumerate(ranking, 1):
                 points[i] += 1 / (RRF + rank)
         order = sorted((i for i, x in enumerate(points) if x > 0), key=lambda i: -points[i])
+    # A table that moved takes the score of its new place: the list stays in the order of its scores.
     return [
-        {k: tables[i][k] for k in ("namespace", "table", "comment")} | {"score": round(score[i], 4)}
-        for i in _finished_first(tables, order[:limit], query)
+        {k: tables[i][k] for k in ("namespace", "table", "comment")} | {"score": round(score[at], 4)}
+        for i, at in zip(_finished_first(tables, order[:limit], query), order[:limit], strict=True)
     ]
 
 
