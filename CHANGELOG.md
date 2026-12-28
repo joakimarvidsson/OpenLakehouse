@@ -9,6 +9,11 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.78.0] - 2026-12-28
+
+### Added
+- Rockets, satellites and space debris (ADR-0241): every launch of a rocket into orbit since Sputnik in 1957 with its launch site on the map, rocket, operator and result, and every satellite, rocket stage and piece of debris ever catalogued, with those that are in orbit now. Pipeline `space_medallion` with a location dimension of launch sites, one row for each country, and a dashboard template. The source is GCAT by J. McDowell (CC BY 4.0), without a key. Set `OLH_SPACE_URL` for a mirror.
+
 ## [1.77.0] - 2026-12-28
 
 ### Added

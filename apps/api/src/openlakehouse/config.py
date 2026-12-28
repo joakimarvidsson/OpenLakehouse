@@ -157,6 +157,8 @@ class Settings(BaseSettings):
     gases_url: str = "https://gml.noaa.gov/webdata/ccgg/trends"
     sea_ice_url: str = "https://noaadata.apps.nsidc.org/NOAA/G02135"
     sea_level_url: str = "https://www.star.nesdis.noaa.gov/socd/lsa/SeaLevelRise/slr"
+    # GCAT, the catalogue of launches and objects in space (ADR-0241), or a mirror with the same files
+    space_url: str = "https://planet4589.org/space/gcat/tsv"
     # World Population Prospects of the UN (ADR-0240), or a mirror with the same files
     population_url: str = "https://population.un.org/wpp/assets/Excel%20Files/1_Indicator%20(Standard)/CSV_FILES"
     # Air quality by US county and day, and measuring stations (ADR-0184), or a mirror with the same files.

@@ -239,6 +239,7 @@ licensing: [`docs/research/licensing.md`](docs/research/licensing.md).
 | [0238](docs/adr/0238-how-the-planet-changes.md) | How the planet changes: temperature since 1850, gases in the air, sea ice and sea level from the agencies that measure them, against 1850 to 1900 | Accepted |
 | [0239](docs/adr/0239-read-the-best-tables-before-saying-no.md) | Before the assistant says that there is no data, it reads the tables that fit the question best | Accepted |
 | [0240](docs/adr/0240-population-to-2100.md) | People of every country since 1950 and to 2100 from the UN, with the limits of the forecast beside each number | Accepted |
+| [0241](docs/adr/0241-rocket-launches-and-objects-in-orbit.md) | Every rocket launch into orbit since 1957 with its launch site, and every satellite and piece of debris, from GCAT | Accepted |
 | [0154](docs/adr/0154-trading-activity-of-us-stocks.md) | How US stocks and funds are traded, from the SEC | Accepted |
 | [0155](docs/adr/0155-what-large-investors-hold.md) | What large investors hold, from their reports to the SEC | Accepted |
 | [0044](docs/adr/0044-free-first-open-model-providers.md) | One model provider chain for AI features: local endpoint first, then opted-in free cloud tiers on open-weight models (OpenRouter, Cerebras, Groq, Hugging Face) with fallback on any failure; local tiers by host RAM (bonsai-2:9b, inkling-2-mini:26b-a5b, qwen4:35b-a3b); reasoning off locally by default; Ollama 0.40.24 | Accepted |
