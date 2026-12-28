@@ -78,11 +78,13 @@ def test_agent_answers_with_the_users_read_only_tools(users):
     assert out["answer"] == f"{TABLE} has {want} rows.", out
     assert out["steps"] == [{"tool": "run_sql", "arguments": {"sql": f"SELECT count(*) AS n FROM {TABLE}"}, "ok": True}]
     assert out["executes"] is False and out["proposals"] == []
-    # A viewer's agent has no SQL tool at all.
+    # A viewer's agent has no SQL tool at all. Before it says no it looks at the tables, once (ADR-0222).
     viewer = users["viewer"].ok(
         "POST", "/assistant/agent", json={"messages": [{"role": "user", "content": "How many feature rows?"}]}
     )
-    assert viewer["steps"] == [] and "cannot help" in viewer["answer"]
+    looked = {"tool": "find_tables", "arguments": {"query": "How many feature rows?"}, "ok": True}
+    assert viewer["steps"] == [looked] and "cannot help" in viewer["answer"], viewer
+    assert "run_sql" not in {t["function"]["name"] for t in _fixture_last()["tools"]}
 
 
 @needs_model
