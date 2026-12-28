@@ -211,6 +211,7 @@ Done (ADR-0235): a profile of every US state across domains. Tests: `domains/pla
 Done (ADR-0238): how the planet changes. Tests: `domains/planet/tests/test_planet.py`, e2e `test_90`, weekly `live-data.yml`.
 Done (ADR-0240): population of the world to 2100. Tests: `domains/population/tests/test_population.py`, e2e `test_91`, weekly `live-data.yml`.
 Done (ADR-0241): rocket launches, launch sites, satellites and debris. Tests: `domains/space/tests/test_space.py`, e2e `test_92`, weekly `live-data.yml`.
+Done (ADR-0244): who owns the wealth of the USA. Tests: `domains/wealth/tests/test_wealth.py`, e2e `test_93`, weekly `live-data.yml`.
 Done (ADR-0233): the assistant answers both halves of a question. Tests: `apps/api/tests/test_agent.py`.
 Done (ADR-0230): a local model that stopped is asked once more. Tests: `apps/api/tests/test_llm.py`.
 Done (ADR-0229): tables found by meaning and by words, also without an embedding model. Tests: `apps/api/tests/test_semantic.py`.

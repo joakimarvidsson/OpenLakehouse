@@ -254,6 +254,11 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - A part of its rows is in the repository for tests (`infra/compose/fixtures/space.zip`): 181 launches, 564 objects, and their sites, rockets and organizations.
 - No new dependency: `openlakehouse-space` uses `openlakehouse-api` and `httpx`, already in use.
 
+### Wealth of US households (2026-12-28, ADR-0244)
+- [Distributional Financial Accounts](https://www.federalreserve.gov/releases/z1/dataviz/dfa/) of the Board of Governors of the Federal Reserve System. Its [disclaimer](https://www.federalreserve.gov/disclaimer.htm) says that information on the site is in the public domain unless told otherwise, and asks to be cited. The source stands in the comment of each table.
+- The six files that are read are in the repository for tests (`infra/compose/fixtures/wealth.zip`, 0.4 MB).
+- No new dependency: `openlakehouse-wealth` uses `openlakehouse-api` and `httpx`, already in use.
+
 ### International football (2026-12-27, ADR-0213)
 - [International football results](https://github.com/martj42/international_results) by Mart Jürisoo and contributors: CC0 1.0, no key. The source stands in the comment of each table and on the dashboard, although the licence does not ask for it.
 - 3,332 real matches with their goals and shootouts are in the repository for tests (`infra/compose/fixtures/football.zip`).

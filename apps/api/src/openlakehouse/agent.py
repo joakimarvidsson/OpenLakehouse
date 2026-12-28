@@ -1403,6 +1403,14 @@ def _nothing_matched(p: Principal, sql: str, question: str = "") -> str:
         return f"\nThis result holds no values: {other}. Correct the query and run it again."
     if other := _written_otherwise(p, sql):
         return f"\nThis result holds no values: {'; '.join(other)}. Correct the query and run it again."
+    if never := asked.beyond(question, sql, lambda q: _rows_of(p, q)):
+        then = "Run that, and say in the answer which time or number it is for"
+        if not asked.better(never):
+            then = (
+                "Correct the query if you chose that condition. If the user asked for it, tell the user that there is "
+                "no such data, and what there is"
+            )
+        return f"\nThis result holds no values: {never}. {then}."
     if tree is not None:
         read = {f"{t.db}.{t.name}".lower() for t in tree.find_all(exp.Table)}
         for f in tree.find_all(exp.EQ, exp.Like, exp.ILike):
@@ -1662,6 +1670,9 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn, question: s
             turn.doubt = turn.doubts[sql] = other
             text += f"\nDo not answer from this result yet: {other}."
         elif other := asked.too_few(question, sql, res["structuredContent"], lambda ns, table: _columns(p, ns, table)):
+            turn.doubt = turn.doubts[sql] = other
+            text += f"\nDo not answer from this result yet: {other}."
+        elif other := asked.wrong_end(question, sql, res["structuredContent"]):
             turn.doubt = turn.doubts[sql] = other
             text += f"\nDo not answer from this result yet: {other}."
         elif other := asked.counted(sql, res["structuredContent"], lambda ns, table: _columns(p, ns, table)):

@@ -623,6 +623,7 @@ _STATES_GOOD = (
 _PLANET = "lakehouse.gld_planet"
 _PEOPLE = "lakehouse.gld_population"
 _SPACE = "lakehouse.gld_space"
+_WEALTH = "lakehouse.gld_wealth"
 _AI = "lakehouse.gld_ai"
 _CLIMATE = "lakehouse.gld_climate"
 _NONPROFITS = "lakehouse.gld_nonprofits"
@@ -4684,6 +4685,109 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "ORDER BY attack_probability DESC, 1 LIMIT 25",
                 "chart": {"type": "table"},
                 "position": {"x": 6, "y": 15, "w": 6, "h": 7},
+            },
+        ],
+    },
+    "wealth": {
+        "title": "Who owns the wealth of the USA",
+        "pipeline": "wealth_medallion",
+        "description": "How much the top 1%, the bottom half, generations, ages and others own and owe since 1989, "
+        "from the Federal Reserve (needs wealth_medallion).",
+        "parameters": [
+            {
+                "name": "grouping",
+                "type": "string",
+                "label": "Group by: wealth, income, age, generation, education or race",
+                "default": "generation",
+            }
+        ],
+        "widgets": [
+            {
+                "title": "Wealth of all US households",
+                "sql": "SELECT format('{:.0f} trillion USD', net_worth_usd / 1e12) AS wealth "
+                f"FROM {_WEALTH}.fct_group WHERE group_name = 'All households'",
+                "chart": {"type": "kpi", "y": ["wealth"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "The top 1% own of it (%)",
+                "sql": "SELECT round(share_of_net_worth_pct, 1) AS percent "
+                f"FROM {_WEALTH}.fct_group WHERE group_name = 'Top 1%'",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "The bottom half owns of it (%)",
+                "sql": "SELECT round(share_of_net_worth_pct, 1) AS percent "
+                f"FROM {_WEALTH}.fct_group WHERE group_name = 'Bottom 50%'",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "In the top 1% from a wealth of",
+                "sql": "SELECT format('{:.1f} million USD', enter_at_usd / 1e6) AS wealth "
+                f"FROM {_WEALTH}.fct_group WHERE group_name = 'Top 1%'",
+                "chart": {"type": "kpi", "y": ["wealth"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Share of all wealth, by wealth of the households (%)",
+                "sql": "SELECT quarter_end, q.group_name, round(share_of_net_worth_pct, 2) AS percent "
+                f"FROM {_WEALTH}.fct_group_quarter q JOIN {_WEALTH}.dim_group g USING (group_code) "
+                "WHERE g.grouping = 'wealth' AND NOT is_combined ORDER BY quarter_end, sort_order",
+                "chart": {
+                    "type": "area",
+                    "x": "quarter_end",
+                    "y": ["percent"],
+                    "series": "group_name",
+                    "stacked": True,
+                },
+                "position": {"x": 0, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "Share of all wealth, by the grouping above (%)",
+                "sql": "SELECT quarter_end, q.group_name, round(share_of_net_worth_pct, 2) AS percent "
+                f"FROM {_WEALTH}.fct_group_quarter q JOIN {_WEALTH}.dim_group g USING (group_code) "
+                "WHERE g.grouping = $grouping AND NOT is_combined ORDER BY quarter_end, sort_order",
+                "chart": {
+                    "type": "area",
+                    "x": "quarter_end",
+                    "y": ["percent"],
+                    "series": "group_name",
+                    "stacked": True,
+                },
+                "position": {"x": 6, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "Wealth per household, by the grouping above (thousand USD, a mean)",
+                "sql": "SELECT f.group_name, round(net_worth_per_household_usd / 1000) AS thousand_usd "
+                f"FROM {_WEALTH}.fct_group f JOIN {_WEALTH}.dim_group g USING (group_code) "
+                "WHERE g.grouping = $grouping AND NOT is_combined ORDER BY sort_order",
+                "chart": {"type": "bar", "x": "group_name", "y": ["thousand_usd"]},
+                "position": {"x": 0, "y": 8, "w": 6, "h": 6},
+            },
+            {
+                "title": "What the top 10% and the bottom half have of everything (%)",
+                "sql": "SELECT h.item, round(max(share_of_all_pct) FILTER (group_name = 'Top 10%'), 1) AS top_10, "
+                "round(max(share_of_all_pct) FILTER (group_name = 'Bottom 50%'), 1) AS bottom_50 "
+                f"FROM {_WEALTH}.fct_holding_quarter h JOIN {_WEALTH}.dim_item i USING (item_code) "
+                f"WHERE quarter_end = (SELECT max(quarter_end) FROM {_WEALTH}.fct_holding_quarter) AND item_code IN "
+                "('stocks', 'businesses', 'real_estate', 'dc_pensions', 'deposits', 'durables', 'mortgages', "
+                "'consumer_credit') GROUP BY 1 ORDER BY 2 DESC",
+                "chart": {"type": "bar", "x": "item", "y": ["top_10", "bottom_50"]},
+                "position": {"x": 6, "y": 8, "w": 6, "h": 6},
+            },
+            {
+                "title": "All groups now",
+                "sql": "SELECT f.grouping, f.group_name, round(net_worth_usd / 1e12, 1) AS wealth_trillion_usd, "
+                "round(share_of_net_worth_pct, 1) AS share_pct, round(share_of_households_pct, 1) AS households_pct, "
+                "round(net_worth_per_household_usd)::BIGINT AS usd_per_household, "
+                "round(net_worth_change_1y_pct, 1) AS change_1y_pct, round(debts_of_assets_pct, 1) AS debts_pct, "
+                "round(share_of_all_stocks_pct, 1) AS of_all_stocks_pct, largest_asset, "
+                "enter_at_usd::BIGINT AS from_usd "
+                f"FROM {_WEALTH}.fct_group f JOIN {_WEALTH}.dim_group g USING (group_code) ORDER BY sort_order",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 14, "w": 12, "h": 7},
             },
         ],
     },

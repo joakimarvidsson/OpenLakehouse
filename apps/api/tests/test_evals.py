@@ -1355,6 +1355,19 @@ def test_a_value_that_the_table_writes_otherwise_is_named():  # ADR-0136
         assert not ok and "product_name has 'Wheat', and not 'wheat'" in text
 
 
+def test_a_condition_that_no_row_can_meet_is_named():  # ADR-0245
+    from openlakehouse import agent, evals
+    from openlakehouse.security import Principal
+
+    with evals.fake_tools(evals.Lake()):
+        p = Principal(id="u", username="u", role="analyst")
+        start = "SELECT customer FROM lakehouse.gld_sales.fct_orders WHERE amount "
+        mine = agent._call(p, "run_sql", {"sql": start + "= 99999"}, agent.Turn(), "Who paid?")[0]
+        theirs = agent._call(p, "run_sql", {"sql": start + "= 99999"}, agent.Turn(), "Who paid 99999?")[0]
+    assert "amount goes from " in mine and "the whole query is: SELECT customer" in mine and "Run that" in mine
+    assert "amount goes from " in theirs and "whole query" not in theirs and "there is no such data" in theirs
+
+
 def test_a_value_of_another_column_of_the_table_is_named():  # ADR-0151
     from openlakehouse import agent, evals
     from openlakehouse.security import Principal

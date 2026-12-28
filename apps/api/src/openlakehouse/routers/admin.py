@@ -217,6 +217,12 @@ TEMPLATES = [
         "(vulnerabilities_medallion).",
     },
     {
+        "name": "wealth",
+        "title": "Who owns the wealth of the USA",
+        "description": "Shares of the top 1%, the bottom half, generations, ages and others in wealth, stocks and "
+        "debts since 1989 (wealth_medallion).",
+    },
+    {
         "name": "space",
         "title": "Rockets, satellites and space debris",
         "description": "Rocket launches into orbit since 1957, launch sites, working satellites and debris "
