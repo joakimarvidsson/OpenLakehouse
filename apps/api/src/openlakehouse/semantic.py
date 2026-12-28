@@ -1,11 +1,12 @@
-"""Semantic catalog search (ADR-0049): find tables by meaning, with a local embedding model.
+"""Semantic catalog search (ADR-0049, ADR-0229): find tables by meaning, with a local embedding model, and by words.
 
 Each table is described by one short text built from catalog metadata only: its name, layer, description and
 column names with their descriptions. Texts are embedded with ``llm.embed``, and the vectors are kept in the control
 database by the text's hash (ADR-0218), so a table is embedded again only when its metadata changes. That takes seconds
 a table without a graphics card, so it happens in the background, and a search does not wait for it: tables without a
 vector are found by their words. A search embeds the query and ranks the tables the caller can list in their own
-catalog. No rows are read.
+catalog. The words of the query count a little as well, and they alone do it when no embedding model answers. No rows
+are read.
 """
 
 from __future__ import annotations
@@ -32,6 +33,13 @@ AHEAD = 4  # texts at once in the background: the model is free again for a ques
 AT_ONCE = 8  # a search embeds that many tables itself, and leaves more to the background
 KEEP = timedelta(days=180)
 RRF = 60  # the usual constant of reciprocal rank fusion
+WORDS = 0.2  # how much shared words add to a similarity of 0 to 1 (measured in ADR-0229)
+# Words of a question that say nothing about its subject, and are rare enough in descriptions to mislead.
+FILLER = frozenset(
+    "the and for how did does has have had what which who whom whose where when why was were are its this that these "
+    "those with from into over last most many much more than each all any now today year month week day ago since "
+    "between about per not new you your our their can could would".split()
+)
 # Instruction-aware embedding models (Qwen3-Embedding and others) retrieve better when the query says what it is
 # for; documents are embedded as they are. Models without instructions just see a slightly longer query.
 QUERY_PREFIX = "Instruct: Given a question about data, retrieve the lakehouse table that answers it\nQuery: "
@@ -182,37 +190,29 @@ def _words(text: str) -> set[str]:
 
 def _by_words(tables: list[dict[str, Any]], query: str) -> list[float]:
     """Which share of the words of the query each table has, where a rare word counts for more."""
-    asked, there = _words(query), [_words(t["text"]) for t in tables]
+    subject = " ".join(w for w in re.findall(r"[a-z0-9]+", query.lower()) if w not in FILLER)
+    asked, there = _words(subject) or _words(query), [_words(t["text"]) for t in tables]
     weight = {w: math.log(1 + len(tables) / n) for w in asked if (n := sum(w in x for x in there))}
     total = sum(weight.values()) or 1.0
     return [sum(v for w, v in weight.items() if w in x) / total for x in there]
 
 
 def search(cat: Any, query: str, limit: int = 10) -> list[dict[str, Any]]:
-    """Tables ranked by meaning. Raises ``llm.ModelUnavailable`` when no embedding model answers. While many tables
-    have no vector yet, the words of the query count as well, and nobody waits for the vectors."""
-    if not llm.embedding_configured():
-        llm.embed([query])  # says why
+    """Tables ranked by meaning and by the words they share with the query. While many tables have no vector yet nobody
+    waits for them, and without an embedding model the words do it alone."""
     tables = tables_of(cat)
     if not tables:
         return []
-    keys = [_key(t["text"]) for t in tables]
-    _recall(keys)
-    with _lock:
-        known = {k: _cache[k] for k in keys if k in _cache}
-    if len(set(keys)) - len(known) <= AT_ONCE:
-        known = dict(zip(keys, vectors([t["text"] for t in tables], keep=True), strict=True))
-    q = llm.embed([QUERY_PREFIX + query[:MAX_TEXT]])[0]
-    near = [cosine(q, known[k]) if k in known else None for k in keys]
+    words = _by_words(tables, query)
+    near = _nearness(cat, tables, query)
     if all(x is not None for x in near):
-        order = sorted(range(len(tables)), key=lambda i: -(near[i] or 0.0))
-        score = [x or 0.0 for x in near]
+        score = [(x or 0.0) + WORDS * w for x, w in zip(near, words, strict=True)]
+        order = sorted(range(len(tables)), key=lambda i: -score[i])
     else:
-        learn(cat)
-        score = _by_words(tables, query)
+        score = words
         points = [0.0] * len(tables)
         by_meaning = sorted((i for i, x in enumerate(near) if x is not None), key=lambda i: -(near[i] or 0.0))
-        by_words = sorted((i for i, x in enumerate(score) if x > 0), key=lambda i: -score[i])
+        by_words = sorted((i for i, x in enumerate(words) if x > 0), key=lambda i: -words[i])
         for ranking in (by_meaning, by_words):
             for rank, i in enumerate(ranking, 1):
                 points[i] += 1 / (RRF + rank)
@@ -221,3 +221,24 @@ def search(cat: Any, query: str, limit: int = 10) -> list[dict[str, Any]]:
         {k: tables[i][k] for k in ("namespace", "table", "comment")} | {"score": round(score[i], 4)}
         for i in order[:limit]
     ]
+
+
+def _nearness(cat: Any, tables: list[dict[str, Any]], query: str) -> list[float | None]:
+    """How near the meaning of each table is to the query. None: no vector yet, or no embedding model answers."""
+    nothing: list[float | None] = [None] * len(tables)
+    if not llm.embedding_configured():
+        return nothing
+    keys = [_key(t["text"]) for t in tables]
+    _recall(keys)
+    with _lock:
+        known = {k: _cache[k] for k in keys if k in _cache}
+    try:
+        if len(set(keys)) - len(known) <= AT_ONCE:
+            known = dict(zip(keys, vectors([t["text"] for t in tables], keep=True), strict=True))
+        else:
+            learn(cat)
+        q = llm.embed([QUERY_PREFIX + query[:MAX_TEXT]])[0]
+    except llm.ModelUnavailable as e:
+        log.warning("tables are searched by their words alone: %s", e)
+        return nothing
+    return [cosine(q, known[k]) if k in known else None for k in keys]

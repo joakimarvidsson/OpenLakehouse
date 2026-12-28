@@ -9,6 +9,14 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.71.0] - 2026-12-28
+
+### Changed
+- The search for tables counts shared words as well as meaning (ADR-0229). On 496 real tables and 48 questions, the right table comes first 41 times instead of 36.
+
+### Fixed
+- Without an embedding model, as with some cloud services, the assistant's search for tables failed. It now searches by words. `/api/catalog/semantic-search` no longer answers 503 then.
+
 ## [1.70.0] - 2026-12-27
 
 ### Added

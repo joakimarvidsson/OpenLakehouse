@@ -447,7 +447,7 @@ def _search_rows(p: Principal, a: dict[str, Any]) -> Any:
 
 
 def _find_tables(p: Principal, a: dict[str, Any]) -> Any:
-    """Tables ranked by meaning (ADR-0049); fails with a tool error when no embedding model is configured."""
+    """Tables ranked by meaning (ADR-0049), or by words when no embedding model answers (ADR-0229)."""
     q = str(a["query"])
     return {"tables": catalog_routes.semantic_search(reader(p), PROD, q, int(a.get("limit", 10)))} | not_loaded(q)
 
