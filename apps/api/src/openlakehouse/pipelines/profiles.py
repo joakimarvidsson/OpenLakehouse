@@ -9,6 +9,30 @@ import numpy as np
 import pyarrow as pa
 
 
+def places_sql(things: str) -> str:
+    """The columns ``best_rank``, ``worst_rank`` and ``standing`` for rows ``r`` with figure and value, and ``a`` with
+    the end that is ``better`` ('high', 'low' or empty). ``things`` is the column with how many have a value.
+
+    Which end is the good one stands in the row itself: read as "1 is the best", a rank by value turns the state with
+    the most uninsured people into the one with the fewest."""
+    top, bottom = (f"rank() OVER (PARTITION BY r.figure ORDER BY r.value {way})::INT" for way in ("DESC", "ASC"))
+    return f"""
+CASE a.better WHEN 'high' THEN {top} WHEN 'low' THEN {bottom} END AS best_rank,
+CASE a.better WHEN 'high' THEN {bottom} WHEN 'low' THEN {top} END AS worst_rank,
+CASE WHEN {top} = 1 THEN 'highest' WHEN {bottom} = 1 THEN 'lowest'
+     WHEN {top} <= {bottom} THEN 'number ' || {top} || ' from the highest'
+     ELSE 'number ' || {bottom} || ' from the lowest' END || ' of ' || r.{things} AS standing"""
+
+
+def place_columns(thing: str, text: object, number: object) -> list[tuple[str, object, str]]:
+    """What ``places_sql`` gives, for the schema of a table."""
+    return [
+        ("best_rank", number, f"1 is the best {thing}. Empty where neither high nor low is better"),
+        ("worst_rank", number, f"1 is the worst {thing}. Empty where neither high nor low is better"),
+        ("standing", text, "Place by value in words, such as 'highest of 51' or 'number 3 from the lowest of 51'"),
+    ]
+
+
 def similar(
     codes: list[str], ranks: np.ndarray, *, key: str, other: str, neighbours: int, in_common: int, share: float = 0
 ) -> pa.Table:

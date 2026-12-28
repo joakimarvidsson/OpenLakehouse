@@ -9,6 +9,12 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.76.0] - 2026-12-28
+
+### Added
+- How the planet changes (ADR-0238): temperature of the planet, its halves and belts since 1850, CO2, methane and nitrous oxide in the air, sea ice and sea level, against 1850 to 1900. Pipeline `planet_medallion`, dashboard template **How the planet changes**. From NOAA and the National Snow and Ice Data Center: free to use, no key.
+- The profiles of US states, counties, countries and companies say for each figure how good a place is: `best_rank`, `worst_rank` and `standing` in words, beside its title and unit. The assistant no longer takes the state with the most uninsured people for the best one.
+
 ## [1.75.0] - 2026-12-28
 
 ### Added

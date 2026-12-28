@@ -92,7 +92,9 @@ def test_a_rank_never_compares_two_years(built):
 
 
 def test_ranks_say_what_a_state_is_first_in(built):
-    first = dict(built.rows(f"SELECT figure, state FROM {GOLD}.fct_state_figure WHERE rank_in_usa = 1"))
+    first = dict(
+        built.rows(f"SELECT figure, state FROM {GOLD}.fct_state_figure WHERE standing = 'highest of ' || states")
+    )
     assert first["population"] == "California" and first["home_value_usd"] == "Hawaii"
     assert first["road_deaths_per_100k"] == "Mississippi" and first["no_health_insurance_pct"] == "Texas"
     ((least,),) = built.rows(
@@ -103,6 +105,23 @@ def test_ranks_say_what_a_state_is_first_in(built):
     assert built.rows(
         f"SELECT value_5y_before FROM {GOLD}.fct_state_figure WHERE state_code = 'TX' AND figure = 'population'"
     ) == [(then,)]
+
+
+def test_the_best_rank_is_that_of_the_better_end(built):
+    texas = {
+        r[0]: r[1:]
+        for r in built.rows(
+            f"SELECT figure, best_rank, worst_rank, standing, states FROM {GOLD}.fct_state_figure WHERE state = 'Texas'"
+        )
+    }
+    best, worst, place, states = texas["no_health_insurance_pct"]  # the most uninsured people is the worst
+    assert worst == 1 and best == states and place == f"highest of {states}"
+    assert texas["population"][:3] == (None, None, "number 2 from the highest of 51")
+    ((ends,),) = built.rows(f"SELECT count(DISTINCT figure) FROM {GOLD}.fct_state_figure WHERE best_rank = 1")
+    assert ends == sum(bool(f.better) for f in FIGURES)
+    first = dict(built.rows(f"SELECT figure, state FROM {GOLD}.fct_state_figure WHERE best_rank = 1"))
+    high = dict(built.rows(f"SELECT figure, state FROM {GOLD}.fct_state_figure WHERE standing LIKE 'highest%'"))
+    assert first["income_per_person_usd"] == high["income_per_person_usd"]
 
 
 def test_similar_states_are_what_people_would_expect(built):

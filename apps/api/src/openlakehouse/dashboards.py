@@ -620,6 +620,7 @@ _STATES_GOOD = (
     f"FROM {_STATES}.fct_state_figure f JOIN {_STATES}.dim_figure d USING (figure) WHERE d.better IS NOT NULL "
     "GROUP BY ALL)"
 )
+_PLANET = "lakehouse.gld_planet"
 _AI = "lakehouse.gld_ai"
 _CLIMATE = "lakehouse.gld_climate"
 _NONPROFITS = "lakehouse.gld_nonprofits"
@@ -4684,6 +4685,96 @@ TEMPLATES: dict[str, dict[str, Any]] = {
             },
         ],
     },
+    "planet": {
+        "title": "How the planet changes",
+        "pipeline": "planet_medallion",
+        "description": "Temperature of the planet since 1850, CO2 and methane in the air, sea ice and sea level, from "
+        "NOAA and the National Snow and Ice Data Center (needs planet_medallion).",
+        "parameters": [],
+        "widgets": [
+            {
+                "title": "Last 10 years, over 1850-1900",
+                "sql": "SELECT format('{:.2f} °C', arg_max(mean_10y_c, year)) AS warmer "
+                f"FROM {_PLANET}.fct_year WHERE is_whole",
+                "chart": {"type": "kpi", "y": ["warmer"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Warmest year since 1850",
+                "sql": "SELECT format('{} ({:.2f} °C)', year, warmer_than_1850_1900_c) AS warmest "
+                f"FROM {_PLANET}.fct_year WHERE warmest_rank = 1",
+                "chart": {"type": "kpi", "y": ["warmest"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "CO2 in the air now",
+                "sql": "SELECT format('{:.0f} ppm', arg_max(without_seasons, month)) AS co2 "
+                f"FROM {_PLANET}.fct_gas_month WHERE zone_code = 'mauna_loa'",
+                "chart": {"type": "kpi", "y": ["co2"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Arctic summer ice since 1979-88",
+                "sql": "SELECT format('{:.0f}%', 100 * (avg(extent_million_km2) FILTER (year > last - 10) "
+                "/ avg(extent_million_km2) FILTER (year <= 1988) - 1)) AS change FROM (SELECT *, max(year) OVER () "
+                f"AS last FROM {_PLANET}.fct_sea_ice_month WHERE sea = 'Arctic' AND month(month) = 9)",
+                "chart": {"type": "kpi", "y": ["change"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Temperature of the planet against 1850 to 1900 (°C)",
+                "sql": "SELECT make_date(year, 1, 1) AS year, warmer_than_1850_1900_c AS of_the_year, "
+                f"mean_10y_c AS mean_of_10_years FROM {_PLANET}.fct_year WHERE is_whole ORDER BY 1",
+                "chart": {"type": "line", "x": "year", "y": ["of_the_year", "mean_of_10_years"]},
+                "position": {"x": 0, "y": 2, "w": 8, "h": 6},
+            },
+            {
+                "title": "Last 10 years by zone (°C)",
+                "sql": f"SELECT split_part(z.zone, ' (', 1) AS zone, mean_10y_c AS warmer_c "
+                f"FROM {_PLANET}.fct_temperature_year t JOIN {_PLANET}.dim_zone z USING (zone_code) "
+                "WHERE z.kind = 'belt' AND t.is_whole "
+                "QUALIFY t.year = max(t.year) OVER () ORDER BY z.latitude_from",
+                "chart": {"type": "bar", "x": "zone", "y": ["warmer_c"]},
+                "position": {"x": 8, "y": 2, "w": 4, "h": 6},
+            },
+            {
+                "title": "CO2 in the air on Mauna Loa (ppm)",
+                "sql": f"SELECT month, amount AS measured, without_seasons FROM {_PLANET}.fct_gas_month "
+                "WHERE zone_code = 'mauna_loa' ORDER BY 1",
+                "chart": {"type": "line", "x": "month", "y": ["measured", "without_seasons"]},
+                "position": {"x": 0, "y": 8, "w": 6, "h": 6},
+            },
+            {
+                "title": "Methane in the air (ppb)",
+                "sql": f"SELECT month, amount AS measured, without_seasons FROM {_PLANET}.fct_gas_month "
+                "WHERE gas = 'CH4' ORDER BY 1",
+                "chart": {"type": "line", "x": "month", "y": ["measured", "without_seasons"]},
+                "position": {"x": 6, "y": 8, "w": 6, "h": 6},
+            },
+            {
+                "title": "Sea ice in its lowest month (million km²)",
+                "sql": "SELECT make_date(year, 1, 1) AS year, arctic_ice_september_million_km2 AS arctic_september, "
+                f"antarctic_ice_february_million_km2 AS antarctic_february FROM {_PLANET}.fct_year "
+                "WHERE year >= 1979 ORDER BY 1",
+                "chart": {"type": "line", "x": "year", "y": ["arctic_september", "antarctic_february"]},
+                "position": {"x": 0, "y": 14, "w": 6, "h": 6},
+            },
+            {
+                "title": "Level of the oceans against 1993 (mm)",
+                "sql": f"SELECT month, rise_since_1993_mm FROM {_PLANET}.fct_sea_level_month ORDER BY 1",
+                "chart": {"type": "line", "x": "month", "y": ["rise_since_1993_mm"]},
+                "position": {"x": 6, "y": 14, "w": 6, "h": 6},
+            },
+            {
+                "title": "The last 15 years",
+                "sql": "SELECT year, is_whole, warmer_than_1850_1900_c, warmest_rank, land_warmer_c, ocean_warmer_c, "
+                f"arctic_warmer_c, co2_ppm, methane_ppb, sea_level_rise_since_1993_mm FROM {_PLANET}.fct_year "
+                "ORDER BY year DESC LIMIT 15",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 20, "w": 12, "h": 6},
+            },
+        ],
+    },
     "state-profiles": {
         "title": "US state profiles",
         "pipeline": "state_profiles",
@@ -4728,9 +4819,9 @@ TEMPLATES: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "What each state is first and last in",
-                "sql": "SELECT state, CASE WHEN rank_in_usa = 1 THEN 'highest' ELSE 'lowest' END AS place, title, "
+                "sql": "SELECT state, split_part(standing, ' ', 1) AS place, title, "
                 f"round(value, 1) AS value, unit FROM {_STATES}.fct_state_figure "
-                "WHERE rank_in_usa = 1 OR percentile = 0 ORDER BY 1, 2, 3",
+                "WHERE standing LIKE 'highest%' OR standing LIKE 'lowest%' ORDER BY 1, 2, 3",
                 "chart": {"type": "table"},
                 "position": {"x": 0, "y": 9, "w": 6, "h": 7},
             },

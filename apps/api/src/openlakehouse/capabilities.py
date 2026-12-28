@@ -814,6 +814,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: how the planet changes",
+        "implemented",
+        "M9",
+        "planet_medallion: temperature of the planet, its halves and belts since 1850, CO2, methane and nitrous oxide "
+        "in the air, sea ice and sea level, one row for each year, dashboard template (ADR-0238)",
+    ),
+    _c(
+        "domains",
         "Real data: a profile of every US listed company across pipelines",
         "implemented",
         "M9",

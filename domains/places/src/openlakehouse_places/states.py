@@ -19,7 +19,7 @@ import numpy as np
 import pyarrow as pa
 from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_table
 from openlakehouse.pipelines.base import Join, Pipeline, Refresh, Step, StepContext, StepOutcome
-from openlakehouse.pipelines.profiles import similar
+from openlakehouse.pipelines.profiles import place_columns, places_sql, similar
 from openlakehouse.pipelines.us_states import STATES
 from openlakehouse.quality import pa as pandera
 from openlakehouse.quality import validate
@@ -111,13 +111,13 @@ GOLD: dict[str, tuple[Schema, str, Any]] = {
                 ("year", _INT, "Year of the value"),
                 ("value", _NUM, "Value, in this unit"),
                 ("value_5y_before", _NUM, "Value five years before, where the source has one"),
-                ("rank_in_usa", _INT, "1 is the state with the highest value, also where low is better"),
+                *place_columns("state", _TEXT, _INT),
                 ("states", _INT, "States with a value"),
                 ("percentile", _NUM, "Share of states with a lower value, %. 50 is the middle"),
             ],
             2,
-            "How each US state ranks among all states, one row for each figure. For what is special about a state, or "
-            "what it is best and worst at",
+            "How each US state ranks among all states, one row for each figure. What a state is best at: best_rank, "
+            "what it is worst at: worst_rank, what is special about it: standing",
             pandera.DataFrameSchema(
                 {"state_code": _KEY, "percentile": _SHARE, "value": pandera.Column(None, nullable=False)},
                 unique=["state_code", "figure"],
@@ -182,8 +182,8 @@ def build(ctx: StepContext) -> StepOutcome:
         STATE: "SELECT * FROM states ORDER BY 1",
         PROFILE: "SELECT s.* EXCLUDE (division), p.* EXCLUDE (state_code) FROM states s "  # noqa: S608
         f"JOIN (SELECT state_code, {pivot} FROM ranked GROUP BY 1) p USING (state_code) ORDER BY 1",
-        RANK: "SELECT r.*, s.state, a.title, a.unit FROM ranked r JOIN states s USING (state_code) "
-        "JOIN about a USING (figure) ORDER BY state_code, figure",
+        RANK: f"SELECT r.*, s.state, a.title, a.unit, {places_sql('states')} FROM ranked r "  # noqa: S608
+        "JOIN states s USING (state_code) JOIN about a USING (figure) ORDER BY state_code, figure",
     }
     ready = {ident: con.sql(query).to_arrow_table() for ident, query in queries.items()}
     columns = [f.figure for f in figures]

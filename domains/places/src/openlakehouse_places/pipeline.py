@@ -19,6 +19,7 @@ import numpy as np
 import pyarrow as pa
 from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_table
 from openlakehouse.pipelines.base import Join, Pipeline, Refresh, Step, StepContext, StepOutcome
+from openlakehouse.pipelines.profiles import place_columns, places_sql
 from openlakehouse.pipelines.profiles import similar as nearest
 from openlakehouse.quality import pa as pandera
 from openlakehouse.quality import validate
@@ -123,12 +124,16 @@ GOLD: dict[str, tuple[Schema, str, Any]] = {
                 ("year", _INT, "Year of the value"),
                 ("value", _NUM, "Value, in the unit of dim_figure"),
                 ("value_5y_before", _NUM, "Value five years before, where the source has one"),
-                ("rank_in_usa", _INT, "1 is the county with the highest value"),
+                ("title", _TEXT, "What the figure says"),
+                ("unit", _TEXT, "Unit of value"),
+                *place_columns("county", _TEXT, _INT),
+                ("rank_in_usa", _INT, "1 is the county with the highest value, also where low is better"),
                 ("counties", _INT, "Counties with a value"),
                 ("percentile", _NUM, "Share of counties with a lower value, %. 50 is the middle"),
             ],
             2,
-            "How each US county ranks among all counties, one row for each figure. For what is special about a county",
+            "How each US county ranks among all counties, one row for each figure. What a county is best at: "
+            "best_rank, what it is worst at: worst_rank, what is special about it: standing",
             pandera.DataFrameSchema(
                 {"county_code": _KEY, "percentile": _SHARE, "value": pandera.Column(None, nullable=False)},
                 unique=["county_code", "figure"],
@@ -212,7 +217,8 @@ def build(ctx: StepContext) -> StepOutcome:
         "WHERE a.area_code IN (SELECT county_code FROM ranked) ORDER BY 1",
         PROFILE: f"SELECT county_code, any_value(place) AS place, any_value(state_code) AS state_code, {pivot} "  # noqa: S608
         f"FROM ranked JOIN ({names}) USING (county_code) GROUP BY 1 ORDER BY 1",
-        COUNTY_FIGURE: f"SELECT * EXCLUDE (state_code) FROM ranked JOIN ({names}) USING (county_code) "  # noqa: S608
+        COUNTY_FIGURE: f"SELECT r.*, n.place, a.title, a.unit, {places_sql('counties')} "  # noqa: S608
+        f"FROM ranked r JOIN ({names}) n USING (county_code) JOIN about a USING (figure) "
         "ORDER BY county_code, figure",
     }
     ready = {ident: con.sql(query).to_arrow_table() for ident, query in queries.items()}

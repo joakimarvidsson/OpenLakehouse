@@ -206,6 +206,6 @@ newest AS (
 )
 SELECT k.state_code, '{figure}' AS figure, k.year::INT AS year, k.value::DOUBLE AS value,
        b.value::DOUBLE AS value_5y_before,
-       rank() OVER (ORDER BY k.value DESC)::INT AS rank_in_usa, count(*) OVER ()::INT AS states,
+       count(*) OVER ()::INT AS states,
        round(100 * percent_rank() OVER (ORDER BY k.value), 1) AS percentile
 FROM known k JOIN newest USING (year) LEFT JOIN known b ON b.state_code = k.state_code AND b.year = k.year - 5"""

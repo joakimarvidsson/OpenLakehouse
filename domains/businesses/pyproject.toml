@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-businesses"
-version = "1.75.0"
+version = "1.76.0"
 description = "OpenLakehouse domain plugin: businesses, jobs and wages by industry in every county of the USA"
 license = "Apache-2.0"
 requires-python = ">=3.12"

@@ -217,6 +217,11 @@ TEMPLATES = [
         "(vulnerabilities_medallion).",
     },
     {
+        "name": "planet",
+        "title": "How the planet changes",
+        "description": "Temperature since 1850, CO2 and methane in the air, sea ice and sea level (planet_medallion).",
+    },
+    {
         "name": "state-profiles",
         "title": "US state profiles",
         "description": "Everything about each US state together, and states like it (state_profiles).",
