@@ -855,6 +855,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: hurricanes since 1851",
+        "implemented",
+        "M9",
+        "hurricanes_medallion: storms, tracks, landfalls by state and country, seasons against the normal and this "
+        "season, dashboard template (ADR-0248)",
+    ),
+    _c(
+        "domains",
         "Real data: a profile of every US listed company across pipelines",
         "implemented",
         "M9",

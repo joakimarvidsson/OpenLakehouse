@@ -163,6 +163,9 @@ class Settings(BaseSettings):
     wealth_url: str = "https://www.federalreserve.gov/releases/z1/dataviz/download/zips/dfa.zip"
     # People, cars and trucks that enter the USA by land (ADR-0247), or a mirror
     borders_url: str = "https://data.bts.gov/resource/keg4-3bc2.csv"
+    # Records of the National Hurricane Center (ADR-0248), or mirrors with the same files: past seasons, and this one
+    hurricanes_url: str = "https://www.nhc.noaa.gov/data/hurdat"
+    hurricanes_recent_url: str = "https://ftp.nhc.noaa.gov/atcf/btk"
     # World Population Prospects of the UN (ADR-0240), or a mirror with the same files
     population_url: str = "https://population.un.org/wpp/assets/Excel%20Files/1_Indicator%20(Standard)/CSV_FILES"
     # Air quality by US county and day, and measuring stations (ADR-0184), or a mirror with the same files.

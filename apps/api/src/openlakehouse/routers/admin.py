@@ -217,6 +217,12 @@ TEMPLATES = [
         "(vulnerabilities_medallion).",
     },
     {
+        "name": "hurricanes",
+        "title": "Hurricanes",
+        "description": "The newest season against the normal, hurricanes since 1851, where they came ashore, and the "
+        "track of a storm on the map (hurricanes_medallion).",
+    },
+    {
         "name": "borders",
         "title": "Who enters the USA by land",
         "description": "People, cars and trucks from Mexico and Canada since 1996, and the busiest border crossings on "

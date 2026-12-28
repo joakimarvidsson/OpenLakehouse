@@ -62,6 +62,36 @@ def test_a_no_after_reading_the_best_table_stands(ask):
     assert turn.answer.startswith("The table does not have") and "did not read" not in told
 
 
+def test_an_answer_that_only_says_what_to_query_next_is_sent_to_do_it(ask):
+    # Asked how much one needs to be in the richest 1%, it read the names of the groups four times, and then said that
+    # it would need to query the fact tables (ADR-0249).
+    question = "Who are the customers?"
+    names = call("run_sql", {"sql": "SELECT 1 FROM lakehouse.gld_sales.dim_customers"})
+    later = {"content": "To find them, I would need to query fct_orders, which I haven't yet queried."}
+    for trail in ([names], [names] * 4):
+        turn, told = ask(question, *trail, later, {"content": "They are Ada and Bo."})
+        assert turn.answer.startswith("They are Ada and Bo.") and "instead of my answer" in told
+        assert f"then answer: {question}" in told
+    turn, told = ask(question, names, later, later)  # once
+    assert "instead of my answer" in told and turn.answer.startswith("To find them")
+
+
+@pytest.mark.parametrize(
+    "text, puts_off",
+    [
+        ("I would need to query the fact tables.", True),
+        ("This is in fct_group, which I haven’t yet queried.", True),
+        ("The amounts have not been checked yet.", True),
+        ("You need 13.9 million dollars.", False),
+        ("You would need to earn 700,000 dollars a year.", False),
+    ],
+)
+def test_what_counts_as_put_off(text, puts_off):
+    from openlakehouse import agent
+
+    assert bool(agent.PUT_OFF.search(text)) is puts_off
+
+
 @pytest.mark.parametrize(
     "text, denies",
     [

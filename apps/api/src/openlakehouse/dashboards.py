@@ -625,6 +625,7 @@ _PEOPLE = "lakehouse.gld_population"
 _SPACE = "lakehouse.gld_space"
 _WEALTH = "lakehouse.gld_wealth"
 _BORDERS = "lakehouse.gld_borders"
+_HURRICANES = "lakehouse.gld_hurricanes"
 _AI = "lakehouse.gld_ai"
 _CLIMATE = "lakehouse.gld_climate"
 _NONPROFITS = "lakehouse.gld_nonprofits"
@@ -4686,6 +4687,89 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "ORDER BY attack_probability DESC, 1 LIMIT 25",
                 "chart": {"type": "table"},
                 "position": {"x": 6, "y": 15, "w": 6, "h": 7},
+            },
+        ],
+    },
+    "hurricanes": {
+        "title": "Hurricanes",
+        "pipeline": "hurricanes_medallion",
+        "description": "The newest Atlantic season against the normal, hurricanes since 1851, where they came ashore, "
+        "and the track of a storm on the map, from the National Hurricane Center (needs hurricanes_medallion).",
+        "parameters": [
+            {"name": "storm", "type": "string", "label": "Storm with its season", "default": "Katrina (2005)"},
+        ],
+        "widgets": [
+            {
+                "title": "Newest Atlantic season",
+                "sql": f"SELECT season::VARCHAR AS season FROM {_HURRICANES}.fct_season "
+                "WHERE basin_code = 'AL' ORDER BY season DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["season"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Named storms",
+                "sql": f"SELECT named_storms FROM {_HURRICANES}.fct_season "
+                "WHERE basin_code = 'AL' ORDER BY season DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["named_storms"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Hurricanes",
+                "sql": f"SELECT hurricanes FROM {_HURRICANES}.fct_season "
+                "WHERE basin_code = 'AL' ORDER BY season DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["hurricanes"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Energy, % of a normal season",
+                "sql": f"SELECT round(energy_of_normal_pct) AS percent FROM {_HURRICANES}.fct_season "
+                "WHERE basin_code = 'AL' ORDER BY season DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Atlantic hurricanes in each season",
+                "sql": "SELECT season, hurricanes - major_hurricanes AS category_1_and_2, major_hurricanes AS "
+                f"category_3_to_5 FROM {_HURRICANES}.fct_season WHERE basin_code = 'AL' AND season >= 1950 ORDER BY 1",
+                "chart": {"type": "bar", "x": "season", "y": ["category_3_to_5", "category_1_and_2"], "stacked": True},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "Track of the storm above (wind, miles an hour)",
+                "sql": "SELECT strftime(observed_at, '%d %B, %H:%M') || ' ' || coalesce(kind, '') AS place, latitude, "
+                f"longitude, wind_mph FROM {_HURRICANES}.fct_track WHERE storm = $storm ORDER BY observed_at",
+                "chart": {"type": "map", "places": "points", "x": "place", "y": ["wind_mph"]},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "Hurricanes that came ashore in each state of the USA since 1851",
+                "sql": "SELECT state, major_hurricanes AS category_3_to_5, hurricanes - major_hurricanes AS "
+                f"category_1_and_2 FROM {_HURRICANES}.fct_us_state WHERE hurricanes > 0 ORDER BY hurricanes DESC",
+                "chart": {"type": "bar", "x": "state", "y": ["category_3_to_5", "category_1_and_2"], "stacked": True},
+                "position": {"x": 0, "y": 8, "w": 6, "h": 6},
+            },
+            {
+                "title": "Where major hurricanes came ashore since 1950 (miles an hour)",
+                "sql": "SELECT storm || ', ' || place AS landfall, latitude, longitude, wind_mph "
+                f"FROM {_HURRICANES}.fct_landfall WHERE category >= 3 AND season >= 1950 ORDER BY wind_mph DESC",
+                "chart": {"type": "map", "places": "points", "x": "landfall", "y": ["wind_mph"]},
+                "position": {"x": 6, "y": 8, "w": 6, "h": 6},
+            },
+            {
+                "title": "The strongest hurricanes",
+                "sql": "SELECT storm, basin, category, max_wind_mph, min_pressure_hpa, landfall_places, usa_category "
+                f"FROM {_HURRICANES}.fct_storm WHERE category = 5 "
+                "ORDER BY max_wind_mph DESC, min_pressure_hpa NULLS LAST LIMIT 50",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 14, "w": 6, "h": 7},
+            },
+            {
+                "title": "The last hurricanes that hit the USA",
+                "sql": "SELECT observed_at::DATE AS day, storm, place, category, wind_mph "
+                f"FROM {_HURRICANES}.fct_landfall WHERE country_code = 'USA' AND category >= 1 "
+                "ORDER BY observed_at DESC LIMIT 50",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 14, "w": 6, "h": 7},
             },
         ],
     },

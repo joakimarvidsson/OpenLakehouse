@@ -264,6 +264,13 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - All counts of eleven border crossings are in the repository for tests (`infra/compose/fixtures/borders.zip`, 0.2 MB).
 - No new dependency: `openlakehouse-borders` uses `openlakehouse-api` and `httpx`, already in use.
 
+### Hurricanes (2026-12-28, ADR-0248)
+- [HURDAT2](https://www.nhc.noaa.gov/data/) and the best tracks of the National Hurricane Center. The [disclaimer](https://www.weather.gov/disclaimer) of the National Weather Service: "in the public domain, unless specifically noted otherwise, and may be used without charge for any lawful purpose", but changed content must not be shown as official. Each table says that it is not official information.
+- IBTrACS, which has all oceans, is not used: for commercial use it points to Resolution 40 of the World Meteorological Organization, which lets countries set conditions.
+- `coasts.json` (0.3 MB) has shapes of `us-atlas` (US Census Bureau) and `world-atlas` (Natural Earth), both in the public domain and both already in use.
+- The tracks since 1975 in the Atlantic and a part of those in the Pacific are in the repository for tests (`infra/compose/fixtures/hurricanes.zip`, 0.3 MB).
+- No new dependency: `openlakehouse-hurricanes` uses `openlakehouse-api` and `httpx`, already in use.
+
 ### International football (2026-12-27, ADR-0213)
 - [International football results](https://github.com/martj42/international_results) by Mart Jürisoo and contributors: CC0 1.0, no key. The source stands in the comment of each table and on the dashboard, although the licence does not ask for it.
 - 3,332 real matches with their goals and shootouts are in the repository for tests (`infra/compose/fixtures/football.zip`).
