@@ -75,6 +75,8 @@ def installed(monkeypatch):
         ("Which vegetables have the most vitamin K?", "foods_medallion"),
         ("How many calories are in a banana?", "foods_medallion"),
         ("Foods with much protein and few calories", "foods_medallion"),
+        ("How much does the US government spend on Social Security each month?", "government_cash_medallion"),
+        ("How much has the US paid back in tariff refunds?", "government_cash_medallion"),
         ("Was this a busy hurricane season?", "hurricanes_medallion"),
         ("How strong was Katrina at landfall?", "hurricanes_medallion"),
         ("Are treasury yields rising?", "yields_medallion"),

@@ -9,6 +9,16 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.84.0] - 2026-12-28
+
+## [1.84.0] - 2026-12-28
+
+### Added
+- Daily money of the US government (ADR-0251): what it took in and paid out on each working day since October 2005, until yesterday: taxes, tariffs and tariffs paid back, Social Security, Medicare, defense, interest, and 700 lines such as NASA. By day, month and financial year, against the same days of the year before. Pipeline `government_cash_medallion`, dashboard template **Daily money of the US government**.
+
+### Changed
+- When the answer of the assistant leaves out the newest years of its own result, it is sent back once with the newest row (ADR-0252).
+
 ## [1.83.0] - 2026-12-28
 
 ### Added

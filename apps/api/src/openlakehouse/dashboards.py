@@ -627,6 +627,7 @@ _WEALTH = "lakehouse.gld_wealth"
 _BORDERS = "lakehouse.gld_borders"
 _HURRICANES = "lakehouse.gld_hurricanes"
 _FOODS = "lakehouse.gld_foods"
+_CASH = "lakehouse.gld_government_cash"
 _AI = "lakehouse.gld_ai"
 _CLIMATE = "lakehouse.gld_climate"
 _NONPROFITS = "lakehouse.gld_nonprofits"
@@ -4691,6 +4692,95 @@ TEMPLATES: dict[str, dict[str, Any]] = {
             },
         ],
     },
+    "government-cash": {
+        "title": "Daily money of the US government",
+        "pipeline": "government_cash_medallion",
+        "description": "What the US government takes in and pays out until yesterday: tariffs and what is paid back, "
+        "Social Security, interest, defense and one line of your choice, from the Daily Treasury Statement (needs "
+        "government_cash_medallion).",
+        "parameters": [
+            {"name": "theme", "type": "string", "label": "Theme", "default": "Social Security"},
+            {"name": "line", "type": "string", "label": "Line of the statement", "default": "NASA"},
+        ],
+        "widgets": [
+            {
+                "title": "Newest day",
+                "sql": f"SELECT CAST(max(day) AS VARCHAR) AS newest_day FROM {_CASH}.fct_day",
+                "chart": {"type": "kpi", "y": ["newest_day"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Deficit, 12 months (billion $)",
+                "sql": "SELECT round(-balance_12m_usd / 1e9) AS deficit "
+                f"FROM {_CASH}.fct_day ORDER BY day DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["deficit"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Tariffs, 12 months (billion $)",
+                "sql": f"SELECT round(customs_12m_usd / 1e9) AS tariffs FROM {_CASH}.fct_day ORDER BY day DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["tariffs"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Interest, 12 months (billion $)",
+                "sql": "SELECT round(interest_12m_usd / 1e9) AS interest "
+                f"FROM {_CASH}.fct_day ORDER BY day DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["interest"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Income and spending of twelve months (billion $)",
+                "sql": "SELECT day, round(income_12m_usd / 1e9) AS income, round(spending_12m_usd / 1e9) AS spending "
+                f"FROM {_CASH}.fct_day WHERE income_12m_usd IS NOT NULL "
+                f"AND day IN (SELECT max(day) FROM {_CASH}.fct_day GROUP BY date_trunc('month', day)) ORDER BY day",
+                "chart": {"type": "line", "x": "day", "y": ["income", "spending"]},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "Tariffs taken in, and paid out by the customs agency (billion $ a month)",
+                "sql": "SELECT month, round(sum(usd) FILTER (theme = 'Customs duties') / 1e9, 1) AS taken_in, "
+                "round(sum(usd) FILTER (theme = 'Customs refunds and border agency') / 1e9, 1) AS paid_out "
+                f"FROM {_CASH}.fct_theme_month WHERE month >= DATE '2022-01-01' AND is_complete "
+                "GROUP BY month ORDER BY month",
+                "chart": {"type": "line", "x": "month", "y": ["taken_in", "paid_out"]},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 6},
+            },
+            {
+                "title": "Where the money went, last full financial year (billion $)",
+                "sql": f"SELECT theme, round(usd / 1e9) AS spending FROM {_CASH}.fct_theme_year "
+                "WHERE direction = 'Withdrawals' AND NOT is_financing AND fiscal_year = "
+                f"(SELECT max(fiscal_year) FROM {_CASH}.fct_theme_year WHERE is_complete) ORDER BY usd DESC",
+                "chart": {"type": "bar", "x": "theme", "y": ["spending"]},
+                "position": {"x": 0, "y": 8, "w": 6, "h": 7},
+            },
+            {
+                "title": "This financial year against the same days a year ago",
+                "sql": "SELECT change_1y_pct, CASE direction WHEN 'Deposits' THEN 'in' ELSE 'out' END AS way, theme, "
+                "round(usd / 1e9, 1) AS billion_usd, round(year_before_usd / 1e9, 1) AS a_year_ago "
+                f"FROM {_CASH}.fct_theme_year WHERE NOT is_financing "
+                f"AND fiscal_year = (SELECT max(fiscal_year) FROM {_CASH}.fct_theme_year) "
+                "ORDER BY abs(usd - year_before_usd) DESC NULLS LAST LIMIT 50",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 8, "w": 6, "h": 7},
+            },
+            {
+                "title": "The theme above by month (billion $, twelve months)",
+                "sql": "SELECT month, CASE direction WHEN 'Deposits' THEN 'in' ELSE 'out' END AS way, "
+                f"round(last_12m_usd / 1e9, 1) AS billion_usd FROM {_CASH}.fct_theme_month "
+                "WHERE theme = $theme AND last_12m_usd IS NOT NULL ORDER BY month, way",
+                "chart": {"type": "line", "x": "month", "y": ["billion_usd"], "series": "way"},
+                "position": {"x": 0, "y": 15, "w": 6, "h": 6},
+            },
+            {
+                "title": "The line above by month (million $)",
+                "sql": "SELECT date_trunc('month', day)::DATE AS month, round(sum(usd) / 1e6) AS million_usd "
+                f"FROM {_CASH}.fct_item_day WHERE item = $line GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "line", "x": "month", "y": ["million_usd"]},
+                "position": {"x": 6, "y": 15, "w": 6, "h": 6},
+            },
+        ],
+    },
     "foods": {
         "title": "What is in food",
         "pipeline": "foods_medallion",
@@ -4759,7 +4849,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Most protein for the calories (g in 100 kcal)",
-                "sql": "SELECT round(protein_per_100_kcal_g) AS protein_g, food, food_group, energy_kcal AS kcal_in_100g "
+                "sql": "SELECT round(protein_per_100_kcal_g) AS protein_g, food, food_group, energy_kcal AS kcal_100g "
                 f"FROM {_FOODS}.fct_food WHERE food_source = 'As people eat them' AND fct_food.protein_g >= 5 "
                 "ORDER BY protein_per_100_kcal_g DESC NULLS LAST LIMIT 50",
                 "chart": {"type": "table"},

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import datetime as dt
 
-from openlakehouse_debt import budget
+from openlakehouse_debt import budget, flows
 from openlakehouse_debt import pipeline as mod
 from pyiceberg.catalog.sql import SqlCatalog
 from test_debt import Ctx
@@ -52,3 +52,20 @@ def test_the_whole_budget_from_the_treasury(tmp_path):  # ADR-0150
     assert days > 5300 and today - last < dt.timedelta(days=10)
     unnamed = ctx.rows("SELECT line FROM lakehouse.gld_budget.dim_budget_line WHERE meaning IS NULL")
     assert unnamed == [], "new lines of the budget: add them to LINES"
+
+
+def test_the_daily_money_from_the_treasury(tmp_path):  # ADR-0251
+    cat = SqlCatalog("t", uri=f"sqlite:///{tmp_path}/c.db", warehouse=f"file://{tmp_path}/wh")
+    ctx = Ctx(cat, flows.pipeline.resolve_params({}))
+    for step in flows.pipeline.steps:
+        step.fn(ctx)
+    assert all(ctx.checks.values()), ctx.checks
+    ((days, last),) = ctx.rows("SELECT count(*), max(day) FROM lakehouse.gld_government_cash.fct_day")
+    assert days > 5300 and dt.datetime.now(dt.UTC).date() - last < dt.timedelta(days=10)
+    year = "SELECT round(usd / 1e9) FROM lakehouse.gld_government_cash.fct_theme_year WHERE fiscal_year = 2026 "
+    assert ctx.rows(f"{year} AND theme = 'Social Security'") == [(1471.0,)]
+    ((other,),) = ctx.rows(
+        "SELECT max(share_pct) FROM lakehouse.gld_government_cash.fct_theme_year WHERE theme = 'Other' "
+        "AND direction = 'Withdrawals' AND fiscal_year >= 2024"
+    )
+    assert other < 10, "the Treasury renamed large lines: add them to flows_names.py"

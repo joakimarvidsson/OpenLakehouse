@@ -955,3 +955,44 @@ def test_the_most_lost_are_not_the_most_gained():  # ADR-0245
 )
 def test_an_order_that_fits_stays(question, sql, rows):  # ADR-0245
     assert asked.wrong_end(question, sql, {"rows": rows}) == ""
+
+
+VISITORS = "SELECT year, people, change_pct FROM lakehouse.gld_borders.fct_border_year ORDER BY year DESC"
+BY_YEAR = {
+    "columns": [{"name": "year"}, {"name": "people"}, {"name": "change_pct"}],
+    "rows": [[2026, 30, -2.0], [2025, 36, -21.0], [2024, 46, 9.0], [2023, 42, 52.0], [2022, 27, 324.0]],
+}
+FEWER = "Do fewer Canadians drive into the USA than before?"
+
+
+def test_an_answer_that_stops_before_the_newest_year_hears_the_rest():  # ADR-0252
+    text = asked.stops_early(FEWER, "In 2023 there were 42, and 27 in 2022.", VISITORS, BY_YEAR, 2026)
+    assert "ends in 2023, but the result goes on until 2026" in text
+    assert "year = 2025, people = 36, change_pct = -21.0" in text
+    text = asked.stops_early("Do people move less now?", "42 in 2023 and 27 in 2022", VISITORS, BY_YEAR, 2030)
+    assert "ends in 2023" in text
+
+
+@pytest.mark.parametrize(
+    ("question", "answer", "sql"),
+    [
+        (FEWER, "Yes: 36 in 2025 after 46 in 2024.", VISITORS),  # 2026 is not over
+        (FEWER, "Yes, 21% fewer.", VISITORS),
+        (FEWER, "36 in 2025, 42 in 2023", VISITORS),
+        ("Did fewer drive in 2023 than before?", "42 in 2023, 27 in 2022", VISITORS),
+        ("In which years did most people come?", "42 in 2023, 27 in 2022", VISITORS),
+        (FEWER, "Most came in 2023 and 2022.", VISITORS.replace("ORDER BY year", "ORDER BY people")),
+        (FEWER, "2,023 people and 2,022 cars", VISITORS),
+        (FEWER, "42 in 2023, 27 in 2022", "SELECT FROM WHERE ("),
+        (FEWER, "42 in 2023, 27 in 2022", "SELECT people FROM x"),
+    ],
+)
+def test_an_answer_up_to_now_stays(question, answer, sql):  # ADR-0252
+    result = BY_YEAR if "year" in sql or "FROM WHERE" in sql else {"columns": [{"name": "people"}], "rows": [[1]]}
+    assert asked.stops_early(question, answer, sql, result, 2026) == ""
+
+
+def test_years_without_figures_are_no_newer_years():  # ADR-0252
+    empty = BY_YEAR | {"rows": [[2025, None, None], *BY_YEAR["rows"][3:]]}
+    assert asked.stops_early(FEWER, "42 in 2023, 27 in 2022", VISITORS, empty, 2026) == ""
+    assert asked.stops_early(FEWER, "42 in 2023, 27 in 2022", VISITORS, {"columns": [], "rows": []}, 2026) == ""

@@ -217,6 +217,12 @@ TEMPLATES = [
         "(vulnerabilities_medallion).",
     },
     {
+        "name": "government-cash",
+        "title": "Daily money of the US government",
+        "description": "What the US government takes in and pays out until yesterday: tariffs and refunds, Social "
+        "Security, interest and defense (government_cash_medallion).",
+    },
+    {
         "name": "foods",
         "title": "What is in food",
         "description": "Which foods have the most of a nutrient, what one food has of all of them, protein and sugar "

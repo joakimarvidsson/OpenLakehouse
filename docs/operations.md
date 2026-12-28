@@ -814,6 +814,10 @@ delete the tables of `gld_places`.
 run names those that are missing. Industries, tickers and bad news are there for the companies whose details `filings_medallion` loaded (`details`). The weekly refresh is on Friday, after the others. The dashboard
 template is **US company profiles**. To start again, delete the tables of `gld_companies`.
 
+## Daily money of the US government (ADR-0251)
+**Pipelines, Daily money of the US government: Bronze → Silver → Gold** loads the Daily Treasury Statement since October 2005 from the same service as the debt and the budget (`OLH_DEBT_URL`), without a key. The first load asks for about 50 pages and takes about three minutes, because the service needs 2 to 4 seconds for each. Later loads ask for the newest year only and take half a minute. The statement of a day comes out on the next working day at 4 PM in Washington, and the refresh runs at 22:25 UTC on working days. The dashboard template is **Daily money of the US government**.
+A run that stops with "the lines are not the total" changes nothing in Gold: the Treasury publishes a day in parts now and then. Run it again later. When the share of the theme `Other` grows, the Treasury has renamed a large line: add it to `flows_names.py`. To start again, delete the tables of `brz_government_cash`, `slv_government_cash` and `gld_government_cash`.
+
 ## What is in food (ADR-0250)
 **Pipelines, What is in food: Bronze → Silver → Gold** loads three archives of the US Department of Agriculture without a key, 14 MB, in about 10 seconds. New ones come in April and October, and the weekly refresh reads only those. In a closed network, set `OLH_FOODS_URL` to a page with links to the same archives. The dashboard template is **What is in food**.
 A run that stops with "is not complete" means that the source sent an archive without some of its files eight times. One of its servers had such a copy in December 2026. Run it again later. To start again, delete the tables of `brz_foods`, `slv_foods` and `gld_foods`.

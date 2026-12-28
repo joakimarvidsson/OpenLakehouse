@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-air"
-version = "1.83.0"
+version = "1.84.0"
 description = "OpenLakehouse domain plugin: air quality in the USA by county and day, and its measuring stations"
 license = "Apache-2.0"
 requires-python = ">=3.12"

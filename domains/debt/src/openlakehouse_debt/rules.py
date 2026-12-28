@@ -73,3 +73,38 @@ CASH_CONTRACT = pa.DataFrameSchema(
         "cash_usd": pa.Column(float, pa.Check.ge(0), nullable=False),
     }
 )
+
+# The daily money of the US government (ADR-0251)
+_DIRECTION = pa.Column(str, pa.Check.isin(["Deposits", "Withdrawals"]), nullable=False)
+_TEXT = pa.Column(str, pa.Check.str_length(min_value=1), nullable=False)
+_MONEY = pa.Column(float, nullable=False)
+FLOW_ITEM = pa.DataFrameSchema(
+    {"item_id": pa.Column(nullable=False), "item": _TEXT, "direction": _DIRECTION, "theme": _TEXT},
+    unique=["item_id"],
+)
+FLOW_DAY = pa.DataFrameSchema(
+    {
+        "day": pa.Column(nullable=False),
+        "income_usd": _MONEY,  # below zero on days when the Treasury corrects a line
+        "spending_usd": _MONEY,
+    },
+    unique=["day"],
+)
+FLOW_ITEM_DAY = pa.DataFrameSchema(
+    {"day": pa.Column(nullable=False), "item_id": pa.Column(nullable=False), "theme": _TEXT, "usd": _MONEY},
+    unique=["day", "item_id"],
+)
+FLOW_MONTH = pa.DataFrameSchema(
+    {"month": pa.Column(nullable=False), "direction": _DIRECTION, "theme": _TEXT, "usd": _MONEY},
+    unique=["month", "direction", "theme"],
+)
+FLOW_YEAR = pa.DataFrameSchema(
+    {
+        "fiscal_year": pa.Column(None, pa.Check.ge(2005), nullable=False),
+        "direction": _DIRECTION,
+        "theme": _TEXT,
+        "usd": _MONEY,
+        "share_pct": pa.Column(float, pa.Check.in_range(0, 100), nullable=True),
+    },
+    unique=["fiscal_year", "direction", "theme"],
+)
