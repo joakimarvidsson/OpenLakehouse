@@ -238,6 +238,12 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - Real rows of three editions for 100 cities, all states and all counties are in the repository for tests (`infra/compose/fixtures/us_households.zip`).
 - No new dependency: `openlakehouse-households` uses `openlakehouse-api` and `httpx`, already in use.
 
+### How the planet changes (2026-12-28, ADR-0238)
+- [NOAAGlobalTemp](https://www.ncei.noaa.gov/products/land-based-station/noaa-global-temp), [trends in atmospheric gases](https://gml.noaa.gov/ccgg/trends/) and [sea level](https://www.star.nesdis.noaa.gov/socd/lsa/SeaLevelRise/) of NOAA: works of the US government, "made freely available to the public". They ask to be named, and the CO2 of 1958 to 1974 is by the Scripps Institution of Oceanography. The names stand in the comments of the tables.
+- [Sea Ice Index](https://nsidc.org/data/g02135) of the National Snow and Ice Data Center: free to use, on condition that it is cited. The citation stands in the comment of the table.
+- The files of 2026-12-28 are in the repository for tests (`infra/compose/fixtures/planet.zip`).
+- No new dependency: `openlakehouse-planet` uses `openlakehouse-api` and `httpx`, already in use.
+
 ### International football (2026-12-27, ADR-0213)
 - [International football results](https://github.com/martj42/international_results) by Mart Jürisoo and contributors: CC0 1.0, no key. The source stands in the comment of each table and on the dashboard, although the licence does not ask for it.
 - 3,332 real matches with their goals and shootouts are in the repository for tests (`infra/compose/fixtures/football.zip`).

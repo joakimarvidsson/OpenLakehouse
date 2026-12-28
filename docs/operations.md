@@ -814,6 +814,10 @@ delete the tables of `gld_places`.
 run names those that are missing. Industries, tickers and bad news are there for the companies whose details `filings_medallion` loaded (`details`). The weekly refresh is on Friday, after the others. The dashboard
 template is **US company profiles**. To start again, delete the tables of `gld_companies`.
 
+## How the planet changes (ADR-0238)
+**Pipelines, How the planet changes: Bronze → Silver → Gold** reads 40 small files without a key, in seconds. New months come in the middle of the month; the weekly refresh reads all files, because the agencies correct the newest months, and changes nothing if no line is new. In a closed network, set `OLH_GLOBAL_TEMPERATURE_URL`, `OLH_GASES_URL`, `OLH_SEA_ICE_URL` and `OLH_SEA_LEVEL_URL` to mirrors with the same folders. The dashboard template is **How the planet changes**.
+"The halves of the planet do not fit" or a gap in a series means that a file was cut off or has another format: Gold keeps the last good load. The source of the sea level has published nothing after February 2025. To start again, delete the tables of `brz_planet`, `slv_planet` and `gld_planet`.
+
 ## US state profiles (ADR-0235)
 **Pipelines, US state profiles: Gold → Gold** loads nothing itself. Run `us_counties_medallion` first, and the pipelines of households, businesses, homes, moves, air, roads, hazards, Medicare, health and climate for all 34 figures. A pipeline that has not run is named in the message of the run, and its figures stay empty. It runs after the others each Friday, takes seconds, and can be repeated at any time. The dashboard template is **US state profiles**. To remove it, delete the tables of `gld_state_profiles`.
 

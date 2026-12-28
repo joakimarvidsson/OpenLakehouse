@@ -152,6 +152,11 @@ class Settings(BaseSettings):
     medicaid_files_url: str = "https://download.medicaid.gov"
     # The American Community Survey (ADR-0232), or a mirror with the same folders.
     households_url: str = "https://www2.census.gov/programs-surveys/acs/summary_file"
+    # How the planet changes (ADR-0238), or mirrors with the same folders.
+    global_temperature_url: str = "https://www.ncei.noaa.gov/data/noaa-global-surface-temperature"
+    gases_url: str = "https://gml.noaa.gov/webdata/ccgg/trends"
+    sea_ice_url: str = "https://noaadata.apps.nsidc.org/NOAA/G02135"
+    sea_level_url: str = "https://www.star.nesdis.noaa.gov/socd/lsa/SeaLevelRise/slr"
     # Air quality by US county and day, and measuring stations (ADR-0184), or a mirror with the same files.
     air_url: str = "https://aqs.epa.gov/aqsweb/airdata"
     # Who moves where in the USA, and incomes by county, from tax returns (ADR-0186), or a mirror with the same files.

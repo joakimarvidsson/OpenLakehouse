@@ -19,7 +19,7 @@ import numpy as np
 import pyarrow as pa
 from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_table
 from openlakehouse.pipelines.base import Join, Pipeline, Refresh, Step, StepContext, StepOutcome
-from openlakehouse.pipelines.profiles import similar
+from openlakehouse.pipelines.profiles import place_columns, places_sql, similar
 from openlakehouse.quality import pa as pandera
 from openlakehouse.quality import validate
 from pyiceberg.schema import Schema
@@ -95,12 +95,16 @@ GOLD: dict[str, tuple[Schema, str, Any]] = {
                 ("year", _INT, "Year of the value"),
                 ("value", _NUM, "Value, in the unit of dim_figure"),
                 ("value_5y_before", _NUM, "Value five years before, where the source has one"),
-                ("rank_in_world", _INT, "1 is the country with the highest value"),
+                ("title", _TEXT, "What the figure says"),
+                ("unit", _TEXT, "Unit of value"),
+                *place_columns("country", _TEXT, _INT),
+                ("rank_in_world", _INT, "1 is the country with the highest value, also where low is better"),
                 ("countries", _INT, "Countries with a value"),
                 ("percentile", _NUM, "Share of countries with a lower value, %. 50 is the middle"),
             ],
             2,
-            "How each country ranks among all countries, one row for each figure. For what is special about a country",
+            "How each country ranks among all countries, one row for each figure. What a country is best "
+            "at: best_rank, what it is worst at: worst_rank, what is special about it: standing",
             pandera.DataFrameSchema(
                 {"country_code": _KEY, "percentile": _SHARE, "value": pandera.Column(None, nullable=False)},
                 unique=["country_code", "figure"],
@@ -170,7 +174,9 @@ def build(ctx: StepContext) -> StepOutcome:
         "FROM about a JOIN ranked r USING (figure) GROUP BY ALL ORDER BY figure",
         PROFILE: "SELECT country_code, country_name, region, income_group, p.* EXCLUDE (country_code) "  # noqa: S608
         f"FROM countries JOIN (SELECT country_code, {pivot} FROM ranked GROUP BY 1) p USING (country_code) ORDER BY 1",
-        RANK: f"SELECT * FROM ranked JOIN ({names}) USING (country_code) ORDER BY country_code, figure",  # noqa: S608
+        RANK: f"SELECT r.*, n.country_name, a.title, a.unit, {places_sql('countries')} "  # noqa: S608
+        f"FROM ranked r JOIN ({names}) n USING (country_code) JOIN about a USING (figure) "
+        "ORDER BY country_code, figure",
     }
     ready = {ident: con.sql(query).to_arrow_table() for ident, query in queries.items()}
     columns = [f.figure for f in figures]

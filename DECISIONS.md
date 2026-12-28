@@ -236,6 +236,7 @@ licensing: [`docs/research/licensing.md`](docs/research/licensing.md).
 | [0235](docs/adr/0235-state-profiles.md) | A profile of every US state in one row from the Gold tables of ten pipelines, with ranks and the states most like it | Accepted |
 | [0236](docs/adr/0236-newest-year-second-list.md) | The assistant takes the newest whole year when none is named, and looks up a second ranking by itself | Accepted |
 | [0237](docs/adr/0237-more-than-there-are.md) | A question for three bachelor's degrees is not answered with bachelor and master | Accepted |
+| [0238](docs/adr/0238-how-the-planet-changes.md) | How the planet changes: temperature since 1850, gases in the air, sea ice and sea level from the agencies that measure them, against 1850 to 1900 | Accepted |
 | [0154](docs/adr/0154-trading-activity-of-us-stocks.md) | How US stocks and funds are traded, from the SEC | Accepted |
 | [0155](docs/adr/0155-what-large-investors-hold.md) | What large investors hold, from their reports to the SEC | Accepted |
 | [0044](docs/adr/0044-free-first-open-model-providers.md) | One model provider chain for AI features: local endpoint first, then opted-in free cloud tiers on open-weight models (OpenRouter, Cerebras, Groq, Hugging Face) with fallback on any failure; local tiers by host RAM (bonsai-2:9b, inkling-2-mini:26b-a5b, qwen4:35b-a3b); reasoning off locally by default; Ollama 0.40.24 | Accepted |

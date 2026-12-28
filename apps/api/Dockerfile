@@ -47,6 +47,7 @@ COPY domains/conflicts/pyproject.toml domains/conflicts/pyproject.toml
 COPY domains/refugees/pyproject.toml domains/refugees/pyproject.toml
 COPY domains/medicines/pyproject.toml domains/medicines/pyproject.toml
 COPY domains/households/pyproject.toml domains/households/pyproject.toml
+COPY domains/planet/pyproject.toml domains/planet/pyproject.toml
 COPY domains/air/pyproject.toml domains/air/pyproject.toml
 COPY domains/moves/pyproject.toml domains/moves/pyproject.toml
 COPY domains/colleges/pyproject.toml domains/colleges/pyproject.toml
@@ -99,6 +100,7 @@ COPY domains/conflicts/src domains/conflicts/src
 COPY domains/refugees/src domains/refugees/src
 COPY domains/medicines/src domains/medicines/src
 COPY domains/households/src domains/households/src
+COPY domains/planet/src domains/planet/src
 COPY domains/air/src domains/air/src
 COPY domains/moves/src domains/moves/src
 COPY domains/colleges/src domains/colleges/src
@@ -149,6 +151,7 @@ RUN uv sync --frozen --no-dev --no-editable --package openlakehouse-api --packag
       --package openlakehouse-refugees \
       --package openlakehouse-medicines \
       --package openlakehouse-households \
+      --package openlakehouse-planet \
       --package openlakehouse-air \
       --package openlakehouse-moves \
       --package openlakehouse-colleges \

@@ -11,6 +11,9 @@
 - **Newest year:** when a query has one condition `year = N`, and the question names no time and does not compare, the table is asked for newer years. If there is one that is over, is marked as whole where the table marks that, and has at least half as many rows with the wanted figure, the result comes with "do not answer from this result yet" and the whole query for that year.
 - **Second ranking:** when a question asks for the first in two things, and the query sorts by one and shows the other beside it with a limit, the result comes with the query that sorts by the other. If the model answers without it, it is asked for it once.
 
+## Checked
+The same question again, on the same tables: the model tried 2023, took 2025 when it was told, and ran the second query. Lake Elsinore has the longest commute (45.0 minutes), and most people work from home in Apex, North Carolina (44.9%). Before, it had named Poinciana and Brentwood.
+
 ## Consequences
 - One small query more for a result with a fixed year. It helps connected apps not yet: they do not send the question.
 - A question about a past year has to name it, which it does.

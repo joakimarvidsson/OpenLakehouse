@@ -53,6 +53,7 @@ Serves the same 250 generated records through several pagination styles plus two
   /unhcr/<list>/  refugees and asylum of sixteen origins in eleven years, as zip files (ADR-0217)
   /nadac/<path>  what some medicines cost US pharmacies in six years (ADR-0228)
   /acs/<path>  three editions of the American Community Survey for some areas (ADR-0232)
+  /planet/<path>  temperatures, gases, sea ice and sea level of the planet (ADR-0238)
   /bps/<folder>/, /bps/<path>  building permits of all US counties and states in four years (ADR-0211)
   /airdata/<file>  air quality in four small US states (ADR-0184)
   /irs-soi/<file>  moves and incomes in five US states, from tax returns (ADR-0186)
@@ -118,6 +119,7 @@ CONFLICTS = Path(__file__).with_name("conflicts.zip")
 REFUGEES = Path(__file__).with_name("refugees.zip")
 MEDICINES = Path(__file__).with_name("us_medicines.zip")
 HOUSEHOLDS = Path(__file__).with_name("us_households.zip")
+PLANET = Path(__file__).with_name("planet.zip")
 PERMITS = Path(__file__).with_name("us_building_permits.zip")
 ROADS = Path(__file__).with_name("us_roads.zip")
 ELECTIONS = Path(__file__).with_name("us_elections.zip")
@@ -178,9 +180,9 @@ def permits(path: str) -> tuple[int, bytes, str]:
         return (200, z.read(path), "text/plain") if path in z.namelist() else (404, b"", "text/plain")
 
 
-def households(path: str) -> tuple[int, bytes, str]:
-    """A folder or a file of the American Community Survey."""
-    with zipfile.ZipFile(HOUSEHOLDS) as z:
+def site(archive: Path, path: str) -> tuple[int, bytes, str]:
+    """A folder or a file of a source, from an archive with its folders."""
+    with zipfile.ZipFile(archive) as z:
         if path.endswith("/") or not path:
             return folder(sorted({n[len(path) :].split("/")[0] for n in z.namelist() if n.startswith(path)}))
         return (200, z.read(path), "text/plain") if path in z.namelist() else (404, b"", "text/plain")
@@ -465,7 +467,9 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(404, b"", "text/plain")
                 return self._send(200, z.read(name), "application/zip")
         if u.path.startswith("/acs/"):
-            return self._send(*households(u.path[5:]))
+            return self._send(*site(HOUSEHOLDS, u.path[5:]))
+        if u.path.startswith("/planet/"):
+            return self._send(*site(PLANET, u.path[8:]))
         if u.path.startswith("/nadac/"):
             with zipfile.ZipFile(MEDICINES) as z:
                 name = "items.json" if u.path.endswith("/items") else u.path.rsplit("/", 1)[-1]

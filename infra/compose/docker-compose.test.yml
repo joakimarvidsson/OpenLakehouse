@@ -49,6 +49,7 @@ services:
       - ./fixtures/refugees.zip:/app/refugees.zip:ro
       - ./fixtures/us_medicines.zip:/app/us_medicines.zip:ro
       - ./fixtures/us_households.zip:/app/us_households.zip:ro
+      - ./fixtures/planet.zip:/app/planet.zip:ro
       - ./fixtures/us_air.zip:/app/us_air.zip:ro
       - ./fixtures/us_moves.zip:/app/us_moves.zip:ro
       - ./fixtures/us_colleges.zip:/app/us_colleges.zip:ro

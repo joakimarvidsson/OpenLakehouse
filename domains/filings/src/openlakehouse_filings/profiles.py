@@ -17,7 +17,7 @@ import numpy as np
 import pyarrow as pa
 from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_table
 from openlakehouse.pipelines.base import Join, Pipeline, Refresh, Step, StepContext, StepOutcome
-from openlakehouse.pipelines.profiles import similar
+from openlakehouse.pipelines.profiles import place_columns, places_sql, similar
 from openlakehouse.quality import validate
 from pyiceberg.types import DoubleType, IntegerType, StringType
 
@@ -81,7 +81,10 @@ GOLD = {
                 ("year", _INT, "Year of the value"),
                 ("value", _NUM, "Value, in the unit of dim_figure"),
                 ("value_1y_before", _NUM, "Value of the year before, for figures of a year"),
-                ("rank_of_all", _INT, "1 is the company with the highest value"),
+                ("title", _TEXT, "What the figure says"),
+                ("unit", _TEXT, "Unit of value"),
+                *place_columns("company", _TEXT, _INT),
+                ("rank_of_all", _INT, "1 is the company with the highest value, also where low is better"),
                 ("companies", _INT, "Companies with a value"),
                 ("percentile", _NUM, "Share of companies with a lower value, %. 50 is the middle"),
                 ("rank_in_industry", _INT, "1 is the highest value of the industry"),
@@ -89,8 +92,9 @@ GOLD = {
             ],
             2,
         ),
-        "How each US listed company ranks among all and in its industry, one row for each figure. For what is "
-        f"special about a company. {CREDIT}",
+        "How each US listed company ranks among all and in its industry, one row for each figure. What a "
+        "company is best at: best_rank, what it is worst at: worst_rank, what is special about it: standing. "
+        f"{CREDIT}",
         RANK_CONTRACT,
     ),
     SIMILAR: (
@@ -148,7 +152,8 @@ def build(ctx: StepContext) -> StepOutcome:
         "GROUP BY ALL ORDER BY figure",
         PROFILE: f"SELECT * FROM ({names}) JOIN (SELECT company_id, {pivot} FROM ranked GROUP BY 1) "  # noqa: S608
         "USING (company_id) ORDER BY company_id",
-        RANK: f"SELECT * FROM ranked JOIN ({names}) USING (company_id) ORDER BY company_id, figure",  # noqa: S608
+        RANK: f"SELECT r.*, n.* EXCLUDE (company_id), a.title, a.unit, {places_sql('companies')} "  # noqa: S608
+        f"FROM ranked r JOIN ({names}) n USING (company_id) JOIN about a USING (figure) ORDER BY company_id, figure",
     }
     ready = {ident: con.sql(query).to_arrow_table() for ident, query in queries.items()}
     columns = [f.figure for f in figures]
