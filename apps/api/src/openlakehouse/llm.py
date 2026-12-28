@@ -15,6 +15,8 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import logging
+import re
 import threading
 import time
 from collections.abc import Iterator
@@ -26,6 +28,8 @@ from urllib.parse import urlsplit
 import httpx
 
 from .config import get_settings
+
+log = logging.getLogger(__name__)
 
 
 class ModelUnavailable(RuntimeError):
@@ -109,6 +113,15 @@ def configured() -> bool:
     return bool(providers())
 
 
+class ModelStopped(ModelUnavailable):
+    """The local model ended in the middle of an answer, most often because the memory ran out (ADR-0230)."""
+
+
+# What a local server says when the process with the model is gone. It starts a new one for the next request.
+STOPPED = re.compile(r"\bEOF\b|runner|process .{0,20}(terminated|no longer running)|connection reset", re.IGNORECASE)
+AGAIN_AFTER_S = 3.0
+
+
 @dataclass(frozen=True)
 class Completion:
     text: str
@@ -150,8 +163,12 @@ def _call(
         r = httpx.post(
             p.url.rstrip("/") + "/chat/completions", json=body, headers=headers, timeout=s.assistant_timeout_s
         )
+    except (httpx.RemoteProtocolError, httpx.ReadError) as e:
+        raise ModelStopped(f"{p.name}: the connection ended before the answer ({type(e).__name__})") from None
     except httpx.HTTPError as e:
         raise ModelUnavailable(f"{p.name}: endpoint unreachable ({type(e).__name__})") from None
+    if r.status_code >= 500 and STOPPED.search(r.text[:1000]):
+        raise ModelStopped(f"{p.name}: HTTP {r.status_code}: {r.text[:200]}")
     if r.status_code != 200:
         raise ModelUnavailable(f"{p.name}: HTTP {r.status_code}: {r.text[:200]}")
     try:
@@ -251,6 +268,24 @@ def wait_until_quiet(timeout_s: float = 600.0) -> None:
             _answers.wait(end - now if _answering else min(left, end - now))
 
 
+def _call_again(
+    p: Provider, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None, schema: dict[str, Any] | None
+) -> Completion:
+    """A local model that stopped is asked once more: its server starts it again, and the steps before are not lost."""
+    try:
+        return _call(p, messages, tools, schema)
+    except ModelStopped as e:
+        log.warning("%s. It is asked once more", e)
+    time.sleep(AGAIN_AFTER_S)
+    try:
+        return _call(p, messages, tools, schema)
+    except ModelStopped as e:
+        raise ModelUnavailable(
+            f"{e}. The model stopped twice in the middle of an answer. Most often it needs more memory than is free: "
+            "choose a smaller one with ./olh assistant models"
+        ) from None
+
+
 def complete(
     messages: list[dict[str, Any]],
     tools: list[dict[str, Any]] | None = None,
@@ -275,7 +310,7 @@ def complete(
             if p.local:
                 _wait_for_warm(tools)
                 with _answer():
-                    return _call(p, messages, tools, schema)
+                    return _call_again(p, messages, tools, schema)
             return _call(p, messages, tools, schema)
         except ModelUnavailable as e:
             errors.append(str(e))
