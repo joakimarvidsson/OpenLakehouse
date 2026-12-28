@@ -12,7 +12,7 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 ## [1.71.0] - 2026-12-28
 
 ### Changed
-- The search for tables counts shared words as well as meaning (ADR-0229). On 496 real tables and 48 questions, the right table comes first 41 times instead of 36.
+- The search for tables counts shared words as well as meaning (ADR-0229). On 496 real tables and 48 questions, the right table comes first 39 times instead of 36, and for 37 questions in everyday words 25 times instead of 20.
 
 ### Fixed
 - Without an embedding model, as with some cloud services, the assistant's search for tables failed. It now searches by words. `/api/catalog/semantic-search` no longer answers 503 then.
@@ -20,7 +20,7 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 ## [1.70.0] - 2026-12-27
 
 ### Added
-- What medicines cost US pharmacies (ADR-0228): the price of 10,700 medicines in each month since November 2013, how it changed in one and five years, and what a brand costs against its generic. Pipeline `medicines_medallion`, dashboard template **Prices of medicines in US pharmacies**. Public domain, no key.
+- What medicines cost US pharmacies (ADR-0228): the price of 10,700 medicines in each month since November 2013, how it changed in one and five years, and what a brand costs against its generic, with the name of the generic. Pipeline `medicines_medallion`, dashboard template **Prices of medicines in US pharmacies**. Public domain, no key.
 - How much each national football team became stronger or weaker within a year, in `gld_football.dim_team` and on the dashboard.
 
 ## [1.69.0] - 2026-12-27

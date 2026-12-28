@@ -59,17 +59,32 @@ GROUP BY p.medicine, p.month
 ORDER BY p.medicine, p.month
 """  # noqa: S608
 
+# The source gives the price of a brand's generic and not its name. It is the generic with that price in the same month,
+# and one that agrees at three different prices is no coincidence: they have up to five decimals.
+GENERIC_SQL = """
+SELECT b.medicine, g.medicine AS generic
+FROM months b JOIN months g ON g.month = b.month AND g.unit = b.unit AND g.price_usd = b.generic_price_usd
+WHERE b.kind = 'Brand' AND g.kind = 'Generic'
+GROUP BY b.medicine, g.medicine HAVING count(DISTINCT b.generic_price_usd) >= 3
+QUALIFY row_number() OVER (PARTITION BY b.medicine ORDER BY count(*) DESC, g.medicine) = 1
+"""
+
 MEDICINE_SQL = f"""
 WITH five AS ({_change(5)}),
 kinds AS (
   SELECT medicine, mode(over_the_counter ORDER BY over_the_counter) AS over_the_counter FROM priced GROUP BY 1
-)
+),
+generics AS ({GENERIC_SQL}),
+today AS (SELECT max(month) AS month FROM months)
 SELECT m.medicine, m.name, m.kind, k.over_the_counter, m.unit, m.price_usd, m.as_of_date,
-  m.month = (SELECT max(month) FROM months) AS is_current,
-  m.change_1y_pct, round(f.pct, 1) AS change_5y_pct, m.generic_price_usd,
-  round(m.price_usd / m.generic_price_usd, 1) AS times_generic_price, m.products,
+  m.month = t.month AS is_current,
+  CASE WHEN m.month = t.month THEN m.change_1y_pct END AS change_1y_pct,
+  CASE WHEN m.month = t.month THEN round(f.pct, 1) END AS change_5y_pct,
+  CASE WHEN m.kind = 'Brand' THEN g.generic END AS generic, m.generic_price_usd,
+  CASE WHEN m.month = t.month THEN round(m.price_usd / m.generic_price_usd, 1) END AS times_generic_price, m.products,
   min(a.month) AS first_month, max(a.month) AS last_month
-FROM months m JOIN months a USING (medicine) JOIN kinds k USING (medicine)
+FROM months m CROSS JOIN today t JOIN months a ON a.medicine = m.medicine JOIN kinds k ON k.medicine = m.medicine
+LEFT JOIN generics g ON g.medicine = m.medicine
 LEFT JOIN five f ON f.medicine = m.medicine AND f.month = m.month
 GROUP BY ALL HAVING m.month = max(a.month)
 ORDER BY m.medicine

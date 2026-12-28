@@ -33,7 +33,7 @@ AHEAD = 4  # texts at once in the background: the model is free again for a ques
 AT_ONCE = 8  # a search embeds that many tables itself, and leaves more to the background
 KEEP = timedelta(days=180)
 RRF = 60  # the usual constant of reciprocal rank fusion
-WORDS = 0.2  # how much shared words add to a similarity of 0 to 1 (measured in ADR-0229)
+WORDS = 0.1  # how much shared words add to a similarity of 0 to 1 (measured in ADR-0229)
 # Words of a question that say nothing about its subject, and are rare enough in descriptions to mislead.
 FILLER = frozenset(
     "the and for how did does has have had what which who whom whose where when why was were are its this that these "

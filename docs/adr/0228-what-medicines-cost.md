@@ -13,6 +13,8 @@
 - A medicine is one strength and form. Its price is the middle of all packages, with the lowest and highest beside it.
 - **A change is that of the same packages.** When eye drops in single doses joined those in bottles, the middle price rose to 42 times, and nothing had become dearer. Changes compare only packages that are in both lists.
 - The source says for a brand what its generic costs. `times_generic_price` shows it: 684 for Lipitor of 20 mg in December 2026.
+- The source does not name that generic. A small model filled the gap from memory and called Ativan "atorvastatin". So the name is worked out: the generic whose price was the one given for the brand, at three or more different prices. 1,572 brands have one, and of the 686 in the newest list with a price of a generic only 10 have none, and the 70 weakest matches were read one by one and are right.
+- What compares with today (changes and times the generic) is empty for a medicine that is not in the newest list.
 
 ## Consequences
 - **The survey jumps.** From April 2024 to March 2025 the middle price of the same packages changed by -17%, +14%, -13%, +16% and -17% in single months, and by about 1% before and after. The source shows no reason. The figures stay as they are, and the columns, the table and the dashboard warn about those months.
