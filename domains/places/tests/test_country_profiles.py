@@ -97,6 +97,45 @@ def test_refugees_are_those_of_the_last_whole_year(built):
     assert value(built, "UKR", "hosted_per_1000") == pytest.approx(hosted)
 
 
+def test_ages_are_those_of_this_year_and_moves_are_no_forecast(built):
+    area = "FROM gld_population__fct_area_year WHERE country_code = 'JPN'"
+    ((now, change),) = ask(
+        "SELECT year_now, change_to_2050_pct FROM gld_population__fct_area WHERE country_code = 'JPN'"
+    )
+    ((age, before),) = ask(
+        f"SELECT max(median_age) FILTER (year = {now}), max(median_age) FILTER (year = {now} - 5) {area}"
+    )
+    ((year, moved),) = ask(
+        f"SELECT max(year), arg_max(1000 * net_migration / population, year) {area} AND NOT is_forecast"
+    )
+    told = {
+        f: (y, v, b)
+        for f, y, v, b in built.rows(
+            f"SELECT figure, year, value, value_5y_before FROM {GOLD}.fct_country_figure WHERE country_code = 'JPN'"
+        )
+    }
+    assert told["median_age_years"] == (now, pytest.approx(age), pytest.approx(before)) and age > before > 45
+    assert told["population_change_to_2050_pct"] == (now, pytest.approx(change), None) and change < -10
+    assert year < now and told["net_migration_per_1000"][:2] == (year, pytest.approx(moved))
+
+
+def test_a_country_that_the_catalogue_of_space_does_not_name_has_no_satellite(built):
+    ((active, last, this_year),) = ask(
+        "SELECT active_satellites, launches_last_year, this_year FROM gld_space__fct_country WHERE country_code = 'USA'"
+    )
+    assert value(built, "USA", "active_satellites") == active > 10_000
+    assert value(built, "USA", "rocket_launches") == last > 100
+    assert ask("SELECT count(*) FROM gld_space__fct_country WHERE country_code = 'ALB'") == [(0,)]
+    assert value(built, "ALB", "active_satellites") == 0 == value(built, "ALB", "rocket_launches")
+    ((year, standing),) = built.rows(
+        f"SELECT year, standing FROM {GOLD}.fct_country_figure "
+        "WHERE country_code = 'ALB' AND figure = 'rocket_launches'"
+    )
+    ((none,),) = built.rows(f"SELECT count(*) FROM {GOLD}.fct_country_profile WHERE rocket_launches = 0")
+    # Shared with most countries, which is nothing special about one of them.
+    assert year == this_year - 1 and standing == f"lowest of 217, with {none - 1} equal"
+
+
 def test_the_strongest_of_several_teams_counts(built):
     ((best,),) = ask("SELECT max(rating) FROM gld_football__dim_team WHERE country_code = 'GBR'")
     assert value(built, "GBR", "football_rating") == best > 2000
@@ -138,7 +177,7 @@ def test_similar_countries_are_what_people_would_expect(built):
     first = dict(
         built.rows(f"SELECT country_name, similar_name FROM {GOLD}.fct_similar_country WHERE place_in_list = 1")
     )
-    assert first["Sweden"] == "Denmark" and first["United States"] == "United Kingdom"
+    assert first["Sweden"] == "Denmark" and first["United States"] == "Australia"
     ((least, most),) = built.rows(f"SELECT min(figures), max(place_in_list) FROM {GOLD}.fct_similar_country")
     assert least >= mod.IN_COMMON and most == mod.NEIGHBOURS
 

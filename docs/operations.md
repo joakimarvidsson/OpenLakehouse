@@ -830,8 +830,7 @@ A warning "every country has a name here" means that a country launched its firs
 **Pipelines, US state profiles: Gold → Gold** loads nothing itself. Run `us_counties_medallion` first, and the pipelines of households, businesses, homes, moves, air, roads, hazards, Medicare, health and climate for all 34 figures. A pipeline that has not run is named in the message of the run, and its figures stay empty. It runs after the others each Friday, takes seconds, and can be repeated at any time. The dashboard template is **US state profiles**. To remove it, delete the tables of `gld_state_profiles`.
 
 ## Country profiles (ADR-0203)
-**Pipelines, Country profiles: Gold → Gold** reads Gold tables of other pipelines and needs no internet. Run `countries_medallion` first. The pipelines for electricity, emissions, credit, central banks, foreign holdings and
-AI models add their figures: the message of a run names those that are missing. The weekly refresh is on Friday, after the others. The dashboard template is **Country profiles**. To start again, delete the tables of
+**Pipelines, Country profiles: Gold → Gold** reads Gold tables of other pipelines and needs no internet. Run `countries_medallion` first. The pipelines for electricity, emissions, credit, central banks, foreign holdings, AI models, conflicts, refugees, football, population and space add their figures: the message of a run names those that are missing. The weekly refresh is on Friday, after the others. The dashboard template is **Country profiles**. To start again, delete the tables of
 `gld_country_profiles`.
 
 ## US health (ADR-0189)

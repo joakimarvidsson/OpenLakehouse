@@ -22,6 +22,10 @@ TABLES = {
     "refugees": "gld_refugees.fct_country_year",
     "matches": "gld_football.fct_team_match",
     "teams": "gld_football.dim_team",
+    "ages": "gld_population.fct_area_year",
+    "outlook": "gld_population.fct_area",
+    "launched": "gld_space.fct_country_year",
+    "in_space": "gld_space.fct_country",
 }
 OLDEST = 5  # years behind the newest value of any country
 
@@ -89,6 +93,33 @@ SELECT country_code, year, max(rating) AS value FROM (
     SELECT t.country_code, m.team, m.year, arg_max(m.rating_after, (m.date, m.match_id)) AS rating
     FROM matches m JOIN teams t USING (team) WHERE t.place IS NOT NULL AND t.country_code IS NOT NULL GROUP BY ALL
 ) GROUP BY ALL"""
+# Up to this year. The UN's estimates end some years before it, so the last values are its forecast for them.
+_AGES = """
+SELECT a.country_code, a.year, a.{column} AS value FROM ages a
+WHERE a.country_code IS NOT NULL AND a.year <= (SELECT max(year_now) FROM outlook)"""
+# Only estimates: a forecast of moves says little, above all after a war.
+_MOVED = """
+SELECT country_code, year, 1000 * net_migration / population AS value FROM ages
+WHERE country_code IS NOT NULL AND NOT is_forecast AND population > 0"""
+_OUTLOOK = """
+SELECT country_code, year_now AS year, change_to_2050_pct AS value FROM outlook WHERE country_code IS NOT NULL"""
+# A country that the catalogue does not name has none.
+_SATELLITES = """
+SELECT c.country_code, (SELECT max(this_year) FROM in_space) AS year, coalesce(s.active_satellites, 0) AS value
+FROM countries c LEFT JOIN in_space s USING (country_code)"""
+_LAUNCHES = """
+SELECT c.country_code, y.year, coalesce(l.launches, 0) AS value
+FROM countries c CROSS JOIN (SELECT DISTINCT year FROM launched WHERE year < (SELECT max(year) FROM launched)) y
+LEFT JOIN launched l ON l.country_code = c.country_code AND l.year = y.year"""
+
+
+def _people(figure: str, title: str, unit: str, tables: tuple[str, ...], query: str) -> Figure:
+    return Figure(figure, title, "people", unit, "", tables, query, "population_medallion")
+
+
+def _space(figure: str, title: str, unit: str, table: str, query: str) -> Figure:
+    return Figure(figure, title, "technology", unit, "", (table,), query, "space_medallion")
+
 
 FIGURES = (
     _world("population", "People", "people", "people"),
@@ -217,6 +248,38 @@ FIGURES = (
         ("matches", "teams"),
         _FOOTBALL,
         "football_medallion",
+    ),
+    _people(
+        "median_age_years",
+        "Median age: half of the people are younger",
+        "years",
+        ("ages", "outlook"),
+        _AGES.format(column="median_age"),
+    ),
+    _people(
+        "aged_65_pct",
+        "People of 65 or more",
+        "% of all people",
+        ("ages", "outlook"),
+        _AGES.format(column="aged_65_pct"),
+    ),
+    _people(
+        "net_migration_per_1000",
+        "People who moved into the country in a year, without those who left, for each 1,000 inhabitants",
+        "people",
+        ("ages",),
+        _MOVED,
+    ),
+    _people(
+        "population_change_to_2050_pct",
+        "People in 2050 compared with now, as the UN expects. Below zero: fewer",
+        "%",
+        ("outlook",),
+        _OUTLOOK,
+    ),
+    _space("active_satellites", "Working satellites that belong to the country", "satellites", "in_space", _SATELLITES),
+    _space(
+        "rocket_launches", "Launches of rockets into orbit in the last full year", "launches", "launched", _LAUNCHES
     ),
 )
 

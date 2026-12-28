@@ -801,8 +801,9 @@ CAPABILITIES: list[dict[str, Any]] = [
         "Real data: a profile of every country across domains",
         "implemented",
         "M9",
-        "country_profiles: people, economy, spending, debts, interest rates, electricity, CO2 and AI models in one row "
-        "for each country, its ranks, and the countries most like it, dashboard template (ADR-0203)",
+        "country_profiles: people, ages, the forecast to 2050, economy, spending, debts, electricity, CO2, "
+        "AI models, war, refugees and satellites in one row for each country, its ranks, and the countries most like "
+        "it, dashboard template (ADR-0203, ADR-0243)",
     ),
     _c(
         "domains",

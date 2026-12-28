@@ -16,6 +16,7 @@ def places_sql(things: str) -> str:
     Which end is the good one stands in the row itself: read as "1 is the best", a rank by value turns the state with
     the most uninsured people into the one with the fewest."""
     top, bottom = (f"rank() OVER (PARTITION BY r.figure ORDER BY r.value {way})::INT" for way in ("DESC", "ASC"))
+    same = "count(*) OVER (PARTITION BY r.figure, r.value)"  # Many countries have no satellite: not special.
     high, low = (
         f"CASE a.better WHEN 'high' THEN '{h}' WHEN 'low' THEN '{w}' ELSE '{v}' END"
         for h, w, v in (("best", "worst", "highest"), ("worst", "best", "lowest"))
@@ -25,7 +26,8 @@ CASE a.better WHEN 'high' THEN {top} WHEN 'low' THEN {bottom} END AS best_rank,
 CASE a.better WHEN 'high' THEN {bottom} WHEN 'low' THEN {top} END AS worst_rank,
 CASE WHEN {top} = 1 THEN {high} WHEN {bottom} = 1 THEN {low}
      WHEN {top} <= {bottom} THEN 'number ' || {top} || ' from the ' || {high}
-     ELSE 'number ' || {bottom} || ' from the ' || {low} END || ' of ' || r.{things} AS standing"""
+     ELSE 'number ' || {bottom} || ' from the ' || {low} END || ' of ' || r.{things}
+  || CASE WHEN {same} > 1 THEN ', with ' || ({same} - 1) || ' equal' ELSE '' END AS standing"""
 
 
 def place_columns(thing: str, text: object, number: object) -> list[tuple[str, object, str]]:
@@ -36,7 +38,8 @@ def place_columns(thing: str, text: object, number: object) -> list[tuple[str, o
         (
             "standing",
             text,
-            "Place in words: 'best of 51', 'number 3 from the worst of 51', or 'highest of 51' where no end is better",
+            "Place in words: 'best of 51', 'number 3 from the worst of 51', or 'highest of 51' where no end is better. "
+            "'lowest of 217, with 129 equal' is nothing special",
         ),
     ]
 

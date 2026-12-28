@@ -9,6 +9,14 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.79.0] - 2026-12-28
+
+### Added
+- Six new figures in the country profiles (ADR-0243): median age, people of 65 or more, migration, the change in the number of people until 2050, working satellites, and rocket launches. Run `population_medallion` and `space_medallion` for them.
+
+### Changed
+- `standing` in all profiles says how many have the same value, such as "lowest of 217, with 131 equal".
+
 ## [1.78.0] - 2026-12-28
 
 ### Added
