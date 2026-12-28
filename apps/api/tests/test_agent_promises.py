@@ -95,3 +95,42 @@ def test_money_does_not_say_how_many(model, control_db):  # noqa: F811 — ADR-0
     assert "does not say how many" not in told("How many euros did we earn?")
     assert "does not say how many" not in told("What is our net revenue?")
     assert agent._not_a_count("How many visits?", {"metric": "visits", "unit": "visits"}) == ""
+
+
+def test_a_count_does_not_keep_the_filter_of_a_metric(model, control_db):  # noqa: F811 — ADR-0234
+    """bonsai-2:9b then counted the orders with amount > 5, which only net revenue leaves out, and said 2 of 3."""
+    from openlakehouse import agent, evals
+    from openlakehouse.security import Principal
+
+    table, p = "lakehouse.gld_sales.fct_orders", Principal("1", "u", "analyst")
+
+    def told(sql: str, question: str = "How many orders did we get in total?") -> str:
+        turn = agent.Turn()
+        with evals.fake_tools(evals.Lake(metrics=True)):
+            agent._call(p, "query_metric", {"metric": "net_revenue"}, turn, question)
+            return agent._call(p, "run_sql", {"sql": sql}, turn, question)[0]
+
+    wrong = "belongs to the metric net_revenue"
+    text = told(f"SELECT count(*) AS n FROM {table} WHERE amount > 5")
+    assert wrong in text and text.rstrip(".").endswith(f"the whole query is: SELECT COUNT(*) AS n FROM {table}")
+    text = told(f"SELECT count(*) AS n FROM {table} AS o WHERE o.amount > 5 AND o.customer = 'ann'")
+    assert wrong in text and text.rstrip(".").endswith("WHERE o.customer = 'ann'")
+    assert wrong not in told(f"SELECT count(*) AS n FROM {table}")
+    assert wrong not in told(f"SELECT count(*) AS n FROM {table} WHERE amount > 7")
+    assert wrong not in told(f"SELECT count(*) AS n FROM {table} WHERE amount > 5", "How many orders are above 5?")
+
+
+def test_a_key_gets_the_name_beside_it(model, control_db):  # noqa: F811 — ADR-0234
+    """bonsai-2:9b answered with microsoft, apple and google, the keys of the makers."""
+    from openlakehouse import agent, evals
+    from openlakehouse.security import Principal
+
+    def told(columns: str) -> str:
+        sql = f"SELECT {columns}, exploited FROM lakehouse.gld_vulnerabilities.fct_maker_year WHERE year = 2025"
+        with evals.fake_tools(evals.Lake(attacked=True)):
+            return agent._call(Principal("1", "u", "analyst"), "run_sql", {"sql": sql}, agent.Turn())[0]
+
+    text = told("maker")
+    assert "Answer with these names" in text and "microsoft = Microsoft" in text
+    assert "maker: " in text and "who: " in told("maker AS who")
+    assert "Answer with these names" not in told("maker, maker_name")

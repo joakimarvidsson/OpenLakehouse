@@ -13,6 +13,7 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ### Changed
 - When you ask the assistant two things at once and it answers one and offers to look at the other, it now does so by itself (ADR-0233).
+- A count by the assistant no longer leaves out the rows that only a metric leaves out, and answers have names such as Microsoft where a table has them beside the key (ADR-0234).
 
 ## [1.73.0] - 2026-12-28
 
