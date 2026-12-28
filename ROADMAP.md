@@ -217,6 +217,7 @@ Done (ADR-0248): hurricanes, their tracks and landfalls. Tests: `domains/hurrica
 Done (ADR-0250): what is in food. Tests: `domains/foods/tests/test_foods.py`, e2e `test_96`, weekly `live-data.yml`.
 Done (ADR-0251): the daily money of the US government. Tests: `domains/debt/tests/test_government_cash.py`, e2e `test_97`, weekly `live-data.yml`.
 Done (ADR-0252): an answer that leaves out the newest years of its own result is sent back once. Tests: `apps/api/tests/test_asked.py`, `test_agent_looks.py`.
+Done (ADR-0253): occupations, and where AI and robots are used in them. Tests: `domains/occupations/tests/test_occupations.py`, e2e `test_98`, weekly `live-data.yml`.
 Done (ADR-0233): the assistant answers both halves of a question. Tests: `apps/api/tests/test_agent.py`.
 Done (ADR-0230): a local model that stopped is asked once more. Tests: `apps/api/tests/test_llm.py`.
 Done (ADR-0229): tables found by meaning and by words, also without an embedding model. Tests: `apps/api/tests/test_semantic.py`.

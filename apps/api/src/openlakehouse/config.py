@@ -168,6 +168,9 @@ class Settings(BaseSettings):
     hurricanes_recent_url: str = "https://ftp.nhc.noaa.gov/atcf/btk"
     # Page with links to the archives of FoodData Central (ADR-0250), or a mirror with the same names
     foods_url: str = "https://fdc.nal.usda.gov/download-datasets"
+    # Page with a link to the archive of O*NET, and the site with the Anthropic Economic Index (ADR-0253), or mirrors
+    occupations_url: str = "https://www.onetcenter.org/database.html"
+    occupations_ai_url: str = "https://huggingface.co"
     # World Population Prospects of the UN (ADR-0240), or a mirror with the same files
     population_url: str = "https://population.un.org/wpp/assets/Excel%20Files/1_Indicator%20(Standard)/CSV_FILES"
     # Air quality by US county and day, and measuring stations (ADR-0184), or a mirror with the same files.

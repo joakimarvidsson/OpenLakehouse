@@ -217,6 +217,12 @@ TEMPLATES = [
         "(vulnerabilities_medallion).",
     },
     {
+        "name": "occupations",
+        "title": "Occupations and AI",
+        "description": "In which occupations people use AI, what robots can do, and the skills, tasks and software of "
+        "one occupation (occupations_medallion).",
+    },
+    {
         "name": "government-cash",
         "title": "Daily money of the US government",
         "description": "What the US government takes in and pays out until yesterday: tariffs and refunds, Social "

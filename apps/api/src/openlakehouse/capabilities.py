@@ -879,6 +879,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: occupations and AI",
+        "implemented",
+        "M9",
+        "occupations_medallion: skills, tasks, software and education of 1,016 occupations, with the use of AI and "
+        "robots in each, dashboard template (ADR-0253)",
+    ),
+    _c(
+        "domains",
         "Real data: a profile of every US listed company across pipelines",
         "implemented",
         "M9",

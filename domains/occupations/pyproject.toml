@@ -1,0 +1,23 @@
+[project]
+name = "openlakehouse-occupations"
+version = "1.85.0"
+description = "OpenLakehouse domain plugin: 1,000 occupations with skills, tasks, software and education from O*NET, and where AI and robots are used in them"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+dependencies = [
+  "openlakehouse-api",
+  "httpx==0.29.0",
+]
+
+[project.entry-points."openlakehouse.pipelines"]
+occupations_medallion = "openlakehouse_occupations.pipeline:pipeline"
+
+[build-system]
+requires = ["hatchling==1.32.4"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/openlakehouse_occupations"]
+
+[tool.uv.sources]
+openlakehouse-api = { workspace = true }
