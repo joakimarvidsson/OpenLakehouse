@@ -111,7 +111,8 @@ def test_how_rich_one_must_be_is_that_of_the_last_survey(built):
     limits = dict(
         (name, (usd, str(day)))
         for name, usd, day in built.rows(
-            f"SELECT group_name, enter_at_usd, enter_at_quarter FROM {GOLD}.fct_group WHERE enter_at_usd IS NOT NULL"
+            f"SELECT group_name, minimum_to_be_in_it_usd, minimum_quarter FROM {GOLD}.fct_group "
+            "WHERE minimum_to_be_in_it_usd IS NOT NULL"
         )
     )
     assert "Minimum Wealth Cutoff" not in given(WEALTH, "2026:Q3", "TopPt1")

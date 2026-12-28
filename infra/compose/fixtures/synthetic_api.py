@@ -57,6 +57,7 @@ Serves the same 250 generated records through several pagination styles plus two
   /unpop/<file>   population of the world to 2100, a part of the UN's files (ADR-0240)
   /space/<path>   rocket launches and objects in orbit, a part of the catalogue GCAT (ADR-0241)
   /dfa.zip        who owns the wealth of the USA, files of the Federal Reserve (ADR-0244)
+  /borders.csv    who entered the USA at eleven land border crossings since 1996 (ADR-0247)
   /bps/<folder>/, /bps/<path>  building permits of all US counties and states in four years (ADR-0211)
   /airdata/<file>  air quality in four small US states (ADR-0184)
   /irs-soi/<file>  moves and incomes in five US states, from tax returns (ADR-0186)
@@ -126,6 +127,7 @@ PLANET = Path(__file__).with_name("planet.zip")
 PEOPLE = Path(__file__).with_name("un_population.zip")
 SPACE = Path(__file__).with_name("space.zip")
 WEALTH = Path(__file__).with_name("wealth.zip")
+BORDERS = Path(__file__).with_name("borders.zip")
 PERMITS = Path(__file__).with_name("us_building_permits.zip")
 ROADS = Path(__file__).with_name("us_roads.zip")
 ELECTIONS = Path(__file__).with_name("us_elections.zip")
@@ -480,6 +482,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(*site(SPACE, u.path[7:]))
         if u.path == "/dfa.zip":
             return self._send(200, WEALTH.read_bytes(), "application/zip")
+        if u.path == "/borders.csv":
+            written = {"Last-Modified": "Mon, 23 Nov 2026 20:29:03 GMT"}
+            return self._send(200, site(BORDERS, "crossings.csv")[1], "text/csv", written)
         if u.path.startswith("/unpop/"):  # the texts lie in the fixture as they are, and go out compressed
             status, body, kind = site(PEOPLE, u.path[7:].removesuffix(".gz"))
             return self._send(status, gzip.compress(body, mtime=0) if body else b"", kind)

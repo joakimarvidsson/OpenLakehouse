@@ -814,6 +814,10 @@ delete the tables of `gld_places`.
 run names those that are missing. Industries, tickers and bad news are there for the companies whose details `filings_medallion` loaded (`details`). The weekly refresh is on Friday, after the others. The dashboard
 template is **US company profiles**. To start again, delete the tables of `gld_companies`.
 
+## Who enters the USA by land (ADR-0247)
+**Pipelines, Who enters the USA by land: Bronze → Silver → Gold** loads one table of 278,000 rows from the Bureau of Transportation Statistics without a key, in under half a minute. A new month comes about four weeks after its end. The weekly refresh asks if the table changed, and reads it only then. In a closed network, set `OLH_BORDERS_URL` to a copy of the table as CSV. The dashboard template is **Who enters the USA by land**.
+A run that stops with "names that are not known" means that there is a new measure or state: add it to `names.py`. The warning "the newest month has most ports" means that some border crossings have not reported yet, so the newest month is too low. To start again, delete the tables of `brz_borders`, `slv_borders` and `gld_borders`.
+
 ## Who owns the wealth of the USA (ADR-0244)
 **Pipelines, Who owns the wealth of the USA: Bronze → Silver → Gold** loads one archive of 1 MB from the Federal Reserve without a key, in seconds. The Board writes it anew each quarter, about eleven weeks after its end. The weekly refresh changes nothing if the archive is the same. In a closed network, set `OLH_WEALTH_URL` to a copy of `dfa.zip`. The dashboard template is **Who owns the wealth of the USA**.
 A run that stops with "groups that are not known or missing" means that the Board changed its groups: add them to `names.py`. To start again, delete the tables of `brz_wealth`, `slv_wealth` and `gld_wealth`.

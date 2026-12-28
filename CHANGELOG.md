@@ -9,6 +9,11 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.81.0] - 2026-12-28
+
+### Added
+- Who enters the USA by land (ADR-0247): people, pedestrians, cars, trucks, buses and trains from Mexico and Canada at each border crossing in each month since 1996, with the crossings on the map, their rank and the change. Pipeline `borders_medallion`, dashboard template **Who enters the USA by land**, setting `OLH_BORDERS_URL` for a mirror.
+
 ## [1.80.0] - 2026-12-28
 
 ### Added
@@ -17,6 +22,7 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 ### Changed
 - When a query of the assistant asks for a year or another number that no row has, the assistant hears which there are, with the corrected query. When the question is about those that lose the most and the rows are those that gain, it hears that too (ADR-0245).
 - When the assistant drafts the same dashboard, notebook, SQL model or metric again in one answer, you see only the last draft (ADR-0246).
+- The assistant also proposes to load missing data when the model looked at the list of pipelines first (ADR-0246).
 - Filler words such as "none" in a metric that the assistant proposes mean that the field is empty (ADR-0246).
 
 ## [1.79.0] - 2026-12-28

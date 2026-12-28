@@ -245,6 +245,7 @@ licensing: [`docs/research/licensing.md`](docs/research/licensing.md).
 | [0244](docs/adr/0244-who-owns-the-wealth-of-the-usa.md) | Wealth of US households since 1989 by wealth, income, age, generation, education and race, from the Federal Reserve | Accepted |
 | [0245](docs/adr/0245-a-number-that-no-row-has.md) | Tell the assistant which numbers and days a column has when no row meets its condition, and when it sorted the wrong way | Accepted |
 | [0246](docs/adr/0246-the-last-draft-counts.md) | Of several drafts of one thing in an answer the last one counts, and filler words in a metric mean empty; MiniCPM5-15B-A2.5B checked | Accepted |
+| [0247](docs/adr/0247-who-enters-the-usa-by-land.md) | People, cars and trucks that enter the USA from Mexico and Canada, by border crossing and month since 1996 | Accepted |
 | [0154](docs/adr/0154-trading-activity-of-us-stocks.md) | How US stocks and funds are traded, from the SEC | Accepted |
 | [0155](docs/adr/0155-what-large-investors-hold.md) | What large investors hold, from their reports to the SEC | Accepted |
 | [0044](docs/adr/0044-free-first-open-model-providers.md) | One model provider chain for AI features: local endpoint first, then opted-in free cloud tiers on open-weight models (OpenRouter, Cerebras, Groq, Hugging Face) with fallback on any failure; local tiers by host RAM (bonsai-2:9b, inkling-2-mini:26b-a5b, qwen4:35b-a3b); reasoning off locally by default; Ollama 0.40.24 | Accepted |

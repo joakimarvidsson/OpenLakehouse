@@ -259,6 +259,11 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - The six files that are read are in the repository for tests (`infra/compose/fixtures/wealth.zip`, 0.4 MB).
 - No new dependency: `openlakehouse-wealth` uses `openlakehouse-api` and `httpx`, already in use.
 
+### US border crossings (2026-12-28, ADR-0247)
+- [Border Crossing Entry Data](https://data.bts.gov/Research-and-Statistics/Border-Crossing-Entry-Data/keg4-3bc2) of the Bureau of Transportation Statistics, counted by US Customs and Border Protection. Its page and its metadata say "Public Domain". The source stands in the comment of each table.
+- All counts of eleven border crossings are in the repository for tests (`infra/compose/fixtures/borders.zip`, 0.2 MB).
+- No new dependency: `openlakehouse-borders` uses `openlakehouse-api` and `httpx`, already in use.
+
 ### International football (2026-12-27, ADR-0213)
 - [International football results](https://github.com/martj42/international_results) by Mart Jürisoo and contributors: CC0 1.0, no key. The source stands in the comment of each table and on the dashboard, although the licence does not ask for it.
 - 3,332 real matches with their goals and shootouts are in the repository for tests (`infra/compose/fixtures/football.zip`).
