@@ -1185,7 +1185,8 @@ CAPABILITIES: list[dict[str, Any]] = [
         "and makes what it promises (ADR-0224). A count taken for a yes or no is explained (ADR-0225), "
         "and money is no answer to how many (ADR-0226). The last step reads only what is new (ADR-0227). "
         "A local model that stopped is asked once more (ADR-0230). "
-        "A sum over rows that a join repeats is found (ADR-0231)",
+        "A sum over rows that a join repeats is found (ADR-0231). "
+        "Both halves of a question get an answer (ADR-0233)",
     ),
 ]
 

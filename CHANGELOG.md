@@ -9,6 +9,11 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.74.0] - 2026-12-28
+
+### Changed
+- When you ask the assistant two things at once and it answers one and offers to look at the other, it now does so by itself (ADR-0233).
+
 ## [1.73.0] - 2026-12-28
 
 ### Added
