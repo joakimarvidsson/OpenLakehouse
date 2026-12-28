@@ -814,6 +814,10 @@ delete the tables of `gld_places`.
 run names those that are missing. Industries, tickers and bad news are there for the companies whose details `filings_medallion` loaded (`details`). The weekly refresh is on Friday, after the others. The dashboard
 template is **US company profiles**. To start again, delete the tables of `gld_companies`.
 
+## Who owns the wealth of the USA (ADR-0244)
+**Pipelines, Who owns the wealth of the USA: Bronze → Silver → Gold** loads one archive of 1 MB from the Federal Reserve without a key, in seconds. The Board writes it anew each quarter, about eleven weeks after its end. The weekly refresh changes nothing if the archive is the same. In a closed network, set `OLH_WEALTH_URL` to a copy of `dfa.zip`. The dashboard template is **Who owns the wealth of the USA**.
+A run that stops with "groups that are not known or missing" means that the Board changed its groups: add them to `names.py`. To start again, delete the tables of `brz_wealth`, `slv_wealth` and `gld_wealth`.
+
 ## Rockets, satellites and space debris (ADR-0241)
 **Pipelines, Rocket launches and satellites: Bronze → Silver → Gold** loads GCAT, the catalogue of the astronomer Jonathan McDowell: five files of 30 MB together, without a key, in under a minute. The catalogue changes on most days. The weekly refresh reads only the files whose date changed. In a closed network, set `OLH_SPACE_URL` to a mirror with the same folders (`launch`, `tables` and `derived`). The dashboard template is **Rockets, satellites and space debris**.
 A warning "every country has a name here" means that a country launched its first satellite: it has the name of the catalogue and no ISO code until it is in `places.py`. To start again, delete the tables of `brz_space`, `slv_space` and `gld_space`.

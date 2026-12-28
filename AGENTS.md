@@ -54,6 +54,7 @@ domains/households How Americans live plugin (rent, incomes, poverty, jobs, comm
 domains/planet      How the planet changes plugin (temperature since 1850, CO2 and methane in the air, sea ice, sea level)
 domains/population  Population plugin (people of every country since 1950 and the UN's forecast to 2100, by age)
 domains/space       Space plugin (every rocket launch into orbit since 1957, launch sites, satellites and debris, from GCAT)
+domains/wealth      Wealth plugin (who owns the wealth of US households since 1989, by wealth, income, age, generation and race)
 domains/roads       US road deaths and vehicle recalls plugin (crashes, who died, alcohol, speed, defects)
 domains/air         US air quality plugin (index of each county and day, measuring stations, pollutants, trends)
 domains/moves       US moves plugin (who moves from which county and state to which, with ages and incomes, from tax returns)

@@ -159,6 +159,8 @@ class Settings(BaseSettings):
     sea_level_url: str = "https://www.star.nesdis.noaa.gov/socd/lsa/SeaLevelRise/slr"
     # GCAT, the catalogue of launches and objects in space (ADR-0241), or a mirror with the same files
     space_url: str = "https://planet4589.org/space/gcat/tsv"
+    # Distributional Financial Accounts of the Federal Reserve (ADR-0244), or a mirror with the same archive
+    wealth_url: str = "https://www.federalreserve.gov/releases/z1/dataviz/download/zips/dfa.zip"
     # World Population Prospects of the UN (ADR-0240), or a mirror with the same files
     population_url: str = "https://population.un.org/wpp/assets/Excel%20Files/1_Indicator%20(Standard)/CSV_FILES"
     # Air quality by US county and day, and measuring stations (ADR-0184), or a mirror with the same files.

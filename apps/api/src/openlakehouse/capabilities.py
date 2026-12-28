@@ -839,6 +839,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: who owns the wealth of the USA",
+        "implemented",
+        "M9",
+        "wealth_medallion: wealth, stocks, homes and debts of US households since 1989 by wealth, income, age, "
+        "generation, education and race, dashboard template (ADR-0244)",
+    ),
+    _c(
+        "domains",
         "Real data: a profile of every US listed company across pipelines",
         "implemented",
         "M9",

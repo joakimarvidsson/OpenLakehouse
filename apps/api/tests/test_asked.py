@@ -866,3 +866,92 @@ def test_two_groups_are_not_the_three_that_were_asked_for():  # ADR-0237
         assert too_few(question, BY_DEGREE, rows) == ""
     assert too_few("Which three pay most, a bachelor or a master?", BY_DEGREE, rows) == ""
     assert too_few(DEGREES, "SELECT FROM WHERE (", rows) == "" == too_few(DEGREES, BY_DEGREE, [])
+
+
+LOSERS = "Which countries will lose the most people until 2050, in percent?"
+AREAS = "lakehouse.gld_population.fct_area"
+
+
+def beyond(question: str, sql: str) -> str:
+    con = duckdb.connect()
+    con.execute(
+        "CREATE TABLE a AS SELECT * FROM (VALUES ('Moldova', 2026, -20.1, DATE '2026-06-30', 1950), "
+        "('Niger', 2026, 95.0, DATE '2026-09-30', 2020)) t(area, year_now, change_to_2050_pct, quarter_end, since)"
+    )
+    return asked.beyond(question, sql, lambda q: [list(r) for r in con.execute(q.replace(AREAS, "a")).fetchall()])
+
+
+def test_a_year_that_no_row_has_is_told_with_the_query_to_use():  # ADR-0245
+    """What bonsai-2:9b asked five times, until it said that the tables do not fit together."""
+    sql = f"SELECT f.area FROM {AREAS} AS f WHERE f.year_now = 2024 ORDER BY f.change_to_2050_pct DESC LIMIT 20"
+    text = beyond(LOSERS, sql)
+    assert text.startswith("f.year_now is 2026 in every row, and no row has year_now = 2024; ")
+    assert asked.better(text) == sql.replace("2024", "2026")
+
+
+def test_a_day_that_is_no_end_of_a_quarter_becomes_the_one_before():  # ADR-0245
+    sql = f"SELECT area FROM {AREAS} WHERE quarter_end = CAST('2026-08-31' AS DATE)"
+    text = beyond("How many people live in Niger?", sql)
+    assert "quarter_end goes from 2026-06-30 to 2026-09-30, and no row has" in text
+    assert asked.better(text) == f"SELECT area FROM {AREAS} WHERE quarter_end = '2026-06-30'"
+
+
+def test_a_number_that_the_user_named_is_not_changed():  # ADR-0245
+    text = beyond("How many people lived in Niger in 2024?", f"SELECT area FROM {AREAS} WHERE year_now = 2024")
+    assert "year_now is 2026 in every row" in text and not asked.better(text)
+    text = beyond("Where will they double?", f"SELECT area FROM {AREAS} WHERE change_to_2050_pct > 100")
+    assert text == "change_to_2050_pct goes from -20.1 to 95.0, and no row has change_to_2050_pct > 100"
+
+
+@pytest.mark.parametrize(
+    "where",
+    [
+        "year_now = 2026",
+        "since = 1950 AND area = 'Niger'",  # each is there, together they are not
+        "NOT year_now = 2024",
+        "area = '2024'",  # a text
+        "area = 'Chad'",
+        "nothing = 3",
+    ],
+)
+def test_conditions_that_rows_can_meet_are_left_alone(where):  # ADR-0245
+    def run(q: str) -> list[list]:
+        return [] if "nothing" in q else [[1, 1, 2, 1]]
+
+    sql = f"SELECT area FROM {AREAS} WHERE {where}"
+    assert (asked.beyond(LOSERS, sql, run) if "nothing" in where else beyond(LOSERS, sql)) == ""
+    assert beyond(LOSERS, "SELECT FROM WHERE (") == ""
+
+
+BY_CHANGE = f"SELECT area, ROUND(change_to_2050_pct, 1) AS change FROM {AREAS} ORDER BY change_to_2050_pct DESC LIMIT 5"
+
+
+def test_the_most_lost_are_not_the_most_gained():  # ADR-0245
+    text = asked.wrong_end(LOSERS, BY_CHANGE, {"rows": [["Niger", 95.0], ["Chad", 80.0]]})
+    assert "lose the most, and all of these gain" in text
+    assert duckdb.connect().execute(
+        "WITH a AS (SELECT * FROM (VALUES ('Niger', 95), ('Moldova', -20), ('Oz', NULL)) t(area, change_to_2050_pct)) "
+        + asked.better(text).replace(AREAS, "a")
+    ).fetchall()[0] == ("Moldova", -20)
+    up = BY_CHANGE.replace("DESC", "ASC")
+    text = asked.wrong_end("Which countries grow fastest?", up, {"rows": [["Moldova", -20.1]]})
+    assert "gain the most, and all of these lose" in text and "DESC" in asked.better(text)
+
+
+@pytest.mark.parametrize(
+    ("question", "sql", "rows"),
+    [
+        (LOSERS, BY_CHANGE.replace("DESC", "ASC"), [["Moldova", -20.1]]),
+        (LOSERS, BY_CHANGE, [["Niger", 95.0], ["Moldova", -20.1]]),  # they are among the rows
+        (LOSERS, BY_CHANGE.replace(" LIMIT 5", ""), [["Niger", 95.0]]),
+        ("Which countries grow the most?", BY_CHANGE, [["Niger", 95.0]]),
+        ("Which countries gain and which lose the most?", BY_CHANGE, [["Niger", 95.0]]),
+        ("Which countries lose the least?", BY_CHANGE, [["Niger", 95.0]]),
+        (LOSERS, "SELECT area, people FROM x ORDER BY people DESC LIMIT 5", [["Niger", 95.0]]),
+        (LOSERS, "SELECT area FROM x ORDER BY change DESC LIMIT 5", [["Niger"]]),
+        (LOSERS, BY_CHANGE, []),
+        (LOSERS, "SELECT FROM WHERE (", [["Niger", 95.0]]),
+    ],
+)
+def test_an_order_that_fits_stays(question, sql, rows):  # ADR-0245
+    assert asked.wrong_end(question, sql, {"rows": rows}) == ""

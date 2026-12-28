@@ -9,6 +9,14 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.80.0] - 2026-12-28
+
+### Added
+- Who owns the wealth of the USA (ADR-0244): wealth, homes, stocks, pensions and debts of US households in each quarter since 1989, by wealth (top 0.1%, top 1%, bottom 50%), income, age, generation, education and race, and how rich one must be to belong to the top. Pipeline `wealth_medallion`, dashboard template **Who owns the wealth of the USA**, setting `OLH_WEALTH_URL` for a mirror.
+
+### Changed
+- When a query of the assistant asks for a year or another number that no row has, the assistant hears which there are, with the corrected query. When the question is about those that lose the most and the rows are those that gain, it hears that too (ADR-0245).
+
 ## [1.79.0] - 2026-12-28
 
 ### Added

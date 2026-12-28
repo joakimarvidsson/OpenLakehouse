@@ -1,3 +1,3 @@
 """OpenLakehouse control plane."""
 
-__version__ = "1.79.0"
+__version__ = "1.80.0"

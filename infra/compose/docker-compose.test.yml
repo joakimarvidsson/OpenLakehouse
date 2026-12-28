@@ -52,6 +52,7 @@ services:
       - ./fixtures/planet.zip:/app/planet.zip:ro
       - ./fixtures/un_population.zip:/app/un_population.zip:ro
       - ./fixtures/space.zip:/app/space.zip:ro
+      - ./fixtures/wealth.zip:/app/wealth.zip:ro
       - ./fixtures/us_air.zip:/app/us_air.zip:ro
       - ./fixtures/us_moves.zip:/app/us_moves.zip:ro
       - ./fixtures/us_colleges.zip:/app/us_colleges.zip:ro

@@ -664,6 +664,109 @@ def old_year(question: str, sql: str, describe: Describe, run: Callable[[str], l
     return ""
 
 
+_DAY = re.compile(r"^\d{4}-\d\d-\d\d$")
+
+
+def _fixed(value: exp.Expression | None) -> str:
+    """A number or a day that a query compares with, as text. Empty: it is something else."""
+    if isinstance(value, exp.Cast):
+        value = value.this
+    if isinstance(value, exp.Neg) and isinstance(value.this, exp.Literal):
+        return f"-{value.this.this}"
+    if isinstance(value, exp.Literal) and (not value.is_string or _DAY.match(value.this)):
+        return str(value.this)
+    return ""
+
+
+def beyond(question: str, sql: str, run: Callable[[str], list[list[Any]]]) -> str:
+    """No row can meet a condition of the query, because the column never has that number or day (ADR-0245). A small
+    model filtered on the year 2024 where the only one is 2026, got no rows five times, and said there is no data."""
+    try:
+        tree = sqlglot.parse_one(sql, read="duckdb")
+    except sqlglot.errors.SqlglotError:
+        return ""
+    tables = {t.alias_or_name.lower(): t for t in tree.find_all(exp.Table) if t.db}
+    said, fixes = [], 0
+    asked_for = [
+        f
+        for f in tree.find_all(exp.EQ, exp.GT, exp.GTE, exp.LT, exp.LTE)
+        if isinstance(f.this, exp.Column) and _fixed(f.expression) and not f.find_ancestor(exp.Not)
+    ]
+    for f in asked_for[:3]:
+        column = f.this
+        t = tables.get(column.table.lower()) if column.table else next(iter(tables.values()), None)
+        if t is None or (not column.table and len(tables) != 1):
+            continue
+        name = f"lakehouse.{t.db}.{t.name}"
+        alone = f.copy()
+        alone.this.set("table", None)
+        col, value = alone.this.sql(dialect="duckdb"), alone.expression.sql(dialect="duckdb")
+        rows = run(
+            f"SELECT count(*) FILTER ({alone.sql(dialect='duckdb')}), min({col}), max({col}), "  # noqa: S608
+            f"max({col}) FILTER ({col} < {value}) FROM {name}"
+        )
+        if not rows or rows[0][0] or rows[0][1] is None:
+            continue
+        low, high, before = (str(v) for v in rows[0][1:4])
+        has = f"is {low} in every row" if low == high else f"goes from {low} to {high}"
+        said.append(f"{column.sql(dialect='duckdb')} {has}, and no row has {alone.sql(dialect='duckdb')}")
+        # What the user asked for is not ours to change.
+        if isinstance(f, exp.EQ) and _fixed(f.expression) not in question:
+            instead = low if low == high else before if rows[0][3] is not None else ""
+            if instead:
+                f.set("expression", exp.Literal.string(instead) if _DAY.match(instead) else exp.maybe_parse(instead))
+                fixes += 1
+    if not said:
+        return ""
+    whole = f"; {WHOLE}{tree.sql(dialect='duckdb')}" if fixes == len(said) else ""
+    return "; ".join(said) + whole
+
+
+_LOSES = re.compile(r"\b(los(?:e|es|ing|t)|shr[iau]nk\w*|declin\w*|fell|fall\w*|drop\w*|decreas\w*)\b", re.I)
+_GAINS = re.compile(r"\b(gr[eo]w\w*|gain\w*|ris(?:e|es|ing|en)|rose|increas\w*)\b", re.I)
+_CHANGE = re.compile(r"change|growth", re.I)
+_THE_MOST = re.compile(r"\b(most|biggest|largest|highest|fastest|strongest|steepest|top)\b", re.I)
+
+
+def wrong_end(question: str, sql: str, result: dict[str, Any]) -> str:
+    """The question is about those that lose the most, and the rows are those that gain the most, or the other way
+    round (ADR-0245): "the most" makes a small model sort by the change from high to low."""
+    loses, gains = bool(_LOSES.search(question)), bool(_GAINS.search(question))
+    if loses == gains or not _THE_MOST.search(question):
+        return ""
+    try:
+        tree = sqlglot.parse_one(sql, read="duckdb")
+    except sqlglot.errors.SqlglotError:
+        return ""
+    order = tree.args.get("order")
+    if not isinstance(tree, exp.Select) or not order or not tree.args.get("limit"):
+        return ""
+    by = order.expressions[0]
+    if not _CHANGE.search(by.this.sql()) or bool(by.args.get("desc")) != loses:
+        return ""
+    keys = {by.this.sql().lower(), by.this.name.lower()}
+    place = next(
+        (
+            i
+            for i, e in enumerate(tree.selects)
+            if e.alias_or_name.lower() in keys or any(c.sql().lower() in keys for c in e.find_all(exp.Column))
+        ),
+        None,
+    )
+    if place is None:
+        return ""
+    values = [row[place] for row in result.get("rows") or [] if isinstance(row[place], int | float)]
+    if not values or not all(v > 0 if loses else v < 0 for v in values):
+        return ""
+    by.set("desc", not loses)
+    by.set("nulls_first", False)
+    which, end = ("lose", "gain") if loses else ("gain", "lose")
+    return (
+        f"the question is about those that {which} the most, and all of these {end}: sort the other way; "
+        f"{WHOLE}{tree.sql(dialect='duckdb')}"
+    )
+
+
 # "Which cities have the longest commute, and where do most people work from home?" asks for two lists.
 _FIRST_OF = re.compile(
     r"\b(most|least|fewest|highest|lowest|biggest|largest|smallest|longest|shortest|strongest|best|worst|richest|poorest|"
