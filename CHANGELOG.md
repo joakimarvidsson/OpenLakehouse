@@ -16,6 +16,7 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ### Changed
 - A new README with pictures of real dashboards. The old one still called the project pre-1.0.
+- When the assistant writes a plus before a number that is below zero in its result, it is sent back once with the right value. It also reads results with 4 decimals at most, which takes a small model less time (ADR-0256).
 - The second answer of the assistant, after OpenLakehouse sent the first one back, no longer starts with an excuse for an answer that nobody saw (ADR-0252).
 
 ### Fixed
