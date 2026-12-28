@@ -245,6 +245,35 @@ def test_both_searches_of_connected_apps_name_the_pipeline(control_db, installed
     assert out["structuredContent"] == {"hits": []}
 
 
+def test_a_search_by_name_without_a_hit_says_which_tables_are_about_it(control_db, installed, monkeypatch):  # ADR-0242
+    from openlakehouse.routers import mcp
+    from openlakehouse.security import Principal
+
+    table = {"namespace": "gld_population", "table": "fct_area", "comment": "People to 2100", "score": 0.7}
+    by_name = [{"kind": "table", "namespace": "gld_population", "table": "fct_area"}]
+    asked = []
+
+    def about(p, env, q, limit):
+        asked.append((q, limit))
+        return [table]
+
+    def ask(query: str) -> dict:
+        call = {"name": "search_catalog", "arguments": {"query": query}}
+        return mcp.call_tool(Principal("1", "v", "viewer"), call)["structuredContent"]
+
+    monkeypatch.setattr(mcp.catalog_routes, "search", lambda p, env, q: by_name if q == "fct_area" else [])
+    monkeypatch.setattr(mcp.catalog_routes, "semantic_search", about)
+    assert ask("orders in 2050") == {"hits": [], "tables_on_this": [table]}
+    assert ask("fct_area") == {"hits": by_name} and asked == [("orders in 2050", 3)]
+    assert ask("x") == {"hits": []}  # too short to be about something
+
+    def down(*a):
+        raise ConnectionError("no model")
+
+    monkeypatch.setattr(mcp.catalog_routes, "semantic_search", down)
+    assert ask("orders in 2050") == {"hits": []}
+
+
 def test_the_list_of_real_data_says_what_became_of_each(control_db, installed, monkeypatch):  # ADR-0128
     from datetime import UTC, datetime
 

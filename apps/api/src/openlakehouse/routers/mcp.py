@@ -186,7 +186,20 @@ def _search(p: Principal, a: dict[str, Any]) -> Any:
     q = str(a["query"]).strip()
     if not 1 <= len(q) <= 100:
         raise ValueError("query must be 1-100 characters")
-    return {"hits": catalog_routes.search(reader(p), PROD, q)} | not_loaded(q)
+    hits = catalog_routes.search(reader(p), PROD, q)
+    return {"hits": hits} | ({} if hits else _on_this(p, q)) | not_loaded(q)
+
+
+def _on_this(p: Principal, q: str) -> dict[str, Any]:
+    """No name has the text in it, but a table may be about it. A model that hears only "nothing" says so (ADR-0242)."""
+    if len(q) < 2:
+        return {}
+    try:
+        found = catalog_routes.semantic_search(reader(p), PROD, q, 3)
+    except Exception:  # the search by name has its answer already
+        log.warning("could not look for tables on a topic", exc_info=True)
+        return {}
+    return {"tables_on_this": found} if found else {}
 
 
 def _table_quality(p: Principal, a: dict[str, Any]) -> Any:
@@ -998,7 +1011,8 @@ TOOLS: dict[str, Tool] = {
         Tool(
             "search_catalog",
             "Search the catalog",
-            "Find namespaces, tables and columns whose name (or column doc) contains the text.",
+            "Find namespaces, tables and columns whose name (or column doc) contains the text. When none does, it "
+            "names the tables that are about it.",
             "viewer",
             _obj({"query": {"type": "string", "minLength": 1, "maxLength": 100}}, ["query"]),
             _search,

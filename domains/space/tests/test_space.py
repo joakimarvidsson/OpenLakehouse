@@ -178,7 +178,7 @@ def test_satellites_have_the_name_of_their_series(built):
 
 def test_every_fact_joins_its_dimensions(built):
     for j in mod.pipeline.joins:
-        if j.to.startswith("gld_space.dim_"):
+        if j.to.startswith("gld_space."):
             query = (
                 f"SELECT count(*) FROM lakehouse.{j.table} f ANTI JOIN lakehouse.{j.to} d USING ({j.column}) "
                 f"WHERE {j.column} IS NOT NULL"

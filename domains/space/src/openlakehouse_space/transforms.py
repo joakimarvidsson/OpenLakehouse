@@ -173,10 +173,10 @@ SELECT object_id, norad_id, name,
     CASE WHEN t.kind = '{KINDS["P"]}' THEN
         nullif(trim(regexp_replace(name, '[ -]*(No\\.? *)?\\d[\\w.()/-]*( *\\(.*\\))?$', '')), '')
         END AS series,
-    t.kind, launch_id, launch_date, launch_year, t.owner_code, p.operator AS owner,
+    t.kind, l.launch_id, t.launch_date, launch_year, t.owner_code, p.operator AS owner,
     coalesce(c.country, 'Unknown') AS country, c.country_code, is_in_orbit, is_active, status, ended_on,
     orbit, perigee_km, apogee_km, inclination_deg, period_min
-FROM object t LEFT JOIN country_of c ON c.state_code = t.state_code
+FROM object t LEFT JOIN launch l ON l.launch_id = t.launch_id LEFT JOIN country_of c ON c.state_code = t.state_code
 LEFT JOIN dim_operator p ON p.operator_code = t.owner_code"""
 
 # Every object counts from the year it flies on its own (debris: from the breakup) until the year it comes down.
