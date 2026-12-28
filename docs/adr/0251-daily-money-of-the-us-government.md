@@ -25,6 +25,8 @@ On 2026-12-28: 495,069 lines from 2005-10-03 to 2026-12-23. They add up on all 1
 - A day can be below zero, when the Treasury corrects a line: three days since 2005.
 - A single day says little. Social Security is paid on Wednesdays, and salaries at the start of the month.
 
+- Since 1.86.0 the table of the days has `customs_paid_out_usd` beside `customs_usd`. Asked how much was paid back in tariffs, the small model found the day table, took its only column with customs in the name, and answered 1.7 trillion dollars: all tariffs taken in since 2005.
+
 ## Consequences
 - **Rollback:** go back to the version before. The schemas `brz_government_cash`, `slv_government_cash` and `gld_government_cash` can be deleted. Nothing else reads them.
 

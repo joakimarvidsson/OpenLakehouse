@@ -46,18 +46,21 @@ WITH d AS (
     SELECT day, coalesce(sum(usd) FILTER (NOT is_financing AND direction = 'Deposits'), 0) AS income_usd,
            coalesce(sum(usd) FILTER (NOT is_financing AND direction = 'Withdrawals'), 0) AS spending_usd,
            coalesce(sum(usd) FILTER (theme = 'Customs duties'), 0) AS customs_usd,
+           coalesce(sum(usd) FILTER (theme = 'Customs refunds and border agency'), 0) AS customs_paid_out_usd,
            coalesce(sum(usd) FILTER (theme = 'Interest on the debt'), 0) AS interest_usd
     FROM flow GROUP BY day
 ), y AS (
     SELECT *, count(*) OVER w AS days, sum(income_usd) OVER w AS i, sum(spending_usd) OVER w AS s,
-           sum(customs_usd) OVER w AS c, sum(interest_usd) OVER w AS r, min(day) OVER () AS first
+           sum(customs_usd) OVER w AS c, sum(customs_paid_out_usd) OVER w AS b, sum(interest_usd) OVER w AS r,
+           min(day) OVER () AS first
     FROM d WINDOW w AS (ORDER BY day RANGE BETWEEN INTERVAL 1 YEAR - INTERVAL 1 DAY PRECEDING AND CURRENT ROW)
 )
 SELECT day, year(day + INTERVAL 3 MONTH)::INTEGER AS fiscal_year, income_usd, spending_usd,
        income_usd - spending_usd AS balance_usd, customs_usd, interest_usd,
        CASE WHEN days >= 240 THEN i END AS income_12m_usd, CASE WHEN days >= 240 THEN s END AS spending_12m_usd,
        CASE WHEN days >= 240 THEN i - s END AS balance_12m_usd, CASE WHEN days >= 240 THEN c END AS customs_12m_usd,
-       CASE WHEN days >= 240 THEN r END AS interest_12m_usd
+       CASE WHEN days >= 240 THEN r END AS interest_12m_usd, customs_paid_out_usd,
+       CASE WHEN days >= 240 THEN b END AS customs_paid_out_12m_usd
 FROM y ORDER BY day
 """
 

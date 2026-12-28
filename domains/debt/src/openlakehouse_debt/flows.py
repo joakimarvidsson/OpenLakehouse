@@ -117,17 +117,33 @@ GOLD: dict[str, tuple[Schema, str, Any]] = {
                 ("income_usd", _NUM, "Taxes and other income of the day, without new debt, US dollars"),
                 ("spending_usd", _NUM, "Spending and tax refunds of the day, without debt paid back, US dollars"),
                 ("balance_usd", _NUM, "Income without spending. Below zero: a deficit"),
-                ("customs_usd", _NUM, "Customs duties (tariffs) of the day, before refunds, US dollars"),
+                (
+                    "customs_usd",
+                    _NUM,
+                    "Customs duties (tariffs) taken in on the day, US dollars. Paid back: customs_paid_out_usd",
+                ),
                 ("interest_usd", _NUM, "Interest paid on the debt on this day, US dollars"),
                 ("income_12m_usd", _NUM, "Income of the twelve months until this day. Never add days of this"),
                 ("spending_12m_usd", _NUM, "Spending of the twelve months until this day"),
                 ("balance_12m_usd", _NUM, "Balance of the twelve months until this day"),
                 ("customs_12m_usd", _NUM, "Customs duties of the twelve months until this day"),
                 ("interest_12m_usd", _NUM, "Interest of the twelve months until this day"),
+                (
+                    "customs_paid_out_usd",
+                    _NUM,
+                    "Paid out by the customs agency on the day: tariffs paid back to importers, with its own costs of "
+                    "1 to 2 billion dollars a month. For all tariffs paid back, add the days since 2026-05-01, when it "
+                    "began",
+                ),
+                (
+                    "customs_paid_out_12m_usd",
+                    _NUM,
+                    "Paid out by the customs agency in twelve months",
+                ),
             ],
             1,
-            "What the US government took in and paid out on each working day since October 2005, with customs duties, "
-            "interest and twelve months. The newest day is one or two working days old",
+            "What the US government took in and paid out on each working day since October 2005, with tariffs taken in "
+            "and paid back, interest and twelve months. The newest day is one or two working days old",
             rules.FLOW_DAY,
         ),
         (
@@ -303,6 +319,9 @@ pipeline = Pipeline(
     refresh=Refresh("25 22 * * 1-5"),
     headlines=(
         Headline("US customs duties until today, twelve months", DAY, "customs_12m_usd", "day", "USD"),
+        Headline(
+            "Paid back by US customs, with its costs, twelve months", DAY, "customs_paid_out_12m_usd", "day", "USD"
+        ),
         Headline("Interest paid by the US government, twelve months", DAY, "interest_12m_usd", "day", "USD"),
     ),
     joins=(Join(ITEM_DAY, ITEM, "item_id"),),
