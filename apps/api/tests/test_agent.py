@@ -510,6 +510,25 @@ def test_the_other_half_of_a_question_is_answered_too(env):  # ADR-0233
     assert env["turn"]("analyst", WORST).json()["answer"] == half["content"]
 
 
+def test_a_second_ranking_is_looked_up(env, monkeypatch):  # ADR-0236
+    from openlakehouse import agent, asked
+
+    second = "SELECT 2 AS n ORDER BY work_from_home_pct DESC LIMIT 5"
+    monkeypatch.setattr(asked, "second_list", lambda *a: ("work_from_home_pct", second))
+    first = call("run_sql", {"sql": "SELECT 1 AS n ORDER BY commute_minutes DESC LIMIT 5"})
+    wrong, right = {"content": "Both are Poinciana."}, {"content": "Poinciana, and Berkeley."}
+    question = "Which cities have the longest commute, and where do most people work from home?"
+    env["local"].script = [first, wrong, call("run_sql", {"sql": second}, "c2"), right]
+    assert env["turn"]("analyst", question).json()["answer"].startswith(right["content"])
+    asks = [r["messages"][-1] for r in env["local"].requests]
+    assert second in asks[1]["content"] and "do not say which are first in work_from_home_pct" in asks[1]["content"]
+    assert asks[2] == {"role": "user", "content": agent.SECOND_NOW.format(column="work_from_home_pct", sql=second)}
+    env["local"].requests.clear()
+    env["local"].script = [first, call("run_sql", {"sql": second}, "c2"), right]  # it looked by itself
+    assert env["turn"]("analyst", question).json()["answer"].startswith(right["content"])
+    assert len(env["local"].requests) == 3
+
+
 def test_a_claim_to_have_changed_something_goes_back(env):  # ADR-0081
     from openlakehouse.agent import NOT_CHANGED, NOTHING_DONE
 

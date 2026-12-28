@@ -58,6 +58,7 @@ TOGETHER = {  # read the tables of the others
     "county_profiles": "gld_places",
     "company_profiles": "gld_companies",
     "country_profiles": "gld_country_profiles",
+    "state_profiles": "gld_state_profiles",
 }
 PARAMS = dict.fromkeys(  # as recorded
     ("contracts_medallion", "grants_medallion", "complaints_medallion"), {"years": 2, "end_year": 2025}
@@ -188,6 +189,8 @@ def test_every_join_finds_its_rows(users, loaded):
         ("gld_refugees.fct_origin_asylum", "gld_countries.dim_country"),
         ("gld_medicines.fct_medicine_month", "gld_medicines.dim_medicine"),
         ("gld_households.fct_county_year", "gld_us_counties.dim_county"),
+        ("gld_state_profiles.fct_state_figure", "gld_state_profiles.dim_figure"),
+        ("gld_state_profiles.dim_state", "gld_us_banks.dim_state"),
         ("gld_households.fct_city_year", "gld_us_banks.dim_state"),
         ("gld_air.fct_county_day", "gld_air.dim_station"),
         ("gld_air.fct_station_year", "gld_air.dim_pollutant"),

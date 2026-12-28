@@ -612,6 +612,14 @@ _PLACES_GOOD = (
     f"FROM {_PLACES}.fct_county_figure f JOIN {_PLACES}.dim_figure d USING (figure) WHERE d.better IS NOT NULL "
     f"GROUP BY 1 HAVING count(*) >= (SELECT 0.7 * count(better) FROM {_PLACES}.dim_figure))"
 )
+_STATES = "lakehouse.gld_state_profiles"
+# Mean percentile of the figures where most people would agree what is better
+_STATES_GOOD = (
+    "WITH good AS (SELECT f.state_code, f.state, count(*) AS figures, "
+    "avg(CASE d.better WHEN 'high' THEN f.percentile ELSE 100 - f.percentile END) AS score "
+    f"FROM {_STATES}.fct_state_figure f JOIN {_STATES}.dim_figure d USING (figure) WHERE d.better IS NOT NULL "
+    "GROUP BY ALL)"
+)
 _AI = "lakehouse.gld_ai"
 _CLIMATE = "lakehouse.gld_climate"
 _NONPROFITS = "lakehouse.gld_nonprofits"
@@ -4673,6 +4681,79 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "ORDER BY attack_probability DESC, 1 LIMIT 25",
                 "chart": {"type": "table"},
                 "position": {"x": 6, "y": 15, "w": 6, "h": 7},
+            },
+        ],
+    },
+    "state-profiles": {
+        "title": "US state profiles",
+        "pipeline": "state_profiles",
+        "description": "People, incomes, rent, jobs, health, safety and climate of every US state together, from the "
+        "other pipelines (needs state_profiles, which needs us_counties_medallion).",
+        "parameters": [],
+        "widgets": [
+            {
+                "title": "Household income in the state in the middle",
+                "sql": f"SELECT format('{{:,.0f}} USD', median) AS income FROM {_STATES}.dim_figure "
+                "WHERE figure = 'household_income_usd'",
+                "chart": {"type": "kpi", "y": ["income"]},
+                "position": {"x": 0, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Rent a month in the state in the middle",
+                "sql": f"SELECT format('{{:,.0f}} USD', median) AS rent FROM {_STATES}.dim_figure "
+                "WHERE figure = 'rent_usd'",
+                "chart": {"type": "kpi", "y": ["rent"]},
+                "position": {"x": 4, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Figures for each state",
+                "sql": f"SELECT count(*) AS figures FROM {_STATES}.dim_figure",
+                "chart": {"type": "kpi", "y": ["figures"]},
+                "position": {"x": 8, "y": 0, "w": 4, "h": 2},
+            },
+            {
+                "title": "Mean percentile where one end is better (0 to 100)",
+                "sql": f"{_STATES_GOOD} SELECT state_code, state, round(score, 1) AS score FROM good ORDER BY 1",
+                "chart": {"type": "map", "middle": 50, "places": "us_states", "x": "state_code", "y": ["score"]},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "The same as a list",
+                "sql": f"{_STATES_GOOD} SELECT state, round(score, 1) AS score, "
+                "p.household_income_usd::BIGINT AS household_income_usd, round(p.poor_pct, 1) AS poor_pct, "
+                "p.rent_usd::BIGINT AS rent_usd, p.population::BIGINT AS population "
+                f"FROM good JOIN {_STATES}.fct_state_profile p USING (state_code, state) ORDER BY 2 DESC, 1",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "What each state is first and last in",
+                "sql": "SELECT state, CASE WHEN rank_in_usa = 1 THEN 'highest' ELSE 'lowest' END AS place, title, "
+                f"round(value, 1) AS value, unit FROM {_STATES}.fct_state_figure "
+                "WHERE rank_in_usa = 1 OR percentile = 0 ORDER BY 1, 2, 3",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "Income of a household (USD a year) and value of a home (USD)",
+                "sql": "SELECT state, household_income_usd::BIGINT AS income, home_value_usd::BIGINT AS home_value "
+                f"FROM {_STATES}.fct_state_profile WHERE household_income_usd IS NOT NULL ORDER BY population DESC",
+                "chart": {"type": "scatter", "x": "income", "y": ["home_value"]},
+                "position": {"x": 6, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "Which state is most like which",
+                "sql": "SELECT state, similar_name AS most_like, difference, figures "
+                f"FROM {_STATES}.fct_similar_state WHERE place_in_list = 1 ORDER BY 1",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 16, "w": 6, "h": 7},
+            },
+            {
+                "title": "What the figures are",
+                "sql": "SELECT title, unit, round(median, 1) AS middle_state, year, states, pipeline "
+                f"FROM {_STATES}.dim_figure ORDER BY topic, title",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 16, "w": 6, "h": 7},
             },
         ],
     },

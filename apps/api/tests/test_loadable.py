@@ -132,6 +132,8 @@ def installed(monkeypatch):
         ("How many critical CVEs did Cisco have this year?", "vulnerabilities_medallion"),
         ("Which countries are most like Portugal?", "country_profiles"),
         ("Show the country profile of Norway", "country_profiles"),
+        ("Which states are most like Vermont?", "state_profiles"),
+        ("Show the state profile of Texas", "state_profiles"),
         ("Which companies are most like Nvidia?", "company_profiles"),
         ("How does Pfizer rank in its industry?", "company_profiles"),
         ("Which prescription drugs became more expensive?", "medicare_medallion"),

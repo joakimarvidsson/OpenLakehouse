@@ -221,6 +221,17 @@ OTHER_HALF = (
     'answer all of my question in one answer, with what you found before: "{question}"'
 )
 
+# The question asks for the first in two figures, and the result has the first in one (ADR-0236).
+SECOND_LIST = (
+    "Note: these are the first rows by one figure only. They do not say which are first in {column}, which the "
+    "question asks for too. Run this as well: {sql}"
+)
+
+SECOND_NOW = (
+    "You did not look up which are first in {column}. The rows that you have are the first by another figure, so they "
+    "cannot say it. Run this query now: {sql}. Then answer all of my question in one answer."
+)
+
 OR_REPEAT = "If I did not ask about that data, repeat your answer."
 
 CUT_OFF = (
@@ -772,6 +783,7 @@ class Turn:
     # Queries whose result does not answer the question, with the reason, and the reason of the last one (ADR-0221)
     doubts: dict[str, str] = field(default_factory=dict)
     doubt: str = ""
+    second: tuple[str, str] | None = None  # the figure of a second list that was asked for, and its query (ADR-0236)
     no_count: dict[str, Any] = field(default_factory=dict)  # a metric that does not say how many there are (ADR-0234)
     missing: list[str] = field(default_factory=list)  # pipelines that would load what was searched for (ADR-0124)
     checked: list[dict[str, str]] = field(default_factory=list)  # checked queries that were run as they are (ADR-0113)
@@ -1638,6 +1650,11 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn, question: s
         elif other := asked.counted(sql, res["structuredContent"], lambda ns, table: _columns(p, ns, table)):
             turn.doubt = turn.doubts[sql] = other
             text += f"\nDo not answer from this result yet: {other}."
+        elif other := asked.old_year(
+            question, sql, lambda ns, table: _columns(p, ns, table), lambda q: _rows_of(p, q), _today().year
+        ):
+            turn.doubt = turn.doubts[sql] = other
+            text += f"\nDo not answer from this result yet: {other}."
         elif turn.no_count and (other := asked.kept_filter(question, sql, turn.no_count)):
             turn.doubt = turn.doubts[sql] = other
             text += f"\nDo not answer from this result yet: {other}."
@@ -1647,6 +1664,9 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn, question: s
             sql, res["structuredContent"], lambda ns, table: _columns(p, ns, table), lambda q: _rows_of(p, q)
         ):
             text += f"\nNote: {other}."
+        if not turn.doubt and (second := asked.second_list(question, sql, lambda ns, table: _columns(p, ns, table))):
+            turn.second = second
+            text += "\n" + SECOND_LIST.format(column=second[0], sql=second[1])
         if other := asked.older_change(
             question, sql, lambda ns, table: _columns(p, ns, table), lambda q: _rows_of(p, q)
         ):
@@ -1765,7 +1785,7 @@ def run(
     known = checked.everything() if "run_sql" in offered_tools else []
     if fitting := checked.close_to(question, known):
         messages[0]["content"] += CHECKED_HEADER.format(queries=checked.for_prompt(fitting))
-    challenged = offered = claimed = told = doubted = finished = False
+    challenged = offered = claimed = told = doubted = finished = listed = False
 
     def offer_drafts() -> None:
         nonlocal tools, offered_tools
@@ -1868,6 +1888,13 @@ def run(
                 messages.append({"role": "assistant", "content": text})
                 messages.append({"role": "user", "content": OTHER_HALF.format(offer=rest, question=question)})
                 continue
+            if turn.second and not (listed or last or empty > 1):
+                column, sql = turn.second
+                if not any(x["ok"] and asked.ranked_by(str(x["arguments"].get("sql")), column) for x in turn.steps):
+                    listed = True
+                    messages.append({"role": "assistant", "content": text})
+                    messages.append({"role": "user", "content": SECOND_NOW.format(column=column, sql=sql)})
+                    continue
             if CLAIM.search(text) and not turn.proposals:
                 text += f"\n\n{NOT_CHANGED}"
             if text and turn.doubt:

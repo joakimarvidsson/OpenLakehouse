@@ -203,6 +203,7 @@ Domain plugins (`domains/*`) register pipelines via the `openlakehouse.pipelines
 - `domains/vulnerabilities` (ADR-0204): publicly known security flaws and attacks (`brz_vulnerabilities` → `slv_vulnerabilities` → `gld_vulnerabilities.dim_flaw`, `dim_maker`, `dim_weakness`,
   `fct_flaw_product`, `fct_flaw_weakness`, `fct_exploited`, `fct_month`, `fct_maker_year`, `fct_weakness_year`).
 - `domains/places` (ADR-0188): a profile of every US county from the Gold tables of the other domains (`gld_places.dim_county`, `dim_figure`, `fct_county_profile`, `fct_county_figure`, `fct_similar_county`).
+- `domains/places` (ADR-0235): the same for every US state (`gld_state_profiles`).
 - `domains/colleges` (ADR-0187): colleges of the USA since 1996, what they cost, and what graduates of each program earn (`brz_colleges` → `slv_colleges` → `gld_colleges.dim_college`, `dim_program`,
   `fct_college`, `fct_college_year`, `fct_college_program`, `fct_usa_program`, `fct_state_year`, `fct_usa_year`).
 - `domains/moves` (ADR-0186): moves between US counties and states and incomes by county, from tax returns (`brz_moves` → `slv_moves` → `gld_moves.dim_county`, `fct_county_move`, `fct_state_move`,
