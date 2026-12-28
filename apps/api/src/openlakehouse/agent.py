@@ -167,6 +167,16 @@ LOOKED += FITS
 # The same after a look, when the tables that fit best were never read (ADR-0239).
 UNREAD = "You did not read these tables, which find_tables returns for my question:\n{found}\n"
 UNREAD += FITS.replace("say that there is no such data", "repeat your answer")
+# "I would need to query the fact tables, which I haven't yet": it knows what to do, and did not do it (ADR-0249).
+PUT_OFF = re.compile(
+    r"\b(i|we)(['’]d| would| will|['’]ll) (still |first |also )?(need|have) to (query|look|join|check|read|run|find)\b"
+    r"|\b(have not|haven['’]t|has not|hasn['’]t) (yet )?(been )?(queried|looked (at|up)|checked|read)( yet)?\b",
+    re.I,
+)
+DO_NOW = (
+    "You say what is still to be done instead of my answer. You have the tools, so do it now. These are the tables "
+    "for my question:\n{found}\nQuery the one that has the answer, then answer: {question}"
+)
 BEST = 3  # tables that a search puts first
 SEARCHES = ("find_tables", "search_catalog")
 LISTS = ("list_namespaces", "list_tables", "list_pipelines", "list_runs")
@@ -1509,12 +1519,13 @@ def _not_loaded_yet(p: Principal, text: str, turn: Turn, can_propose: bool) -> s
     return f"\n\nThe pipeline {turn.missing[0]} loads data on this, and nobody has run it yet. {who} under Pipelines."
 
 
-def _unread(found: str, steps: list[dict[str, Any]]) -> bool:
-    """None of the tables that a search puts first was used in a call that worked."""
+def _unread(found: str, steps: list[dict[str, Any]], every: bool = False) -> bool:
+    """None of the tables that a search puts first was used in a call that worked. ``every``: not all of them were."""
     names = [m[1] for m in re.finditer(r'"table": "(\w+)"', found)][:BEST]
     read = " ".join(json.dumps(x["arguments"]) for x in steps if x["ok"] and x["tool"] not in SEARCHES)
     # After a search alone, the no is about the tables that it found.
-    return bool(names and read) and not any(re.search(rf"\b{n}\b", read) for n in names)
+    used = [bool(re.search(rf"\b{n}\b", read)) for n in names]
+    return bool(names and read) and not (all(used) if every else any(used))
 
 
 def _propose_run(p: Principal, name: str, turn: Turn) -> None:
@@ -1874,19 +1885,21 @@ def run(
                     messages.append({"role": "user", "content": missing})
                     continue
             if text and "find_tables" in offered_tools and not (turn.proposals or last or looked):
-                if DENIES.search(text) and (empty < 2 or turn.steps):
+                put_off = bool(turn.steps and PUT_OFF.search(text))
+                if (put_off or DENIES.search(text)) and (empty < 2 or turn.steps):
                     looked = True
                     args = {"query": " ".join(question.split())[:300]}
                     before = list(turn.steps)
                     found, ok = _call(p, "find_tables", args, turn, question)
-                    if ok and (not before or _unread(found, before)):
+                    if ok and (not before or _unread(found, before, put_off)):
                         turn.steps.append({"tool": "find_tables", "arguments": args, "ok": ok})
                         if on_step:
                             on_step(turn.steps[-1])
                         empty = 0  # also when it was sent to answer because it went round in circles
                         sources.append(found)
                         messages.append({"role": "assistant", "content": text})
-                        messages.append({"role": "user", "content": (UNREAD if before else LOOKED).format(found=found)})
+                        ask = DO_NOW if put_off else UNREAD if before else LOOKED
+                        messages.append({"role": "user", "content": ask.format(found=found, question=question)})
                         continue
             if text and turn.doubt and not (doubted or last or empty > 1):
                 doubted = True

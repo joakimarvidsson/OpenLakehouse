@@ -9,8 +9,9 @@ from typing import Any
 import httpx
 
 ATTEMPTS = 4
-# A line of a folder as Apache shows it: the name, and when the file was written
-_LINE = re.compile(r'href="([^"/?]+)/?"[^>]*>[^<]*</a>\s*</td>\s*<td[^>]*>\s*(\d{4}-\d\d-\d\d \d\d:\d\d)?')
+# A line of a folder as Apache shows it: the name, and when the file was written. It is a table or plain text.
+_WHEN = r"\d{4}-\d\d-\d\d \d\d:\d\d"
+_LINE = re.compile(rf'href="([^"/?]+)/?"[^>]*>[^<]*</a>(?:\s*</td>\s*<td[^>]*>\s*({_WHEN})?|\s+({_WHEN}))')
 
 
 class SourceError(RuntimeError):
@@ -66,6 +67,5 @@ def get_text(
 
 def listing(http: httpx.Client, url: str, whose: str, wait_s: float = 1.0) -> dict[str, str]:
     """Names in a folder that a web server shows, and when each was written."""
-    return dict(
-        _LINE.findall(ask(http, f"{url}/", f"the list of files of {whose}", wait_s, follow_redirects=True).text)
-    )
+    page = ask(http, f"{url}/", f"the list of files of {whose}", wait_s, follow_redirects=True).text
+    return {name: in_table or in_text for name, in_table, in_text in _LINE.findall(page)}

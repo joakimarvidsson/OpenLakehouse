@@ -814,6 +814,10 @@ delete the tables of `gld_places`.
 run names those that are missing. Industries, tickers and bad news are there for the companies whose details `filings_medallion` loaded (`details`). The weekly refresh is on Friday, after the others. The dashboard
 template is **US company profiles**. To start again, delete the tables of `gld_companies`.
 
+## Hurricanes (ADR-0248)
+**Pipelines, Hurricanes since 1851: Bronze → Silver → Gold** loads the records of the National Hurricane Center without a key: 11 MB for all past seasons, and a small file for each storm of this season. It takes about 15 seconds. The daily refresh reads only files that changed, which is mostly from May to November. In a closed network, set `OLH_HURRICANES_URL` to a copy of the folder with the files `hurdat2-*.txt`, and `OLH_HURRICANES_RECENT_URL` to one with the files `b*.dat`. The dashboard template is **Hurricanes**.
+This is a record and not a forecast. For warnings go to [nhc.noaa.gov](https://www.nhc.noaa.gov/). To start again, delete the tables of `brz_hurricanes`, `slv_hurricanes` and `gld_hurricanes`.
+
 ## Who enters the USA by land (ADR-0247)
 **Pipelines, Who enters the USA by land: Bronze → Silver → Gold** loads one table of 278,000 rows from the Bureau of Transportation Statistics without a key, in under half a minute. A new month comes about four weeks after its end. The weekly refresh asks if the table changed, and reads it only then. In a closed network, set `OLH_BORDERS_URL` to a copy of the table as CSV. The dashboard template is **Who enters the USA by land**.
 A run that stops with "names that are not known" means that there is a new measure or state: add it to `names.py`. The warning "the newest month has most ports" means that some border crossings have not reported yet, so the newest month is too low. To start again, delete the tables of `brz_borders`, `slv_borders` and `gld_borders`.

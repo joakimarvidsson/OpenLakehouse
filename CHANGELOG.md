@@ -9,6 +9,14 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.82.0] - 2026-12-28
+
+### Added
+- Hurricanes (ADR-0248): every hurricane and tropical storm of the Atlantic since 1851 and of the eastern and central Pacific since 1949, with this season: strength, track, where it came ashore by state and country, how often each state is hit, and seasons against the normal. Pipeline `hurricanes_medallion`, dashboard template **Hurricanes**, settings `OLH_HURRICANES_URL` and `OLH_HURRICANES_RECENT_URL` for a mirror.
+
+### Changed
+- When the assistant only says what it would query next, it is sent back to do it (ADR-0249).
+
 ## [1.81.0] - 2026-12-28
 
 ### Added
