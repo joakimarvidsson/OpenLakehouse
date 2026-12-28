@@ -97,6 +97,28 @@ def test_rounded_numbers_are_worked_out_from_the_exact_ones():
     assert check(said.format("33.02"), [GRANTS], used_tools=True) == ([], [])
 
 
+# Canadians who drove into the USA: the years 2018, 2019 and 2024
+DRIVERS = (
+    '{"rows": [[2018, 54032652, 2.4458], [2019, 53084031, -1.7556], [2024, 46398443, 10.2395]], "note": "2018-2024"}'
+)
+
+
+@pytest.mark.parametrize(
+    ("answer", "wrong"),
+    [
+        # What a small model answered on 2026-12-28: it cut the number off, and the minus too
+        ("2019: +1.7%", [("+1.7%", "+1.7% is -1.7556 in the result, so it fell")]),
+        ("2019: +1.76%, once more +1.76%", [("+1.76%", "+1.76% is -1.7556 in the result, so it fell")]),
+        ("2019: -1.8%, 2018: +2.4%, 2024: +10.2%", []),
+        ("It fell by 1.8%", []),
+        ("From 2018 to 2024: +2024", []),
+    ],
+)
+def test_a_fall_that_is_written_as_a_rise(answer, wrong):
+    found = check(answer, [DRIVERS], used_tools=True)
+    assert found.wrong == wrong and not (wrong and found.unknown)
+
+
 def test_a_long_table_is_not_searched_for_sums():
     rows = [100 + 7 * i for i in range(13)]
     assert not_looked_up(f"{', '.join(map(str, rows))} and 7.07% more", [str(rows)], used_tools=True) == ["7.07%"]
@@ -117,3 +139,11 @@ def test_a_wrong_sum_is_corrected_even_after_the_model_got_stuck(env, monkeypatc
     env["local"].script = [again, {"content": wrong}, {"content": wrong}]
     (left,) = env["turn"]("analyst", "How much more?").json()["unverified"]
     assert left.startswith("32,973,338,021.47 (correct: ") and left.endswith("= 33,023,338,021.47)")
+
+
+def test_the_model_reads_numbers_without_digits_that_nobody_needs():
+    from openlakehouse.agent import shorter
+
+    found = {"rows": [[2018, 52.40354933605651, 1211428989367.6432, -0.00012345678, "1.23456789", None, True]]}
+    assert shorter(found) == {"rows": [[2018, 52.4035, 1211428989367.64, -0.000123457, "1.23456789", None, True]]}
+    assert shorter([float("inf")]) == [float("inf")]

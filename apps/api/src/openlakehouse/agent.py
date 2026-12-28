@@ -15,6 +15,7 @@ and any proposals. The router saves the conversation for its owner (ADR-0047); t
 from __future__ import annotations
 
 import json
+import math
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -255,6 +256,21 @@ SECOND_NOW = (
     "You did not look up which are first in {column}. The rows that you have are the first by another figure, so they "
     "cannot say it. Run this query now: {sql}. Then answer all of my question in one answer."
 )
+
+
+def shorter(value: Any) -> Any:
+    """Numbers as a person would write them down: 52.4035 and not 52.40354933605651. The digits that nobody needs take a
+    small model more time to read than the rest of a table, and it miscopies them (ADR-0256)."""
+    if isinstance(value, dict):
+        return {k: shorter(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [shorter(v) for v in value]
+    if not isinstance(value, float) or not math.isfinite(value):
+        return value
+    if abs(value) < 1:
+        return float(f"{value:.6g}")
+    return round(value, 2 if abs(value) >= 100_000 else 4)
+
 
 # How a small model starts its second answer. The user has not seen the first one, so there is nothing to be sorry for.
 SORRY = re.compile(
@@ -1697,6 +1713,8 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn, question: s
     if not res["isError"] and name in ROW_TOOLS:
         turn.rows_seen = True
     text = res["content"][0]["text"]
+    if not res["isError"] and name in ROW_TOOLS:
+        text = json.dumps(shorter(res["structuredContent"]))
     if not res["isError"] and name == "run_sql":
         turn.result = sql, res["structuredContent"]
     if res["isError"] and name == "run_sql":

@@ -22,6 +22,8 @@ _NUMBER = re.compile(
     re.I,
 )
 _CODE = re.compile(r"```.*?```|`[^`\n]*`", re.S)
+# A minus after a digit or a letter is a dash, as in 2019-2020
+_SIGNED = re.compile(r"(?<![\w.-])-?\d+(?:\.\d+)?|(?<=\w-)\d+(?:\.\d+)?")
 _LIST_MARKER = re.compile(r"^\s*\d+[.)]\s", re.M)
 _SCALE = {"%": 0.01, "percent": 0.01, "thousand": 1e3, "million": 1e6, "billion": 1e9}
 SMALL_COUNT = 12  # "3 tables": counting what a tool listed is not a made-up number
@@ -51,6 +53,16 @@ def _known(sources: Iterable[str]) -> set[float]:
     return {float(m) for text in sources for m in re.findall(r"\d+(?:\.\d+)?", re.sub(r"(?<=\d),(?=\d{3})", "", text))}
 
 
+def _below_zero(shown: float, step: float, sources: list[str]) -> float | None:
+    """The value that an answer writes with a plus, when the sources have it below zero only (ADR-0256)."""
+    signs: dict[bool, list[float]] = {True: [], False: []}
+    for text in sources:
+        for m in _SIGNED.findall(re.sub(r"(?<=\d),(?=\d{3})", "", text)):
+            if abs(abs(float(m)) - shown) <= step * 1.001:
+                signs[float(m) < 0].append(float(m))
+    return min(signs[True], key=lambda v: abs(-v - shown)) if signs[True] and not signs[False] else None
+
+
 def _results(parts: list[_Part], percent: bool) -> Iterator[tuple[float, str]]:
     """What people work out from two numbers, and how."""
     for a, b in permutations(parts, 2):
@@ -71,6 +83,7 @@ def check(answer: str, sources: list[str], used_tools: bool) -> Checked:
     known = _known(sources)
     parts: list[_Part] = []
     open_: dict[str, tuple[float, float, bool, int]] = {}
+    turned: list[Wrong] = []
     for m in _NUMBER.finditer(text):
         raw, unit = m.group(1).replace(",", ""), (m.group(2) or "").strip().lower()
         value, decimals = float(raw), len(raw.partition(".")[2])
@@ -80,6 +93,14 @@ def check(answer: str, sources: list[str], used_tools: bool) -> Checked:
         times = 1.0 if percent else scale
         half = 0.5 * 10**-decimals + 1e-9  # what rounding to the shown decimals can change
         shown = m.group(0).strip()
+        if (
+            text[: m.start()].endswith("+")
+            and value
+            and (is_ := _below_zero(value, 10**-decimals, sources)) is not None
+        ):
+            if all(w.shown != f"+{shown}" for w in turned):
+                turned.append(Wrong(f"+{shown}", f"+{shown} is {is_:,.10g} in the result, so it fell"))
+            continue
         # A percentage may be stored as 0.25 or as 25.
         near = [k / s for k in known for s in {1.0, scale} if abs(k / s - value) <= half]
         if not near:
@@ -101,7 +122,7 @@ def check(answer: str, sources: list[str], used_tools: bool) -> Checked:
                 wrong.append(Wrong(shown, f"{how} = {right:,.{decimals}f}"))
                 continue
         unknown.append(shown)
-    return Checked(unknown[:MAX_REPORTED], wrong[:MAX_REPORTED])
+    return Checked(unknown[:MAX_REPORTED], [*turned, *wrong][:MAX_REPORTED])
 
 
 def not_looked_up(answer: str, sources: list[str], used_tools: bool) -> list[str]:
