@@ -13,6 +13,7 @@ from pathlib import Path
 
 import duckdb
 import httpx
+import pyarrow as pa
 import pytest
 from openlakehouse.pipelines.base import DataQualityError
 from openlakehouse_roads import pipeline as mod
@@ -129,6 +130,30 @@ def crashes_of(year: int) -> duckdb.DuckDBPyConnection:
     return con
 
 
+def test_deaths_are_compared_with_the_people_of_the_same_states(run):
+    """People as in gld_us_counties: the Census Bureau's estimates of 2024. Nothing for other years."""
+    people = {("DE", 2024): 1051917, ("DC", 2024): 702250, ("VT", 2024): 648493, ("WY", 2024): 587618}
+    table = pa.table(
+        {
+            "state_code": [*(s for s, _ in people), "TX"],
+            "year": pa.array([*(y for _, y in people), 2024], pa.int32()),
+            "population": [*people.values(), 31290831],
+        }
+    )
+    rate = f"SELECT state_code, population, deaths, deaths_per_100k FROM {GOLD}.fct_state_year WHERE year = "
+    assert {(r[1], r[3]) for r in run().rows(rate + "2024")} == {(None, None)}  # the counties have not run
+    run.catalog.create_namespace("gld_us_counties")
+    run.catalog.create_table("gld_us_counties.fct_state_year", table.schema).append(table)
+    ctx = run()
+    rows = ctx.rows(rate + "2024")
+    assert {s: n for s, n, _, _ in rows} == {s: n for (s, _), n in people.items()}
+    assert all(r == pytest.approx(100_000 * d / n, abs=0.005) for _, n, d, r in rows)
+    assert {r[3] for r in ctx.rows(rate + "2023")} == {None}
+    ((total, r),) = ctx.rows(f"SELECT population, deaths_per_100k FROM {GOLD}.fct_year WHERE year = 2024")
+    assert total == sum(people.values())  # without Texas, whose crashes are not in these files
+    assert r == pytest.approx(100_000 * sum(d for _, _, d, _ in rows) / total, abs=0.005)
+
+
 def test_a_year_has_the_figures_of_the_source(run):
     ctx = run()
     ours = {
@@ -164,6 +189,12 @@ def test_a_crash_tells_when_where_and_why(run):
     assert lat == pytest.approx(float(theirs["latitude"]), abs=1e-4)
     assert (area, light, weather) == ({"1": "country", "2": "city"}[theirs["rur_urb"]], "dark", "snow")
     assert deaths == int(theirs["fatals"])
+
+
+def test_a_state_has_its_name_beside_the_code(run):
+    ctx = run()
+    names = dict(ctx.rows(f"SELECT DISTINCT state_code, state_name FROM {GOLD}.fct_state_year"))
+    assert names["WY"] == "Wyoming" and names["DC"] == "District of Columbia" and all(names.values())
 
 
 def test_who_died_is_only_told_in_groups(run):

@@ -9,6 +9,12 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.72.0] - 2026-12-28
+
+### Added
+- The assistant and connected apps are told when a sum counts the same row many times, because a join repeats it, such as the road deaths of a state for each of its counties (ADR-0231). The joined table itself is asked, so it works for your own tables too.
+- Road deaths for each 100,000 people, by state and for the whole country since 1975, in `gld_roads.fct_state_year` and `gld_roads.fct_year`, with a map and a chart in the dashboard template **Road deaths and recalls**. They need `us_counties_medallion` to have run. `fct_state_year` has the name of the state too.
+
 ## [1.71.0] - 2026-12-28
 
 ### Changed

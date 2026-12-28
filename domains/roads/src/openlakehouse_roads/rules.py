@@ -15,6 +15,8 @@ _KIND = pa.Column(str, pa.Check.isin([*sql.RECALL_KINDS.values(), "other"]), nul
 _RECALL_YEAR = pa.Column(None, pa.Check.in_range(1966, 2100), nullable=False)
 _SUMS = {"crashes": _SOME, "deaths": _SOME, "pedestrian_deaths": _COUNT, "drunk_driver_pct": _SHARE, "dark_pct": _SHARE}
 
+_RATE = {"deaths_per_100k": pa.Column(float, pa.Check.in_range(0, 100), nullable=True)}
+
 CRASH = pa.DataFrameSchema(
     {
         "crash_id": pa.Column(None, nullable=False, unique=True),
@@ -31,9 +33,12 @@ CRASH = pa.DataFrameSchema(
         "drunk_driver_pct": _SHARE,
     }
 )
-YEAR = pa.DataFrameSchema({"year": pa.Column(None, unique=True, nullable=False), **_SUMS})
+YEAR = pa.DataFrameSchema({"year": pa.Column(None, unique=True, nullable=False), **_SUMS, **_RATE})
 MONTH = pa.DataFrameSchema({"month": pa.Column(None, unique=True, nullable=False), "crashes": _SOME, "deaths": _SOME})
-STATE_YEAR = pa.DataFrameSchema({"state_code": _STATE, "year": _YEAR, **_SUMS}, unique=["state_code", "year"])
+STATE_YEAR = pa.DataFrameSchema(
+    {"state_code": _STATE, "year": _YEAR, "state_name": pa.Column(str, nullable=False), **_SUMS, **_RATE},
+    unique=["state_code", "year"],
+)
 COUNTY_YEAR = pa.DataFrameSchema({"county_code": pa.Column(str, nullable=False), "year": _YEAR, "deaths": _COUNT})
 DEATHS_YEAR = pa.DataFrameSchema(
     {

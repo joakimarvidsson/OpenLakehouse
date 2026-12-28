@@ -48,6 +48,7 @@ from .. import (
     metric_goals,
     metric_review,
     oauth,
+    repeats,
     series_forecast,
 )
 from ..config import PROD, get_settings
@@ -243,15 +244,26 @@ def _list_runs(p: Principal, a: dict[str, Any]) -> Any:
     return {"runs": _dump(out)}
 
 
+def _names(p: Principal, ns: str, table: str) -> list[dict[str, Any]]:
+    return [{"name": c} for c in catalog_routes.column_names(reader(p), PROD, f"{ns}.{table}")]
+
+
+def _few(p: Principal, sql: str) -> list[list[Any]]:
+    """The rows of a small question to the tables, asked as the user. It is no query of theirs, so no history has it."""
+    return [list(row) for row in query_service().execute(sql, "read", 5, principal=p).rows]
+
+
 def join_note(p: Principal, sql: str) -> str:
     """What is wrong with the joins of a query: columns with different codes, as far as the pipelines and metrics say
-    how tables join (ADR-0134), or the rows of every year at once (ADR-0139)."""
+    how tables join (ADR-0134), the rows of every year at once (ADR-0139), or a sum that
+    counts a row many times (ADR-0231)."""
     try:
         found = joins.doubtful(sql)
         if found and catalog_routes.seen_by(reader(p), PROD, found.tables) == found.tables:
             return joins.note(found)
         if mixed := joins.mixed_periods(sql, lambda t: catalog_routes.column_names(reader(p), PROD, t)):
             return joins.mixed_note(mixed)
+        return repeats.multiplied(sql, lambda ns, t: _names(p, ns, t), lambda q: _few(p, q))
     except Exception:  # a hint is not worth a failed query
         log.warning("could not check the joins of a query", exc_info=True)
     return ""

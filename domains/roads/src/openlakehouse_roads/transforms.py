@@ -4,6 +4,8 @@ Manual of the newer years, both of the NHTSA."""
 
 from __future__ import annotations
 
+from openlakehouse.pipelines import us_states
+
 STATES = dict(
     zip(
         range(1, 57),
@@ -193,13 +195,26 @@ _SUMS = f"""count(*) AS crashes,
     round(100 * sum(deaths) FILTER (light IN ('{LIGHTS[1]}', '{LIGHTS[2]}')) / nullif(sum(deaths), 0), 1) AS dark_pct,
     round(100 * sum(deaths) FILTER (area = 'country')
           / nullif(sum(deaths) FILTER (area IS NOT NULL), 0), 1) AS country_pct"""
-YEAR_SQL = f"SELECT year, {_SUMS} FROM {{crash}} GROUP BY 1 ORDER BY 1"  # noqa: S608
+# Only the people of states with a deadly crash in the file count: both parts of a rate are about the same places.
+_RATE = "round(1e5 * deaths / population, 2) AS deaths_per_100k"
+YEAR_SQL = f"""
+WITH by_year AS (SELECT year, {_SUMS} FROM {{crash}} GROUP BY 1),
+who AS (
+    SELECT year, sum(population)::BIGINT AS population FROM {{people}}
+    SEMI JOIN {{crash}} USING (state_code, year) GROUP BY 1
+)
+SELECT *, {_RATE} FROM by_year LEFT JOIN who USING (year) ORDER BY year"""  # noqa: S608
 MONTH_SQL = """
 SELECT month, year, count(*) AS crashes, sum(deaths)::BIGINT AS deaths,
        sum(pedestrian_deaths)::BIGINT AS pedestrian_deaths, sum(motorcyclist_deaths)::BIGINT AS motorcyclist_deaths,
        round(sum(deaths) / day(last_day(month)), 1) AS deaths_per_day
 FROM {crash} WHERE month IS NOT NULL GROUP BY 1, 2 ORDER BY 1"""
-STATE_YEAR_SQL = f"SELECT state_code, year, {_SUMS} FROM {{crash}} GROUP BY 1, 2 ORDER BY 1, 2"  # noqa: S608
+STATE_NAMES = {code: name for code, (name, _, _) in us_states.STATES.items()}
+STATE_YEAR_SQL = f"""
+WITH by_state AS (
+    SELECT state_code, year, {_lookup("state_code", STATE_NAMES)} AS state_name, {_SUMS} FROM {{crash}} GROUP BY 1, 2
+)
+SELECT *, {_RATE} FROM by_state LEFT JOIN {{people}} USING (state_code, year) ORDER BY state_code, year"""  # noqa: S608
 COUNTY_YEAR_SQL = """
 SELECT county_code, year, any_value(state_code) AS state_code, count(*) AS crashes, sum(deaths)::BIGINT AS deaths,
        sum(pedestrian_deaths)::BIGINT AS pedestrian_deaths
