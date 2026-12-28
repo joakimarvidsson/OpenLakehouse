@@ -744,3 +744,36 @@ def meanings(
                 if said:
                     out.append(f"{column}: {'; '.join(said)}")
     return "\n".join(out)
+
+
+# A question in more than one part: "Is it getting worse, and which state is the worst?" (ADR-0233)
+_PART = re.compile(
+    r"(?:^|[,.;:?!]\s*|\band\s+|\balso\s+)(?:and\s+|also\s+|but\s+)?"
+    r"(?:is|are|was|were|has|have|did|do|does|will|can|which|what|how|who|where|when|why|compare|show|list)\b",
+    re.I,
+)
+# What a model says when it has looked at one part only.
+_LATER = re.compile(
+    r"\b(?:would you like|do you want|shall i|should i|let me know if you)\b[^.?!\n]*"
+    r"|\bi(?:['’]d| would| will|['’]ll)? (?:still )?(?:need|have) to "
+    r"(?:query|run|look|check|analy[sz]e|compare)\b[^.?!\n]*",
+    re.I,
+)
+_SMALL_WORDS = frozenset(
+    "which what where when with that this have does more most than from into like want your".split()
+)
+
+
+def _stems(text: str) -> set[str]:
+    """Beginnings of the words, so that driving is like drive, and worst like worse."""
+    return {w[:4] for w in re.findall(r"[a-z]{4,}", text.lower()) if w not in _SMALL_WORDS}
+
+
+def left_open(question: str, answer: str) -> str:
+    """The sentence of an answer that puts off a part of the question. Empty: there is none. An offer to do something
+    that was not asked about is a courtesy."""
+    if len(_PART.findall(question)) < 2:
+        return ""
+    asked_about = _stems(question)
+    found = [m[0].strip() for m in _LATER.finditer(answer)]
+    return next((f for f in found if len(_stems(f) & asked_about) > 1), "")

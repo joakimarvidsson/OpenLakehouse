@@ -215,6 +215,12 @@ PROPOSE_NOW = (
     "ask for it, repeat your answer without the offer."
 )
 
+# An answer to one half of a question, with an offer to look at the other (ADR-0233).
+OTHER_HALF = (
+    'You left a part of my question open: "{offer}". I asked for that too, so look it up now with the tools. Then '
+    'answer all of my question in one answer, with what you found before: "{question}"'
+)
+
 OR_REPEAT = "If I did not ask about that data, repeat your answer."
 
 CUT_OFF = (
@@ -1751,7 +1757,7 @@ def run(
     known = checked.everything() if "run_sql" in offered_tools else []
     if fitting := checked.close_to(question, known):
         messages[0]["content"] += CHECKED_HEADER.format(queries=checked.for_prompt(fitting))
-    challenged = offered = claimed = told = doubted = False
+    challenged = offered = claimed = told = doubted = finished = False
 
     def offer_drafts() -> None:
         nonlocal tools, offered_tools
@@ -1848,6 +1854,11 @@ def run(
                 offer_drafts()
                 messages.append({"role": "assistant", "content": text})
                 messages.append({"role": "user", "content": _insist(p, question, PROPOSE_NOW)})
+                continue
+            if used and not (finished or last or empty > 1) and (rest := asked.left_open(question, text)):
+                finished = True
+                messages.append({"role": "assistant", "content": text})
+                messages.append({"role": "user", "content": OTHER_HALF.format(offer=rest, question=question)})
                 continue
             if CLAIM.search(text) and not turn.proposals:
                 text += f"\n\n{NOT_CHANGED}"

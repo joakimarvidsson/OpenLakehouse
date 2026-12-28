@@ -470,6 +470,46 @@ def test_offers_are_told_from_answers(text, offers):
     assert bool(OFFER.search(text)) is offers
 
 
+WORST = "Is it getting more dangerous to drive in America, and which state is the worst?"
+
+
+@pytest.mark.parametrize(
+    ("question", "text", "open_"),
+    [
+        (WORST, "Mississippi. Would you like me to analyze if driving safety is getting worse?", True),
+        (WORST, "Mississippi. I'd need to query more years to see if it is getting worse.", True),
+        (WORST, "It is getting safer. Mississippi is the worst. Would you like a chart?", False),
+        (WORST, "It is getting safer. Mississippi is the worst. Would you like me to look at vehicle recalls?", False),
+        (
+            "Which state is the worst to drive in?",
+            "Mississippi. Shall I look at which state is the best to drive in?",
+            False,
+        ),
+        (
+            "What is the rent in Austin? And how did it change?",
+            "1,740 dollars. Shall I look at how the rent changed?",
+            True,
+        ),
+    ],
+)
+def test_a_part_that_is_put_off_is_told_from_a_courtesy(question, text, open_):  # ADR-0233
+    from openlakehouse.asked import left_open
+
+    assert bool(left_open(question, text)) is open_
+
+
+def test_the_other_half_of_a_question_is_answered_too(env):  # ADR-0233
+    look = call("list_pipelines", {})
+    half = {"content": "Mississippi is the worst. Would you like me to analyze if driving is getting worse?"}
+    whole = {"content": "It is getting safer, and Mississippi is the worst state."}
+    env["local"].script = [look, half, call("run_sql", {"sql": "SELECT 1 AS n"}, "c2"), whole]
+    assert env["turn"]("analyst", WORST).json()["answer"] == whole["content"]
+    said = env["local"].requests[2]["messages"][-1]
+    assert said["role"] == "user" and "driving is getting worse" in said["content"] and WORST in said["content"]
+    env["local"].script = [look, half, half]  # it is asked once
+    assert env["turn"]("analyst", WORST).json()["answer"] == half["content"]
+
+
 def test_a_claim_to_have_changed_something_goes_back(env):  # ADR-0081
     from openlakehouse.agent import NOT_CHANGED, NOTHING_DONE
 

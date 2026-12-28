@@ -207,6 +207,7 @@ Done (ADR-0215): war and organized violence. Tests: `domains/conflicts/tests/tes
 Done (ADR-0217): refugees and asylum. Tests: `domains/refugees/tests/test_refugees.py`, `tests/e2e/test_86_refugees.py`.
 Done (ADR-0231): sums that count a row many times, because a join repeats it. Tests: `apps/api/tests/test_repeats.py`.
 Done (ADR-0232): how Americans live, by state, city and county. Tests: `domains/households/tests/test_households.py`, `tests/e2e/test_88_households.py`.
+Done (ADR-0233): the assistant answers both halves of a question. Tests: `apps/api/tests/test_agent.py`.
 Done (ADR-0230): a local model that stopped is asked once more. Tests: `apps/api/tests/test_llm.py`.
 Done (ADR-0229): tables found by meaning and by words, also without an embedding model. Tests: `apps/api/tests/test_semantic.py`.
 Done (ADR-0228): what medicines cost US pharmacies. Tests: `domains/medicines/tests/test_medicines.py`, `tests/e2e/test_87_medicines.py`.
