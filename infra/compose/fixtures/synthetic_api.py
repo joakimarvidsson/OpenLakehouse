@@ -37,6 +37,7 @@ Serves the same 250 generated records through several pagination styles plus two
   /usda/psd_alldata_csv.zip             real balances of 5 farm goods in 8 countries, from the USDA (ADR-0122)
   /cfpb?date_received_min=&product=     complaints about US banks and lenders in 2024 and 2025, from the CFPB (ADR-0156)
   /ofr/v1/series/dataset?dataset=repo   hedge funds, repo and money market funds, from the US OFR (ADR-0158)
+  /ofr/fsi.csv               stress in financial markets by day since 2000, from the US OFR (ADR-0259)
   /oecd/data/<table>/<key>   large economies and their forecasts, from the OECD (ADR-0159)
   /noaa/<file>, /usgs/query  storms in the USA and earthquakes, from NOAA and the USGS (ADR-0161)
   /bea/<table>.zip, /census/..., /fhfa-counties/...  US counties (BEA, Census Bureau, FHFA, ADR-0162)
@@ -419,6 +420,8 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body[start:end])
             return None
+        if u.path == "/ofr/fsi.csv":
+            return self._send(*site(OFR, "fsi.csv"))
         if u.path in ("/ofr/v1/series/dataset", "/ofr/hf/v1/series/dataset"):
             with zipfile.ZipFile(OFR) as z:
                 return self._send(200, z.read(f"{q['dataset']}.json"), "application/json")

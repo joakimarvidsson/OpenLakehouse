@@ -630,6 +630,7 @@ _FOODS = "lakehouse.gld_foods"
 _CASH = "lakehouse.gld_government_cash"
 _WORK = "lakehouse.gld_occupations"
 _MORTGAGES = "lakehouse.gld_mortgages"
+_STRESS = "lakehouse.gld_funding.fct_market_stress"
 _AI = "lakehouse.gld_ai"
 _CLIMATE = "lakehouse.gld_climate"
 _NONPROFITS = "lakehouse.gld_nonprofits"
@@ -4691,6 +4692,65 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "ORDER BY attack_probability DESC, 1 LIMIT 25",
                 "chart": {"type": "table"},
                 "position": {"x": 6, "y": 15, "w": 6, "h": 7},
+            },
+        ],
+    },
+    "market-stress": {
+        "title": "Stress in financial markets",
+        "pipeline": "market_stress_medallion",
+        "description": "How stressed the markets of the world are since 2000, why, and the worst days: the Financial "
+        "Stress Index of the US Office of Financial Research (needs market_stress_medallion). 0 is a normal day.",
+        "parameters": [],
+        "widgets": [
+            {
+                "title": "Stress now (0 is normal)",
+                "sql": f"SELECT round(stress, 2) AS stress FROM {_STRESS}_day ORDER BY day DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["stress"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Calmer than this many days",
+                "sql": f"SELECT format('{{:.0f}}%', calmer_than_pct) AS since_2000 FROM {_STRESS}_day "
+                "ORDER BY day DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["since_2000"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Change in a month",
+                "sql": f"SELECT round(change_1m, 2) AS change FROM {_STRESS}_day ORDER BY day DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["change"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Newest day",
+                "sql": f"SELECT strftime(max(day), '%-d %b %Y') AS day FROM {_STRESS}_day",
+                "chart": {"type": "kpi", "y": ["day"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Stress since 2000 (mean of the month, 0 is normal)",
+                "sql": "SELECT date_trunc('month', day)::DATE AS month, round(avg(stress), 2) AS stress "
+                f"FROM {_STRESS}_day GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "line", "x": "month", "y": ["stress"]},
+                "position": {"x": 0, "y": 2, "w": 12, "h": 7},
+            },
+            {
+                "title": "Where it came from in the last two years (mean of the month)",
+                "sql": "SELECT date_trunc('month', day)::DATE AS month, cause, round(avg(part), 2) AS stress FROM "
+                '(SELECT day, credit AS "Credit", shares AS "Share prices", safe_assets AS "Flight to safety", '
+                f'funding AS "Money for banks", volatility AS "Swinging prices" FROM {_STRESS}_day '
+                f"WHERE day > (SELECT max(day) FROM {_STRESS}_day) - INTERVAL 2 YEAR) "
+                'UNPIVOT (part FOR cause IN ("Credit", "Share prices", "Flight to safety", '
+                '"Money for banks", "Swinging prices")) GROUP BY 1, 2 ORDER BY 1, 2',
+                "chart": {"type": "line", "x": "month", "y": ["stress"], "series": "cause"},
+                "position": {"x": 0, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "The worst day of each year",
+                "sql": "SELECT highest_stress AS stress, worst_day, worst_day_cause AS main_cause, mean_stress "
+                f"FROM {_STRESS}_year ORDER BY highest_stress DESC",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 9, "w": 6, "h": 7},
             },
         ],
     },

@@ -206,6 +206,8 @@ class Settings(BaseSettings):
     earthquakes_url: str = "https://earthquake.usgs.gov/fdsnws/event/1"
     # Hedge funds, repo and money market funds, from the US Office of Financial Research (ADR-0158), or a mirror.
     funding_url: str = "https://data.financialresearch.gov"
+    # File with the OFR Financial Stress Index (ADR-0259), or a mirror
+    market_stress_url: str = "https://www.financialresearch.gov/financial-stress-index/data/fsi.csv"
     # Company filings of the US Securities and Exchange Commission (ADR-0117), or a mirror of them. The SEC wants
     # programs to say who runs them, so each installation gives its own name and e-mail address. Only these two
     # addresses get it. The second one has its files of trading activity and fund holdings (ADR-0154).

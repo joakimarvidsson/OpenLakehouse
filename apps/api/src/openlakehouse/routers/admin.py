@@ -217,6 +217,12 @@ TEMPLATES = [
         "(vulnerabilities_medallion).",
     },
     {
+        "name": "market-stress",
+        "title": "Stress in financial markets",
+        "description": "How stressed the markets of the world are since 2000, why, and the worst days "
+        "(market_stress_medallion).",
+    },
+    {
         "name": "mortgages",
         "title": "US mortgages",
         "description": "Home loans by year, purpose and state, how often lenders say no, and the largest lenders "

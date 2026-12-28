@@ -81,6 +81,7 @@ OLH_FHFA_URL=http://synthetic-api:8000/fhfa
 OLH_TIC_URL=http://synthetic-api:8000/tic
 OLH_COMPLAINTS_URL=http://synthetic-api:8000/cfpb
 OLH_FUNDING_URL=http://synthetic-api:8000/ofr
+OLH_MARKET_STRESS_URL=http://synthetic-api:8000/ofr/fsi.csv
 OLH_ECONOMIES_URL=http://synthetic-api:8000/oecd
 OLH_STORMS_URL=http://synthetic-api:8000/noaa
 OLH_EARTHQUAKES_URL=http://synthetic-api:8000/usgs
