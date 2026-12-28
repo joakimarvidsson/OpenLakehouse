@@ -415,6 +415,7 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 
 
 ### Hedge funds and funding markets (2026-12-26, ADR-0158)
+- The [OFR Financial Stress Index](https://www.financialresearch.gov/financial-stress-index/) (`fsi.csv`) of the same office, under the same notice: loaded by `market_stress_medallion`, and its file of 2026-12-25 is in the test fixtures unchanged (ADR-0259).
 - Series of the [Hedge Fund Monitor](https://www.financialresearch.gov/hedge-fund-monitor/) and the [Short-term Funding Monitor](https://www.financialresearch.gov/short-term-funding-monitor/)
   of the US Office of Financial Research, an office of the Treasury: works of the US government [without copyright; credit is requested](https://www.financialresearch.gov/legal-notices/), and every
   table names the source. No key. The series are in the repository for tests (`infra/compose/fixtures/ofr_funding.zip`, unchanged, repo since July 2025).

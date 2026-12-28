@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-funding"
-version = "1.88.0"
+version = "1.89.0"
 description = "OpenLakehouse domain plugin: hedge funds, repo and money market funds, from the Office of Financial Research"
 license = "Apache-2.0"
 requires-python = ">=3.12"
@@ -11,6 +11,7 @@ dependencies = [
 
 [project.entry-points."openlakehouse.pipelines"]
 funding_medallion = "openlakehouse_funding.pipeline:pipeline"
+market_stress_medallion = "openlakehouse_funding.market_stress:pipeline"
 
 [build-system]
 requires = ["hatchling==1.32.4"]

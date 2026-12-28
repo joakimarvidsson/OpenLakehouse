@@ -23,3 +23,14 @@ def test_every_series_from_the_ofr(tmp_path):
     )
     assert dt.date.today() - repo < dt.timedelta(days=14) and days > 2900
     assert dt.date.today() - quarter < dt.timedelta(days=270) and funds > 1500
+
+
+def test_the_stress_index(tmp_path):
+    from openlakehouse_funding import market_stress
+
+    ctx = Ctx(SqlCatalog("t", uri=f"sqlite:///{tmp_path}/c.db", warehouse=f"file://{tmp_path}/wh"))
+    for step in market_stress.pipeline.steps:
+        step.fn(ctx)
+    assert all(ctx.checks.values()), ctx.checks
+    ((newest, days),) = ctx.rows(f"SELECT max(day), count(*) FROM {GOLD}.fct_market_stress_day")
+    assert dt.date.today() - newest < dt.timedelta(days=14) and days > 6700

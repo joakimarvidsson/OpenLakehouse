@@ -402,6 +402,9 @@ A new year comes in November; methane and what people consume come a year later.
 the world do not fit together" says that the file is not complete: Gold keeps the last good load. The dashboard template is **Emissions of countries**. To start again, delete the tables of
 `brz_emissions`, `slv_emissions` and `gld_emissions`.
 
+## Stress in financial markets (ADR-0259)
+**Pipelines, Stress in financial markets: Bronze → Gold** loads the Financial Stress Index of the US Office of Financial Research, one file without a key, in a few seconds, and by default each weekday at 22:40 UTC. Each run replaces the whole history, because the office corrects old days. "The causes of the index are ... away from it" or "a format that this pipeline does not know" mean that the office changed the index: Gold keeps the last good load. In a closed network, set `OLH_MARKET_STRESS_URL` to a mirror of `fsi.csv`. The dashboard template is **Stress in financial markets**.
+
 ## Hedge funds and funding markets (ADR-0158)
 **Pipelines, Hedge funds and funding markets: Bronze → Silver → Gold** loads every series from `data.financialresearch.gov`, without a key, in under a minute. Hedge funds are by quarter and come
 about ten weeks after its end, repo by trading day, money market funds by month. Repo numbers are preliminary for about a quarter (`is_final`). In a closed network, set `OLH_FUNDING_URL` to a

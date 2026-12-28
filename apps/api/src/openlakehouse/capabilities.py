@@ -541,6 +541,15 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: stress in financial markets by day",
+        "implemented",
+        "M9",
+        "market_stress_medallion: the Financial Stress Index of the US Office of Financial Research for each trading "
+        "day since 2000 with its five causes and three regions, how rare each day is, and the worst day of each "
+        "year; dashboard template (ADR-0259)",
+    ),
+    _c(
+        "domains",
         "Real data: large economies by month and the forecasts of the OECD",
         "implemented",
         "M9",

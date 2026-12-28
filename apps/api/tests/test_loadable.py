@@ -116,6 +116,8 @@ def installed(monkeypatch):
         ("Which hedge fund strategy has the most leverage?", "funding_medallion"),
         ("What is the interest rate in the repo market?", "funding_medallion"),
         ("How large are money market funds?", "funding_medallion"),
+        ("How stressed are the financial markets now?", "market_stress_medallion"),
+        ("Was the pandemic worse than the financial crisis for markets?", "market_stress_medallion"),
         ("What is the OECD's growth forecast for Japan?", "economies_medallion"),
         ("Where is consumer confidence falling?", "economies_medallion"),
         ("How much did industrial production change in Germany?", "economies_medallion"),

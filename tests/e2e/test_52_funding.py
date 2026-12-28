@@ -36,3 +36,14 @@ def test_the_ready_made_dashboard_shows_them(users, funding, suffix):
     ids = {w["title"]: w["id"] for w in board["widgets"]}
     assert results[ids["Hedge funds: newest quarter"]]["rows"] == [["30 Sep 2026"]]
     assert results[ids["Repo rate, overnight (%)"]]["rows"] == [[4.21]]
+
+
+def test_stress_in_the_markets(users, suffix):  # ADR-0259
+    eng = users["engineer"]
+    eng.assert_succeeded(eng.ok("POST", "/pipelines/market_stress_medallion/runs", json={"params": {}})["id"])
+    worst = "SELECT day::VARCHAR, stress FROM lakehouse.gld_funding.fct_market_stress_day WHERE stress_rank = 1"
+    assert sql(users["analyst"], worst) == [["2008-10-10", 29.32]]
+    board = eng.ok("POST", "/dashboard-templates/market-stress", json={"name": f"Stress {suffix}"})
+    results = eng.ok("POST", f"/dashboards/{board['id']}/refresh", json={})["results"]
+    assert {r["status"] for r in results.values()} == {"ok"}, results
+    assert all(r["rows"] for r in results.values()), results

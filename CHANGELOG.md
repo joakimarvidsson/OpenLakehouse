@@ -9,6 +9,11 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.89.0] - 2026-12-28
+
+### Added
+- Stress in financial markets (ADR-0259): the pipeline `market_stress_medallion` loads the Financial Stress Index of the US Office of Financial Research, one number for each trading day since 2000 with its five causes and three regions, into `gld_funding.fct_market_stress_day` and `fct_market_stress_year`. Dashboard template "Stress in financial markets". Setting `OLH_MARKET_STRESS_URL` for a mirror.
+
 ## [1.88.0] - 2026-12-28
 
 ### Added

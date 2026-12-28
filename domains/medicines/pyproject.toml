@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-medicines"
-version = "1.88.0"
+version = "1.89.0"
 description = "OpenLakehouse domain plugin: what medicines cost US pharmacies, each month since 2013"
 license = "Apache-2.0"
 requires-python = ">=3.12"

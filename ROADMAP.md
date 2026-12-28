@@ -221,6 +221,7 @@ Done (ADR-0253): occupations, and where AI and robots are used in them. Tests: `
 Done (ADR-0254, ADR-0255): the list of all real data and the new README; what the assistant sends to a model. Tests: `test_data_catalog.py`, `test_agent.py`, `test_assistant.py`, `Agent.test.tsx`.Done (ADR-0233): the assistant answers both halves of a question. Tests: `apps/api/tests/test_agent.py`.
 Done (ADR-0257): US mortgages by year, state, group and lender. Tests: `domains/mortgages/tests/test_mortgages.py`, e2e `test_99`, weekly `live-data.yml`.
 Done (ADR-0258): online feature store, `publish_features` and `lookup.online`. Tests: `packages/ml/tests/test_online.py`, `test_features.py`, `Features.test.tsx`, e2e `test_20_features.py`.
+Done (ADR-0259): `market_stress_medallion`, the OFR Financial Stress Index by day and year, with a dashboard. Tests: `domains/funding/tests/test_market_stress.py`, `live.py`, e2e `test_52_funding.py`.
 Done (ADR-0256): falls written as rises in answers, shorter numbers for the model. Tests: `test_grounding.py`.Done (ADR-0230): a local model that stopped is asked once more. Tests: `apps/api/tests/test_llm.py`.
 Done (ADR-0229): tables found by meaning and by words, also without an embedding model. Tests: `apps/api/tests/test_semantic.py`.
 Done (ADR-0228): what medicines cost US pharmacies. Tests: `domains/medicines/tests/test_medicines.py`, `tests/e2e/test_87_medicines.py`.
