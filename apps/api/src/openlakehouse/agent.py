@@ -1647,6 +1647,9 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn, question: s
         elif other := asked.as_flag(question, sql, lambda ns, table: _columns(p, ns, table), lambda q: _rows_of(p, q)):
             turn.doubt = turn.doubts[sql] = other
             text += f"\nDo not answer from this result yet: {other}."
+        elif other := asked.too_few(question, sql, res["structuredContent"], lambda ns, table: _columns(p, ns, table)):
+            turn.doubt = turn.doubts[sql] = other
+            text += f"\nDo not answer from this result yet: {other}."
         elif other := asked.counted(sql, res["structuredContent"], lambda ns, table: _columns(p, ns, table)):
             turn.doubt = turn.doubts[sql] = other
             text += f"\nDo not answer from this result yet: {other}."

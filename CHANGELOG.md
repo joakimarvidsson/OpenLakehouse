@@ -16,6 +16,7 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ### Changed
 - The assistant takes the newest whole year of a table when a question names none, and looks up both lists when a question asks for the first in two things (ADR-0236).
+- Asked for three bachelor's degrees, the assistant no longer answers with the two levels bachelor and master (ADR-0237).
 
 ## [1.74.0] - 2026-12-28
 

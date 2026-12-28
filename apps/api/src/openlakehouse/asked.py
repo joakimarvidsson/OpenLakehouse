@@ -565,6 +565,52 @@ def ends_early(question: str, sql: str, describe: Describe, run: Callable[[str],
     return ""
 
 
+_HOW_MANY_OF = re.compile(rf"\b(?:which|what|top|the|best|name|list)\s+(\d{{1,3}}|{'|'.join(_NUMBERS[1:])})\b", re.I)
+
+
+def too_few(question: str, sql: str, result: dict[str, Any], describe: Describe) -> str:
+    """The question asks for three bachelor's degrees, and the rows are bachelor and master (ADR-0237): the query groups
+    by a column of which the question names one value, in place of what it asks for."""
+    rows = result.get("rows") or []
+    m = _HOW_MANY_OF.search(question)
+    if not m or not rows or not RANKING.search(question):
+        return ""
+    many = int(m[1]) if m[1].isdigit() else _NUMBERS.index(m[1].lower()) + 1
+    try:
+        tree = sqlglot.parse_one(sql, read="duckdb")
+    except sqlglot.errors.SqlglotError:
+        return ""
+    tables = [t for t in tree.find_all(exp.Table) if t.db]
+    if len(rows) < 2 or len(rows) >= many or not isinstance(tree, exp.Select) or len(tables) != 1:
+        return ""
+    texts = {
+        c["name"].lower(): c["name"]
+        for c in describe(tables[0].db, tables[0].name)
+        if str(c.get("type", "")).lower() in ("string", "varchar")
+    }
+    for i, e in enumerate(tree.selects):
+        by = e.unalias()
+        if not isinstance(by, exp.Column) or by.name.lower() not in texts:
+            continue
+        named = _names([row[i] for row in rows if isinstance(row[i], str)], question)
+        others = [n for key, n in texts.items() if key != by.name.lower()]
+        if len(named) == 1 and others:
+            value = exp.Literal.string(named[0]).sql("duckdb")
+            whole = ""
+            if len(others) == 1:
+                new = tree.copy()
+                for c in [c for c in new.find_all(exp.Column) if c.name.lower() == by.name.lower()]:
+                    c.set("this", exp.to_identifier(others[0]))
+                new = new.where(exp.EQ(this=by.copy(), expression=exp.Literal.string(named[0])), copy=False)
+                whole = f"; {WHOLE}{new.sql(dialect='duckdb')}"
+            return (
+                f"the question asks for {many}, and there are only {len(rows)} values of {by.name}, of which it names "
+                f"one. Keep only WHERE {by.name} = {value}, and make one row for each value of another column "
+                f"({', '.join(others[:8])}){whole}"
+            )
+    return ""
+
+
 # The question is about a time of its own, or about more than one.
 _NAMES_TIME = re.compile(
     r"\b(\d{4}|\d{2}s|years?|decades?|when|since|ago|history|historical\w*|ever|first|over time|earl\w+|old\w*|"
