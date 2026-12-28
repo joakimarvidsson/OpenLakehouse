@@ -2458,7 +2458,10 @@ def run_case(case: Case, wording: int = 0) -> CaseResult:
     )
     p = Principal(id=EVAL_USER, username=EVAL_USER, role=case.role)
     question = case.prompts[wording]
-    messages = [*({"role": r, "content": t} for r, t in case.history), {"role": "user", "content": question}]
+    messages = [
+        *({"role": r, "content": t, "rows": False} for r, t in case.history),
+        {"role": "user", "content": question},
+    ]
     start = time.monotonic()
     with fake_tools(lake):
         try:

@@ -71,6 +71,10 @@ def test_mismatches_are_reported(tree):
     assert rc.changelog_section(v, root=tree).endswith("- x")
     ch.write_text(f"# Changelog\n\n## [{v}] - 2026-12-13\n\n## [0.0.1]\n- y\n")
     assert any("no non-empty" in p for p in rc.check(tag=f"v{v}", root=tree))
+    # The section that a release publishes would be the empty one (as for 1.84.0 and 1.85.0, found before a release).
+    ch.write_text(f"## [{v}]\n\n## [{v}]\n\n- x\n")
+    assert any(f"more than one section for {v}" in p for p in rc.check(root=tree))
+    ch.write_text(f"## [{v}]\n- x\n")
     # One stray version string is enough to refuse.
     pkg = tree / "apps/web/package.json"
     pkg.write_text(pkg.read_text().replace(f'"version": "{v}"', '"version": "9.9.9"', 1))

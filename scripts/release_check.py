@@ -95,6 +95,9 @@ def check(tag: str | None = None, root: Path = ROOT) -> list[str]:
             problems.append(f"tag {tag} does not match version v{version}")
         if not changelog_section(version, root):
             problems.append(f"CHANGELOG.md has no non-empty '## [{version}]' section")
+    titles = re.findall(r"^## \[([^\]]+)\]", (root / "CHANGELOG.md").read_text(), re.M)
+    if twice := sorted({t for t in titles if titles.count(t) > 1}):
+        problems.append(f"CHANGELOG.md has more than one section for {', '.join(twice)}")
     return problems
 
 

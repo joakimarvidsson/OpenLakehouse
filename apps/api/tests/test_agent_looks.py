@@ -126,3 +126,25 @@ def test_an_answer_that_leaves_out_the_newest_year_is_asked_again(ask):
     assert turn.answer.startswith("In 2022")
     turn, told = ask(question, years, new)
     assert "Look at the result again" not in told
+    # The user has not seen the first answer, and does not need an excuse for it (ADR-0252)
+    sorry = {"content": "You're right - I made an error. Let me recalculate it properly.\n\nYes: 36 in 2025."}
+    assert ask(question, years, old, sorry)[0].answer.startswith("Yes: 36")
+    assert ask(question, years, {"content": "I apologize for that. 36 in 2025."})[0].answer.startswith("I apologize")
+
+
+@pytest.mark.parametrize(
+    "text, kept",
+    [
+        ("You're right. 5 million.", "5 million."),
+        ("I apologize for the confusion! Here is the table: a", "Here is the table: a"),
+        ("Thank you for pointing that out. My mistake.\nIt fell by 2.5%.", "It fell by 2.5%."),
+        ("You are right that fewer people came. It was 5.", "You are right that fewer people came. It was 5."),
+        ("Sorry, there is no such data. Load it first.", "Sorry, there is no such data. Load it first."),
+        ("I made an error. ", "I made an error. "),
+        ("Yes, fewer people came.", "Yes, fewer people came."),
+    ],
+)
+def test_what_counts_as_an_excuse(text, kept):
+    from openlakehouse import agent
+
+    assert agent.without_sorry(text) == kept

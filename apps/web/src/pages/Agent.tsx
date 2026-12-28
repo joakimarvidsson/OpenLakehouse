@@ -823,7 +823,9 @@ export default function AgentPage() {
                         </button>
                       )}
                     </div>
-                    <p className="muted small">Sends {st.sends}.</p>
+                    <p className="muted small" data-testid="agent-sends">
+                      Sends {st.agent_sends ?? st.sends}, to {st.model} ({st.endpoint_host}).
+                    </p>
                   </form>
                 </div>
               </div>
