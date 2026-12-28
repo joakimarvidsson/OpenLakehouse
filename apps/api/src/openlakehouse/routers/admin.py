@@ -217,6 +217,11 @@ TEMPLATES = [
         "(vulnerabilities_medallion).",
     },
     {
+        "name": "state-profiles",
+        "title": "US state profiles",
+        "description": "Everything about each US state together, and states like it (state_profiles).",
+    },
+    {
         "name": "country-profiles",
         "title": "Country profiles",
         "description": "Everything about each country of the world together, and countries like it (country_profiles).",

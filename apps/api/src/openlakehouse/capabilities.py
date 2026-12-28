@@ -806,6 +806,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: a profile of every US state",
+        "implemented",
+        "M9",
+        "state_profiles: people, incomes, poverty, rent, jobs, health, safety and climate in one row for each state, "
+        "its ranks, and the states most like it, dashboard template (ADR-0235)",
+    ),
+    _c(
+        "domains",
         "Real data: a profile of every US listed company across pipelines",
         "implemented",
         "M9",
@@ -1186,7 +1194,8 @@ CAPABILITIES: list[dict[str, Any]] = [
         "and money is no answer to how many (ADR-0226). The last step reads only what is new (ADR-0227). "
         "A local model that stopped is asked once more (ADR-0230). "
         "A sum over rows that a join repeats is found (ADR-0231). "
-        "Both halves of a question get an answer (ADR-0233), and keys get their names (ADR-0234)",
+        "Both halves of a question get an answer (ADR-0233), and keys get their names (ADR-0234). "
+        "The newest whole year counts when none is named, and each ranking has its own query (ADR-0236)",
     ),
 ]
 

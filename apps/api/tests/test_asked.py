@@ -753,3 +753,84 @@ def test_people_who_are_there_in_june_are_not_too_few(  # ADR-0221
     assert told("refugees_hosted") == ""
     assert f"take year = (SELECT max(year) FROM {IN_YEAR} WHERE is_complete)" in told("returned")
     assert told("returned, refugees_hosted")
+
+
+CITIES = "lakehouse.gld_households.fct_city_year"
+CITY_COLUMNS = [
+    {"name": "city", "type": "string"},
+    {"name": "year", "type": "int"},
+    {"name": "is_whole", "type": "boolean"},
+    {"name": "population", "type": "long"},
+    {"name": "commute_minutes", "type": "double"},
+    {"name": "work_from_home_pct", "type": "double"},
+]
+COMMUTES = "Which big cities have the longest commute, and where do most people work from home?"
+LONGEST = f"SELECT city, commute_minutes, work_from_home_pct FROM {CITIES} WHERE year = 2023"
+LONGEST += " ORDER BY commute_minutes DESC LIMIT 10"
+
+
+def old_year(question: str, sql: str, years: dict[int, int] | None = None) -> str:
+    """``years``: how many rows with a commute each year has."""
+    con = duckdb.connect()
+    con.execute("CREATE TABLE cities (city VARCHAR, year INT, is_whole BOOL, commute_minutes DOUBLE)")
+    for year, n in (years or {2023: 4, 2024: 4, 2025: 4, 2026: 4}).items():
+        con.execute(f"INSERT INTO cities SELECT 'x', {year}, true, 30 FROM range({n})")
+        con.execute(f"INSERT INTO cities SELECT 'x', {year}, true, NULL FROM range(4)")
+
+    def run(query: str) -> list[list]:
+        return [list(r) for r in con.sql(query.replace(CITIES, "cities")).fetchall()]
+
+    return asked.old_year(question, sql, lambda ns, table: CITY_COLUMNS, run, 2026)
+
+
+def test_the_newest_whole_year_counts_when_none_is_named():  # ADR-0236
+    """bonsai-2:9b took 2023 from a table that goes to 2025, and saw all its years before it answered."""
+    text = old_year(COMMUTES, LONGEST)
+    assert f"{CITIES} has 2025, which is newer than 2023" in text
+    assert text.endswith(LONGEST.replace("2023", "2025"))
+    assert "has 2024" in old_year(COMMUTES, LONGEST, {2023: 4, 2024: 3, 2025: 1})  # 2025 has hardly begun
+    assert old_year(COMMUTES, LONGEST, {2023: 4, 2026: 4}) == ""  # the year is not over
+    assert old_year(COMMUTES, LONGEST.replace("2023", "2025")) == ""
+
+
+@pytest.mark.parametrize(
+    ("question", "sql"),
+    [
+        ("Which cities had the longest commute in 2023?", LONGEST),
+        ("Which cities had the longest commute two years ago?", LONGEST),
+        ("Where did the commute grow most?", LONGEST),
+        (COMMUTES, LONGEST.replace("year = 2023", "year IN (2023, 2024)")),
+        (COMMUTES, LONGEST.replace("year = 2023", "year = 2023 OR year = 2024")),
+        (COMMUTES, LONGEST.replace("WHERE year = 2023", "")),
+        (COMMUTES, "SELECT FROM WHERE ("),
+    ],
+)
+def test_a_year_that_was_meant_stays(question, sql):  # ADR-0236
+    assert old_year(question, sql) == ""
+
+
+def second_list(question: str, sql: str):
+    return asked.second_list(question, sql, lambda ns, table: CITY_COLUMNS)
+
+
+def test_two_rankings_need_two_queries():  # ADR-0236
+    column, sql = second_list(COMMUTES, LONGEST)
+    assert column == "work_from_home_pct"
+    assert sql == LONGEST.replace("ORDER BY commute_minutes", "ORDER BY work_from_home_pct")
+    assert asked.ranked_by(sql, column) and not asked.ranked_by(LONGEST, column) and not asked.ranked_by("(", column)
+    assert second_list(COMMUTES, sql)[0] == "commute_minutes"
+
+
+@pytest.mark.parametrize(
+    ("question", "sql"),
+    [
+        ("Which cities have the longest commute, and how many people work from home there?", LONGEST),
+        ("Which cities have the longest commute?", LONGEST),
+        (COMMUTES, LONGEST.replace(" LIMIT 10", "")),  # all cities are there
+        (COMMUTES, LONGEST.replace(", work_from_home_pct", "")),
+        ("Which cities have the longest commute, and which are the largest?", LONGEST),  # nothing beside fits
+        (COMMUTES, "SELECT FROM WHERE ("),
+    ],
+)
+def test_one_ranking_needs_no_second_query(question, sql):  # ADR-0236
+    assert second_list(question, sql) is None

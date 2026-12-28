@@ -565,6 +565,111 @@ def ends_early(question: str, sql: str, describe: Describe, run: Callable[[str],
     return ""
 
 
+# The question is about a time of its own, or about more than one.
+_NAMES_TIME = re.compile(
+    r"\b(\d{4}|\d{2}s|years?|decades?|when|since|ago|history|historical\w*|ever|first|over time|earl\w+|old\w*|"
+    r"fell|fall\w*|drop\w*|declin\w*|gain\w*|better|worse|improv\w*)\b",
+    re.I,
+)
+_WHOLE_PERIOD = re.compile(r"^is_(whole|complete)$", re.I)
+
+
+def old_year(question: str, sql: str, describe: Describe, run: Callable[[str], list[list[Any]]], this_year: int) -> str:
+    """The query takes a year that the question does not name, and the table has newer ones (ADR-0236). A small model
+    takes the year in which its own knowledge ends. A year of which less than half of the rows are there, or that is
+    not over, is no better one."""
+    if _NAMES_TIME.search(question) or _COMPARES.search(question):
+        return ""
+    try:
+        tree = sqlglot.parse_one(sql, read="duckdb")
+    except sqlglot.errors.SqlglotError:
+        return ""
+    found = [
+        c
+        for c in tree.find_all(exp.EQ)
+        if isinstance(c.this, exp.Column) and _PERIOD_KEY.search(c.this.name) and c.expression.is_int
+    ]
+    where = tree.args.get("where")
+    if len(found) != 1 or not isinstance(tree, exp.Select) or not where or found[0] not in _parts(where.this):
+        return ""
+    condition = found[0]
+    column, year = condition.this, int(condition.expression.sql())
+    if year >= this_year - 1:
+        return ""  # no newer year is over
+    for t in [t for t in tree.find_all(exp.Table) if t.db][:4]:
+        known = {c["name"].lower(): c for c in describe(t.db, t.name)}
+        if column.name.lower() not in known or (column.table and column.table != t.alias_or_name):
+            continue
+        by = tree.args["order"].expressions[0].this if tree.args.get("order") else None
+        wanted = [c.name for c in by.find_all(exp.Column) if c.name.lower() in known] if by is not None else []
+        ready = [f"{c} IS NOT NULL" for c in wanted] + [c for c in known if _WHOLE_PERIOD.search(c)]
+        name = f"lakehouse.{t.db}.{t.name}"
+        rows = run(
+            f"SELECT {column.name}, count(*) FROM {name} WHERE "  # noqa: S608
+            f"{' AND '.join([f'{column.name} BETWEEN {year} AND {this_year - 1}', *ready])} GROUP BY 1 ORDER BY 1"
+        )
+        sizes = {int(y): int(n) for y, n in rows if y is not None}
+        if newer := [y for y, n in sizes.items() if y > year and 2 * n >= sizes.get(year, 0)]:
+            condition.set("expression", exp.Literal.number(max(newer)))
+            return (
+                f"the question names no year, and {name} has {max(newer)}, which is newer than {year}; "
+                f"{WHOLE}{tree.sql(dialect='duckdb')}"
+            )
+    return ""
+
+
+# "Which cities have the longest commute, and where do most people work from home?" asks for two lists.
+_FIRST_OF = re.compile(
+    r"\b(most|least|fewest|highest|lowest|biggest|largest|smallest|longest|shortest|strongest|best|worst|richest|poorest|"
+    r"cheapest|dearest|oldest|youngest|fastest|slowest|hottest|coldest|top)\b",
+    re.I,
+)
+
+
+def second_list(question: str, sql: str, describe: Describe) -> tuple[str, str] | None:
+    """The first rows by one figure do not say which are first in another. Where the question asks for both, and the
+    query has the other figure only beside this one: its name and the query that ranks by it (ADR-0236)."""
+    parts = [x for x in re.split(r"[,;:.?!]|\band\b", question) if _FIRST_OF.search(x)]
+    try:
+        tree = sqlglot.parse_one(sql, read="duckdb")
+    except sqlglot.errors.SqlglotError:
+        return None
+    order = tree.args.get("order")
+    if len(parts) != 2 or not isinstance(tree, exp.Select) or not order or not tree.args.get("limit"):
+        return None
+    by, shown = order.expressions[0].this, [e.unalias() for e in tree.selects]
+    figures = {
+        c["name"].lower()
+        for t in tree.find_all(exp.Table)
+        if t.db
+        for c in describe(t.db, t.name)
+        if str(c.get("type", "")).lower() not in ("string", "varchar", "boolean")
+    }
+    if not isinstance(by, exp.Column) or by.name.lower() not in figures:
+        return None
+
+    def fits(name: str, part: str) -> int:
+        return len(_stems(name.replace("_", " ")) & _stems(part))
+
+    mine = max(parts, key=lambda x: fits(by.name, x))
+    (other,) = [x for x in parts if x is not mine] or [""]
+    beside = [c for c in shown if isinstance(c, exp.Column) and c.name.lower() in figures and c.name != by.name]
+    best = max(beside, key=lambda c: fits(c.name, other), default=None)
+    if best is None or not fits(by.name, mine) or fits(best.name, other) <= fits(best.name, mine):
+        return None
+    new = tree.copy()
+    new.args["order"].expressions[0].set("this", best.copy())
+    return best.name, new.sql(dialect="duckdb")
+
+
+def ranked_by(sql: str, column: str) -> bool:
+    try:
+        order = sqlglot.parse_one(sql, read="duckdb").args.get("order")
+    except sqlglot.errors.SqlglotError:
+        return False
+    return bool(order) and any(c.name.lower() == column.lower() for c in order.expressions[0].find_all(exp.Column))
+
+
 _WHOLE_NUMBER = re.compile(r"^(big|small|tiny|u?big|u?huge)?int(eger)?$|^long$", re.I)
 _NO_AMOUNT = re.compile(r"(^|_)(id|code|key|number|year|quarter|month|week|day|hour|rank|place)$", re.I)
 

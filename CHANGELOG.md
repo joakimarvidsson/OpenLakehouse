@@ -9,6 +9,14 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.75.0] - 2026-12-28
+
+### Added
+- US state profiles (ADR-0235): 34 figures of ten pipelines for each state in one row, from incomes, rent and jobs to health, homicides, road deaths and climate, with the rank of each state and the states most like it. Pipeline `state_profiles`, dashboard template **US state profiles**. It loads nothing new.
+
+### Changed
+- The assistant takes the newest whole year of a table when a question names none, and looks up both lists when a question asks for the first in two things (ADR-0236).
+
 ## [1.74.0] - 2026-12-28
 
 ### Changed
