@@ -29,7 +29,7 @@ most common way to leak future information into a model.
 3. **`train_tabular` is unchanged.** A training set is an ordinary feature table: its features are the numeric
    non-label columns, so the views' features are selected and the labels and `__as_of` timestamps are not.
 4. **Point lookups for debugging, not serving.** `GET /api/features/views/{name}/values?entity=&as_of=` (analyst+,
-   own read access, audited) applies the same availability rule to one entity. There is no online store: low-latency
+   own read access, audited) applies the same availability rule to one entity. There was no online store until ADR-0258: low-latency
    serving is a follow-up with model serving.
 
 ## Consequences

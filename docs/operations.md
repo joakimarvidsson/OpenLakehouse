@@ -261,7 +261,13 @@ engineers and admins can also change things. The AI gateway, secrets and assista
   them. The table property `olh.training.definition` and the snapshot summary `olh.training.sources` record what
   was joined and at which snapshots.
 - `GET /api/features/views/<name>/values?entity=…&as_of=…` (analyst+) returns the values a training set would have
-  used at that time; useful for debugging. There is no online store.
+  used at that time; useful for debugging.
+
+## Online feature store (ADR-0258)
+- **Features → Put online** (engineer), or the pipeline `publish_features` with `feature_views=<names>`, copies the newest available values of each entity into the control-plane database. Without names it refreshes all views that are online: put that on a schedule, or trigger it when the tables change.
+- `POST /api/features/online` (analyst+) with `{"views": ["px", "fund"], "entities": ["AAPL", "MSFT"]}` returns the values as `<view>__<feature>`, like a training set, with their event times and `published_at`. The caller must be able to read the table of each view.
+- `POST /api/ml/models/<name>/predict` with `{"lookup": {"entities": ["AAPL"], "online": true}}` answers from it, for a model that was trained on a training set of these views.
+- Limits: 200,000 entities for each view, 500 entities and 20 views for each request. A change of the definition takes a view offline until the next `publish_features`. **Take offline** removes only the copy.
 
 ## Model serving (ADR-0036)
 - `POST /api/ml/models/<name>/predict` (analyst+) with `{"alias": "champion"}` (default) or `{"version": 3}` and either

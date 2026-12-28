@@ -351,8 +351,16 @@ CAPABILITIES: list[dict[str, Any]] = [
         "implemented",
         "M4",
         "Feature views over Iceberg tables (entity, event time, availability lag, TTL); build_training_set joins "
-        "them onto labels with no future leakage into gld_ml.training_<name>; Features page (ADR-0033). "
-        "No online store",
+        "them onto labels with no future leakage into gld_ml.training_<name>; Features page (ADR-0033)",
+    ),
+    _c(
+        "ml",
+        "Online feature store",
+        "implemented",
+        "M4",
+        "publish_features keeps the newest available values of each entity in the control-plane database; "
+        "POST /api/features/online reads up to 500 entities of 20 views by key, with the right to read the source "
+        "table checked each time; predict with lookup.online answers from it (ADR-0258)",
     ),
     _c(
         "ml",

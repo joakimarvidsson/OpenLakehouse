@@ -164,3 +164,48 @@ def test_training_set_is_point_in_time_correct(users, views, suffix):
     chosen = next(m.split("features:")[-1] for m in logs if "features:" in m)
     # The view's features are the inputs; the label and the as-of timestamps are not.
     assert f"'{mom}__ret_1d'" in chosen and "target_" not in chosen and "__as_of" not in chosen
+
+
+def test_a_model_answers_from_the_online_store(users, views, suffix):
+    """ADR-0258: the newest values of each entity, read by key, and the same prediction as from the values by hand."""
+    px, mom = views
+    eng, analyst = users["engineer"], users["analyst"]
+    refused = analyst.post("/features/online", json={"views": [px], "entities": ["X"]})
+    assert refused.status_code == 409 and "publish_features" in refused.text
+    first = run_ok(eng, "publish_features", {"feature_views": f"{px},{mom}"})
+    done = json.loads(first["steps"][-1]["message"])
+    newest = sql(
+        analyst,
+        f"SELECT symbol, arg_max(close, trade_date) FROM lakehouse.{PRICES} GROUP BY 1 ORDER BY 1",
+    )
+    assert done[px] == {"entities": len(newest), "changed": len(newest)}
+    symbols = [s for s, _ in newest[:5]]
+    got = analyst.ok("POST", "/features/online", json={"views": [px, mom], "entities": symbols})
+    assert [r["values"][f"{px}__close"] for r in got["rows"]] == pytest.approx([c for _, c in newest[:5]])
+    again = json.loads(run_ok(eng, "publish_features", {})["steps"][-1]["message"])
+    assert again[px]["changed"] == 0
+
+    name, model = f"e2e_on_{suffix}", f"e2e_online_{suffix}"
+    run_ok(
+        eng,
+        "build_training_set",
+        {"name": name, "spine_table": FEATURES, "labels": "target_ret_fwd_5d", "feature_views": f"{px},{mom}"},
+    )
+    run_ok(
+        eng,
+        "train_tabular",
+        {
+            "feature_table": f"gld_ml.training_{name}",
+            "model_family": "sklearn-linear",
+            "model_name": model,
+            "embargo": 5,
+        },
+    )
+    path = f"/ml/models/{model}/predict"
+    served = analyst.ok("POST", path, json={"version": 1, "lookup": {"entities": symbols, "online": True}})
+    by_hand = analyst.ok("POST", path, json={"version": 1, "instances": [r["values"] for r in got["rows"]]})
+    assert [r["symbol"] for r in served["predictions"]] == symbols
+    assert [r["prediction"] for r in served["predictions"]] == [r["prediction"] for r in by_hand["predictions"]]
+
+    assert eng.delete(f"/features/views/{px}/online").status_code == 204
+    assert analyst.post(path, json={"version": 1, "lookup": {"entities": symbols, "online": True}}).status_code == 409

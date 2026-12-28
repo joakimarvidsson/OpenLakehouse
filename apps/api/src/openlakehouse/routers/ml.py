@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from .. import ask_model
 from ..config import get_settings
-from ..db import get_db
+from ..db import get_db, session_scope
 from ..lakehouse.query import SqlRejected, query_service
 from ..ml import COOKIE, COOKIE_PATH, NAME_RE, MlflowRest, mlflow_access, mlflow_health, model_summary, run_summary
 from ..security import (
@@ -31,6 +31,7 @@ from ..security import (
     principal_from_token,
     require_session,
 )
+from .features import online_rows
 
 router = APIRouter(prefix="/ml", tags=["ml"])
 
@@ -174,6 +175,7 @@ def promote(name: str, body: PromoteIn, p: SessionEngineer, request: Request) ->
 class LookupIn(BaseModel):
     entities: list[str] = Field(min_length=1, max_length=500)
     as_of: dt.date | None = None
+    online: bool = False  # from the online store, for a model that learned from feature views (ADR-0258)
 
 
 class PredictIn(BaseModel):
@@ -187,12 +189,15 @@ class PredictIn(BaseModel):
 async def predict(name: str, body: PredictIn, p: Analyst) -> dict[str, Any]:
     """Predictions from a registered model (``alias``, default ``champion``, or an exact ``version``) for feature
     ``instances``, or for ``lookup`` entities whose newest features at or before ``as_of`` are read from the
-    model's feature table with the caller's own catalog access. Same artefact and inputs as batch_inference."""
+    model's feature table with the caller's own catalog access. Same artefact and inputs as batch_inference.
+    With ``lookup.online`` they come from the online store (ADR-0258), if the model learned from feature views."""
     _name(name)
     if body.alias is not None and not ALIAS_RE.fullmatch(body.alias):
         raise HTTPException(422, "Invalid alias")
     if body.version is not None and body.alias is not None:
         raise HTTPException(422, "Give either version or alias")
+    if body.lookup and body.lookup.online and body.lookup.as_of:
+        raise HTTPException(422, "The online store has only the newest values; leave out as_of")
     if not get_settings().mlflow_tracking_uri:
         raise HTTPException(503, "MLflow is not configured in this deployment")
     try:
@@ -205,6 +210,10 @@ async def predict(name: str, body: PredictIn, p: Analyst) -> dict[str, Any]:
         names = [c["name"] for c in res.columns]
         return [dict(zip(names, r, strict=True)) for r in res.rows]
 
+    def stored(views: list[str], entities: list[str]) -> list[dict[str, Any]]:
+        with session_scope() as db:
+            return online_rows(p, db, views, entities)
+
     try:
         out = await run_in_threadpool(
             lambda: model_server().predict(
@@ -215,6 +224,7 @@ async def predict(name: str, body: PredictIn, p: Analyst) -> dict[str, Any]:
                 entities=body.lookup.entities if body.lookup else None,
                 as_of=body.lookup.as_of.isoformat() if body.lookup and body.lookup.as_of else None,
                 reader=reader,
+                online=stored if body.lookup and body.lookup.online else None,
             )
         )
     except ServingError as e:

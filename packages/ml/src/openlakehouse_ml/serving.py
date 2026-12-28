@@ -7,7 +7,7 @@ prediction for a row equals the batch prediction for that row. Two input forms:
   missing value, passed to the model as NaN like a null in batch scoring);
 * ``lookup``: entities (and an optional as-of date): the newest row per entity at or before that date is read
   from the model's feature table (tag ``olh.feature_table``) by a reader the API supplies, which runs as the
-  calling user.
+  calling user. With the online store (ADR-0258) the newest values of the feature views come from there.
 
 Loaded models are cached per (name, version), the least recently used beyond ``max_models`` evicted; aliases are
 re-resolved after ``alias_ttl_s`` so a promotion is picked up without a restart.
@@ -26,6 +26,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from openlakehouse.features import SEPARATOR
 
 from .tracking import configure
 
@@ -70,6 +71,8 @@ def _typed(df: pd.DataFrame, m: LoadedModel) -> pd.DataFrame:
 
 # (sql, params) -> list of row dicts; supplied by the API so lookups run as the caller.
 Reader = Callable[[str, dict[str, Any]], list[dict[str, Any]]]
+# (views, entities) -> rows of openlakehouse.online_features.read, also as the caller
+Online = Callable[[list[str], list[str]], list[dict[str, Any]]]
 
 
 class ModelServer:
@@ -204,20 +207,31 @@ class ModelServer:
         entities: list[str] | None = None,
         as_of: str | None = None,
         reader: Reader | None = None,
+        online: Online | None = None,
     ) -> dict[str, Any]:
         if (instances is None) == (entities is None):
             raise ServingError("Send exactly one of instances or lookup")
         resolved = self.resolve(name, version, alias)
         m = self.load(name, resolved)
         keys: list[dict[str, Any]] = []
+        if instances is None and (not entities or len(entities) > MAX_ENTITIES):
+            raise ServingError(f"lookup needs 1 to {MAX_ENTITIES} entities")
         if instances is not None:
             df = self.frame_from_instances(m, instances)
+        elif online is not None:
+            views = [f.split(SEPARATOR, 1)[0] for f in m.features if SEPARATOR in f]
+            if len(views) < len(m.features):
+                raise ServingError(f"Model {name} v{m.version} did not learn from feature views; leave out online")
+            found = online(list(dict.fromkeys(views)), [str(x) for x in entities or []])
+            stored = [r for r in found if r["event_times"]]
+            if not stored:
+                raise ServingError("None of these entities is online", 404)
+            keys = [{m.entity_column: r["entity"], "event_times": r["event_times"]} for r in stored]
+            df = self.frame_from_instances(m, [r["values"] for r in stored])
         else:
-            if not entities or len(entities) > MAX_ENTITIES:
-                raise ServingError(f"lookup needs 1 to {MAX_ENTITIES} entities")
             if reader is None:
                 raise ServingError("lookup is not available here", 400)
-            rows = reader(self.lookup_sql(m), {"entities": [str(x) for x in entities], "as_of": as_of})
+            rows = reader(self.lookup_sql(m), {"entities": [str(x) for x in entities or []], "as_of": as_of})
             if not rows:
                 raise ServingError("No feature rows for those entities at that date", 404)
             df = pd.DataFrame(rows)

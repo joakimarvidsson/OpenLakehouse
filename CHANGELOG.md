@@ -9,6 +9,17 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.88.0] - 2026-12-28
+
+### Added
+- Online feature store (ADR-0258): the pipeline `publish_features` keeps the newest available values of each entity of a feature view in the control-plane database, `POST /api/features/online` reads them in milliseconds, and `POST /api/ml/models/<name>/predict` answers from them with `"lookup": {"entities": [...], "online": true}`. Buttons on the Features page.
+
+### Changed
+- When an answer of the assistant stays with an old year although it was asked to look again, a note under it gives the newest rows.
+
+### Upgrade notes
+- One database migration adds a table and three empty columns. Going back to 1.87.0 needs `alembic downgrade d4f6a8c0e2b1`, which drops the copy and nothing else.
+
 ## [1.87.0] - 2026-12-28
 
 ### Added
