@@ -834,3 +834,35 @@ def test_two_rankings_need_two_queries():  # ADR-0236
 )
 def test_one_ranking_needs_no_second_query(question, sql):  # ADR-0236
     assert second_list(question, sql) is None
+
+
+DEGREES = "Which three bachelor's degrees pay the most four years after graduation?"
+USA = "lakehouse.gld_colleges.fct_usa_program"
+BY_DEGREE = f"SELECT degree, AVG(earnings) AS paid FROM {USA} GROUP BY degree ORDER BY paid DESC LIMIT 3"
+
+
+def too_few(question: str, sql: str, rows: list[list], *more: str) -> str:
+    texts = [{"name": c, "type": "string"} for c in ("degree", "program_code", *more)]
+    columns = [*texts, {"name": "earnings", "type": "long"}]
+    return asked.too_few(question, sql, {"rows": rows}, lambda ns, table: columns)
+
+
+def test_two_groups_are_not_the_three_that_were_asked_for():  # ADR-0237
+    """bonsai-2:9b answered with master and bachelor, and said that the data has no other bachelor's degrees."""
+    rows = [["master", 145571], ["bachelor", 96301]]
+    text = too_few(DEGREES, BY_DEGREE, rows)
+    assert "there are only 2 values of degree, of which it names one" in text
+    assert text.endswith(
+        f"SELECT program_code, AVG(earnings) AS paid FROM {USA} WHERE degree = 'bachelor' "
+        "GROUP BY program_code ORDER BY paid DESC LIMIT 3"
+    )
+    text = too_few(DEGREES, BY_DEGREE, rows, "program")  # the model chooses
+    assert text.endswith("another column (program_code, program)")
+    for question in (
+        "Which degrees pay the most?",
+        "Which two bachelor's degrees pay the most?",
+        "Which three pay most?",
+    ):
+        assert too_few(question, BY_DEGREE, rows) == ""
+    assert too_few("Which three pay most, a bachelor or a master?", BY_DEGREE, rows) == ""
+    assert too_few(DEGREES, "SELECT FROM WHERE (", rows) == "" == too_few(DEGREES, BY_DEGREE, [])

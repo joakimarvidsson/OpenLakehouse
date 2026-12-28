@@ -271,6 +271,7 @@ Step 195 (ADR-0233): an answer that puts off a part of the question goes back to
 Step 196 (ADR-0234): the two wrong answers in the evaluation of 1.71.0: a count that kept the filter of a metric, and keys in place of names. `test_agent_promises.py`.
 Step 197 (ADR-0235): state profiles, 50 states and the District of Columbia with 34 figures from ten pipelines. `domains/places/tests/test_state_profiles.py` on the real tables, dashboard template, e2e `test_89`, `test_42`.
 Step 198 (ADR-0236): the newest whole year when a question names none, and a second query when a question asks for two rankings, both from one wrong answer on the real tables. `test_asked.py`, `test_agent.py`.
+Step 199 (ADR-0237): the third wrong answer in the evaluation of 1.71.0, a query grouped by the column that the question names one value of. `test_asked.py`.
 Step 151 (ADR-0189): `health_medallion`, 114,609 health measures of 3,144 counties, 59,000 rows of overdoses by state and 235,650 by county (to July and March 2026), 21 causes of death, in a minute on 2026-12-27. `domains/health/tests`, e2e `test_72`, weekly `live-data.yml`.
 Step 150 (ADR-0188): `county_profiles`, 3,115 counties with 13 figures of eight pipelines, their ranks and similar counties, in 3 seconds on 2026-12-27. `domains/places/tests`, e2e `test_71`.
 Step 149 (ADR-0187): `colleges_medallion`, 12,533 colleges, 209,000 college years (1996 to 2025) and 205,000 programs of colleges in a minute on 2026-12-27. `domains/colleges/tests`, e2e `test_70`, weekly `live-data.yml`.
