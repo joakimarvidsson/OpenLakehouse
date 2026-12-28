@@ -62,7 +62,7 @@ class Site:
     def __call__(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path.split("/summary_file/", 1)[1]
         self.sent.append(path)
-        status, body, _ = synthetic.households(path)
+        status, body, _ = synthetic.site(synthetic.HOUSEHOLDS, path)
         if path in self.edits:
             old, new = self.edits[path]
             assert old.encode() in body
@@ -143,7 +143,7 @@ def test_a_change_within_the_margins_is_not_called_clear(loaded):
 def test_shares_are_worked_out_from_the_file(loaded):
     """Tenants of Austin who pay half of their income or more, from the lines of the source."""
     name = "2025/table-based-SF/data/1YRData/acsdt1y2025-b25070.dat"
-    head, *lines = synthetic.households(name)[1].decode().splitlines()
+    head, *lines = synthetic.site(synthetic.HOUSEHOLDS, name)[1].decode().splitlines()
     (row,) = [dict(zip(head.split("|"), x.split("|"), strict=True)) for x in lines if x.startswith("1600000US4805000")]
     half, every, unknown = (int(row[f"B25070_E0{n}"]) for n in ("10", "01", "11"))
     ((share, over_30),) = loaded.rows(
@@ -186,7 +186,11 @@ def test_a_table_with_other_columns_stops_the_run(run):
 
 def test_areas_that_do_not_add_up_stop_the_run_and_gold_stays(run):
     before = run().rows(f"SELECT * FROM {GOLD}.fct_county_year ORDER BY 1, 2")
-    line = next(x for x in synthetic.households(PEOPLE)[1].decode().splitlines() if x.startswith("0500000US48453"))
+    line = next(
+        x
+        for x in synthetic.site(synthetic.HOUSEHOLDS, PEOPLE)[1].decode().splitlines()
+        if x.startswith("0500000US48453")
+    )
     run.site.edits[PEOPLE] = (line, line.replace("48453|1", "48453|9"))
     run.site.edits["2024/table-based-SF/data/5YRData/"] = ("2025-06-26 08:00", "2025-09-26 08:00")
     ctx = Ctx(run.catalog)
@@ -198,7 +202,7 @@ def test_areas_that_do_not_add_up_stop_the_run_and_gold_stays(run):
 
 def test_the_small_areas_at_the_end_of_a_file_are_not_read():
     """They are nine tenths of it. The fixture has two such lines after the last county."""
-    body = synthetic.households(PEOPLE)[1].decode()
+    body = synthetic.site(synthetic.HOUSEHOLDS, PEOPLE)[1].decode()
     assert re.findall(r"^\d{3}", body, re.M)[-1] > "050"
     with source.client(httpx.MockTransport(Site())) as http:
         rows = source.load(http, "https://x/summary_file", source.Edition(2024, 5, ""), wait_s=0)
