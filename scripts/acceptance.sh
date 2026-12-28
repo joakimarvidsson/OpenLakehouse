@@ -99,6 +99,7 @@ OLH_CONFLICTS_URL=http://synthetic-api:8000/ucdp
 OLH_REFUGEES_URL=http://synthetic-api:8000/unhcr
 OLH_MEDICAID_URL=http://synthetic-api:8000/nadac
 OLH_MEDICAID_FILES_URL=http://synthetic-api:8000/nadac
+OLH_HOUSEHOLDS_URL=http://synthetic-api:8000/acs
 OLH_AIR_URL=http://synthetic-api:8000/airdata
 OLH_MOVES_URL=http://synthetic-api:8000/irs-soi
 OLH_COLLEGES_URL=http://synthetic-api:8000/scorecard/

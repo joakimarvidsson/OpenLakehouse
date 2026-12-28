@@ -230,6 +230,7 @@ licensing: [`docs/research/licensing.md`](docs/research/licensing.md).
 | [0229](docs/adr/0229-search-tables-by-meaning-and-words.md) | Tables are searched by meaning and by words, and by words alone without an embedding model | Accepted |
 | [0230](docs/adr/0230-ask-a-stopped-model-again.md) | A local model that stopped in the middle of an answer is asked once more | Accepted |
 | [0231](docs/adr/0231-sums-of-repeated-rows.md) | A sum over rows that a join repeats is found by asking the joined table | Accepted |
+| [0232](docs/adr/0232-how-americans-live.md) | How Americans live, from the files of the American Community Survey, with columns found by their meaning | Accepted |
 | [0154](docs/adr/0154-trading-activity-of-us-stocks.md) | How US stocks and funds are traded, from the SEC | Accepted |
 | [0155](docs/adr/0155-what-large-investors-hold.md) | What large investors hold, from their reports to the SEC | Accepted |
 | [0044](docs/adr/0044-free-first-open-model-providers.md) | One model provider chain for AI features: local endpoint first, then opted-in free cloud tiers on open-weight models (OpenRouter, Cerebras, Groq, Hugging Face) with fallback on any failure; local tiers by host RAM (bonsai-2:9b, inkling-2-mini:26b-a5b, qwen4:35b-a3b); reasoning off locally by default; Ollama 0.40.24 | Accepted |

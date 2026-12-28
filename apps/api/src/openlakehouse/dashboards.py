@@ -620,6 +620,8 @@ _CONFLICTS = "lakehouse.gld_conflicts"
 _LAST_FULL_YEAR = f"(SELECT max(year) FROM {_CONFLICTS}.fct_country_year WHERE NOT is_preliminary)"
 _REFUGEES = "lakehouse.gld_refugees"
 _MEDICINES = "lakehouse.gld_medicines"
+_LIVING = "lakehouse.gld_households"
+_LIVING_NOW = f"year = (SELECT max(year) FROM {_LIVING}.fct_usa_year)"  # noqa: S608
 _REFUGEES_YEAR = f"(SELECT max(year) FROM {_REFUGEES}.fct_country_year)"  # noqa: S608
 _REFUGEES_FULL = f"(SELECT max(year) FROM {_REFUGEES}.fct_country_year WHERE is_complete)"  # noqa: S608
 _HOMES = "lakehouse.gld_homes"
@@ -4515,6 +4517,95 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 f"FROM {_MEDICINES}.fct_medicine_month WHERE lower(name) = lower($name) ORDER BY 1, 2",
                 "chart": {"type": "line", "x": "month", "y": ["price_usd"], "series": "medicine"},
                 "position": {"x": 6, "y": 17, "w": 6, "h": 7},
+            },
+        ],
+    },
+    "how-americans-live": {
+        "title": "How Americans live",
+        "pipeline": "households_medallion",
+        "description": "Rent, incomes, poverty, jobs, homes and the way to work, by state, city and county (needs "
+        "households_medallion). Estimates of a survey. The map of counties is about five years together. Source: "
+        "American Community Survey, US Census Bureau.",
+        "parameters": [
+            {"name": "state", "label": "State (two letters, empty for all)", "type": "string", "default": ""},
+        ],
+        "widgets": [
+            {
+                "title": "Median rent in a month",
+                "sql": f"SELECT format('${{:,}} in {{}}', rent_usd, year) AS rent FROM {_LIVING}.fct_usa_year "
+                f"WHERE {_LIVING_NOW}",
+                "chart": {"type": "kpi", "y": ["rent"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Median household income",
+                "sql": f"SELECT format('${{:,}}', household_income_usd) AS income FROM {_LIVING}.fct_usa_year "
+                f"WHERE {_LIVING_NOW}",
+                "chart": {"type": "kpi", "y": ["income"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Below the poverty line (%)",
+                "sql": f"SELECT poor_pct FROM {_LIVING}.fct_usa_year WHERE {_LIVING_NOW}",
+                "chart": {"type": "kpi", "y": ["poor_pct"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Rent over 30% of income (%)",
+                "sql": f"SELECT rent_over_30_pct FROM {_LIVING}.fct_usa_year WHERE {_LIVING_NOW}",
+                "chart": {"type": "kpi", "y": ["rent_over_30_pct"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Median rent in a month, by state, US dollars",
+                "sql": f"SELECT state_code, rent_usd FROM {_LIVING}.fct_state_year WHERE {_LIVING_NOW} ORDER BY 1",
+                "chart": {"type": "map", "places": "us_states", "x": "state_code", "y": ["rent_usd"]},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "Below the poverty line, by county (%)",
+                "sql": f"SELECT county_code, poor_pct FROM {_LIVING}.fct_county_year "
+                f"WHERE year = (SELECT max(year) FROM {_LIVING}.fct_county_year) ORDER BY 1",
+                "chart": {"type": "map", "places": "us_counties", "x": "county_code", "y": ["poor_pct"]},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "Large cities where rent takes most of the income (%)",
+                "sql": f"SELECT city, rent_of_income_pct FROM {_LIVING}.fct_city_year WHERE {_LIVING_NOW} "
+                "AND population >= 250000 AND $state IN ('', state_code) ORDER BY 2 DESC, 1 LIMIT 15",
+                "chart": {"type": "bar", "x": "city", "y": ["rent_of_income_pct"]},
+                "position": {"x": 0, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "How people get to work, large cities (%)",
+                "sql": "SELECT city, drive_alone_pct AS drive_alone, public_transport_pct AS public_transport, "
+                "walk_pct AS walk, work_from_home_pct AS work_from_home "
+                f"FROM {_LIVING}.fct_city_year WHERE {_LIVING_NOW} AND $state IN ('', state_code) "
+                "ORDER BY population DESC LIMIT 15",
+                "chart": {
+                    "type": "bar",
+                    "x": "city",
+                    "y": ["drive_alone", "public_transport", "walk", "work_from_home"],
+                    "stacked": True,
+                },
+                "position": {"x": 6, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "Cities where rent rose most in a year, larger than the margins of error (%)",
+                "sql": "SELECT city, rent_change_pct, rent_usd, rent_margin_usd, household_income_usd, population "
+                f"FROM {_LIVING}.fct_city_year WHERE {_LIVING_NOW} AND rent_change_is_clear AND rent_change_pct > 0 "
+                "AND $state IN ('', state_code) ORDER BY rent_change_pct DESC, city LIMIT 100",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 16, "w": 6, "h": 7},
+            },
+            {
+                "title": "States: work, schooling and money",
+                "sql": "SELECT state, household_income_usd, poor_pct, unemployed_pct, rent_usd, home_value_usd, "
+                "degree_pct, no_health_insurance_pct, born_abroad_pct, commute_minutes "
+                f"FROM {_LIVING}.fct_state_year WHERE {_LIVING_NOW} AND $state IN ('', state_code) "
+                "ORDER BY household_income_usd DESC",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 16, "w": 6, "h": 7},
             },
         ],
     },

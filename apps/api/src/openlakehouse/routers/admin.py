@@ -206,6 +206,11 @@ TEMPLATES = [
         "description": "What each medicine costs, how that changed, and brands against generics (medicines_medallion).",
     },
     {
+        "name": "how-americans-live",
+        "title": "How Americans live",
+        "description": "Rent, incomes, poverty, jobs and commutes by state, city and county (households_medallion).",
+    },
+    {
         "name": "security-flaws",
         "title": "Security flaws and attacks",
         "description": "Known security flaws by month, maker and kind, and which are used in attacks "

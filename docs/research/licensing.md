@@ -233,6 +233,11 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - About 3,400 real rows of 18 medicines are in the repository for tests (`infra/compose/fixtures/us_medicines.zip`), and 8 entries of the catalogue.
 - No new dependency: `openlakehouse-medicines` uses `openlakehouse-api` and `httpx`, already in use.
 
+### How Americans live (2026-12-28, ADR-0232)
+- [American Community Survey](https://www.census.gov/programs-surveys/acs) of the US Census Bureau, summary files on `www2.census.gov`: a work of the US government, public domain, no key. The Bureau's API is not used, because its terms bind whoever uses it.
+- Real rows of three editions for 100 cities, all states and all counties are in the repository for tests (`infra/compose/fixtures/us_households.zip`).
+- No new dependency: `openlakehouse-households` uses `openlakehouse-api` and `httpx`, already in use.
+
 ### International football (2026-12-27, ADR-0213)
 - [International football results](https://github.com/martj42/international_results) by Mart Jürisoo and contributors: CC0 1.0, no key. The source stands in the comment of each table and on the dashboard, although the licence does not ask for it.
 - 3,332 real matches with their goals and shootouts are in the repository for tests (`infra/compose/fixtures/football.zip`).

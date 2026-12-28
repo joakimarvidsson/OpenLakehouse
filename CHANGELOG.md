@@ -9,6 +9,11 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.73.0] - 2026-12-28
+
+### Added
+- How Americans live (ADR-0232): rent, household income, poverty, unemployment, home values, the way to work, schooling, health insurance and birthplace, for the country, each state, 650 cities and 520 metro areas in each year from 2021 to 2025, and for all 3,144 counties. Pipeline `households_medallion`, dashboard template **How Americans live**. From the American Community Survey of the US Census Bureau: public domain, no key.
+
 ## [1.72.0] - 2026-12-28
 
 ### Added

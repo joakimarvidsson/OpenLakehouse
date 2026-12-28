@@ -332,6 +332,7 @@ def test_template_is_created_on_demand(client):
         "conflicts",
         "refugees",
         "medicine-prices",
+        "how-americans-live",
         "security-flaws",
         "country-profiles",
         "company-profiles",
