@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-borders"
-version = "1.86.0"
+version = "1.87.0"
 description = "OpenLakehouse domain plugin: people, cars and trucks that enter the USA by land from Mexico and Canada, by port and month"
 license = "Apache-2.0"
 requires-python = ">=3.12"

@@ -255,3 +255,14 @@ def test_a_question_goes_before_the_background(monkeypatch):
         assert time.monotonic() - started < 5 and not done.is_set()
     assert not done.wait(0.05)  # the next step of the answer can come
     assert done.wait(20)
+
+
+def test_the_finished_table_of_a_source_stands_before_its_raw_rows():
+    from openlakehouse.semantic import _finished_first
+
+    names = ["gld_currencies.fct_month", "slv_markets.ohlcv", "brz_markets.raw", "sbx_mine.x", "gld_markets.fct_day"]
+    tables = [dict(zip(("namespace", "table"), n.split("."), strict=True)) for n in names]
+    said = [names[i] for i in _finished_first(tables, [0, 1, 2, 3, 4], "which rates moved the most?")]
+    assert said == [names[i] for i in (0, 4, 1, 3, 2)]  # the other sources keep their places
+    for raw in ("raw rates", "what is in brz_markets?", "rejected rows of the rates"):
+        assert _finished_first(tables, [0, 1, 2, 3, 4], raw) == [0, 1, 2, 3, 4]

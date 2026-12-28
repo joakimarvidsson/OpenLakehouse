@@ -887,6 +887,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: US mortgages",
+        "implemented",
+        "M9",
+        "mortgages_medallion: every application since 2018 by year, state, purpose, kind of loan, race, ethnicity and "
+        "sex, how often lenders say no, and the 100 largest lenders of each year, dashboard template (ADR-0257)",
+    ),
+    _c(
+        "domains",
         "Real data: a profile of every US listed company across pipelines",
         "implemented",
         "M9",

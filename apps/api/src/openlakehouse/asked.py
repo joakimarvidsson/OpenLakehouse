@@ -33,8 +33,8 @@ LESS = re.compile(
     r"\b(sold|sells?|selling|sellers?|lost|loses?|losing|fell|falls?|fallen|dropped|shrank|declined)\b", re.I
 )
 MOST = re.compile(r"\b(most|biggest|largest|strongest|top)\b", re.I)
-# Each row has the figure of a whole year, or of the year so far.
-_ROLLING = re.compile(r"(^|_)(change_\d+y|last_\d+[wmy]|so_far|to_date|ytd)(_|$)", re.I)
+# Each row has the figure of a whole year, or of the year so far, such as interest_12m_usd or change_1y_pct.
+_ROLLING = re.compile(r"(^|_)(\d+[wmy]|so_far|to_date|ytd)(_|$)", re.I)
 _LAST = re.compile(r"(^|_)last_(\d+[wmy])(_|$)", re.I)
 _NEVER_ADD = re.compile(r"\bnever add\b", re.I)
 # What there is at one moment. The next year or quarter counts the same people and the same money again (ADR-0221).
@@ -162,6 +162,32 @@ def _one_period(c: exp.Column) -> bool:
     return limit is None or bool(limit.find(exp.Subquery) and not limit.find(exp.Interval))
 
 
+def _left_out(tree: exp.Expression, rolling: set[str]) -> str:
+    """The query without the sums of these columns, when it adds up other figures too. Asked how much was paid back in
+    tariffs, a small model added up the payments of each day, which is right, and beside them the totals of the twelve
+    months until each day: nine trillion dollars."""
+    if not isinstance(tree, exp.Select) or tree.args.get("having") or tree.args.get("qualify"):
+        return ""
+    kept, gone = [], []
+    for e in tree.expressions:
+        (
+            gone
+            if any(c.name in rolling for total in e.find_all(exp.Sum) for c in total.find_all(exp.Column))
+            else kept
+        ).append(e)
+    names = {e.alias.lower() for e in gone if e.alias}
+    order, group = tree.args.get("order"), tree.args.get("group")
+    if order and any(c.name in rolling or c.name.lower() in names for c in order.find_all(exp.Column)):
+        return ""
+    if any(clause and list(clause.find_all(exp.Literal)) for clause in (order, group)):  # by place, which changes
+        return ""
+    if not any(e.find(exp.Sum) for e in kept):
+        return ""
+    new = tree.copy()
+    new.set("expressions", [e.copy() for e in kept])
+    return new.sql(dialect="duckdb")
+
+
 def _added_up(tree: exp.Expression, tables: dict[str, list[Column]], edits: Edits) -> str:
     for total in tree.find_all(exp.Sum):
         added = {c.name.lower() for c in total.find_all(exp.Column)}
@@ -196,6 +222,11 @@ def _added_up(tree: exp.Expression, tables: dict[str, list[Column]], edits: Edit
             used = [c for c in tree.find_all(exp.Column) if c.name.lower() in {p.lower() for p in periods}]
             if any(_one_period(c) for c in used):
                 continue
+            if rest := _left_out(tree, set(rolling)):
+                return (
+                    f"{rolling[0]} is a total of a longer time in each row already, and must not be added up. "
+                    f"Leave it out; {WHOLE}{rest}"
+                )
             condition = f"{periods[0]} = (SELECT max({periods[0]}) FROM {name})"
             edits.append(condition)
             return (
@@ -396,7 +427,7 @@ def missed(question: str, sql: str, describe: Describe) -> str:
         return "; ".join(x for x in (wrong, reason(rest), f"{WHOLE}{better(rest) or right}") if x)
     edits: Edits = []
     if added := _added_up(tree, tables, edits):  # its condition is the period, too
-        whole = _corrected(tree, edits)
+        whole = _corrected(tree, edits) if edits else ""
         return added + (f"; {WHOLE}{whole}" if whole else "")
     if compared := _set_against(tree, tables):
         return compared

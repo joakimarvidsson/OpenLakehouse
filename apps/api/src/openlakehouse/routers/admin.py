@@ -217,6 +217,12 @@ TEMPLATES = [
         "(vulnerabilities_medallion).",
     },
     {
+        "name": "mortgages",
+        "title": "US mortgages",
+        "description": "Home loans by year, purpose and state, how often lenders say no, and the largest lenders "
+        "(mortgages_medallion).",
+    },
+    {
         "name": "occupations",
         "title": "Occupations and AI",
         "description": "In which occupations people use AI, what robots can do, and the skills, tasks and software of "

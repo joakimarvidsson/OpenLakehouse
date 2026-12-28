@@ -9,6 +9,17 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.87.0] - 2026-12-28
+
+### Added
+- US mortgages (ADR-0257): every application since 2018, by year, state, purpose, kind of loan and home, race, ethnicity and sex, how often lenders say no, and the 100 largest lenders of each year, from the HMDA data of the Consumer Financial Protection Bureau. Pipeline `mortgages_medallion`, dashboard template **US mortgages**, setting `OLH_MORTGAGES_URL`.
+
+### Changed
+- The search for tables, which the assistant and MCP clients use, puts the finished Gold table of a source before its Silver and Bronze tables, unless the question asks for raw rows.
+
+### Fixed
+- The assistant no longer adds up columns that hold a total of twelve months in each row, such as `customs_paid_out_12m_usd`. Asked about tariff refunds, it gave nine trillion dollars beside the right 21 billion.
+
 ## [1.86.0] - 2026-12-28
 
 ### Added
