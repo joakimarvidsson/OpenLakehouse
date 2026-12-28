@@ -151,6 +151,7 @@ SAME_WRONG = "\nYou made exactly this call before, and its result is wrong for t
 RAN_INSTEAD = "The same query would give the same wrong result, so this one ran instead: {sql}\n"
 HAVE_IT = "The corrected query ran already, and its result is above. Answer from that one."
 DOUBT = "Your answer uses a result that you were told not to use: {why}. Run a corrected query, then answer again."
+NEWER = "Look at the result again: {why}. Answer with the newest whole year: {question}"
 DOUBTED = "Note from OpenLakehouse: check this answer before you use it, because {why}."
 # "I don't have access to sports data", said without a look at the tables (ADR-0222).
 DENIES = re.compile(
@@ -800,6 +801,7 @@ class Turn:
     # Queries whose result does not answer the question, with the reason, and the reason of the last one (ADR-0221)
     doubts: dict[str, str] = field(default_factory=dict)
     doubt: str = ""
+    result: tuple[str, dict[str, Any]] | None = None  # the last query that worked, and its rows (ADR-0252)
     second: tuple[str, str] | None = None  # the figure of a second list that was asked for, and its query (ADR-0236)
     no_count: dict[str, Any] = field(default_factory=dict)  # a metric that does not say how many there are (ADR-0234)
     missing: list[str] = field(default_factory=list)  # pipelines that would load what was searched for (ADR-0124)
@@ -1668,6 +1670,8 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn, question: s
     if not res["isError"] and name in ROW_TOOLS:
         turn.rows_seen = True
     text = res["content"][0]["text"]
+    if not res["isError"] and name == "run_sql":
+        turn.result = sql, res["structuredContent"]
     if res["isError"] and name == "run_sql":
         text += _query_hint(p, text, str(args.get("sql") or ""))
         if wrong := mcp.join_note(p, sql):
@@ -1840,7 +1844,7 @@ def run(
     known = checked.everything() if "run_sql" in offered_tools else []
     if fitting := checked.close_to(question, known):
         messages[0]["content"] += CHECKED_HEADER.format(queries=checked.for_prompt(fitting))
-    challenged = offered = claimed = told = doubted = finished = listed = looked = False
+    challenged = offered = claimed = told = doubted = finished = listed = looked = renewed = False
 
     def offer_drafts() -> None:
         nonlocal tools, offered_tools
@@ -1906,6 +1910,12 @@ def run(
                 messages.append({"role": "assistant", "content": text})
                 messages.append({"role": "user", "content": DOUBT.format(why=turn.doubt)})
                 continue
+            if text and turn.result and not (renewed or last or empty > 1):
+                if older := asked.stops_early(question, text, *turn.result, _today().year):
+                    renewed = True
+                    messages.append({"role": "assistant", "content": text})
+                    messages.append({"role": "user", "content": NEWER.format(why=older, question=question)})
+                    continue
             used = any(x["ok"] for x in turn.steps)
             unknown, wrong = grounding.check(text, sources, used)
             turn.unverified = [*unknown, *(f"{w.shown} (correct: {w.sum})" for w in wrong)]

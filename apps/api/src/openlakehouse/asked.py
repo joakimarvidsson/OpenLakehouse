@@ -1118,3 +1118,40 @@ def left_open(question: str, answer: str) -> str:
     asked_about = _stems(question)
     found = [m[0].strip() for m in _LATER.finditer(answer)]
     return next((f for f in found if len(_stems(f) & asked_about) > 1), "")
+
+
+_ASKS_NOW = re.compile(
+    r"\b(than before|than (?:it|they) (?:was|were|used)|now|today|still|recent\w*|lately|current\w*)\b", re.I
+)
+_YEAR = re.compile(r"(?<![\d.,-])(1[89]\d\d|20\d\d)(?![\d,]|\.\d)")
+
+
+def stops_early(question: str, answer: str, sql: str, result: dict[str, Any], this_year: int) -> str:
+    """The rows go on after the last year that the answer tells of (ADR-0252). A small model stops at the year in which
+    its own knowledge ends, also when the newest row is the first of the result. Empty, or what the answer left out."""
+    if _YEAR.search(question) or not (_ASKS_NOW.search(question) or _LOSES.search(question) or _GAINS.search(question)):
+        return ""
+    names = [str(c["name"]) for c in result.get("columns") or []]
+    at = next((i for i, name in enumerate(names) if _PERIOD_KEY.search(name)), None)
+    try:
+        tree = sqlglot.parse_one(sql, read="duckdb")
+    except sqlglot.errors.SqlglotError:
+        return ""
+    order = tree.args.get("order")
+    by = order.expressions[0].this if order else None
+    if at is None or (by is not None and by.name.lower() != names[at].lower()):
+        return ""  # a ranking can end in any year
+    rows = {
+        int(r[at]): r
+        for r in result.get("rows") or []
+        if str(r[at]).isdigit() and any(isinstance(v, int | float) for i, v in enumerate(r) if i != at)
+    }
+    said = {int(y) for y in _YEAR.findall(answer)} & set(rows)
+    if len(said) < 2:
+        return ""
+    # The year that runs is not over, and an answer may leave it out
+    newer = sorted((y for y in rows if y > max(said)), reverse=True)
+    if not [y for y in newer if y < this_year]:
+        return ""
+    shown = "; ".join(", ".join(f"{n} = {v}" for n, v in zip(names, rows[y], strict=False)) for y in newer[:3])
+    return f"the answer ends in {max(said)}, but the result goes on until {newer[0]}: {shown}"

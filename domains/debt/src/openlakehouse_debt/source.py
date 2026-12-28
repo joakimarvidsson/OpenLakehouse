@@ -97,12 +97,28 @@ BUDGET = {
         ("record_date", "account_type", "close_today_bal", "open_today_bal"),
     ),
 }
+# The table of the pipeline on daily money (ADR-0251): each line of the Daily Treasury Statement since October 2005.
+FLOWS = {
+    "flows": (
+        "v1/accounting/dts/deposits_withdrawals_operating_cash",
+        (
+            "record_date",
+            "account_type",
+            "transaction_type",
+            "transaction_catg",
+            "transaction_catg_desc",
+            "transaction_today_amt",
+            "src_line_nbr",
+        ),
+    ),
+}
 Tables = dict[str, tuple[str, tuple[str, ...]]]
 # What the service sorts by. Only columns that are asked for, or it answers 404.
 ORDER = {
     "auction": ("record_date", "auction_date", "cusip"),
     "budget": ("record_date", "line_code_nbr"),
     "cash": ("record_date", "account_type"),
+    "flows": ("record_date", "account_type", "src_line_nbr"),
 }
 # The same columns of an auction at TreasuryDirect.
 RECENT_DAYS = 90  # it answers with 250 auctions at most, and there are about 100 in this time

@@ -278,6 +278,11 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - The Daily Values are those of the Food and Drug Administration, [21 CFR 101.9](https://www.ecfr.gov/current/title-21/chapter-I/subchapter-B/part-101/subpart-A/section-101.9), public domain.
 - No new dependency: `openlakehouse-foods` uses `openlakehouse-api` and `httpx`, already in use.
 
+### Daily money of the US government (2026-12-28, ADR-0251)
+- The [Daily Treasury Statement](https://fiscaldata.treasury.gov/datasets/daily-treasury-statement/) is work of the US government. The service has no key, and the debt and the budget come from it already (ADR-0127, ADR-0150).
+- 57,626 lines of 324 days are in the repository for tests (`infra/compose/fixtures/us_debt.zip`).
+- No new dependency.
+
 ### International football (2026-12-27, ADR-0213)
 - [International football results](https://github.com/martj42/international_results) by Mart Jürisoo and contributors: CC0 1.0, no key. The source stands in the comment of each table and on the dashboard, although the licence does not ask for it.
 - 3,332 real matches with their goals and shootouts are in the repository for tests (`infra/compose/fixtures/football.zip`).

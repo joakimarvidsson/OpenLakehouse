@@ -56,6 +56,7 @@ LOADED = {
     "borders_medallion": "gld_borders",
     "hurricanes_medallion": "gld_hurricanes",
     "foods_medallion": "gld_foods",
+    "government_cash_medallion": "gld_government_cash",
     "holders_medallion": "gld_holders",
     "trading_medallion": "gld_trading",
     "insiders_medallion": "gld_insiders",

@@ -249,6 +249,8 @@ licensing: [`docs/research/licensing.md`](docs/research/licensing.md).
 | [0248](docs/adr/0248-hurricanes.md) | Hurricanes of the Atlantic since 1851 and of the Pacific since 1949 with tracks, landfalls and this season, from the National Hurricane Center | Accepted |
 | [0249](docs/adr/0249-an-answer-that-is-put-off.md) | Send the assistant back to the tables when its answer only says what it would query next | Accepted |
 | [0250](docs/adr/0250-what-is-in-food.md) | What is in 13,600 foods, for 100 g and a usual portion, from FoodData Central of the US Department of Agriculture | Accepted |
+| [0251](docs/adr/0251-daily-money-of-the-us-government.md) | What the US government takes in and pays out on each working day since 2005, in themes that stay the same, from the Daily Treasury Statement | Accepted |
+| [0252](docs/adr/0252-an-answer-that-stops-before-the-newest-year.md) | An answer that leaves out the newest years of its own result is sent back once | Accepted |
 | [0154](docs/adr/0154-trading-activity-of-us-stocks.md) | How US stocks and funds are traded, from the SEC | Accepted |
 | [0155](docs/adr/0155-what-large-investors-hold.md) | What large investors hold, from their reports to the SEC | Accepted |
 | [0044](docs/adr/0044-free-first-open-model-providers.md) | One model provider chain for AI features: local endpoint first, then opted-in free cloud tiers on open-weight models (OpenRouter, Cerebras, Groq, Hugging Face) with fallback on any failure; local tiers by host RAM (bonsai-2:9b, inkling-2-mini:26b-a5b, qwen4:35b-a3b); reasoning off locally by default; Ollama 0.40.24 | Accepted |

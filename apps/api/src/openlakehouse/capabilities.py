@@ -871,6 +871,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: daily money of the US government",
+        "implemented",
+        "M9",
+        "government_cash_medallion: taxes, tariffs, Social Security, interest and 700 more lines by working day since "
+        "2005, in themes that stay the same, dashboard template (ADR-0251)",
+    ),
+    _c(
+        "domains",
         "Real data: a profile of every US listed company across pipelines",
         "implemented",
         "M9",

@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-homes"
-version = "1.83.0"
+version = "1.84.0"
 description = "OpenLakehouse domain plugin: new homes by building permits in every county and state of the USA"
 license = "Apache-2.0"
 requires-python = ">=3.12"

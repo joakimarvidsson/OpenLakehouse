@@ -107,3 +107,22 @@ def test_what_counts_as_a_no(text, denies):
     from openlakehouse import agent
 
     assert bool(agent.DENIES.search(text)) is denies
+
+
+def test_an_answer_that_leaves_out_the_newest_year_is_asked_again(ask):
+    # On the real tables it said "in 2023, 42 million", and the first rows of its result were 2025 and 2024 (ADR-0252)
+    question = "Do fewer people live there than before?"
+    years = call(
+        "run_sql",
+        {
+            "sql": "SELECT * FROM (VALUES (2025, 36), (2024, 46), (2023, 42), (2022, 27)) t(year, people) "
+            "ORDER BY year DESC"
+        },
+    )
+    old, new = {"content": "In 2022 there were 27, in 2023 42."}, {"content": "Yes: 36 in 2025, after 46 in 2024."}
+    turn, told = ask(question, years, old, new)
+    assert turn.answer.startswith("Yes: 36 in 2025") and "year = 2025, people = 36" in told
+    turn, _ = ask(question, years, old, old)  # once
+    assert turn.answer.startswith("In 2022")
+    turn, told = ask(question, years, new)
+    assert "Look at the result again" not in told
