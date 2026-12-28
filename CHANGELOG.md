@@ -30,6 +30,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 ### Added
 - Occupations and AI (ADR-0253): 1,016 occupations with 18,800 tasks, their skills, software, education, neighbours and 54,000 job titles from O*NET, and where people use AI and what robots can do in each, from the Anthropic Economic Index. Pipeline `occupations_medallion`, dashboard template **Occupations and AI**, settings `OLH_OCCUPATIONS_URL` and `OLH_OCCUPATIONS_AI_URL` for mirrors.
 
+### Fixed
+- The image of the API copies all datasets in one step. With one step for each it had more layers than Docker allows.
+
 ## [1.84.0] - 2026-12-28
 
 ### Added
