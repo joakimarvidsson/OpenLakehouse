@@ -227,6 +227,7 @@ licensing: [`docs/research/licensing.md`](docs/research/licensing.md).
 | [0226](docs/adr/0226-money-does-not-say-how-many.md) | A metric in money or percent is not an answer to how many | Accepted |
 | [0227](docs/adr/0227-the-last-step-keeps-the-tools.md) | The last step keeps the tools in the prompt, so that a local model does not read everything again | Accepted |
 | [0228](docs/adr/0228-what-medicines-cost.md) | Prices of medicines in US pharmacies by month since 2013, with changes of the same packages only | Accepted |
+| [0229](docs/adr/0229-search-tables-by-meaning-and-words.md) | Tables are searched by meaning and by words, and by words alone without an embedding model | Accepted |
 | [0154](docs/adr/0154-trading-activity-of-us-stocks.md) | How US stocks and funds are traded, from the SEC | Accepted |
 | [0155](docs/adr/0155-what-large-investors-hold.md) | What large investors hold, from their reports to the SEC | Accepted |
 | [0044](docs/adr/0044-free-first-open-model-providers.md) | One model provider chain for AI features: local endpoint first, then opted-in free cloud tiers on open-weight models (OpenRouter, Cerebras, Groq, Hugging Face) with fallback on any failure; local tiers by host RAM (bonsai-2:9b, inkling-2-mini:26b-a5b, qwen4:35b-a3b); reasoning off locally by default; Ollama 0.40.24 | Accepted |

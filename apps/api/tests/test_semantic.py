@@ -109,13 +109,47 @@ def test_ranks_tables_by_meaning_and_embeds_each_table_once(env):
     assert len(env["emb"].inputs[3]) == 1 and "close: Closing price" in env["emb"].inputs[3][0]
 
 
-def test_without_an_embedding_model_search_says_why(env, monkeypatch):
+def _found(env, q: str) -> list[str]:
+    r = env["client"].get("/api/catalog/semantic-search", params={"q": q}, headers=env["h"])
+    assert r.status_code == 200, r.text
+    return [x["table"] for x in r.json()]
+
+
+def test_without_an_embedding_model_the_words_find_the_table(env, monkeypatch):
     from openlakehouse.config import get_settings
 
     monkeypatch.setenv("OLH_ASSISTANT_EMBEDDING_MODEL", "")
     get_settings.cache_clear()
-    r = env["client"].get("/api/catalog/semantic-search", params={"q": "orders"}, headers=env["h"])
-    assert r.status_code == 503 and "local model" in r.json()["detail"]
+    assert _found(env, "What was the amount of all orders in euros?") == ["fct_orders"]
+    assert _found(env, "football teams") == []
+    assert env["emb"].inputs == []
+
+
+def test_when_the_embedding_model_does_not_answer_the_words_find_the_table(env, monkeypatch):
+    """A cloud service without embeddings answers with an error, and a local one can be down."""
+    from openlakehouse import llm
+
+    def down(texts):
+        raise llm.ModelUnavailable("local: embeddings HTTP 404")
+
+    monkeypatch.setattr(llm, "embed", down)
+    assert _found(env, "customer orders") == ["fct_orders"]
+
+
+def test_a_shared_word_decides_between_tables_of_nearly_the_same_meaning(env, monkeypatch):
+    from openlakehouse import semantic
+
+    monkeypatch.setattr(semantic, "cosine", lambda q, v: 0.5)
+    assert _found(env, "close by symbol")[0] == "bars"
+    assert _found(env, "customer amount")[0] == "fct_orders"
+
+
+def test_words_without_a_subject_do_not_count(env):
+    from openlakehouse import semantic
+
+    tables = [{"text": "slv_x.a: How many of the last year"}, {"text": "slv_x.b: Rain of cities"}]
+    a, b = semantic._by_words(tables, "How many cities had rain last year?")
+    assert a == 0 and b == 1
 
 
 def test_mcp_find_tables(env):

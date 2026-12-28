@@ -263,6 +263,7 @@ Step 187 (ADR-0225): a count compared with 1 as if it were a yes or no is explai
 Step 188 (ADR-0226): a metric in money or percent does not answer how many. `test_agent_promises.py`.
 Step 189 (ADR-0227): the last step keeps the tools, so a local model reads only what is new. `test_agent.py`; found by asking bonsai-2:9b about football teams.
 Step 190 (ADR-0228): what medicines cost US pharmacies. 17.8 million prices in 14 files, 4.1 million kept, 10,685 medicines, in 55 seconds on 2026-12-27. `domains/medicines/tests`, e2e `test_87_medicines.py`, `test_42_joins.py`, weekly `live-data.yml`.
+Step 191 (ADR-0229): the search for tables counts shared words as well as meaning. On 496 real tables and 48 questions the right one comes first 41 times instead of 36. Without an embedding model words do it alone. `test_semantic.py`.
 Step 151 (ADR-0189): `health_medallion`, 114,609 health measures of 3,144 counties, 59,000 rows of overdoses by state and 235,650 by county (to July and March 2026), 21 causes of death, in a minute on 2026-12-27. `domains/health/tests`, e2e `test_72`, weekly `live-data.yml`.
 Step 150 (ADR-0188): `county_profiles`, 3,115 counties with 13 figures of eight pipelines, their ranks and similar counties, in 3 seconds on 2026-12-27. `domains/places/tests`, e2e `test_71`.
 Step 149 (ADR-0187): `colleges_medallion`, 12,533 colleges, 209,000 college years (1996 to 2025) and 205,000 programs of colleges in a minute on 2026-12-27. `domains/colleges/tests`, e2e `test_70`, weekly `live-data.yml`.

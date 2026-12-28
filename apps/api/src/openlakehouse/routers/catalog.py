@@ -928,13 +928,11 @@ def semantic_search(
     p: Viewer, env: Env, q: str = Query(min_length=2, max_length=500), limit: int = Query(10, ge=1, le=50)
 ) -> list[dict[str, Any]]:
     """Tables ranked by meaning (ADR-0049): a local embedding model compares the question with each table's name,
-    description and column descriptions. Only tables the caller's catalog lists are searched. No rows are read."""
-    from .. import llm, semantic
+    description and column descriptions. Words they share count as well, and alone when there is no such model
+    (ADR-0229). Only tables the caller's catalog lists are searched. No rows are read."""
+    from .. import semantic
 
-    try:
-        return semantic.search(principal_catalog(p, env), q, limit)
-    except llm.ModelUnavailable as e:
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(e)) from None
+    return semantic.search(principal_catalog(p, env), q, limit)
 
 
 # ------------------------------------------------------------------ environments (ADR-0034)

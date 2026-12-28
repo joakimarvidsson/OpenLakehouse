@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-nonprofits"
-version = "1.70.0"
+version = "1.71.0"
 description = "OpenLakehouse domain plugin: every tax-exempt organization of the USA with its field, revenue and assets"
 license = "Apache-2.0"
 requires-python = ">=3.12"

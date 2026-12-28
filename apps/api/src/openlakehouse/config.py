@@ -291,7 +291,7 @@ class Settings(BaseSettings):
     # schemas of readable tables are sent to the model, never table rows.
     assistant_url: str | None = Field(None, description="e.g. http://ollama:11434/v1")
     assistant_model: str = "inkling-2-mini:26b-a5b"
-    # Embedding model on the same local endpoint, for semantic catalog search (ADR-0049). Empty turns it off.
+    # Embedding model on the same local endpoint, for semantic catalog search (ADR-0049). Empty: words find the tables.
     assistant_embedding_model: str = "qwen3-embedding:0.6b"
     # Vision model that reads scanned pages of documents (ADR-0101), on the same local endpoint. Empty: off.
     assistant_ocr_model: str = ""
