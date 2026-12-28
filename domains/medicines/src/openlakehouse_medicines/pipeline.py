@@ -100,6 +100,7 @@ _SURVEY = (
     "likely the survey and not the market, so do not read a trend from changes to or from those months"
 )
 _YEAR_AGO = "against the same month one year before, in percent, of the packages sold in both. Below zero: cheaper"
+_GONE = "Empty: not in the newest list"
 SILVER_SCHEMA = _schema(
     [
         ("product_code", _TEXT, "National Drug Code (NDC) of 11 digits: maker, medicine and package"),
@@ -129,11 +130,17 @@ GOLD: dict[str, tuple[Schema, str, Any]] = {
                 ("price_usd", _NUM, f"Newest price. {_PRICE}"),
                 ("as_of_date", _DAY, "Day of the newest price list that has the medicine"),
                 ("is_current", _YES, "The medicine is in the newest list. Filter on this for prices of today"),
-                ("change_1y_pct", _NUM, f"Newest price {_YEAR_AGO}"),
+                ("change_1y_pct", _NUM, f"Newest price {_YEAR_AGO}. {_GONE}"),
                 (
                     "change_5y_pct",
                     _NUM,
-                    "Newest price against five years before, in percent, of the packages sold in both",
+                    f"Newest price against five years before, in percent, of the packages sold in both. {_GONE}",
+                ),
+                (
+                    "generic",
+                    _TEXT,
+                    "For a brand: the generic that it is compared with, such as LORAZEPAM 1 MG TABLET for ATIVAN 1 MG "
+                    "TABLET. Worked out from equal prices in the lists. Empty: not found",
                 ),
                 (
                     "generic_price_usd",
@@ -143,7 +150,8 @@ GOLD: dict[str, tuple[Schema, str, Any]] = {
                 (
                     "times_generic_price",
                     _NUM,
-                    "How many times the price of its generic the brand costs, such as 684 for Lipitor",
+                    "How many times the price of its generic the brand costs, such as 684 for Lipitor. Empty: no "
+                    "generic, or not in the newest list",
                 ),
                 ("products", _INT, "Packages of all makers in the newest list"),
                 ("first_month", _DAY, "First month with a price. The lists begin in November 2013"),

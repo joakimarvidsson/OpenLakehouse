@@ -4459,7 +4459,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "Brands that cost most times their generic",
-                "sql": f"SELECT medicine, times_generic_price FROM {_MEDICINES}.dim_medicine "
+                "sql": f"SELECT medicine, times_generic_price, generic FROM {_MEDICINES}.dim_medicine "
                 "WHERE is_current AND times_generic_price IS NOT NULL ORDER BY 2 DESC, 1 LIMIT 12",
                 "chart": {"type": "bar", "x": "medicine", "y": ["times_generic_price"]},
                 "position": {"x": 0, "y": 2, "w": 6, "h": 8},
@@ -4490,7 +4490,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
             },
             {
                 "title": "The chosen medicine: price of one unit, all strengths and forms",
-                "sql": "SELECT medicine, price_usd, change_1y_pct, unit, change_5y_pct, generic_price_usd, "
+                "sql": "SELECT medicine, price_usd, change_1y_pct, unit, change_5y_pct, generic, generic_price_usd, "
                 f"first_month, as_of_date FROM {_MEDICINES}.dim_medicine WHERE lower(name) = lower($name) "
                 "ORDER BY is_current DESC, medicine LIMIT 100",
                 "chart": {"type": "table"},

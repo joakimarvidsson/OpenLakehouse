@@ -121,6 +121,20 @@ def test_a_brand_and_its_generic(loaded):
     ) == [("Generic", None)]
 
 
+def test_the_generic_of_a_brand_is_found_by_its_price(loaded):
+    rows = dict(loaded.rows(f"SELECT medicine, generic FROM {GOLD}.dim_medicine"))
+    assert rows["LIPITOR 20 MG TABLET"] == "ATORVASTATIN 20 MG TABLET" and rows["ATORVASTATIN 20 MG TABLET"] is None
+
+
+def test_what_is_not_in_the_newest_list_does_not_compare_with_today(loaded):
+    rows = loaded.rows(
+        "SELECT is_current, change_1y_pct IS NULL AND change_5y_pct IS NULL AND times_generic_price IS NULL AS nothing "
+        f"FROM {GOLD}.dim_medicine"
+    )
+    gone = [nothing for current, nothing in rows if not current]
+    assert gone and all(gone) and not all(nothing for current, nothing in rows if current)
+
+
 def test_a_medicine_that_became_cheaper(loaded):
     ((change,),) = loaded.rows(
         f"SELECT change_1y_pct FROM {GOLD}.dim_medicine WHERE medicine = 'DAPAGLIFLOZIN 5 MG TABLET'"
