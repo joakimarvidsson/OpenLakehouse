@@ -12,6 +12,8 @@
 - Only once in an answer, and only when the question is about now or about more or less than before, names no year itself, and the rows are not a ranking, which can end in any year.
 - A second answer is shown whatever it says. A year that is not over can be left out for a good reason.
 
+- The model often starts its second answer with "You're right, I made an error". The user never saw the first one, so this is cut off, for each reason to send an answer back (added in 1.86.0).
+
 ## Consequences
 - One more step of the model, only for such answers.
 - **Rollback:** go back to the version before. Nothing is stored.

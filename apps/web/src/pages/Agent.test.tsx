@@ -31,7 +31,7 @@ const ALERT = {
   cron: "0 7 * * *",
   timezone: "Europe/Oslo",
 };
-const STATUS = { configured: true, model: "bonsai-2:9b", endpoint_host: "ollama", executes_sql: false, sends: "your question" };
+const STATUS = { configured: true, model: "bonsai-2:9b", endpoint_host: "ollama", executes_sql: false, sends: "your question", agent_sends: "the conversation, with rows" };
 const TURN = {
   answer: "ann has the highest total, 14.5.",
   steps: [
@@ -124,6 +124,7 @@ describe("Assistant (workspace agent)", () => {
     await user.type(await screen.findByTestId("agent-input"), "Who spends the most?");
     await user.click(screen.getByTestId("agent-send"));
 
+    expect(screen.getByTestId("agent-sends")).toHaveTextContent("Sends the conversation, with rows, to bonsai-2:9b (ollama).");
     expect(await screen.findByText("ann has the highest total, 14.5.")).toBeInTheDocument();
     expect(bodies[0]).toEqual({ messages: [{ role: "user", content: "Who spends the most?" }], conversation_id: null });
     expect(screen.getByTestId("agent-steps")).toHaveTextContent("Used 2 tools");

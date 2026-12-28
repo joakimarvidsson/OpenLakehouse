@@ -58,6 +58,12 @@ ROW_TOOLS = {
     "profile_table",
 }  # results hold table values: local model only
 
+
+def read_rows(steps: list[dict[str, Any]] | None) -> bool:
+    """Whether an earlier answer was given after reading rows. Not known (``None``) counts as yes."""
+    return steps is None or any(x.get("ok") and x.get("tool") in ROW_TOOLS for x in steps)
+
+
 SYSTEM = """You are the OpenLakehouse workspace agent. You help a user (role: {role}) explore and understand the
 lakehouse: Iceberg tables in namespaces by medallion layer (brz_ bronze, slv_ silver, gld_ gold, plt_ platform,
 sbx_ sandbox), the pipelines that build them, their runs and data quality.
@@ -249,6 +255,27 @@ SECOND_NOW = (
     "You did not look up which are first in {column}. The rows that you have are the first by another figure, so they "
     "cannot say it. Run this query now: {sql}. Then answer all of my question in one answer."
 )
+
+# How a small model starts its second answer. The user has not seen the first one, so there is nothing to be sorry for.
+SORRY = re.compile(
+    r"\s*(?:(?:ah|oh|yes|okay|ok),? )?(?:"
+    r"you(?:'re| are) (?:absolutely |completely |quite )?(?:right|correct)"
+    r"(?=[.!:]|[^.!:\n]*\b(?:error|mistake|missed|wrong|apolog|sorry|let me|should have))|"
+    r"i apologi[sz]e|(?:my )?apologies|(?:i'm |i am )?sorry(?= (?:for|about)\b|[.!:])|good catch|my mistake|"
+    r"thank(?:s| you) for (?:the|your|point\w*|catch\w*)|i (?:made|see) (?:a|an|my|the) (?:\w+ )?(?:error|mistake)|"
+    r"let me (?:re\w+|correct|fix|check|look|give|provide|answer|try|update)"
+    r")\b(?:[^.!:\n]|\.(?=\d))*[.!:]+(?=\s)",
+    re.I,
+)
+
+
+def without_sorry(text: str) -> str:
+    """The second answer without its excuse for a first one that nobody saw. An answer that is only that stays."""
+    rest = text.replace("\u2019", "'")
+    while m := SORRY.match(rest):
+        rest = rest[m.end() :]
+    return text[len(text) - len(rest) :].lstrip() if rest.strip() else text
+
 
 OR_REPEAT = "If I did not ask about that data, repeat your answer."
 
@@ -1822,12 +1849,13 @@ def warm(p: Principal) -> bool:
 
 def run(
     p: Principal,
-    history: list[dict[str, str]],
+    history: list[dict[str, Any]],
     on_step: Callable[[dict[str, Any]], None] | None = None,
     unattended: bool = False,
 ) -> Turn:
     """Answer the last user message in ``history``, calling tools as needed (at most the configured steps).
     ``on_step`` is called with each tool step as soon as it finishes (for live progress, ADR-0047).
+    An answer in ``history`` can hold values of tables, unless its ``rows`` says no (ADR-0255).
     ``unattended`` is for work nobody asked for (ADR-0071): only the local model, and nothing to propose to anyone."""
     s = get_settings()
     said = "\n".join(m["content"] for m in history if m["role"] == "user")
@@ -1841,6 +1869,7 @@ def run(
     offered_tools = {t["function"]["name"] for t in tools}
     turn = Turn()
     question = next((m["content"] for m in reversed(history) if m["role"] == "user"), "")
+    held_rows = any(m.get("rows", m["role"] == "assistant") for m in history)
     known = checked.everything() if "run_sql" in offered_tools else []
     if fitting := checked.close_to(question, known):
         messages[0]["content"] += CHECKED_HEADER.format(queries=checked.for_prompt(fitting))
@@ -1859,7 +1888,7 @@ def run(
     empty = 0  # replies without text or a tool call
     sources = [_today().isoformat(), checked.for_prompt(fitting), *(m["content"] for m in history)]
     for step in range(s.assistant_agent_max_steps + 1):
-        local_only = unattended or (turn.rows_seen and not s.assistant_cloud_rows)
+        local_only = unattended or ((held_rows or turn.rows_seen) and not s.assistant_cloud_rows)
         last = step == s.assistant_agent_max_steps
         # After a second empty reply the model is to answer from what it has.
         final = last or empty > 1
@@ -1965,6 +1994,8 @@ def run(
                     messages.append({"role": "assistant", "content": text})
                     messages.append({"role": "user", "content": SECOND_NOW.format(column=column, sql=sql)})
                     continue
+            if any(m["role"] == "user" for m in messages[len(history) + 1 :]):  # it was sent back
+                text = without_sorry(text)
             if CLAIM.search(text) and not turn.proposals:
                 text += f"\n\n{NOT_CHANGED}"
             if text and turn.doubt:

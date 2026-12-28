@@ -9,14 +9,24 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
-## [1.85.0] - 2026-12-28
+## [1.86.0] - 2026-12-28
+
+### Added
+- [docs/data.md](docs/data.md) lists all real data that an installation can load, with its source, dashboard and a question that it answers (ADR-0254). It is written from the pipelines, and a test keeps it up to date.
+
+### Changed
+- A new README with pictures of real dashboards. The old one still called the project pre-1.0.
+- The second answer of the assistant, after OpenLakehouse sent the first one back, no longer starts with an excuse for an answer that nobody saw (ADR-0252).
+
+### Fixed
+- **What the assistant sends (ADR-0255).** The Assistant page said that table rows are never sent to the model. That was only true for the two helpers in the SQL editor: the assistant reads the results of its own queries, so the server at `OLH_ASSISTANT_URL` receives them. The page now says so, and names the model and the server. If `OLH_ASSISTANT_URL` points to a hosted service, check that you want this.
+- With cloud fallbacks turned on, an earlier answer that rests on table rows could go to them with the next question of the same conversation. It now stays with the local model, unless `OLH_ASSISTANT_CLOUD_ROWS=true`. `GET /api/assistant/status` has a new field, `agent_sends`.
+- Versions 1.84.0 and 1.85.0 had their heading twice in this file.
 
 ## [1.85.0] - 2026-12-28
 
 ### Added
 - Occupations and AI (ADR-0253): 1,016 occupations with 18,800 tasks, their skills, software, education, neighbours and 54,000 job titles from O*NET, and where people use AI and what robots can do in each, from the Anthropic Economic Index. Pipeline `occupations_medallion`, dashboard template **Occupations and AI**, settings `OLH_OCCUPATIONS_URL` and `OLH_OCCUPATIONS_AI_URL` for mirrors.
-
-## [1.84.0] - 2026-12-28
 
 ## [1.84.0] - 2026-12-28
 

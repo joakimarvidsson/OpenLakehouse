@@ -1325,6 +1325,8 @@ export interface AssistantStatus {
   providers?: { name: string; host: string | null; model: string; local: boolean }[];
   executes_sql: false;
   sends: string;
+  /** What the agent sends: it reads rows, unlike the helpers in the SQL editor (ADR-0255). */
+  agent_sends?: string;
 }
 
 export interface AssistantSql {

@@ -10,6 +10,7 @@ import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime
+from itertools import takewhile
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -20,7 +21,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import agent, agent_tasks, ai_columns, assistant, describe, llm, metric_defs, suggest_metrics, suggest_tests
-from ..config import PROD
+from ..config import PROD, get_settings
 from ..db import AgentConversation, AgentMemory, AgentTask, MetricDef, get_db, session_scope, utcnow
 from ..security import Analyst, Engineer, Principal, Viewer, audit, require_session
 from . import catalog as catalog_routes
@@ -46,6 +47,17 @@ class ExplainIn(BaseModel):
     engine: Literal["duckdb", "trino"] = "duckdb"
 
 
+def _agent_sends(cloud: list[str]) -> str:
+    """What the agent sends to the model: unlike the two helpers in the SQL editor, it reads rows (ADR-0255)."""
+    text = "the conversation and what the assistant looks up for it, with rows of tables that you can read"
+    if not cloud:
+        return text
+    names = ", ".join(cloud)
+    if get_settings().assistant_cloud_rows:
+        return f"{text}. Cloud fallbacks ({names}) receive the same when the local model is unavailable"
+    return f"{text}. Cloud fallbacks ({names}) can step in only as long as no rows were read"
+
+
 @router.get("/status")
 def status(p: Viewer) -> dict[str, Any]:
     chain = llm.providers()
@@ -63,6 +75,7 @@ def status(p: Viewer) -> dict[str, Any]:
         "providers": [c.public() for c in chain],
         "executes_sql": False,
         "sends": sends,
+        "agent_sends": _agent_sends(cloud),
     }
 
 
@@ -116,7 +129,7 @@ class AgentIn(BaseModel):
 MAX_SAVED = 200  # messages kept per saved conversation; the oldest are dropped
 
 
-def _agent(p, history: list[dict[str, str]], on_step=None) -> dict[str, Any]:
+def _agent(p, history: list[dict[str, Any]], on_step=None) -> dict[str, Any]:
     try:
         return agent.run(p, history, on_step).out()
     except llm.ModelUnavailable as e:
@@ -130,12 +143,15 @@ def _owned(db: Session, p, conversation_id: str) -> AgentConversation:
     return c
 
 
-def _check(body: AgentIn, p, db: Session) -> list[dict[str, str]]:
+def _check(body: AgentIn, p, db: Session) -> list[dict[str, Any]]:
     if body.messages[-1].role != "user":
         raise HTTPException(422, "the last message must be the user's")
-    if body.conversation_id:
-        _owned(db, p, body.conversation_id)
-    return [m.model_dump() for m in body.messages]
+    saved = _owned(db, p, body.conversation_id).messages if body.conversation_id else []
+    # Earlier answers that we know were given before any rows were read. All others stay with the local model
+    # (ADR-0255), also those without a tool call, because they can repeat what an answer before them said.
+    answers = [m for m in saved if m["role"] == "assistant"]
+    without = {m["content"] for m in takewhile(lambda m: not agent.read_rows(m.get("steps")), answers)}
+    return [{**m.model_dump(), "rows": m.role == "assistant" and m.content not in without} for m in body.messages]
 
 
 def _finish(body: AgentIn, p, out: dict[str, Any]) -> dict[str, Any]:

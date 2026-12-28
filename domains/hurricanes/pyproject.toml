@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-hurricanes"
-version = "1.85.0"
+version = "1.86.0"
 description = "OpenLakehouse domain plugin: every hurricane of the Atlantic since 1851 and of the eastern Pacific since 1949, with track, strength and landfalls"
 license = "Apache-2.0"
 requires-python = ">=3.12"

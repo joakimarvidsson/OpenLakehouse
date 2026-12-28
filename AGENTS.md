@@ -95,7 +95,8 @@ scripts/acceptance.sh                     # full acceptance run from scratch (de
 Create a package under `domains/<name>` depending on `openlakehouse-api`, implement a
 `openlakehouse.pipelines.base.Pipeline`, register it under the `openlakehouse.pipelines`
 entry-point group, add it to the uv workspace and the API Dockerfile, and add unit tests that
-don't need services plus an e2e test.
+don't need services plus an e2e test. Give a new domain a heading in `scripts/data_catalog.py` and run it: it writes
+`docs/data.md`.
 
 ## Environment notes (sandboxed agents)
 - If image builds fail TLS verification behind a proxy, set `OLH_BUILD_CA_BUNDLE=/path/to/ca.pem`

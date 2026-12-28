@@ -275,6 +275,57 @@ def test_rows_never_go_to_a_cloud_fallback_unless_allowed(env, monkeypatch):
     cloud.server.shutdown()
 
 
+def test_earlier_answers_that_rest_on_rows_stay_local(env, monkeypatch):
+    """ADR-0255: the answer "ann has 14.5" in the conversation is as private as the rows it came from."""
+    from openlakehouse import llm
+    from openlakehouse.config import get_settings
+
+    cloud = ScriptedModel()
+    monkeypatch.setitem(llm.CLOUD_PRESETS, "openrouter", llm.Preset("openrouter", cloud.url, "m:free", "x", "x"))
+    monkeypatch.setenv("OLH_ASSISTANT_FALLBACKS", "openrouter")
+    monkeypatch.setenv("OLH_ASSISTANT_OPENROUTER_API_KEY", "k")  # pragma: allowlist secret
+    get_settings.cache_clear()
+
+    said: list[dict[str, str]] = []
+    conversation = None
+
+    def ask(question):
+        nonlocal conversation
+        said.append({"role": "user", "content": question})
+        r = env["req"]("POST", "/assistant/agent", "analyst", json={"messages": said, "conversation_id": conversation})
+        if r.status_code == 200:
+            conversation = r.json()["conversation_id"]
+            said.append({"role": "assistant", "content": r.json()["answer"]})
+        return r
+
+    # Nothing was read from a table: the cloud may go on with the conversation
+    env["local"].status = 503
+    cloud.script = [{"content": "It holds orders."}, {"content": "Yes, orders."}]
+    assert ask("What does this lakehouse hold?").status_code == 200
+    assert ask("Orders?").json()["provider"] == "openrouter"
+    # The local model reads rows, and then answers once without reading them again
+    env["local"].status = 200
+    env["local"].script = [
+        call("run_sql", {"sql": "SELECT 1 AS n"}),
+        {"content": "There are 42."},
+        {"content": "Yes, 42."},
+    ]
+    assert ask("How many orders?").json()["answer"] == "There are 42."
+    assert ask("Sure?").json()["answer"] == "Yes, 42."
+    env["local"].status = 503
+    r = ask("And the year before?")
+    assert r.status_code == 502 and "only sent to a local model" in r.json()["detail"]
+    assert len(cloud.requests) == 2
+    # An answer that we have not saved can come from anywhere
+    r = env["turn"]("analyst", "How many?", "42", "Sure?")
+    assert r.status_code == 502 and len(cloud.requests) == 2
+    monkeypatch.setenv("OLH_ASSISTANT_CLOUD_ROWS", "true")
+    get_settings.cache_clear()
+    cloud.script = [{"content": "Yes."}]
+    assert env["turn"]("analyst", "How many?", "42", "Sure?").status_code == 200
+    cloud.server.shutdown()
+
+
 def test_steps_are_bounded_and_history_is_validated(env, monkeypatch):
     from openlakehouse.agent import ANSWER_NOW
     from openlakehouse.config import get_settings

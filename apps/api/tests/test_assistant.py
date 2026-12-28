@@ -356,6 +356,17 @@ def test_pinned_tables_and_api_key(env, monkeypatch):
     assert r.status_code == 422
 
 
+def test_the_status_says_what_goes_to_cloud_fallbacks(env, monkeypatch):
+    from openlakehouse.config import get_settings
+
+    monkeypatch.setenv("OLH_ASSISTANT_FALLBACKS", "openrouter")
+    monkeypatch.setenv("OLH_ASSISTANT_OPENROUTER_API_KEY", "k")  # pragma: allowlist secret
+    for allowed, said in (("false", "only as long as no rows were read"), ("true", "receive the same")):
+        monkeypatch.setenv("OLH_ASSISTANT_CLOUD_ROWS", allowed)
+        get_settings.cache_clear()
+        assert said in env["call"]("viewer", "status").json()["agent_sends"]
+
+
 def test_roles_status_and_errors(env, monkeypatch):
     from openlakehouse.config import get_settings
     from openlakehouse.routers import assistant as routes
@@ -369,6 +380,7 @@ def test_roles_status_and_errors(env, monkeypatch):
     st = env["call"]("viewer", "status").json()
     assert st["configured"] is True and st["executes_sql"] is False and st["endpoint_host"] == "127.0.0.1"
     assert "never table rows" in st["sends"]
+    assert "with rows of tables that you can read" in st["agent_sends"]
     assert env["call"]("viewer", "sql", {"question": "anything"}).status_code == 403
     assert env["call"]("viewer", "explain", {"sql": "SELECT 1"}).status_code == 403
     assert env["call"]("engineer", "sql", {"question": "x"}).status_code == 422  # too short

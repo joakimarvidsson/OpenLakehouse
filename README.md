@@ -1,38 +1,73 @@
 # OpenLakehouse
 
-A self-hosted, fully open-source data and AI platform: an Apache Iceberg lakehouse on
-S3-compatible storage with an Apache Polaris catalog, SQL analytics, pipelines and governance in
-one unified workspace. No SaaS accounts, no telemetry, no proprietary dependencies.
+A data and AI platform that you run yourself, on one computer or server, and that is open source from end to end. It
+keeps your data in open formats (Apache Iceberg and Parquet), has an assistant that runs on an open model on your own
+machine, and comes with real public data to start with. No accounts with others, no telemetry, no closed parts.
 
-> **Status: pre-1.0, under active development.** Tested end to end: RustFS → Polaris → Iceberg → DuckDB → API →
-> unified UI, Bronze/Silver/Gold pipelines, dbt-style SQL models, cron, table-change and file-arrival triggers, marimo notebooks,
-> Trino/Spark and Dagster (full profile), ML with MLflow, dashboards, API tokens, TLS, encrypted backups, Prometheus
-> metrics, a read-only [MCP server](docs/mcp.md) for AI assistants and an opt-in SQL assistant on a local model.
-> SSO is on the [roadmap](ROADMAP.md); planned features are shown as *not available yet* in the UI. See the honest
-> [capability matrix](docs/capability-matrix.md), [acceptance gates](ACCEPTANCE.md) and [changelog](CHANGELOG.md).
+![The hurricanes dashboard: seasons since 1950, the track of Katrina and where hurricanes came ashore](docs/images/dashboard-hurricanes.webp)
+
+*One of the dashboards that come with it. The data is that of the US National Hurricane Center.*
+
+## What you get
+
+- **Real data from the first minute.** 66 pipelines load public data from its original source: companies, banks,
+  prices, trade, elections, health, climate, flights, borders and more. Nothing is generated. See
+  [the full list](docs/data.md), with a question that each can answer.
+- **Bronze, Silver and Gold.** Every source goes through the same three layers, with quality checks, rows set aside
+  when they are wrong, schedules, and shared dimension tables for places, dates and names in Gold.
+- **An assistant that does the work.** Ask in your own words. It finds the tables, writes and checks the SQL, answers
+  with a chart, and says when the data can't answer. It can also draft dashboards, SQL models, notebooks and schedules.
+  Changes are proposals that you approve. It runs on a free open model that needs no graphics card
+  ([which models](docs/ai-models.md)), or on any server with an OpenAI-compatible interface.
+- **A home for your own agents.** A [Model Context Protocol server](docs/mcp.md) gives Claude Code, Cursor, VS Code or
+  your own agent the same tools, with your rights and with every call in the audit log.
+- **Your own data too.** Load files, documents, web interfaces, PostgreSQL and MySQL, or follow the changes of a
+  PostgreSQL table.
+- **SQL, notebooks, dashboards and metrics** in one workspace, with lineage, search by meaning, alerts and projects as
+  files in Git.
+- **Machine learning.** Train, compare, register and watch models with MLflow, ask one a question and see what moved its
+  answer, and forecast a series.
+- **Control.** Single sign-on, roles and groups, restricted schemas, short-lived access to storage for each table, an
+  audit log, and encrypted backups with a tested restore.
+
+| | |
+|---|---|
+| ![Daily money of the US government](docs/images/dashboard-government-cash.webp) | ![Occupations and the use of AI](docs/images/dashboard-occupations.webp) |
+| What the US government takes in and pays out, day by day | Where people use AI in their work, by occupation |
+
+![A question to a model: the chance that a small business loan fails, and what moved the answer](docs/images/ask-a-model.webp)
+
+*A model trained on real small business loans of the USA answers for one case, and says what moved the answer.*
+
+The [capability matrix](docs/capability-matrix.md) says honestly what works, what works in part and what does not. Not
+there today: rules for single rows or columns, streaming, and more than one worker machine. The app marks what is planned
+as *not available yet*.
 
 ## Quick start (Linux or macOS with Docker)
 
-Requirements: Docker Engine 24+ with Compose v2, ~6 GB free RAM, Python 3.12+ (only for `./olh init`).
+You need Docker Engine 24 or newer with Compose v2, about 6 GB of free memory, and Python 3.12 or newer (only for
+`./olh init`). The assistant's smallest model needs about 8 GB more.
 
 ```bash
-git clone <this repo> openlakehouse && cd openlakehouse
-./olh init     # writes .env with random secrets and prints the admin password
-./olh up       # builds images, starts everything, waits until healthy
+git clone https://github.com/joakimarvidsson/OpenLakehouse.git && cd OpenLakehouse
+./olh init               # writes .env with random secrets and prints the admin password
+./olh up                 # builds the images, starts everything and waits until it is healthy
+./olh assistant enable   # optional: the assistant, with the open model that fits this machine
 ```
+
+To use the published images instead of building them, see [docs/releasing.md](docs/releasing.md#deploy-a-published-release).
 
 | URL | What |
 |---|---|
-| https://127.0.0.1:8444 | Unified workspace (sign in as `admin` with the printed password; trust `.tls/<project>/ca.crt`) |
-| https://127.0.0.1:8082/notebooks/ | Marimo notebook editor (open notebooks from the **Notebooks** page) |
+| https://127.0.0.1:8444 | The workspace (sign in as `admin` with the printed password; trust `.tls/<project>/ca.crt`) |
+| https://127.0.0.1:8444/api/mcp | MCP server for AI tools |
+| https://127.0.0.1:8082/notebooks/ | Notebooks (open them from the **Notebooks** page) |
 | https://127.0.0.1:8083/mlflow/ | MLflow (open it from the **Models** page) |
-| http://127.0.0.1:8000/api/docs | REST API (OpenAPI / Swagger UI) |
-| http://127.0.0.1:8181/api/catalog | Polaris Iceberg REST catalog |
+| http://127.0.0.1:8000/api/docs | REST API |
+| http://127.0.0.1:8181/api/catalog | Iceberg REST catalog |
 
-To run a published release instead of building from source, see [docs/releasing.md](docs/releasing.md).
-
-Then open **Pipelines → Weather: Bronze → Silver → Gold → Run**. It loads the real daily weather of 52 US cities from NOAA, which is
-in the public domain. Query the result in the **SQL editor**, or open the **Weather overview** template under **Dashboards**:
+Then load some data: **Load all** on the home page loads every source, or pick one under **Pipelines**. The weather of
+52 US cities is a small one to begin with. Open its dashboard, ask the assistant, or query it in the **SQL editor**:
 
 ```sql
 SELECT l.city, l.state, round(avg(w.tmean_c), 1) AS mean_c, round(sum(w.precipitation_mm)) AS precipitation_mm
@@ -42,8 +77,8 @@ GROUP BY ALL
 ORDER BY mean_c DESC;
 ```
 
-Everything binds to `127.0.0.1` by default. Browser origins are HTTPS with a local CA; see `docs/operations.md`
-before exposing anything to a network.
+Everything binds to `127.0.0.1` by default. Browser origins are HTTPS with a local CA; see
+[docs/operations.md](docs/operations.md) before exposing anything to a network.
 
 ## Operations
 
@@ -71,25 +106,24 @@ scripts/acceptance.sh                    # full acceptance from scratch: deploy,
 
 ## Architecture
 
-See [ARCHITECTURE.md](ARCHITECTURE.md), the [ADRs](DECISIONS.md) and the
+See [ARCHITECTURE.md](ARCHITECTURE.md), the [decisions](DECISIONS.md) and the
 [component research](docs/research/component-matrix.md). In short:
 
-- **Storage**: RustFS (S3 API), Apache Iceberg v2 tables, Parquet/zstd.
-- **Catalog**: Apache Polaris 1.8 (Postgres-backed) with role-based grants and
-  short-lived, path-scoped credential vending.
-- **Engines**: DuckDB 2.0 today; Trino and Spark in the full profile (M3).
-- **Control plane**: FastAPI, PostgreSQL, Alembic; pipelines as plugins (`domains/*`).
-- **Orchestration**: built-in scheduler (cron, retries, backfills). `./olh up --profile full` runs
-  pipelines on Dagster 1.13 and exports OpenLineage to Marquez 0.51 (ADR-0017).
-- **UI**: React + TypeScript single workspace.
+- **Storage**: RustFS (S3 interface), Apache Iceberg tables, Parquet.
+- **Catalog**: Apache Polaris, with roles and short-lived credentials for each table.
+- **Engines**: DuckDB; also Trino and Spark in the full profile (`./olh up --profile full`).
+- **Control plane**: FastAPI and PostgreSQL; pipelines are plugins (`domains/*`), so yours can be one too.
+- **Orchestration**: a built-in scheduler (cron, table changes, new files, retries, backfills). The full profile runs
+  pipelines on Dagster and sends OpenLineage events to Marquez.
+- **AI**: Ollama with open models, embeddings for search by meaning, and MLflow.
+- **Workspace**: React and TypeScript.
 
 ## Security
 
-Authorisation is enforced by the API, by the Polaris catalog (read-only vs. read-write principals)
-and by object storage (vended credentials scoped to a table and to read-only access). These
-controls are tested by bypassing the UI (`tests/e2e/test_02_security.py`). Admins can restrict a schema to
-engineers and admins. Row-level security and
-column masking are **not** implemented. Report vulnerabilities per [SECURITY.md](SECURITY.md).
+The API, the Polaris catalog (read-only or read-write principals) and the object storage (credentials for one table)
+each enforce access. Tests go around the user interface to check that (`tests/e2e/test_02_security.py`). Admins can
+restrict a schema to engineers and admins, and share it with people and groups. Row-level security and column masking
+are **not** implemented. Report vulnerabilities as [SECURITY.md](SECURITY.md) says.
 
 ## Contributing
 

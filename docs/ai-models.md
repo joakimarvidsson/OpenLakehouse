@@ -49,8 +49,9 @@ The assistant also explains failed runs that nobody started by hand, always with
 ## Free cloud fallbacks (opt-in)
 
 Add the provider to `OLH_ASSISTANT_FALLBACKS` (comma-separated, tried in order) **and** set its key in `.env`, then
-run `./olh up`. A provider without a key is never called. Cloud providers receive the same as the local model: your
-question and the names and types of readable tables' columns, never rows.
+run `./olh up`. A provider without a key is never called. Cloud providers receive your question and the names and types of
+readable tables' columns, never rows, and no earlier answers that rest on rows (ADR-0255). So once the assistant has read rows, only
+the local model goes on. `OLH_ASSISTANT_CLOUD_ROWS=true` allows them.
 
 | Name | Endpoint | Default model | Licence | Key setting |
 |---|---|---|---|---|

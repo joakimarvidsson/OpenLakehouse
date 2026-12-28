@@ -176,7 +176,7 @@ Recommended cadence for pipeline-written tables: weekly `rewrite_data_files,expi
 floor so the e2e test can remove a freshly planted file; never set those in production.
 
 ## Machine learning (MLflow, ADR-0022)
-Both profiles run an `mlflow` container (MLflow 3.17.1 tracking server + model registry). It has no published port
+Both profiles run an `mlflow` container (MLflow 3.19.0 tracking server + model registry). It has no published port
 and sits only on the internal network `<network>-ml`, together with api, the Dagster services, web, postgres and
 rustfs. Users open it from the **Models** page. The UI is served by the web container on the ML origin
 `http://<OLH_BIND>:<OLH_MLFLOW_PORT>/mlflow/` (default 8083) behind platform auth. Viewers and analysts read;
@@ -583,9 +583,14 @@ Then add the connection, open **Ingest data**, choose the SQL database, tick **F
   [ai-models.md](ai-models.md) (ADR-0044). `./olh assistant pull` downloads it again; `./olh assistant disable`
   turns it off (the model volume `ollama-models` is kept).
 - Any other OpenAI-compatible endpoint works: set `OLH_ASSISTANT_URL` (and `OLH_ASSISTANT_API_KEY` if it needs one)
-  in `.env` and run `./olh up`. A hosted endpoint receives the question and the names and types of up to
-  `OLH_ASSISTANT_MAX_TABLES` (8) readable tables' columns; never rows.
-- Suggestions are checked (one read-only query, only tables from the prompt) and never executed by the assistant.
+  in `.env` and run `./olh up`. The two helpers in the SQL editor (suggest and
+  explain) send it the question and the names and types of up to `OLH_ASSISTANT_MAX_TABLES` (8) readable tables' columns, never
+  rows. **The Assistant page and the home page send it table rows too**, because the assistant reads the results of its own
+  read-only queries. So whoever runs the server at `OLH_ASSISTANT_URL` sees them: use a local model for data that must not
+  leave the machine. The page says what is sent, and to which server.
+- Cloud fallbacks (`OLH_ASSISTANT_FALLBACKS`) get no rows, and no earlier answers that rest on rows, unless
+  `OLH_ASSISTANT_CLOUD_ROWS=true` (ADR-0255).
+- Suggestions of the SQL editor's helpers are checked (one read-only query, only tables from the prompt) and not run by them.
   Calls are audited as `assistant.sql` and `assistant.explain`. `OLH_ASSISTANT_TIMEOUT_S` (default 120) bounds a call.
 
 ## Single sign-on (OIDC, ADR-0032)
