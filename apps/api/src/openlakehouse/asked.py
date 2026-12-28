@@ -743,7 +743,94 @@ def meanings(
                 said = [f"{c} = {names[c]}" for c in codes if c in names and names[c] not in shown | {c}]
                 if said:
                     out.append(f"{column}: {'; '.join(said)}")
+    out += _names_beside(tables, columns, source, rows, done, shown, about, run)
     return "\n".join(out)
+
+
+def _names_beside(
+    tables: dict[tuple[str, str], exp.Table],
+    columns: list[str],
+    source: dict[str, str],
+    rows: list[list[Any]],
+    done: set[int],
+    shown: set[str],
+    about: Callable[[str, str], dict[str, Any]],
+    run: Callable[[str], list[list[Any]]],
+) -> list[str]:
+    """A key whose table has its name in the next column, such as maker and maker_name (ADR-0234)."""
+    out = []
+    for t in list(tables.values())[:4]:
+        texts = {
+            c["name"].lower(): c["name"]
+            for c in about(t.db, t.name).get("schema") or []
+            if str(c.get("type", "")).lower() in ("string", "varchar")
+        }
+        for i, column in enumerate(columns):
+            key = source.get(column.lower(), column.lower())
+            fits = (f"{key}_name", f"{_KEY_ENDS.sub('', key)}_name")
+            name = next((texts[n] for n in fits if n in texts and n != key), None)
+            codes = list(dict.fromkeys(row[i] for row in rows if isinstance(row[i], str)))[:CODES]
+            if i in done or key not in texts or not name or not codes:
+                continue
+            done.add(i)
+            k, n = (exp.column(c, quoted=True) for c in (texts[key], name))
+            query = (
+                exp.select(k, n)
+                .distinct()
+                .from_(exp.table_(t.name, db=t.db, catalog=t.catalog or "lakehouse", quoted=True))
+                .where(k.copy().isin(*codes))
+            )
+            names: dict[str, set[str]] = {}
+            for code, word in run(query.sql("duckdb")):
+                if word is not None:
+                    names.setdefault(str(code), set()).add(str(word))
+            one = {code: words.pop() for code, words in names.items() if len(words) == 1}
+            if said := [f"{c} = {one[c]}" for c in codes if c in one and one[c] not in shown | {c}]:
+                out.append(f"{column}: {'; '.join(said)}")
+    return out
+
+
+def _parts(condition: exp.Expression) -> list[exp.Expression]:
+    return list(condition.flatten()) if isinstance(condition, exp.And) else [condition]
+
+
+def _bare(condition: exp.Expression) -> str:
+    """The condition without the names of tables, to compare it."""
+    tree = condition.copy()
+    for c in tree.find_all(exp.Column):
+        c.replace(exp.column(c.name.lower()))
+    return tree.unnest().sql("duckdb")
+
+
+def kept_filter(question: str, sql: str, metric: dict[str, Any]) -> str:
+    """A count of things that leaves out what only a metric leaves out (ADR-0234). A small model was told that a metric
+    in EUR does not say how many orders there are, and then counted them with the filter of this metric."""
+    try:
+        tree = sqlglot.parse_one(sql, read="duckdb")
+        own = sqlglot.parse_one(str(metric.get("filter") or ""), read="duckdb")
+    except sqlglot.errors.SqlglotError:
+        return ""
+    where = tree.args.get("where")
+    tables = {f"{t.db}.{t.name}".lower() for t in tree.find_all(exp.Table)}
+    if not isinstance(tree, exp.Select) or not where or str(metric["table"]).lower() not in tables:
+        return ""
+    theirs = {_bare(c) for c in _parts(own)}
+    said = set(re.findall(r"[a-z0-9.]*[a-z0-9]", question.lower()))
+    kept = [
+        c
+        for c in _parts(where.this)
+        if _bare(c) in theirs and not any(set(str(x.this).lower().split()) & said for x in c.find_all(exp.Literal))
+    ]
+    if not kept:
+        return ""
+    rest = [c.copy() for c in _parts(where.this) if c not in kept]
+    new = tree.copy()
+    new.set("where", exp.Where(this=exp.and_(*rest)) if rest else None)
+    what = " AND ".join(c.sql("duckdb") for c in kept)
+    return (
+        f"{what} belongs to the metric {metric['name']}, and the question does not leave these rows out. "
+        f"Take it out; {WHOLE}{new.sql('duckdb')}"
+    )
 
 
 # A question in more than one part: "Is it getting worse, and which state is the worst?" (ADR-0233)

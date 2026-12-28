@@ -232,6 +232,7 @@ licensing: [`docs/research/licensing.md`](docs/research/licensing.md).
 | [0231](docs/adr/0231-sums-of-repeated-rows.md) | A sum over rows that a join repeats is found by asking the joined table | Accepted |
 | [0232](docs/adr/0232-how-americans-live.md) | How Americans live, from the files of the American Community Survey, with columns found by their meaning | Accepted |
 | [0233](docs/adr/0233-both-halves-of-a-question.md) | A question in two parts gets an answer to both, instead of an offer | Accepted |
+| [0234](docs/adr/0234-counts-and-names.md) | A count keeps no filter of a metric, and a key gets the name beside it | Accepted |
 | [0154](docs/adr/0154-trading-activity-of-us-stocks.md) | How US stocks and funds are traded, from the SEC | Accepted |
 | [0155](docs/adr/0155-what-large-investors-hold.md) | What large investors hold, from their reports to the SEC | Accepted |
 | [0044](docs/adr/0044-free-first-open-model-providers.md) | One model provider chain for AI features: local endpoint first, then opted-in free cloud tiers on open-weight models (OpenRouter, Cerebras, Groq, Hugging Face) with fallback on any failure; local tiers by host RAM (bonsai-2:9b, inkling-2-mini:26b-a5b, qwen4:35b-a3b); reasoning off locally by default; Ollama 0.40.24 | Accepted |

@@ -772,6 +772,7 @@ class Turn:
     # Queries whose result does not answer the question, with the reason, and the reason of the last one (ADR-0221)
     doubts: dict[str, str] = field(default_factory=dict)
     doubt: str = ""
+    no_count: dict[str, Any] = field(default_factory=dict)  # a metric that does not say how many there are (ADR-0234)
     missing: list[str] = field(default_factory=list)  # pipelines that would load what was searched for (ADR-0124)
     checked: list[dict[str, str]] = field(default_factory=list)  # checked queries that were run as they are (ADR-0113)
 
@@ -1637,6 +1638,9 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn, question: s
         elif other := asked.counted(sql, res["structuredContent"], lambda ns, table: _columns(p, ns, table)):
             turn.doubt = turn.doubts[sql] = other
             text += f"\nDo not answer from this result yet: {other}."
+        elif turn.no_count and (other := asked.kept_filter(question, sql, turn.no_count)):
+            turn.doubt = turn.doubts[sql] = other
+            text += f"\nDo not answer from this result yet: {other}."
         elif other := asked.alike(sql, res["structuredContent"], lambda ns, table: _columns(p, ns, table)):
             text += f"\nNote: {other}."
         elif other := asked.unfinished(
@@ -1653,6 +1657,10 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn, question: s
             text += f"\nWhat the codes mean. Answer with these names:\n{names}"
     if not res["isError"] and name == "query_metric" and (other := _not_a_count(question, res["structuredContent"])):
         text += f"{other}."
+        listed = mcp.call_tool(p, {"name": "list_metrics", "arguments": {}})
+        known = [] if listed["isError"] else listed["structuredContent"]["metrics"]
+        name = res["structuredContent"]["metric"]
+        turn.no_count = next((m for m in known if m["name"] == name), {})
     if not res["isError"] and name == "search_rows":
         found = res["structuredContent"]
         for row, source in zip(found["rows"], ai_columns.sources(found), strict=False):
