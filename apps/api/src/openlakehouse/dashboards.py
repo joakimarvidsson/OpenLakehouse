@@ -628,6 +628,7 @@ _BORDERS = "lakehouse.gld_borders"
 _HURRICANES = "lakehouse.gld_hurricanes"
 _FOODS = "lakehouse.gld_foods"
 _CASH = "lakehouse.gld_government_cash"
+_WORK = "lakehouse.gld_occupations"
 _AI = "lakehouse.gld_ai"
 _CLIMATE = "lakehouse.gld_climate"
 _NONPROFITS = "lakehouse.gld_nonprofits"
@@ -4689,6 +4690,86 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "ORDER BY attack_probability DESC, 1 LIMIT 25",
                 "chart": {"type": "table"},
                 "position": {"x": 6, "y": 15, "w": 6, "h": 7},
+            },
+        ],
+    },
+    "occupations": {
+        "title": "Occupations and AI",
+        "pipeline": "occupations_medallion",
+        "description": "In which occupations people use AI, what robots can do, and the skills, tasks and software of "
+        "one occupation, from O*NET and the Anthropic Economic Index (needs occupations_medallion). It shows use, and "
+        "does not predict jobs.",
+        "parameters": [
+            {"name": "occupation", "type": "string", "label": "Occupation", "default": "Software Developers"},
+        ],
+        "widgets": [
+            {
+                "title": "Occupations",
+                "sql": f"SELECT count(*) AS occupations FROM {_WORK}.dim_occupation",
+                "chart": {"type": "kpi", "y": ["occupations"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "With no use of AI seen (%)",
+                "sql": "SELECT round(100 * avg((ai_exposure_pct = 0)::INTEGER)) AS percent "
+                f"FROM {_WORK}.fct_occupation WHERE ai_exposure_pct IS NOT NULL",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "AI use in the occupation",
+                "sql": "SELECT format('{:.0f} of 100', ai_exposure_pct) AS ai_exposure "
+                f"FROM {_WORK}.fct_occupation WHERE occupation = $occupation",
+                "chart": {"type": "kpi", "y": ["ai_exposure"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Its usual education",
+                "sql": f"SELECT typical_education FROM {_WORK}.fct_occupation WHERE occupation = $occupation",
+                "chart": {"type": "kpi", "y": ["typical_education"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "AI use by group of occupations (0 to 100, mean)",
+                "sql": f"SELECT occupation_group, ai_exposure_pct FROM {_WORK}.fct_occupation_group "
+                "WHERE ai_exposure_pct IS NOT NULL ORDER BY ai_exposure_pct DESC",
+                "chart": {"type": "bar", "x": "occupation_group", "y": ["ai_exposure_pct"]},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "What robots can do by group (0 nothing to 3 anywhere, mean)",
+                "sql": f"SELECT occupation_group, robot_exposure FROM {_WORK}.fct_occupation_group "
+                "WHERE robot_exposure IS NOT NULL ORDER BY robot_exposure DESC",
+                "chart": {"type": "bar", "x": "occupation_group", "y": ["robot_exposure"]},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "Occupations in which people use AI the most",
+                "sql": "SELECT ai_exposure_pct AS ai_use, occupation, typical_education, top_skills "
+                f"FROM {_WORK}.fct_occupation WHERE ai_exposure_pct IS NOT NULL ORDER BY ai_exposure_rank LIMIT 100",
+                "chart": {"type": "table"},
+                "position": {"x": 0, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "Tasks of the occupation above, and the use of AI for each (0 to 100)",
+                "sql": f"SELECT ai_coverage_pct AS ai_use, task, importance FROM {_WORK}.fct_occupation_task "
+                "WHERE occupation = $occupation ORDER BY ai_coverage_pct DESC NULLS LAST, importance DESC LIMIT 100",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "Its most important skills (1 to 5)",
+                "sql": f"SELECT skill, importance FROM {_WORK}.fct_occupation_skill WHERE occupation = $occupation "
+                "AND kind = 'Skill' ORDER BY importance DESC, skill LIMIT 15",
+                "chart": {"type": "bar", "x": "skill", "y": ["importance"]},
+                "position": {"x": 0, "y": 16, "w": 6, "h": 6},
+            },
+            {
+                "title": "Occupations like it",
+                "sql": "SELECT related_ai_exposure_pct AS ai_use, related_occupation, closeness "
+                f"FROM {_WORK}.fct_related_occupation WHERE occupation = $occupation ORDER BY position LIMIT 20",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 16, "w": 6, "h": 6},
             },
         ],
     },

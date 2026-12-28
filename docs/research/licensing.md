@@ -283,6 +283,12 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - 57,626 lines of 324 days are in the repository for tests (`infra/compose/fixtures/us_debt.zip`).
 - No new dependency.
 
+### Occupations and AI (2026-12-28, ADR-0253)
+- [O*NET 31.1 Database](https://www.onetcenter.org/license_db.html) of the US Department of Labor: CC BY 4.0. It asks for its credit line and a note on changes, and each table has both. O*NET is a trademark of USDOL/ETA.
+- [Anthropic Economic Index](https://huggingface.co/datasets/Anthropic/EconomicIndex): "Data released under CC-BY, code released under MIT License". Only the measures by occupation and task are read (`labor_market_impacts`, `robot_exposure`), and no conversations.
+- 50 occupations are in the repository for tests (`infra/compose/fixtures/occupations.zip`, 0.4 MB).
+- No new dependency.
+
 ### International football (2026-12-27, ADR-0213)
 - [International football results](https://github.com/martj42/international_results) by Mart Jürisoo and contributors: CC0 1.0, no key. The source stands in the comment of each table and on the dashboard, although the licence does not ask for it.
 - 3,332 real matches with their goals and shootouts are in the repository for tests (`infra/compose/fixtures/football.zip`).

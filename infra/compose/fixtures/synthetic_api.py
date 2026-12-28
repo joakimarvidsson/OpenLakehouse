@@ -61,6 +61,7 @@ Serves the same 250 generated records through several pagination styles plus two
   /borders.csv    who entered the USA at eleven land border crossings since 1996 (ADR-0247)
   /nhc/<path>     tracks of storms since 1975 from the National Hurricane Center (ADR-0248)
   /download-datasets, /fdc-datasets/<file>  670 foods of FoodData Central of the USDA (ADR-0250)
+  /occupations/<path>, /dl_files/<path>  50 occupations of O*NET and of the Anthropic Economic Index (ADR-0253)
   /bps/<folder>/, /bps/<path>  building permits of all US counties and states in four years (ADR-0211)
   /airdata/<file>  air quality in four small US states (ADR-0184)
   /irs-soi/<file>  moves and incomes in five US states, from tax returns (ADR-0186)
@@ -133,6 +134,7 @@ WEALTH = Path(__file__).with_name("wealth.zip")
 BORDERS = Path(__file__).with_name("borders.zip")
 HURRICANES = Path(__file__).with_name("hurricanes.zip")
 FOODS = Path(__file__).with_name("foods.zip")
+OCCUPATIONS = Path(__file__).with_name("occupations.zip")
 PERMITS = Path(__file__).with_name("us_building_permits.zip")
 ROADS = Path(__file__).with_name("us_roads.zip")
 ELECTIONS = Path(__file__).with_name("us_elections.zip")
@@ -489,6 +491,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, WEALTH.read_bytes(), "application/zip")
         if u.path == "/download-datasets" or u.path.startswith("/fdc-datasets/"):
             return self._send(*site(FOODS, u.path[1:]))
+        if u.path.startswith(("/occupations/", "/dl_files/")):  # the page links to the root of its site
+            return self._send(*site(OCCUPATIONS, "occupations/" + u.path[1:].removeprefix("occupations/")))
         if u.path.startswith("/nhc/"):
             return self._send(*site(HURRICANES, u.path[5:]))
         if u.path == "/borders.csv":
