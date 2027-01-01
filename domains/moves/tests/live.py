@@ -15,7 +15,9 @@ def test_the_newest_years_of_all_places(tmp_path):
     ctx = Ctx(SqlCatalog("t", uri=f"sqlite:///{tmp_path}/c.db", warehouse=f"file://{tmp_path}/wh"), first_year=first)
     for step in mod.pipeline.steps:
         step.fn(ctx)
-    assert all(ctx.checks.values()), ctx.checks
+    # Whether the newest years are out is up to the IRS (ADR-0260): on 1 January 2027 the incomes of 2024 were not.
+    assert all(passed for check, passed in ctx.checks.items() if "are published" not in check), ctx.checks
+    assert sum("are published" in check for check in ctx.checks) == 2
     ((states, balance, came),) = ctx.rows(
         f"SELECT count(*), sum(net_people), sum(came_people) FROM {GOLD}.fct_state_year WHERE year = {first}"
     )
