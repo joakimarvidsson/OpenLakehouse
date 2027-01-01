@@ -19,7 +19,6 @@ from collections.abc import Iterable
 from typing import Any
 
 import duckdb
-import httpx
 import pyarrow as pa
 from openlakehouse.config import get_settings
 from openlakehouse.lakehouse.tables import conform, ensure_namespace, ensure_table
@@ -401,26 +400,40 @@ def ingest(ctx: StepContext, transport: Any = None, wait_s: float = 1.0, today: 
     newest, loaded = (today or dt.datetime.now(dt.UTC).date()).year, 0
     known = {kind: _years(ctx, ident) for kind, ident in RAW.items()}
 
-    def together(http: httpx.Client, kinds: Iterable[str], year: int) -> int:
-        """All files of a year or none of them, as the source puts them there on one day."""
-        try:
-            files = {kind: source.load(http, url, kind, year, known[kind].get(year), wait_s) for kind in kinds}
-        except source.Missing as e:
-            if year <= newest - source.MAY_LACK:
-                raise
-            ctx.log(str(e))
-            return 0
-        for kind, file in files.items():
-            if file is not None:
-                _store(ctx, RAW[kind], year, file.version, file.rows)
-        return sum(file.rows.num_rows for file in files.values() if file is not None)
-
+    # The moves of a year and its incomes come on different days. All files of one of them or none.
+    groups = {"moves": source.MOVES, "incomes": source.INCOMES}
+    lacking: dict[str, dict[int, str]] = {group: {} for group in groups}
+    there: dict[str, list[int]] = {group: [] for group in groups}
     with source.client(transport) as http:
         for year in range(first_year(ctx.params, today), newest + 1):
-            rows = sum(together(http, kinds, year) for kinds in (source.MOVES, source.INCOMES))
+            rows = 0
+            for group, kinds in groups.items():
+                try:
+                    files = {kind: source.load(http, url, kind, year, known[kind].get(year), wait_s) for kind in kinds}
+                except source.Missing as e:
+                    ctx.log(str(e))
+                    lacking[group][year] = str(e)
+                    continue
+                if lacking[group]:  # a hole: the source has a later year and not this one
+                    raise source.Missing(f"{next(iter(lacking[group].values()))}, but those of {year} are there")
+                there[group].append(year)
+                for kind, file in files.items():
+                    if file is not None:
+                        _store(ctx, RAW[kind], year, file.version, file.rows)
+                        rows += file.rows.num_rows
             if rows:
                 ctx.log(f"{year}: {rows} rows")
             loaded += rows
+    # The newest years come late, and a year that should be there by now is a warning: the older ones are still
+    # right, and a recording of the source, as in the tests of a release, does not grow with the calendar (ADR-0260).
+    due = newest - source.MAY_LACK
+    for group, years in there.items():
+        if not years:
+            raise source.Missing(next(iter(lacking[group].values())))
+        table = RAW[next(iter(groups[group]))]
+        ctx.quality(
+            table, f"the {group} of {due} are published", years[-1] >= due, years[-1], f">= {due}", warn_only=True
+        )
     ctx.lineage([SOURCE], list(RAW.values()))
     message = f"{loaded} rows" if loaded else "no file has changed"
     return StepOutcome(rows_in=loaded, rows_out=loaded, message=message)

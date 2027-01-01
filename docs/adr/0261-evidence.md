@@ -1,4 +1,4 @@
-# 0260. Governed evaluation on a disposable publication
+# 0261. Governed evaluation on a disposable publication
 
 - Accepted 2027-01-01
 - Builds on ADR-0055, ADR-0099 and ADR-0100

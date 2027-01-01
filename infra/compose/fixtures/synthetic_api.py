@@ -37,6 +37,7 @@ Serves the same 250 generated records through several pagination styles plus two
   /usda/psd_alldata_csv.zip             real balances of 5 farm goods in 8 countries, from the USDA (ADR-0122)
   /cfpb?date_received_min=&product=     complaints about US banks and lenders in 2024 and 2025, from the CFPB (ADR-0156)
   /ofr/v1/series/dataset?dataset=repo   hedge funds, repo and money market funds, from the US OFR (ADR-0158)
+  /ofr/fsi.csv               stress in financial markets by day since 2000, from the US OFR (ADR-0259)
   /oecd/data/<table>/<key>   large economies and their forecasts, from the OECD (ADR-0159)
   /noaa/<file>, /usgs/query  storms in the USA and earthquakes, from NOAA and the USGS (ADR-0161)
   /bea/<table>.zip, /census/..., /fhfa-counties/...  US counties (BEA, Census Bureau, FHFA, ADR-0162)
@@ -62,6 +63,8 @@ Serves the same 250 generated records through several pagination styles plus two
   /nhc/<path>     tracks of storms since 1975 from the National Hurricane Center (ADR-0248)
   /download-datasets, /fdc-datasets/<file>  670 foods of FoodData Central of the USDA (ADR-0250)
   /occupations/<path>, /dl_files/<path>  50 occupations of O*NET and of the Anthropic Economic Index (ADR-0253)
+  /hmda/filers, /hmda/aggregations, /hmda/nationwide/aggregations   US mortgages of 2024 and 2025 in all states and
+                                        of 12 lenders, from the service of the CFPB (ADR-0257)
   /bps/<folder>/, /bps/<path>  building permits of all US counties and states in four years (ADR-0211)
   /airdata/<file>  air quality in four small US states (ADR-0184)
   /irs-soi/<file>  moves and incomes in five US states, from tax returns (ADR-0186)
@@ -79,6 +82,7 @@ Serves the same 250 generated records through several pagination styles plus two
 from __future__ import annotations
 
 import csv
+import functools
 import gzip
 import hashlib
 import io
@@ -135,6 +139,7 @@ BORDERS = Path(__file__).with_name("borders.zip")
 HURRICANES = Path(__file__).with_name("hurricanes.zip")
 FOODS = Path(__file__).with_name("foods.zip")
 OCCUPATIONS = Path(__file__).with_name("occupations.zip")
+MORTGAGES = Path(__file__).with_name("mortgages.zip")
 PERMITS = Path(__file__).with_name("us_building_permits.zip")
 ROADS = Path(__file__).with_name("us_roads.zip")
 ELECTIONS = Path(__file__).with_name("us_elections.zip")
@@ -201,6 +206,31 @@ def site(archive: Path, path: str) -> tuple[int, bytes, str]:
         if path.endswith("/") or not path:
             return folder(sorted({n[len(path) :].split("/")[0] for n in z.namelist() if n.startswith(path)}))
         return (200, z.read(path), "text/plain") if path in z.namelist() else (404, b"", "text/plain")
+
+
+@functools.cache
+def _mortgages() -> tuple[dict, dict]:
+    """The recorded answers: numbers by question, and the lenders by year."""
+    counts, lenders = {}, {}
+    with zipfile.ZipFile(MORTGAGES) as z:
+        for r in csv.DictReader(io.StringIO(z.read("counts.csv").decode())):
+            row = {"count": int(r["loans"]), "sum": float(r["amount"]), "actions_taken": r["action"]}
+            question = (r["year"], r["state"], r["lei"], r["split"])
+            counts.setdefault(question, []).append({**row, r["split"]: r["part"]})
+        for r in csv.DictReader(io.StringIO(z.read("lenders.csv").decode())):
+            row = {"lei": r["lei"], "name": r["name"], "count": int(r["records"]), "period": int(r["year"])}
+            lenders.setdefault(r["year"], []).append(row)
+    return counts, lenders
+
+
+def mortgages(path: str, q: dict[str, str]) -> tuple[int, dict]:
+    counts, lenders = _mortgages()
+    if q.get("years") not in lenders:
+        return 400, {"errorType": "provide years", "message": "must provide years in the range of the data"}
+    if path == "filers":
+        return 200, {"institutions": lenders[q["years"]]}
+    split = next(k for k in q if k not in ("years", "actions_taken", "states", "leis"))
+    return 200, {"aggregations": counts.get((q["years"], q.get("states", ""), q.get("leis", ""), split), [])}
 
 
 def businesses(path: str) -> tuple[int, bytes, str]:
@@ -390,6 +420,8 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body[start:end])
             return None
+        if u.path == "/ofr/fsi.csv":
+            return self._send(*site(OFR, "fsi.csv"))
         if u.path in ("/ofr/v1/series/dataset", "/ofr/hf/v1/series/dataset"):
             with zipfile.ZipFile(OFR) as z:
                 return self._send(200, z.read(f"{q['dataset']}.json"), "application/json")
@@ -493,6 +525,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(*site(FOODS, u.path[1:]))
         if u.path.startswith(("/occupations/", "/dl_files/")):  # the page links to the root of its site
             return self._send(*site(OCCUPATIONS, "occupations/" + u.path[1:].removeprefix("occupations/")))
+        if u.path.startswith("/hmda/"):
+            status, answer = mortgages(u.path.rsplit("/", 1)[1], q)
+            return self._send(status, json.dumps(answer).encode())
         if u.path.startswith("/nhc/"):
             return self._send(*site(HURRICANES, u.path[5:]))
         if u.path == "/borders.csv":

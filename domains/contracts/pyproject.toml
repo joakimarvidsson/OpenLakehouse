@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-contracts"
-version = "1.86.0"
+version = "1.89.0"
 description = "OpenLakehouse domain plugin: what the US government buys and gives, to whom and where, from USAspending"
 license = "Apache-2.0"
 requires-python = ">=3.12"

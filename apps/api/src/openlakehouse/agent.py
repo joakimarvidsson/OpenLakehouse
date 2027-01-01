@@ -2025,6 +2025,9 @@ def run(
                 text += f"\n\n{NOT_CHANGED}"
             if text and turn.doubt:
                 text += f"\n\n{DOUBTED.format(why=asked.reason(turn.doubt))}"
+            elif text and renewed and turn.result:  # still an old year: the reader gets the new ones
+                if older := asked.stops_early(question, text, *turn.result, _today().year):
+                    text += f"\n\n{DOUBTED.format(why=older)}"
             if text and "propose_pipeline_run" in offered_tools:
                 text = _propose_load(p, question, text, turn) or text
             if text and not unattended:

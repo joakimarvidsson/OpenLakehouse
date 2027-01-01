@@ -171,6 +171,8 @@ class Settings(BaseSettings):
     # Page with a link to the archive of O*NET, and the site with the Anthropic Economic Index (ADR-0253), or mirrors
     occupations_url: str = "https://www.onetcenter.org/database.html"
     occupations_ai_url: str = "https://huggingface.co"
+    # Service that counts the mortgages reported under the Home Mortgage Disclosure Act (ADR-0257), or a mirror
+    mortgages_url: str = "https://ffiec.cfpb.gov/v2/data-browser-api/view"
     # World Population Prospects of the UN (ADR-0240), or a mirror with the same files
     population_url: str = "https://population.un.org/wpp/assets/Excel%20Files/1_Indicator%20(Standard)/CSV_FILES"
     # Air quality by US county and day, and measuring stations (ADR-0184), or a mirror with the same files.
@@ -204,6 +206,8 @@ class Settings(BaseSettings):
     earthquakes_url: str = "https://earthquake.usgs.gov/fdsnws/event/1"
     # Hedge funds, repo and money market funds, from the US Office of Financial Research (ADR-0158), or a mirror.
     funding_url: str = "https://data.financialresearch.gov"
+    # File with the OFR Financial Stress Index (ADR-0259), or a mirror
+    market_stress_url: str = "https://www.financialresearch.gov/financial-stress-index/data/fsi.csv"
     # Company filings of the US Securities and Exchange Commission (ADR-0117), or a mirror of them. The SEC wants
     # programs to say who runs them, so each installation gives its own name and e-mail address. Only these two
     # addresses get it. The second one has its files of trading activity and fund holdings (ADR-0154).

@@ -663,6 +663,33 @@ def test_the_change_of_an_older_year_is_not_the_newest_one():  # ADR-0220
     assert older("SELECT nothing FROM") == older("SELECT 1") == ""
 
 
+def test_a_total_of_twelve_months_beside_the_payments_of_each_day_is_left_out():
+    """What bonsai-2:9b did on the real figures: 21 billion dollars paid back, and nine trillion beside it."""
+    columns = [
+        {"name": "day", "type": "date", "doc": "Working day"},
+        {"name": "fiscal_year", "type": "int", "doc": "Ends in September"},
+        {"name": "paid_usd", "type": "double", "doc": "Paid on that day"},
+        {"name": "paid_12m_usd", "type": "double", "doc": "Paid in the twelve months until that day"},
+    ]
+
+    def why(select: str, order: str = "fiscal_year DESC") -> str:
+        sql = f"SELECT {select} FROM lakehouse.gld_g.fct_day GROUP BY fiscal_year ORDER BY {order}"
+        return asked.missed("How much was paid back?", sql, lambda ns, table: columns)
+
+    both = why("fiscal_year, sum(paid_usd) AS paid, sum(paid_12m_usd) AS year")
+    assert both.startswith("paid_12m_usd is a total of a longer time")
+    assert asked.better(both) == (
+        "SELECT fiscal_year, SUM(paid_usd) AS paid FROM lakehouse.gld_g.fct_day GROUP BY fiscal_year "
+        "ORDER BY fiscal_year DESC"
+    )
+    assert "day = (SELECT max(day)" in why("fiscal_year, sum(paid_12m_usd) AS year")
+    assert "day = (SELECT max(day)" in why("sum(paid_usd) AS paid, sum(paid_12m_usd) AS year", "year")
+    assert why("fiscal_year, sum(paid_usd) AS paid, max(paid_12m_usd) AS year") == ""
+    assert "SUM(paid_usd) AS paid FROM" in asked.better(
+        why("fiscal_year, sum(paid_usd) AS paid, sum(PAID_12M_USD) AS y")
+    )
+
+
 def test_the_corrected_query_can_be_read_from_what_was_said():  # ADR-0221
     why = missed("How much is on deposit?", f"SELECT country_code, sum(deposits_usd) FROM {FACT} GROUP BY 1")
     fixed = asked.better(why)

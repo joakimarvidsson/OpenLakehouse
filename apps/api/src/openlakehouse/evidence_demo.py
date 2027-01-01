@@ -1,4 +1,4 @@
-"""Publish a tiny synthetic change stream to temporary Iceberg and query it offline (ADR-0260).
+"""Publish a tiny synthetic change stream to temporary Iceberg and query it offline (ADR-0261).
 
 This fixture runs as the local operator. The publication manifest contains the complete synthetic
 history. The role boundary applies to the three analytical requests, never to the operator.

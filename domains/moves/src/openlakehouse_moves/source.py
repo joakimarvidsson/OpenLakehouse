@@ -16,7 +16,7 @@ import pyarrow as pa
 from openlakehouse.pipelines.download import SourceError, ask, client
 
 FIRST_YEAR = 2012  # The IRS counts moves in another way since then, and its classes of income are the same since then.
-MAY_LACK = 3  # years. A year before these has to be there.
+MAY_LACK = 3  # years. A check warns when a year before these is not there.
 WHO = "the Internal Revenue Service"
 
 

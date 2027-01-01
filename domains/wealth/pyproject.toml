@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-wealth"
-version = "1.86.0"
+version = "1.89.0"
 description = "OpenLakehouse domain plugin: who owns the wealth of US households, from the Distributional Financial Accounts of the Federal Reserve"
 license = "Apache-2.0"
 requires-python = ">=3.12"

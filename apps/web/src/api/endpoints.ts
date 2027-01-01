@@ -371,6 +371,8 @@ export const api = {
   deletedMetrics: () => request<DeletedAsset[]>("/metric-definitions/deleted"),
   createFeatureView: (body: FeatureViewIn) => request<FeatureView>("/features/views", { method: "POST", body }),
   deleteFeatureView: (name: string) => request<void>(`/features/views/${enc(name)}`, { method: "DELETE" }),
+  takeFeatureViewOffline: (name: string) =>
+    request<void>(`/features/views/${enc(name)}/online`, { method: "DELETE" }),
   trainingSets: () => request<TrainingSet[]>("/features/training-sets"),
 
   pipelines: () => request<Pipeline[]>("/pipelines"),

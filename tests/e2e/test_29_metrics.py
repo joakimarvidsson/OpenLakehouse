@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import datetime as dt
+
 import pytest
 
 
@@ -116,8 +118,13 @@ def test_an_alert_for_something_unusual(users, metric, suffix):  # ADR-0107
         old = next(m for m in eng.ok("GET", "/metric-definitions") if m["name"] == name)
         eng.ok("PUT", f"/metric-definitions/{name}", json={**old, "goal": {"period": "year", "value": 1}})
         goal = ana.ok("GET", f"/metric-definitions/{name}/goal")
-        assert goal["status"] == "reached" and goal["so_far"] > 1 and goal["expected"] >= goal["so_far"], goal
-        assert "Reached" in ana.ok("GET", "/metric-definitions/review?period=day")["summary"]
+        review = ana.ok("GET", "/metric-definitions/review?period=day")["summary"]
+        if dt.datetime.now(dt.UTC).timetuple().tm_yday == 1:  # the newest day of the table is in the year before
+            assert goal["status"] == "unknown" and not goal["so_far"], goal
+            assert "Too early to say" in review
+        else:
+            assert goal["status"] == "reached" and goal["so_far"] > 1 and goal["expected"] >= goal["so_far"], goal
+            assert "Reached" in review
     finally:
         if made:
             ana.ok("DELETE", f"/metric-alerts/{made['id']}")

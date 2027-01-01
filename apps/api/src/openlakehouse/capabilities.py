@@ -351,8 +351,16 @@ CAPABILITIES: list[dict[str, Any]] = [
         "implemented",
         "M4",
         "Feature views over Iceberg tables (entity, event time, availability lag, TTL); build_training_set joins "
-        "them onto labels with no future leakage into gld_ml.training_<name>; Features page (ADR-0033). "
-        "No online store",
+        "them onto labels with no future leakage into gld_ml.training_<name>; Features page (ADR-0033)",
+    ),
+    _c(
+        "ml",
+        "Online feature store",
+        "implemented",
+        "M4",
+        "publish_features keeps the newest available values of each entity in the control-plane database; "
+        "POST /api/features/online reads up to 500 entities of 20 views by key, with the right to read the source "
+        "table checked each time; predict with lookup.online answers from it (ADR-0258)",
     ),
     _c(
         "ml",
@@ -530,6 +538,15 @@ CAPABILITIES: list[dict[str, Any]] = [
         "M9",
         "funding_medallion: US hedge funds by strategy, bets, lenders and stress tests, repo rates and volumes by day, "
         "and money market funds by month, from the Office of Financial Research, dashboard template (ADR-0158)",
+    ),
+    _c(
+        "domains",
+        "Real data: stress in financial markets by day",
+        "implemented",
+        "M9",
+        "market_stress_medallion: the Financial Stress Index of the US Office of Financial Research for each trading "
+        "day since 2000 with its five causes and three regions, how rare each day is, and the worst day of each "
+        "year; dashboard template (ADR-0259)",
     ),
     _c(
         "domains",
@@ -887,6 +904,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: US mortgages",
+        "implemented",
+        "M9",
+        "mortgages_medallion: every application since 2018 by year, state, purpose, kind of loan, race, ethnicity and "
+        "sex, how often lenders say no, and the 100 largest lenders of each year, dashboard template (ADR-0257)",
+    ),
+    _c(
+        "domains",
         "Real data: a profile of every US listed company across pipelines",
         "implemented",
         "M9",
@@ -1204,7 +1229,7 @@ CAPABILITIES: list[dict[str, Any]] = [
         "Agent evaluations: score a model on the agent's tasks",
         "implemented",
         "M9",
-        "ADR-0055, ADR-0064, ADR-0260: ./olh assistant eval covers 67 cases with 3 wordings each. The report "
+        "ADR-0055, ADR-0064, ADR-0261: ./olh assistant eval covers 67 cases with 3 wordings each. The report "
         "records chat attempts and available token counts. The offline evidence-demo uses synthetic Iceberg "
         "data and a fixed question set. Document search excludes outdated vectors and cites pages of direct quotes.",
     ),

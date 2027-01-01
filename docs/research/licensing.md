@@ -283,6 +283,12 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - 57,626 lines of 324 days are in the repository for tests (`infra/compose/fixtures/us_debt.zip`).
 - No new dependency.
 
+### US mortgages (2026-12-28, ADR-0257)
+- [HMDA Data Browser](https://ffiec.cfpb.gov/data-browser/) of the Consumer Financial Protection Bureau and the FFIEC: US federal agencies publish it because the Home Mortgage Disclosure Act says so, without a key. Its [documentation](https://ffiec.cfpb.gov/documentation/api/data-browser/) names no licence and no terms. Works of the US government have no copyright in the United States (17 U.S.C. § 105). The source stands in the comment of each table.
+- Only counts and sums are read. Records of single applications, which have no names but could point to a person, are not.
+- The counts of 2024 and 2025 for all states and 12 lenders are in the repository for tests (`infra/compose/fixtures/mortgages.zip`, 0.3 MB).
+- No new dependency.
+
 ### Occupations and AI (2026-12-28, ADR-0253)
 - [O*NET 31.1 Database](https://www.onetcenter.org/license_db.html) of the US Department of Labor: CC BY 4.0. It asks for its credit line and a note on changes, and each table has both. O*NET is a trademark of USDOL/ETA.
 - [Anthropic Economic Index](https://huggingface.co/datasets/Anthropic/EconomicIndex): "Data released under CC-BY, code released under MIT License". Only the measures by occupation and task are read (`labor_market_impacts`, `robot_exposure`), and no conversations.
@@ -409,6 +415,7 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 
 
 ### Hedge funds and funding markets (2026-12-26, ADR-0158)
+- The [OFR Financial Stress Index](https://www.financialresearch.gov/financial-stress-index/) (`fsi.csv`) of the same office, under the same notice: loaded by `market_stress_medallion`, and its file of 2026-12-25 is in the test fixtures unchanged (ADR-0259).
 - Series of the [Hedge Fund Monitor](https://www.financialresearch.gov/hedge-fund-monitor/) and the [Short-term Funding Monitor](https://www.financialresearch.gov/short-term-funding-monitor/)
   of the US Office of Financial Research, an office of the Treasury: works of the US government [without copyright; credit is requested](https://www.financialresearch.gov/legal-notices/), and every
   table names the source. No key. The series are in the repository for tests (`infra/compose/fixtures/ofr_funding.zip`, unchanged, repo since July 2025).

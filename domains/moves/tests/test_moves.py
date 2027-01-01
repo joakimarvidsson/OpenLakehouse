@@ -268,14 +268,26 @@ def test_only_files_that_changed_are_loaded_again(run):
 
 
 def test_a_year_is_loaded_when_all_its_files_are_there(run):
-    """2024 is not published. If it is there in part, it waits. A year that has to be there is an error."""
+    """2024 is not published. If it is there in part, it waits. A year that should be there by now is a warning, a
+    hole between two years is an error, and so is a source that has no year (ADR-0260)."""
     run.site.files["countyinflow2324.csv"] = FILES["countyinflow2223.csv"]
     run.site.changed["countyinflow2324.csv"] = LATER
     ctx = run()
     assert ctx.rows(f"SELECT DISTINCT year FROM {GOLD}.fct_state_year ORDER BY 1") == [(y,) for y in YEARS]
     assert ctx.rows("SELECT max(part) FROM lakehouse.brz_moves.county_in_raw") == [("2023",)]
+    late = next(k for k in ctx.checks if "the moves of 2023 are published" in k)
+    assert ctx.checks[late] is True
     del run.site.files["2223inmigall.csv"]
-    with pytest.raises(source.SourceError, match="2223inmigall"):
+    ctx = Ctx(run.catalog)
+    mod.ingest(ctx, httpx.MockTransport(run.site), wait_s=0, today=TODAY)
+    assert ctx.checks[late] is False, "2023 should be there in 2026"
+    assert [v for k, v in ctx.checks.items() if "the incomes of 2023 are published" in k] == [True]
+    del run.site.files["2122inmigall.csv"]
+    run.site.files["2223inmigall.csv"] = FILES["2223inmigall.csv"]
+    with pytest.raises(source.SourceError, match="2122inmigall.*but those of 2023 are there"):
+        mod.ingest(Ctx(run.catalog), httpx.MockTransport(run.site), wait_s=0, today=TODAY)
+    run.site.files.clear()
+    with pytest.raises(source.SourceError, match="There is no file"):
         mod.ingest(Ctx(run.catalog), httpx.MockTransport(run.site), wait_s=0, today=TODAY)
 
 

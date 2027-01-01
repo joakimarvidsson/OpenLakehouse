@@ -14,7 +14,7 @@ a denied viewer request and an unanswered question. See [the walkthrough and mea
 
 ## What you get
 
-- **Real data from the first minute.** 66 pipelines load public data from its original source: companies, banks,
+- **Real data from the first minute.** 68 pipelines load public data from its original source: companies, banks,
   prices, trade, elections, health, climate, flights, borders and more. Nothing is generated. See
   [the full list](docs/data.md), with a question that each can answer.
 - **Bronze, Silver and Gold.** Every source goes through the same three layers, with quality checks, rows set aside

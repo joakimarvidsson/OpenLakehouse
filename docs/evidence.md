@@ -49,8 +49,8 @@ and Parquet files are removed on exit. The digest identifies logical content. It
 
 ## Evaluation record · 2027-01-01
 
-The public development set includes 151 labelled source-discovery questions across 66 pipelines and 8 questions
-where no hint should appear. The target pipeline was in the top two on 151/151 and all 8 negative controls
+The public development set includes 156 labelled source-discovery questions across 68 pipelines and 8 questions
+where no hint should appear. The target pipeline was in the top two on 156/156 and all 8 negative controls
 returned no hint. These test the installed topic matcher against an empty catalog. The 67 agent cases
 (201 alternate wordings in total) have a separate scripted regression test. Neither score measures generalisation.
 
@@ -82,6 +82,7 @@ scoring correction. No model improvement can be inferred. The role check concern
 can still contain an unhelpful response. Caching and other work on the host affect latency. Token counts are
 provider-reported, include repeated context and do not measure electricity or total operating cost.
 
+The live runs used the pre-merge implementation at `bd428b16`. The retrieval checks above were rerun after integrating 1.89.0.
 Test host was an Apple M1 Max, 64 GiB RAM, Python 3.14.2, Ollama 0.40.25, `qwen3.5:2b` Q8_0, model digest
 `324d162be6ca5629ae4517c8710434d0bd2d665bc94dbad46e9af8fbf8a2f0df`. Temperature was zero with no explicit seed.
 For a compatible local Ollama server with those weights already available, run the following from the repo root.

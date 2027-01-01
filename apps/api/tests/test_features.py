@@ -167,6 +167,62 @@ def test_point_in_time_lookup(env):
     assert ("features.view.lookup", "analyst", "px") in audit_actions()
 
 
+def test_online_values_need_the_right_to_read_the_table(env, monkeypatch):  # ADR-0258
+    from openlakehouse import online_features as online
+    from openlakehouse.db import FeatureView, session_scope
+    from openlakehouse.routers import features as routes
+    from pyiceberg.exceptions import NoSuchTableError
+
+    call = env["call"]
+    call("engineer", "POST", "/views", json=VIEW)
+    ask = {"views": ["px"], "entities": ["A", "Z", "A"]}
+    r = call("analyst", "POST", "/online", json=ask)
+    assert r.status_code == 409 and "publish_features" in r.text
+    assert call("viewer", "GET", "/views/px").json()["online"] is None
+
+    def publish():
+        with session_scope() as db:
+            view = db.query(FeatureView).one()
+            at = dt.datetime(2024, 1, 3, tzinfo=dt.UTC)
+            online.publish(db, view, {"A": (at, {"close": 12.0, "volume": 120})}, 2**60)
+            db.commit()
+
+    publish()
+    assert call("viewer", "GET", "/views/px").json()["online"]["entities"] == 1
+    assert call("viewer", "POST", "/online", json=ask).status_code == 403
+    seen = len(env["seen"])
+    r = call("analyst", "POST", "/online", json=ask)
+    assert r.status_code == 200, r.text
+    first, second = r.json()["rows"]
+    assert first["values"] == {"px__close": 12.0, "px__volume": 120} and first["missing"] == []
+    assert second == {"entity": "Z", "values": dict.fromkeys(first["values"]), "event_times": {}, "missing": ["px"]}
+    assert env["seen"][seen:] == ["read"], "the catalog was asked as the caller"
+    assert ("features.online.read", "analyst", "px") in audit_actions()
+
+    class Closed:
+        def load_table(self, table):
+            raise NoSuchTableError(table)
+
+    with monkeypatch.context() as m:
+        m.setattr(routes, "principal_catalog", lambda p, **kw: Closed())
+        r = call("analyst", "POST", "/online", json=ask)
+        assert r.status_code == 422 and "12.0" not in r.text
+
+    # Another definition: the old values would have the wrong names. A new description changes nothing.
+    call("engineer", "PATCH", "/views/px", json={"description": "daily"})
+    assert call("analyst", "POST", "/online", json=ask).status_code == 200
+    call("engineer", "PATCH", "/views/px", json={"features": ["close"]})
+    assert call("analyst", "POST", "/online", json=ask).status_code == 409
+    publish()
+    assert call("analyst", "DELETE", "/views/px/online").status_code == 403
+    assert call("engineer", "DELETE", "/views/px/online").status_code == 204
+    assert call("viewer", "GET", "/views/px").json()["online"] is None
+    publish()
+    assert call("engineer", "DELETE", "/views/px").status_code == 204
+    with session_scope() as db:
+        assert db.query(online.OnlineFeature).count() == 0
+
+
 def test_training_sets_lists_only_built_sets(env):
     import json
 

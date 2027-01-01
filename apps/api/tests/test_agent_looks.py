@@ -124,7 +124,10 @@ def test_an_answer_that_leaves_out_the_newest_year_is_asked_again(ask):
     assert turn.answer.startswith("Yes: 36 in 2025") and "year = 2025, people = 36" in told
     turn, _ = ask(question, years, old, old)  # once
     assert turn.answer.startswith("In 2022")
+    # The model stays with the old year, as on the border figures: the reader gets the new ones in a note.
+    assert "the result goes on until 2025: year = 2025, people = 36" in turn.answer
     turn, told = ask(question, years, new)
+    assert "Note from OpenLakehouse" not in turn.answer
     assert "Look at the result again" not in told
     # The user has not seen the first answer, and does not need an excuse for it (ADR-0252)
     sorry = {"content": "You're right - I made an error. Let me recalculate it properly.\n\nYes: 36 in 2025."}

@@ -50,6 +50,7 @@ HEADINGS: dict[str, tuple[str, ...]] = {
         "homes",
         "households",
         "housing",
+        "mortgages",
         "moves",
         "nonprofits",
         "occupations",

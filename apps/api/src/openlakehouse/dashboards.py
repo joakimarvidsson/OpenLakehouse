@@ -629,6 +629,8 @@ _HURRICANES = "lakehouse.gld_hurricanes"
 _FOODS = "lakehouse.gld_foods"
 _CASH = "lakehouse.gld_government_cash"
 _WORK = "lakehouse.gld_occupations"
+_MORTGAGES = "lakehouse.gld_mortgages"
+_STRESS = "lakehouse.gld_funding.fct_market_stress"
 _AI = "lakehouse.gld_ai"
 _CLIMATE = "lakehouse.gld_climate"
 _NONPROFITS = "lakehouse.gld_nonprofits"
@@ -4690,6 +4692,150 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 "ORDER BY attack_probability DESC, 1 LIMIT 25",
                 "chart": {"type": "table"},
                 "position": {"x": 6, "y": 15, "w": 6, "h": 7},
+            },
+        ],
+    },
+    "market-stress": {
+        "title": "Stress in financial markets",
+        "pipeline": "market_stress_medallion",
+        "description": "How stressed the markets of the world are since 2000, why, and the worst days: the Financial "
+        "Stress Index of the US Office of Financial Research (needs market_stress_medallion). 0 is a normal day.",
+        "parameters": [],
+        "widgets": [
+            {
+                "title": "Stress now (0 is normal)",
+                "sql": f"SELECT round(stress, 2) AS stress FROM {_STRESS}_day ORDER BY day DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["stress"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Calmer than this many days",
+                "sql": f"SELECT format('{{:.0f}}%', calmer_than_pct) AS since_2000 FROM {_STRESS}_day "
+                "ORDER BY day DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["since_2000"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Change in a month",
+                "sql": f"SELECT round(change_1m, 2) AS change FROM {_STRESS}_day ORDER BY day DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["change"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Newest day",
+                "sql": f"SELECT strftime(max(day), '%-d %b %Y') AS day FROM {_STRESS}_day",
+                "chart": {"type": "kpi", "y": ["day"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Stress since 2000 (mean of the month, 0 is normal)",
+                "sql": "SELECT date_trunc('month', day)::DATE AS month, round(avg(stress), 2) AS stress "
+                f"FROM {_STRESS}_day GROUP BY 1 ORDER BY 1",
+                "chart": {"type": "line", "x": "month", "y": ["stress"]},
+                "position": {"x": 0, "y": 2, "w": 12, "h": 7},
+            },
+            {
+                "title": "Where it came from in the last two years (mean of the month)",
+                "sql": "SELECT date_trunc('month', day)::DATE AS month, cause, round(avg(part), 2) AS stress FROM "
+                '(SELECT day, credit AS "Credit", shares AS "Share prices", safe_assets AS "Flight to safety", '
+                f'funding AS "Money for banks", volatility AS "Swinging prices" FROM {_STRESS}_day '
+                f"WHERE day > (SELECT max(day) FROM {_STRESS}_day) - INTERVAL 2 YEAR) "
+                'UNPIVOT (part FOR cause IN ("Credit", "Share prices", "Flight to safety", '
+                '"Money for banks", "Swinging prices")) GROUP BY 1, 2 ORDER BY 1, 2',
+                "chart": {"type": "line", "x": "month", "y": ["stress"], "series": "cause"},
+                "position": {"x": 0, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "The worst day of each year",
+                "sql": "SELECT highest_stress AS stress, worst_day, worst_day_cause AS main_cause, mean_stress "
+                f"FROM {_STRESS}_year ORDER BY highest_stress DESC",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 9, "w": 6, "h": 7},
+            },
+        ],
+    },
+    "mortgages": {
+        "title": "US mortgages",
+        "pipeline": "mortgages_medallion",
+        "description": "How many people in the United States borrow to buy a home or refinance, how often lenders say "
+        "no, the largest lenders, and one state (needs mortgages_medallion). The figures do not know incomes, debts "
+        "and credit scores, so they do not say why groups differ.",
+        "parameters": [{"name": "state", "type": "string", "label": "State", "default": "Texas"}],
+        "widgets": [
+            {
+                "title": "Mortgages to buy a home",
+                "sql": "SELECT format('{:.2f} million', purchase_loans / 1e6) AS loans "
+                f"FROM {_MORTGAGES}.fct_year ORDER BY year DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["loans"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Against the year before (%)",
+                "sql": "SELECT round(purchase_change_1y_pct, 1) AS percent "
+                f"FROM {_MORTGAGES}.fct_year ORDER BY year DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["percent"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Mean mortgage for a home",
+                "sql": f"SELECT format('${{:,.0f}}', mean_purchase_loan_usd) AS dollars FROM {_MORTGAGES}.fct_year "
+                "ORDER BY year DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["dollars"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Lenders say no, newest year",
+                "sql": f"SELECT format('{{:.1f}}%', denied_pct) AS denied FROM {_MORTGAGES}.fct_year "
+                "ORDER BY year DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["denied"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Mortgages by purpose (million a year)",
+                "sql": f"SELECT year::VARCHAR AS year, group_name, loans / 1e6 AS million "
+                f"FROM {_MORTGAGES}.fct_group_year WHERE divided_by = 'Purpose' AND group_name NOT IN "
+                "('Other purpose', 'Purpose not given') ORDER BY 1, 2",
+                "chart": {"type": "line", "x": "year", "y": ["million"], "series": "group_name"},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "How often lenders say no by purpose (% of decided applications)",
+                "sql": f"SELECT year::VARCHAR AS year, group_name, denied_pct AS percent "
+                f"FROM {_MORTGAGES}.fct_group_year WHERE divided_by = 'Purpose' AND group_name NOT IN "
+                "('Other purpose', 'Purpose not given') ORDER BY 1, 2",
+                "chart": {"type": "line", "x": "year", "y": ["percent"], "series": "group_name"},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "People who want to buy a home and get a no, by state (%, newest year)",
+                "sql": f"SELECT state_code, purchase_denied_pct FROM {_MORTGAGES}.fct_state_year "
+                f"WHERE year = (SELECT max(year) FROM {_MORTGAGES}.fct_year) ORDER BY 1",
+                "chart": {"type": "map", "places": "us_states", "x": "state_code", "y": ["purchase_denied_pct"]},
+                "position": {"x": 0, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "The largest lenders (share of all mortgages in %, newest year)",
+                "sql": "SELECT share_pct, lender, loans, denied_pct, mean_loan_usd "
+                f"FROM {_MORTGAGES}.fct_lender_year WHERE year = (SELECT max(year) FROM {_MORTGAGES}.fct_year) "
+                "ORDER BY lender_rank LIMIT 100",
+                "chart": {"type": "table"},
+                "position": {"x": 6, "y": 9, "w": 6, "h": 7},
+            },
+            {
+                "title": "Mortgages in the state above (a year)",
+                "sql": f"SELECT year::VARCHAR AS year, purchase_loans, refinance_loans "
+                f"FROM {_MORTGAGES}.fct_state_year WHERE state_name = $state ORDER BY year",
+                "chart": {"type": "bar", "x": "year", "y": ["purchase_loans", "refinance_loans"]},
+                "position": {"x": 0, "y": 16, "w": 6, "h": 7},
+            },
+            {
+                "title": "Refused in that state by race (%, incomes not known)",
+                "sql": f"SELECT group_name, denied_pct AS percent FROM {_MORTGAGES}.fct_state_group_year "
+                f"WHERE state_name = $state AND divided_by = 'Race' "
+                f"AND year = (SELECT max(year) FROM {_MORTGAGES}.fct_year) AND decided >= 100 AND "
+                "group_name <> 'Written in own words' ORDER BY 2 DESC",
+                "chart": {"type": "bar", "x": "group_name", "y": ["percent"]},
+                "position": {"x": 6, "y": 16, "w": 6, "h": 7},
             },
         ],
     },

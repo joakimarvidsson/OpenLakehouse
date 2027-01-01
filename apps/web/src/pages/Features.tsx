@@ -7,7 +7,7 @@ import type { FeatureView, Run } from "../api/types";
 import { Icon } from "../components/Icon";
 import { Card, EmptyState, PageHeader, QueryView } from "../components/ui";
 import { hasRole, useUser } from "../lib/auth";
-import { fmtRelative } from "../lib/format";
+import { fmtNumber, fmtRelative } from "../lib/format";
 
 /** "1d", "6h", "90m", "45s" or a plain number of seconds → seconds; null when it does not parse. */
 export function parseDuration(raw: string): number | null {
@@ -217,6 +217,49 @@ export function BuildTrainingSetForm({ views }: { views: FeatureView[] }) {
   );
 }
 
+/** Whether a view is in the online store, and for engineers the buttons to put it there and take it out. */
+export function OnlineCell({ view, canEdit }: { view: FeatureView; canEdit: boolean }) {
+  const qc = useQueryClient();
+  const publish = useMutation({ mutationFn: () => api.startRun("publish_features", { feature_views: view.name }) });
+  const offline = useMutation({
+    mutationFn: () => api.takeFeatureViewOffline(view.name),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["feature-views"] }),
+  });
+  const failed = publish.error ?? offline.error;
+  return (
+    <div data-testid={`online-${view.name}`}>
+      {view.online ? (
+        <div className="small">
+          {fmtNumber(view.online.entities)} {view.online.entities === 1 ? "entity" : "entities"}, {fmtRelative(view.online.published_at)}
+        </div>
+      ) : (
+        <div className="muted small">no</div>
+      )}
+      {publish.data ? (
+        <Link className="small" to={`/pipelines/runs/${publish.data.id}`}>
+          Follow the run
+        </Link>
+      ) : (
+        canEdit && (
+          <button type="button" className="btn btn-sm btn-ghost" onClick={() => publish.mutate()} disabled={publish.isPending}>
+            {view.online ? "Refresh" : "Put online"}
+          </button>
+        )
+      )}
+      {canEdit && view.online && (
+        <button type="button" className="btn btn-sm btn-ghost" onClick={() => offline.mutate()} disabled={offline.isPending}>
+          Take offline
+        </button>
+      )}
+      {failed && (
+        <div className="err small" role="alert">
+          {errorMessage(failed)}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function FeaturesPage() {
   const user = useUser();
   const canEdit = hasRole(user, "engineer");
@@ -251,6 +294,9 @@ export default function FeaturesPage() {
                       <th scope="col">Features</th>
                       <th scope="col">Available after</th>
                       <th scope="col">Valid for</th>
+                      <th scope="col" title="The newest values of each entity, ready in milliseconds for models that answer at once">
+                        Online
+                      </th>
                       <th scope="col">
                         <span className="sr-only">Actions</span>
                       </th>
@@ -270,6 +316,9 @@ export default function FeaturesPage() {
                         <td className="mono small">{v.features.join(", ")}</td>
                         <td>{fmtDuration(v.availability_lag_s)}</td>
                         <td>{v.ttl_s === null ? "no limit" : fmtDuration(v.ttl_s)}</td>
+                        <td>
+                          <OnlineCell view={v} canEdit={canEdit} />
+                        </td>
                         <td className="actions">
                           {canEdit && (
                             <button

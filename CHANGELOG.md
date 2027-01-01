@@ -21,6 +21,41 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - Keep the assistant, profile, GPU and tracing settings private when changing them on macOS as well as Linux.
 - Derive the earthquake reporting date in UTC on every host. Refresh Gold to update earlier materialisations.
 
+## [1.89.0] - 2026-12-28
+
+### Added
+- Stress in financial markets (ADR-0259): the pipeline `market_stress_medallion` loads the Financial Stress Index of the US Office of Financial Research, one number for each trading day since 2000 with its five causes and three regions, into `gld_funding.fct_market_stress_day` and `fct_market_stress_year`. Dashboard template "Stress in financial markets". Setting `OLH_MARKET_STRESS_URL` for a mirror.
+
+### Security
+- PyArrow 26.0.1 in the API, notebook and MLflow images, for GHSA-9v8h-qqgm-4m35 (critical).
+
+### Fixed
+- The table search (`/api/catalog/semantic-search`, `find_tables`) kept the scores of tables that it moved up for their layer, so the list was no longer in the order of its scores. A table that moves now takes the score of its place.
+- The check for sums of twelve-month totals did not see a column that the query wrote in other letter case.
+- `vulnerabilities_medallion` failed in the first days of a year when the NVD had no file for it yet, and `moves_medallion` failed from 1 January 2027 on, because the IRS has the moves of 2024 and not yet the incomes by county. Both now load what is there and record a failed warning check; a hole between two years still stops the run (ADR-0260).
+
+## [1.88.0] - 2026-12-28
+
+### Added
+- Online feature store (ADR-0258): the pipeline `publish_features` keeps the newest available values of each entity of a feature view in the control-plane database, `POST /api/features/online` reads them in milliseconds, and `POST /api/ml/models/<name>/predict` answers from them with `"lookup": {"entities": [...], "online": true}`. Buttons on the Features page.
+
+### Changed
+- When an answer of the assistant stays with an old year although it was asked to look again, a note under it gives the newest rows.
+
+### Upgrade notes
+- One database migration adds a table and three empty columns. Going back to 1.87.0 needs `alembic downgrade d4f6a8c0e2b1`, which drops the copy and nothing else.
+
+## [1.87.0] - 2026-12-28
+
+### Added
+- US mortgages (ADR-0257): every application since 2018, by year, state, purpose, kind of loan and home, race, ethnicity and sex, how often lenders say no, and the 100 largest lenders of each year, from the HMDA data of the Consumer Financial Protection Bureau. Pipeline `mortgages_medallion`, dashboard template **US mortgages**, setting `OLH_MORTGAGES_URL`.
+
+### Changed
+- The search for tables, which the assistant and MCP clients use, puts the finished Gold table of a source before its Silver and Bronze tables, unless the question asks for raw rows.
+
+### Fixed
+- The assistant no longer adds up columns that hold a total of twelve months in each row, such as `customs_paid_out_12m_usd`. Asked about tariff refunds, it gave nine trillion dollars beside the right 21 billion.
+
 ## [1.86.0] - 2026-12-28
 
 ### Added

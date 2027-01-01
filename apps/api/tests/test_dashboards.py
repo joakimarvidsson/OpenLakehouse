@@ -334,6 +334,8 @@ def test_template_is_created_on_demand(client):
         "medicine-prices",
         "how-americans-live",
         "security-flaws",
+        "market-stress",
+        "mortgages",
         "occupations",
         "government-cash",
         "foods",

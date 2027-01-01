@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-counties"
-version = "1.86.0"
+version = "1.89.0"
 description = "OpenLakehouse domain plugin: people, income, output and house prices of every US county"
 license = "Apache-2.0"
 requires-python = ">=3.12"

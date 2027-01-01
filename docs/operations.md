@@ -261,7 +261,13 @@ engineers and admins can also change things. The AI gateway, secrets and assista
   them. The table property `olh.training.definition` and the snapshot summary `olh.training.sources` record what
   was joined and at which snapshots.
 - `GET /api/features/views/<name>/values?entity=…&as_of=…` (analyst+) returns the values a training set would have
-  used at that time; useful for debugging. There is no online store.
+  used at that time; useful for debugging.
+
+## Online feature store (ADR-0258)
+- **Features → Put online** (engineer), or the pipeline `publish_features` with `feature_views=<names>`, copies the newest available values of each entity into the control-plane database. Without names it refreshes all views that are online: put that on a schedule, or trigger it when the tables change.
+- `POST /api/features/online` (analyst+) with `{"views": ["px", "fund"], "entities": ["AAPL", "MSFT"]}` returns the values as `<view>__<feature>`, like a training set, with their event times and `published_at`. The caller must be able to read the table of each view.
+- `POST /api/ml/models/<name>/predict` with `{"lookup": {"entities": ["AAPL"], "online": true}}` answers from it, for a model that was trained on a training set of these views.
+- Limits: 200,000 entities for each view, 500 entities and 20 views for each request. A change of the definition takes a view offline until the next `publish_features`. **Take offline** removes only the copy.
 
 ## Model serving (ADR-0036)
 - `POST /api/ml/models/<name>/predict` (analyst+) with `{"alias": "champion"}` (default) or `{"version": 3}` and either
@@ -395,6 +401,9 @@ Gold keeps the last good load. The dashboard template is **US counties**. To sta
 A new year comes in November; methane and what people consume come a year later. In a closed network, set `OLH_EMISSIONS_URL` to a mirror of the folder. "The emissions of the countries, the fuels and
 the world do not fit together" says that the file is not complete: Gold keeps the last good load. The dashboard template is **Emissions of countries**. To start again, delete the tables of
 `brz_emissions`, `slv_emissions` and `gld_emissions`.
+
+## Stress in financial markets (ADR-0259)
+**Pipelines, Stress in financial markets: Bronze → Gold** loads the Financial Stress Index of the US Office of Financial Research, one file without a key, in a few seconds, and by default each weekday at 22:40 UTC. Each run replaces the whole history, because the office corrects old days. "The causes of the index are ... away from it" or "a format that this pipeline does not know" mean that the office changed the index: Gold keeps the last good load. In a closed network, set `OLH_MARKET_STRESS_URL` to a mirror of `fsi.csv`. The dashboard template is **Stress in financial markets**.
 
 ## Hedge funds and funding markets (ADR-0158)
 **Pipelines, Hedge funds and funding markets: Bronze → Silver → Gold** loads every series from `data.financialresearch.gov`, without a key, in under a minute. Hedge funds are by quarter and come
@@ -818,6 +827,10 @@ delete the tables of `gld_places`.
 **Pipelines, US company profiles: Gold → Gold** reads Gold tables of other pipelines and needs no internet. Run `filings_medallion` first. `trading_medallion` and `insiders_medallion` add their figures: the message of a
 run names those that are missing. Industries, tickers and bad news are there for the companies whose details `filings_medallion` loaded (`details`). The weekly refresh is on Friday, after the others. The dashboard
 template is **US company profiles**. To start again, delete the tables of `gld_companies`.
+
+## US mortgages (ADR-0257)
+**Pipelines, US mortgages: Bronze → Silver → Gold** asks the HMDA service of the Consumer Financial Protection Bureau, without a key. The first load is 3,350 small questions and takes about four minutes. It writes year by year, so a run that stops goes on where it was. The weekly refresh asks one question for each year, and reads a year again only when its numbers changed: lenders correct their reports for three years. In a closed network, set `OLH_MORTGAGES_URL` to a mirror that answers the same questions. The dashboard template is **US mortgages**.
+A run that stops with "totals differ" means that the service has a new kind of loan, home or applicant: add it to `names.py`. To start again, delete the tables of `brz_mortgages`, `slv_mortgages` and `gld_mortgages`.
 
 ## Occupations and AI (ADR-0253)
 **Pipelines, Occupations and AI: Bronze → Silver → Gold** loads the O*NET database (16 MB) and three small files of the Anthropic Economic Index, without a key, in about 20 seconds. The weekly refresh asks both for their version and reads only what is new. In a closed network, set `OLH_OCCUPATIONS_URL` to a page with a link to `db_<version>_csv.zip`, and `OLH_OCCUPATIONS_AI_URL` to a mirror of `https://huggingface.co` with the same paths. The dashboard template is **Occupations and AI**.
