@@ -14,6 +14,9 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 ### Added
 - Stress in financial markets (ADR-0259): the pipeline `market_stress_medallion` loads the Financial Stress Index of the US Office of Financial Research, one number for each trading day since 2000 with its five causes and three regions, into `gld_funding.fct_market_stress_day` and `fct_market_stress_year`. Dashboard template "Stress in financial markets". Setting `OLH_MARKET_STRESS_URL` for a mirror.
 
+### Security
+- PyArrow 26.0.1 in the API, notebook and MLflow images, for GHSA-9v8h-qqgm-4m35 (critical).
+
 ### Fixed
 - The table search (`/api/catalog/semantic-search`, `find_tables`) kept the scores of tables that it moved up for their layer, so the list was no longer in the order of its scores. A table that moves now takes the score of its place.
 - The check for sums of twelve-month totals did not see a column that the query wrote in other letter case.
