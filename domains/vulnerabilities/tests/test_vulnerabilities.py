@@ -62,6 +62,8 @@ class Site:
         name = request.url.path.rsplit("/", 1)[-1]
         self.asked.append(name)
         if found := re.fullmatch(r"nvdcve-2\.0-(\d{4})\.(meta|json\.gz)", name):
+            if f"nvd/{found[1]}.json" not in self.files:
+                return httpx.Response(404)
             body = self.files[f"nvd/{found[1]}.json"]
             if found[2] == "meta":
                 checksum = "0" * 64 if self.wrong_checksum else hashlib.sha256(body).hexdigest().upper()
@@ -177,6 +179,23 @@ def test_only_files_that_changed_are_loaded_again(tmp_path):
     assert [n for n in site.asked if n.endswith(".json.gz")] == ["nvdcve-2.0-2026.json.gz"]
     assert again.loaded.message.startswith(f"{len(changed)} flaws from 1 files")
     assert again.rows(f"SELECT count(*) FROM {GOLD}.dim_flaw WHERE cve_id = '{gone['id']}'") == [(0,)]
+
+
+def test_a_year_that_is_late_warns_and_a_hole_stops_the_run(tmp_path):  # ADR-0260
+    where, site = catalog(tmp_path), Site()
+    ctx = Ctx(where, first_file=2025)
+    mod.ingest(ctx, httpx.MockTransport(site), 0, dt.date(2027, 1, 1))
+    late = next(k for k in ctx.checks if "the file of 2027 is there" in k)
+    assert ctx.checks[late] is False and ctx.rows(f"SELECT max(file) FROM lakehouse.{mod.RAW}") == [(2026,)]
+    ctx = Ctx(where, first_file=2025)
+    mod.ingest(ctx, httpx.MockTransport(site), 0, TODAY)
+    assert all(ctx.checks.values()), ctx.checks
+    del site.files["nvd/2025.json"]
+    with pytest.raises(source.SourceError, match="no file for 2025, but the one for 2026 is there"):
+        mod.ingest(Ctx(where, first_file=2025), httpx.MockTransport(site), 0, TODAY)
+    del site.files["nvd/2026.json"]
+    with pytest.raises(source.SourceError, match="no file for 2025"):
+        mod.ingest(Ctx(where, first_file=2025), httpx.MockTransport(site), 0, TODAY)
 
 
 def test_a_system_that_only_ships_a_product_does_not_count_as_its_maker(tmp_path):

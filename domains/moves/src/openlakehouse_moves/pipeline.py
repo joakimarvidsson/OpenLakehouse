@@ -401,26 +401,45 @@ def ingest(ctx: StepContext, transport: Any = None, wait_s: float = 1.0, today: 
     newest, loaded = (today or dt.datetime.now(dt.UTC).date()).year, 0
     known = {kind: _years(ctx, ident) for kind, ident in RAW.items()}
 
-    def together(http: httpx.Client, kinds: Iterable[str], year: int) -> int:
-        """All files of a year or none of them, as the source puts them there on one day."""
+    def together(http: httpx.Client, kinds: Iterable[str], year: int) -> int | None:
+        """All files of a year or none of them, as the source puts them there on one day. None: not all are there."""
         try:
             files = {kind: source.load(http, url, kind, year, known[kind].get(year), wait_s) for kind in kinds}
         except source.Missing as e:
-            if year <= newest - source.MAY_LACK:
-                raise
             ctx.log(str(e))
-            return 0
+            lacking.setdefault(year, str(e))
+            return None
         for kind, file in files.items():
             if file is not None:
                 _store(ctx, RAW[kind], year, file.version, file.rows)
         return sum(file.rows.num_rows for file in files.values() if file is not None)
 
+    lacking: dict[int, str] = {}
+    there = []
     with source.client(transport) as http:
         for year in range(first_year(ctx.params, today), newest + 1):
-            rows = sum(together(http, kinds, year) for kinds in (source.MOVES, source.INCOMES))
+            parts = [together(http, kinds, year) for kinds in (source.MOVES, source.INCOMES)]
+            if year not in lacking:
+                if lacking:  # a hole: the source has a later year and not this one
+                    raise source.Missing(f"{next(iter(lacking.values()))}, but those of {year} are there")
+                there.append(year)
+            rows = sum(x or 0 for x in parts)
             if rows:
                 ctx.log(f"{year}: {rows} rows")
             loaded += rows
+    if not there:
+        raise source.Missing(next(iter(lacking.values())))
+    # The newest years come late, and a year that should be there by now is a warning: the older ones are still
+    # right, and a recording of the source, as in the tests of a release, does not grow with the calendar (ADR-0260).
+    due = newest - source.MAY_LACK
+    ctx.quality(
+        next(iter(RAW.values())),
+        f"the year {due} is published",
+        there[-1] >= due,
+        there[-1],
+        f">= {due}",
+        warn_only=True,
+    )
     ctx.lineage([SOURCE], list(RAW.values()))
     message = f"{loaded} rows" if loaded else "no file has changed"
     return StepOutcome(rows_in=loaded, rows_out=loaded, message=message)
