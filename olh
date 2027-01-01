@@ -168,12 +168,20 @@ EOF
   echo "Initial admin login: admin / $(grep OLH_ADMIN_PASSWORD "$ENV_FILE" | cut -d= -f2)"
 }
 
+# Write beside the original, privately and atomically. BSD and GNU sed disagree on -i without a backup.
+edit_env() (
+  local tmp
+  tmp="$(mktemp "${ENV_FILE}.XXXXXX")"
+  trap 'rm -f "$tmp"' EXIT
+  sed -e "$1" "$ENV_FILE" >"$tmp" && mv -f "$tmp" "$ENV_FILE"
+)
+
 cmd_up() {
   [[ -f "$ENV_FILE" ]] || cmd_init
   # Remember an explicit --profile so later commands (status, restarts) use the same one.
   if [[ -n "$CLI_PROFILE" && "$(env_profile)" != "$CLI_PROFILE" ]]; then
     if grep -q '^OLH_PROFILE=' "$ENV_FILE"; then
-      sed -i "s/^OLH_PROFILE=.*/OLH_PROFILE=$CLI_PROFILE/" "$ENV_FILE"
+      edit_env "s/^OLH_PROFILE=.*/OLH_PROFILE=$CLI_PROFILE/"
     else
       echo "OLH_PROFILE=$CLI_PROFILE" >>"$ENV_FILE"
     fi
@@ -256,7 +264,7 @@ cmd_restore() { "$ROOT/scripts/restore.sh" "$@"; }
 
 env_set() {  # env_set KEY VALUE: replace or append one line of .env
   if grep -q "^$1=" "$ENV_FILE"; then
-    sed -i "s|^$1=.*|$1=$2|" "$ENV_FILE"
+    edit_env "s|^$1=.*|$1=$2|"
   else
     (umask 077; echo "$1=$2" >>"$ENV_FILE")
   fi
@@ -351,7 +359,7 @@ cmd_assistant() {
       ;;
     disable)
       env_set OLH_ASSISTANT_ENABLED 0
-      sed -i '/^OLH_ASSISTANT_URL=http:\/\/ollama:11434/d' "$ENV_FILE"
+      edit_env '/^OLH_ASSISTANT_URL=http:\/\/ollama:11434/d'
       compose_all stop ollama >/dev/null 2>&1 || true
       EXTRA_PROFILES=()
       cmd_up
@@ -385,7 +393,7 @@ cmd_tracing() {
     disable)
       env_set OLH_TRACING_ENABLED 0
       env_set OLH_POLARIS_OTEL_DISABLED true
-      sed -i '/^OLH_OTEL_ENDPOINT=http:\/\/jaeger:4318/d' "$ENV_FILE"
+      edit_env '/^OLH_OTEL_ENDPOINT=http:\/\/jaeger:4318/d'
       compose_all stop jaeger >/dev/null 2>&1 || true
       local kept=() p
       for p in ${EXTRA_PROFILES[@]+"${EXTRA_PROFILES[@]}"}; do [[ "$p" == tracing ]] && unset 'kept[-1]' || kept+=("$p"); done
@@ -415,7 +423,7 @@ cmd_gpu() {
       ;;
     disable)
       env_set OLH_GPU_ENABLED 0
-      sed -i '/^OLH_TORCH_INDEX=/d' "$ENV_FILE"
+      edit_env '/^OLH_TORCH_INDEX=/d'
       COMPOSE_FILES=(-f "$COMPOSE_FILE")
       cmd_up
       ;;

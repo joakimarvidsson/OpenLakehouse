@@ -9,6 +9,10 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Fixed
+- Keep the assistant, profile, GPU and tracing settings private when changing them on macOS as well as Linux.
+- Derive the earthquake reporting date in UTC on every host. Refresh Gold to update earlier materialisations.
+
 ## [1.86.0] - 2026-12-28
 
 ### Added

@@ -118,6 +118,8 @@ def test_disable_turns_it_off_and_stops_ollama(olh):
     assert r.returncode == 0, r.stderr
     env = _env(olh.env_file)
     assert env["OLH_ASSISTANT_ENABLED"] == "0" and "OLH_ASSISTANT_URL" not in env
+    assert stat.S_IMODE(olh.env_file.stat().st_mode) == 0o600
+    assert not list(olh.env_file.parent.glob(".env.*"))
     calls = olh.calls()
     assert any(c.endswith("stop ollama") for c in calls)
     up = next(c for c in calls if " up -d " in c)
