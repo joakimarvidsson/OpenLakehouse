@@ -28,6 +28,11 @@ def ask(model, control_db, monkeypatch):  # noqa: F811
             return real(p, params)
         sql = params["arguments"]["sql"]
         ran.append(sql)
+        # Once 2026 is complete, the freshness check asks which years exist.
+        # The fixture has two countries in 2025 and no more recent observations.
+        if sql.startswith("SELECT year, count(*) FROM "):
+            counts = {"columns": [{"name": "year"}, {"name": "count"}], "rows": [[2025, 2]]}
+            return {"isError": False, "content": [{"text": str(counts)}], "structuredContent": counts}
         people = 5 if "WHERE" in sql else 79
         rows = [["Syria", people * 1_000_000], ["Sudan", 3_000_000]]
         content = {"columns": [{"name": "origin"}, {"name": "n"}], "rows": rows}
