@@ -31,9 +31,16 @@ SCORES = ("cvssMetricV31", "cvssMetricV30", "cvssMetricV40", "cvssMetricV2")  # 
 OLD_LOGIN = {"NONE": "NONE", "SINGLE": "LOW", "MULTIPLE": "HIGH"}
 
 
+class Missing(SourceError):
+    """The source does not have the file of this year."""
+
+
 def version(http: httpx.Client, url: str, year: int, wait_s: float = 1.0) -> str:
     """The checksum of the file of a year, which says if it changed."""
-    text = ask(http, f"{url}/nvdcve-2.0-{year}.meta", NVD, wait_s).text
+    r = ask(http, f"{url}/nvdcve-2.0-{year}.meta", NVD, wait_s, (200, 404))
+    if r.status_code == 404:
+        raise Missing(f"{NVD} has no file for {year}")
+    text = r.text
     found = dict(line.split(":", 1) for line in text.split() if ":" in line).get("sha256", "")
     if len(found) != 64:
         raise SourceError(f"{NVD} gives no checksum for {year}")

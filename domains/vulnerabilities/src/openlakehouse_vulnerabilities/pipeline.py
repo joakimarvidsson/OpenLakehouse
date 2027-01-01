@@ -237,8 +237,18 @@ def ingest(ctx: StepContext, transport: Any = None, wait_s: float = 1.0, today: 
     done, cfg, loaded, changed = {"olh.run_id": ctx.run_id}, get_settings(), 0, 0
     url = cfg.nvd_url.rstrip("/")
     with source.client(transport) as http:
+        lacking: list[str] = []
+        newest = None
         for year in range(first_file(ctx.params, today), today.year + 1):
-            checksum = source.version(http, url, year, wait_s)
+            try:
+                checksum = source.version(http, url, year, wait_s)
+            except source.Missing as e:
+                ctx.log(str(e))
+                lacking.append(str(e))
+                continue
+            if lacking:  # a hole: the source has a later year and not this one
+                raise source.Missing(f"{lacking[0]}, but the one for {year} is there")
+            newest = year
             if known.get(year) == checksum:
                 continue
             # A year at a time: what is there stays when the source stops to answer.
@@ -259,6 +269,11 @@ def ingest(ctx: StepContext, transport: Any = None, wait_s: float = 1.0, today: 
             tbl.overwrite(data, overwrite_filter=EqualTo("file", year), snapshot_properties=done)
             loaded, changed = loaded + len(rows), changed + 1
             ctx.log(f"{year}: {len(rows)} flaws")
+        if newest is None:
+            raise source.Missing(lacking[0])
+        # The file of a new year can come some days late, and a recording of the source, as in the tests of a release,
+        # does not grow with the calendar: the older years are still right, so this warns (ADR-0260).
+        ctx.quality(RAW, f"the file of {today.year} is there", newest == today.year, newest, today.year, warn_only=True)
         exploited = source.exploited(http, cfg.kev_url, wait_s)
         day, likely = source.likely(http, cfg.epss_url, wait_s)
         weaknesses = source.weaknesses(http, cfg.cwe_url, wait_s)

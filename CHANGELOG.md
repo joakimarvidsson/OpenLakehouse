@@ -17,6 +17,7 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 ### Fixed
 - The table search (`/api/catalog/semantic-search`, `find_tables`) kept the scores of tables that it moved up for their layer, so the list was no longer in the order of its scores. A table that moves now takes the score of its place.
 - The check for sums of twelve-month totals did not see a column that the query wrote in other letter case.
+- `vulnerabilities_medallion` failed in the first days of a year when the NVD had no file for it yet, and `moves_medallion` failed when the IRS was later than three years with a year. Both now load what is there and record a failed warning check; a hole between two years still stops the run (ADR-0260).
 
 ## [1.88.0] - 2026-12-28
 
