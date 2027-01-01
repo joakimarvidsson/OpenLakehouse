@@ -275,12 +275,13 @@ def test_a_year_is_loaded_when_all_its_files_are_there(run):
     ctx = run()
     assert ctx.rows(f"SELECT DISTINCT year FROM {GOLD}.fct_state_year ORDER BY 1") == [(y,) for y in YEARS]
     assert ctx.rows("SELECT max(part) FROM lakehouse.brz_moves.county_in_raw") == [("2023",)]
-    late = next(k for k in ctx.checks if "is published" in k)
+    late = next(k for k in ctx.checks if "the moves of 2023 are published" in k)
     assert ctx.checks[late] is True
     del run.site.files["2223inmigall.csv"]
     ctx = Ctx(run.catalog)
     mod.ingest(ctx, httpx.MockTransport(run.site), wait_s=0, today=TODAY)
     assert ctx.checks[late] is False, "2023 should be there in 2026"
+    assert [v for k, v in ctx.checks.items() if "the incomes of 2023 are published" in k] == [True]
     del run.site.files["2122inmigall.csv"]
     run.site.files["2223inmigall.csv"] = FILES["2223inmigall.csv"]
     with pytest.raises(source.SourceError, match="2122inmigall.*but those of 2023 are there"):
