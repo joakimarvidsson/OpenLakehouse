@@ -205,3 +205,60 @@ def test_other_errors_are_not_tried_again(settings, monkeypatch):
     with pytest.raises(llm.ModelUnavailable, match="not in the right form"):
         llm.complete([{"role": "user", "content": "x"}])
     assert len(ep.requests) == 1
+
+
+def test_usage_records_are_scoped_and_contain_no_request_or_response_text(settings, monkeypatch):
+    import httpx
+
+    settings(url="http://127.0.0.1:9/v1", model="local-demo")
+
+    def reply(*args, **kwargs):
+        data = {"choices": [{"message": {"content": "sensitive response"}}]}
+        return httpx.Response(200, json=data | {"usage": {"prompt_tokens": 12, "completion_tokens": 4}})
+
+    monkeypatch.setattr(llm.httpx, "post", reply)
+    with llm.record_attempts() as outer:
+        with llm.record_attempts() as attempts:
+            llm.complete([{"role": "user", "content": "sensitive prompt"}])
+        assert outer == []
+        llm.complete([])
+    assert len(outer) == len(attempts) == 1 and "sensitive" not in repr(attempts)
+    event = attempts[0]
+    assert event["outcome"] == "ok" and event["elapsed_ms"] >= 0
+    assert event["provider"] == "local" and event["model"] == "local-demo"
+    assert event["input_tokens"] == 12 and event["output_tokens"] == 4
+
+
+def test_rate_limit_and_timeout_have_safe_outcomes(settings, monkeypatch):
+    import httpx
+
+    settings(url="http://127.0.0.1:9/v1")
+    monkeypatch.setattr(llm.httpx, "post", lambda *a, **k: httpx.Response(429, text="sensitive prompt"))
+    with llm.record_attempts() as attempts:
+        with pytest.raises(llm.ModelUnavailable, match="429") as error:
+            llm.complete([])
+        assert "sensitive" not in str(error.value)
+
+        def timed_out(*args, **kwargs):
+            raise httpx.ReadTimeout("sensitive prompt")
+
+        monkeypatch.setattr(llm.httpx, "post", timed_out)
+        with pytest.raises(llm.ModelUnavailable):
+            llm.complete([])
+    assert [a["outcome"] for a in attempts] == ["rate_limited", "timeout"]
+    assert all(a["input_tokens"] is None and a["output_tokens"] is None for a in attempts)
+    assert "sensitive" not in repr(attempts)
+
+
+def test_invalid_usage_is_unknown_and_cannot_inflate_the_record(settings, monkeypatch):
+    import httpx
+
+    settings(url="http://127.0.0.1:9/v1")
+    payload = {
+        "choices": [{"message": {"content": "ok"}}],
+        "usage": {"prompt_tokens": -1, "completion_tokens": True},
+    }
+    monkeypatch.setattr(llm.httpx, "post", lambda *args, **kw: httpx.Response(200, json=payload))
+    with llm.record_attempts() as attempts:
+        assert llm.complete([]).text == "ok"
+    assert attempts[0]["input_tokens"] is None and attempts[0]["output_tokens"] is None

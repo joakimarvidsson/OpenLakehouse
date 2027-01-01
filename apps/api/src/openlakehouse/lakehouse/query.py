@@ -67,6 +67,23 @@ def connect(config: dict[str, Any] | None = None) -> duckdb.DuckDBPyConnection:
     return con
 
 
+def evaluation_connection() -> duckdb.DuckDBPyConnection:
+    """In-memory fixtures only. Model-proposed queries must never resolve paths, extensions or HTTP URLs."""
+    con = connect(
+        {
+            "enable_external_access": False,
+            "autoinstall_known_extensions": False,
+            "autoload_known_extensions": False,
+            "allow_community_extensions": False,
+            "threads": 1,
+            "memory_limit": "256MB",
+            "max_temp_directory_size": "0B",
+        }
+    )
+    con.execute("SET lock_configuration=true")
+    return con
+
+
 ST = duckdb.StatementType
 READ_TYPES = {ST.SELECT, ST.EXPLAIN}
 WRITE_TYPES = (

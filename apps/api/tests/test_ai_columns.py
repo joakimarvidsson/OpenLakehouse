@@ -458,3 +458,48 @@ def test_an_answer_from_documents_always_has_a_source(answer, added):
         ("Pens", "prices.pdf"),
     ]
     assert assistant._sources(answer, turn) == added
+
+
+def test_changed_rows_are_ineligible_until_their_vector_is_refreshed(shop, monkeypatch):
+    cat, _ = shop
+    monkeypatch.setattr(llm, "embed", fake_embed)
+    ctx = FakeCtx(cat, ai.pipeline.resolve_params(EMBED))
+    ai.run(ctx)
+    source = cat.load_table("slv_shop.reviews")
+    source.overwrite(
+        pa.table(
+            {"id": [1, 2, 3], "review": ["Changed", "Love this ink", "Replaced"], "city": ["A", "B", "C"]},
+            schema=REVIEWS.schema,
+        )
+    )
+    assert [r[0] for r in find(cat, "leaks", 3)["rows"]] == [2]
+    ai.run(FakeCtx(cat, ai.pipeline.resolve_params({**EMBED, "max_rows": 1})))
+    assert sorted(r[0] for r in find(cat, "changed", 3)["rows"]) == [1, 2]
+    ai.run(ctx)
+    assert sorted(r[0] for r in find(cat, "replaced", 3)["rows"]) == [1, 2, 3]
+
+
+def test_switching_columns_does_not_mix_two_indexes(shop, monkeypatch):
+    cat, _ = shop
+    monkeypatch.setattr(llm, "embed", fake_embed)
+    ai.run(FakeCtx(cat, ai.pipeline.resolve_params(EMBED)))
+    next_index = {**EMBED, "columns": "city", "max_rows": 1}
+    ai.run(FakeCtx(cat, ai.pipeline.resolve_params(next_index)))
+    assert [r[0] for r in find(cat, "Oslo", 3)["rows"]] == [1]
+
+
+def test_document_sources_disambiguate_pages():
+    from openlakehouse import agent as assistant
+
+    turn = assistant.Turn()
+    turn.passages = [
+        ("Goods can be returned within 45 days.", "terms.pdf, page 3"),
+        ("Delivery is free on orders above EUR 60.", "terms.pdf, page 2"),
+    ]
+    answer = "Goods can be returned within 45 days. See terms.pdf, page 2."
+    assert "terms.pdf, page 3" in assistant._sources(answer, turn)
+    assert "page 2" not in assistant._sources(answer, turn)
+    assert assistant._sources("Goods can be returned within 45 days. See terms.pdf, page 3.", turn) == ""
+    assert "terms.pdf, page 3" in assistant._sources(
+        "Goods can be returned within 45 days. See terms.pdf, page 30.", turn
+    )

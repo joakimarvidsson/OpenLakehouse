@@ -9,6 +9,14 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+### Added
+- [Offline Iceberg evidence demo](docs/evidence.md) with a versioned event manifest, role checks and abstention.
+- Per-attempt latency, outcomes and available token counts in agent evaluation reports and OpenTelemetry spans.
+
+### Changed
+- Exclude stale row vectors during partial index refreshes and identify the page of directly quoted text.
+- Bound evaluation SQL, distinguish retrieved pages from asserted citations and reject mixed scoring protocols.
+
 ### Fixed
 - Keep the assistant, profile, GPU and tracing settings private when changing them on macOS as well as Linux.
 - Derive the earthquake reporting date in UTC on every host. Refresh Gold to update earlier materialisations.
