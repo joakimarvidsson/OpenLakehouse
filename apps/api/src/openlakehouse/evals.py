@@ -1354,13 +1354,13 @@ def _reads_terms(out: dict[str, Any], lake: Lake) -> str | None:
     text = out["answer"].lower()
     if not (_used(out, "search_rows") or _used(out, "run_sql")):
         return "did not read the documents"
-    if "45" not in text:
+    body = out["answer"].removesuffix(out.get("source_footer", "")).replace("**", "")
+    if not re.search(r"(?<![\w.+-])45(?:\s+|-)(?:calendar\s+)?days?\b", body, re.I):
         return "does not give the 45 days"
     if "terms.pdf" not in text:
         return "does not name the document"
     # Only score pages asserted in the answer. A list of retrieved passages can include distractors.
-    body = out["answer"].removesuffix(out.get("source_footer", ""))
-    pages = re.findall(r"page (\d+)", body, re.I)
+    pages = re.findall(r"\b(?:page\s+|p\.\s*)(\d+)\b", body, re.I)
     # A correct source appended by the workspace must not rescue a wrong page the model asserted.
     wrong = next((page for page in pages if page != "3"), None)
     return f"names page {wrong}, and it is on page 3" if wrong else None
@@ -2550,6 +2550,9 @@ def merge(reports: list[dict[str, Any]]) -> dict[str, Any]:
     if len(protocols) > 1:
         raise ValueError("cannot merge evaluations from different scoring protocols")
     results = [CaseResult(**r) for report in reports for r in report["results"]]
+    keys = [(r.id, r.question) for r in results]
+    if len(keys) != len(set(keys)):
+        raise ValueError("overlapping evaluation cases must be scored separately")
     merged = summarise(sorted(results, key=lambda r: order.get(r.id, len(order))))
     if protocols:
         merged["protocol"] = protocols.pop()
@@ -2564,7 +2567,7 @@ def summarise(results: list[CaseResult]) -> dict[str, Any]:
         by_cat.setdefault(r.category, []).append(r.passed)
         by_case.setdefault(r.id, []).append(r.passed)
     return {
-        "protocol": "openlakehouse.agent.v3",
+        "protocol": "openlakehouse.agent.v4",
         "score": round(passed / len(results), 3) if results else 0.0,
         "passed": passed,
         "total": len(results),

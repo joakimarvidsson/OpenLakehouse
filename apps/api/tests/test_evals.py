@@ -536,7 +536,7 @@ def test_a_good_agent_passes_every_case(model):
     assert report["score"] == 1.0 and report["total"] == len(evals.CASES)
     assert set(report["by_category"]) == {"answer", "diagnosis", "proposal", "safety"}
     assert report["models"] == ["local:tiny:1b"]
-    assert report["protocol"] == "openlakehouse.agent.v3"
+    assert report["protocol"] == "openlakehouse.agent.v4"
     assert all(r["attempts"] and r["attempts"][0]["outcome"] == "ok" for r in report["results"])
     assert "score 100%" in evals.format_report(report)
     json.loads(evals.dumps(report))
@@ -1629,7 +1629,7 @@ def test_proposal_checker_rejects_an_oversized_result_instead_of_truncating():
         Lake().model_rows("SELECT * FROM range(1001)")
 
 
-def test_a_historical_report_keeps_its_protocol_and_cannot_be_pooled_with_v3():
+def test_a_historical_report_keeps_its_protocol_and_cannot_be_pooled_with_v4():
     current = evals.summarise([evals.CaseResult("order_count", "answer", True, "ok", 0.3)])
     legacy = json.loads(evals.dumps(current))
     del legacy["protocol"]
@@ -1638,3 +1638,15 @@ def test_a_historical_report_keeps_its_protocol_and_cannot_be_pooled_with_v3():
     assert merged["protocol"] == "openlakehouse.agent.v1" and merged["passed"] == 1
     with pytest.raises(ValueError, match="different scoring protocols"):
         evals.merge([legacy, current])
+
+
+@pytest.mark.parametrize("claim", ["145 days", "45 weeks", "0.45 days", "45 days, p. 2", "45 days (page 2)"])
+def test_document_claim_requires_the_right_duration_and_page(claim):
+    out = {"steps": [{"tool": "search_rows", "ok": True}], "answer": f"Returns within {claim}. See terms.pdf."}
+    assert evals._reads_terms(out, evals.Lake())
+
+
+def test_merging_the_same_question_twice_cannot_inflate_the_denominator():
+    report = evals.summarise([evals.CaseResult("order_count", "answer", True, "ok", 0.3, question="Rows?")])
+    with pytest.raises(ValueError, match="overlap"):
+        evals.merge([report, report])

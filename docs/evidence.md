@@ -99,3 +99,11 @@ Inspect each result's `attempts` for provider, model, timing, outcome and token 
 Reports include answers and tool arguments. Review before sharing. Evaluation SQL uses a locked in-memory
 connection with external access off, one thread, 256 MB memory limit and a five-second interrupt timer on
 model queries. This is an additional control within the application, not an OS sandbox.
+
+### Scoring changes after the recorded runs
+
+Review found that v3 could accept “145 days”, “45 weeks” and a wrong page abbreviated as “p. 2”.
+Version 4 checks for a standalone duration in days in the answer body and recognizes abbreviated
+page references. It rejects duplicate question and case pairs in merged reports. Keep repeated
+trials in separate reports. The observations above retain their original scoring protocol.
+A text match can still miss negation, conflicting claims and unexpected phrasing.
