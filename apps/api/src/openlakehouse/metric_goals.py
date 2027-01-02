@@ -41,7 +41,10 @@ def progress(p: Principal, m: MetricIn, today: date, query: metric_alerts.Query 
         newest = max(known, default=None)
         so_far = math.fsum(v for d, v in known.items() if d >= start)
         expected = None
-        if newest is not None and (end - newest).days <= 2 * BACK:
+        # Two history windows cover 364 days. Allow the whole current calendar year
+        # from its first observed day, without extending the look-ahead into last year's data.
+        limit = max(2 * BACK, (end - start).days)
+        if newest is not None and (end - newest).days <= limit:
             day, past = min(known), []
             while day <= newest:
                 past.append(known.get(day, 0.0))

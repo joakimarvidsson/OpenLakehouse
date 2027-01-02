@@ -78,6 +78,21 @@ def test_missing_data_is_not_counted_as_zero():
     assert _progress({"period": "month", "value": 500}, days=5)["status"] == "reached"
 
 
+@pytest.mark.parametrize(("year", "days"), [(2027, 365), (2028, 366)])
+def test_yearly_goals_cover_the_first_complete_day_but_not_a_previous_year(year, days):
+    goal = {"period": "year", "value": 1}
+    first = _progress(goal, today=date(year, 1, 1), days=57)
+    assert (first["status"], first["so_far"], first["expected"]) == ("unknown", 0, None)
+    for day in (2, 3):
+        out = _progress(goal, today=date(year, 1, day), days=57)
+        assert (out["status"], out["so_far"]) == ("reached", 100 * (day - 1))
+        assert (out["expected"], out["low"], out["high"]) == (100 * days,) * 3
+    stale = _progress(goal, today=date(year, 1, 2), days=57, late=1)
+    assert (stale["status"], stale["expected"]) == ("unknown", None)
+    short = _progress(goal, today=date(year, 1, 2), days=5)
+    assert (short["status"], short["expected"]) == ("reached", None)
+
+
 def test_the_range_of_a_sum_holds_most_of_the_time():
     rng = random.Random(5)  # noqa: S311 - not for security
     held = 0

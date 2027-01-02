@@ -18,6 +18,7 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 - Bound evaluation SQL, distinguish retrieved pages from asserted citations and reject mixed scoring protocols.
 
 ### Fixed
+- Forecast annual metric goals from the first complete day with sufficient history, including in leap years.
 - Keep the assistant, profile, GPU and tracing settings private when changing them on macOS as well as Linux.
 - Derive the earthquake reporting date in UTC on every host. Refresh Gold to update earlier materialisations.
 
