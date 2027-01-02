@@ -3,6 +3,14 @@
 Resume point for humans and agents. Newest first. Only list things as verified when a test or
 command output proves them.
 
+## 2027-01-01 · Governed evaluation (ADR-0261)
+
+`openlakehouse-api evidence-demo` creates a disposable Iceberg snapshot and demonstrates role checks and abstention.
+The evaluation database disables external access. Chat attempts report latency and available token counts.
+Retrieval checks indexed text freshness. The [measurement note](docs/evidence.md) distinguishes model runs from
+scripted cases and records an initial grader defect. Automated coverage is in `test_evidence_demo.py`,
+`test_ai_columns.py`, `test_evals.py`, `test_llm.py` and `test_loadable.py`. Full Compose acceptance remains pending.
+
 ## Current state (2026-12-18)
 
 AI-native, step 1 (ADR-0044): `openlakehouse.llm` provider chain (local first, opted-in free cloud tiers on open

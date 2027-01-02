@@ -838,6 +838,7 @@ class Turn:
     model: str | None = None
     provider: str | None = None
     rows_seen: bool = False
+    source_footer: str = ""  # provenance appended by the workspace, distinct from claims made by the model
     passages: list[tuple[str, str]] = field(default_factory=list)  # text and source of the passages that were read
     unverified: list[str] = field(default_factory=list)  # numbers in the answer that were not looked up (ADR-0067)
 
@@ -1788,7 +1789,9 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn, question: s
     if not res["isError"] and name == "search_rows":
         found = res["structuredContent"]
         for row, source in zip(found["rows"], ai_columns.sources(found), strict=False):
-            turn.passages.append(("\n".join(v for v in row if isinstance(v, str)), source))
+            # The file name, row ID and title are not evidence that a sentence appears in the passage.
+            values = dict(zip(found["columns"], row, strict=False))
+            turn.passages.append((str(values.get("text") or ""), source))
     if not res["isError"] and name in SEARCHES:
         text += _pipeline_note(p, str(args.get("query") or ""))
         found = res["structuredContent"]
@@ -1808,16 +1811,20 @@ def _call(p: Principal, name: str, args: dict[str, Any], turn: Turn, question: s
 
 
 def _sources(text: str, turn: Turn) -> str:
-    """The documents that an answer comes from, when it read some and names none: a reader must be able to check it."""
-    if not turn.passages or any(source.split(",")[0] in text for _, source in turn.passages):
+    """Supply missing sources of direct quotes and distinguish them from passages the model only read."""
+    if not turn.passages:
         return ""
 
     def quoted(passage: str) -> bool:
         return any(len(s) > 15 and s in text for s in re.split(r"[.!?]?\s*\n|[.!?]\s+", passage))
 
     used = [source for passage, source in turn.passages if quoted(passage)]
-    names = list(dict.fromkeys(used or [source for _, source in turn.passages]))[:3]
-    return f"\n\n{'Source' if used else 'Passages read'}: {'; '.join(names)}."
+    read = list(dict.fromkeys(used or [source for _, source in turn.passages]))
+    # "page 30" is not "page 3". Keep naming missing sources even if the answer mentions another page.
+    missing = [name for name in read if not re.search(r"(?<![\w.-])" + re.escape(name) + r"(?![\w-])", text)]
+    if not missing or (not used and any(name.split(", page ")[0] in text for name in read)):
+        return ""
+    return f"\n\n{'Source' if used else 'Passages read'}: {'; '.join(missing[:3])}."
 
 
 def _today() -> date:
@@ -2025,7 +2032,8 @@ def run(
                 text = _propose_load(p, question, text, turn) or text
             if text and not unattended:
                 text += _not_loaded_yet(p, text, turn, "propose_pipeline_run" in offered_tools)
-            turn.answer = text + _sources(text, turn) if text else "I could not find an answer with the tools I have."
+            turn.source_footer = _sources(text, turn) if text else ""
+            turn.answer = text + turn.source_footer if text else "I could not find an answer with the tools I have."
             turn.checked = checked.used(turn.steps, known)
             if not unattended:
                 _queries_in_answer(p, text, turn, [m["content"] for m in history])

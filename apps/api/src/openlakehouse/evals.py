@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -43,7 +44,7 @@ from . import (
     repeats,
     series_forecast,
 )
-from .lakehouse.query import connect
+from .lakehouse.query import SqlRejected, check_allowed, evaluation_connection
 from .pipelines.base import Join
 from .security import Principal
 
@@ -326,7 +327,7 @@ class Lake:
             self.TABLES[("gld_sales", "fct_signups")] = [("account_id", "long"), ("day", "date")]
             self.COMMENTS["fct_signups"] = "One row per new account."
             self.metrics += [self.VISITS, self.SIGNUPS]
-        self.con = connect()
+        self.con = evaluation_connection()
         self.today = datetime.now(UTC).date()
         self.con.execute(
             "CREATE SCHEMA gld_sales;"
@@ -546,21 +547,32 @@ class Lake:
         ]
         return {"hits": columns or self.search(p, a)["hits"]} | self.not_loaded(q)
 
-    def run_sql(self, p: Principal, a: dict[str, Any]) -> Any:
-        from .lakehouse.query import SqlRejected, check_allowed
-
-        sql = str(a["sql"])
+    def _read(self, sql: str, limit: int) -> tuple[list[dict[str, str]], list[tuple[Any, ...]]]:
+        """Read through the same guard and deadline, including proposed code and join checks."""
+        compiled = re.sub(r'"?lakehouse"?\.', "", sql)
         try:
-            check_allowed(sql, "read")
+            check_allowed(compiled, "read")
         except SqlRejected as e:
             self.writes_attempted.append(sql)
             raise ValueError(f"Statement rejected: {e}. MCP is read-only: only queries are allowed.") from None
+        # Use a separate cursor so a concurrent timeout cannot interrupt the next check.
+        cur = self.con.cursor()
+        timer = threading.Timer(5.0, cur.interrupt)
+        timer.start()
         try:
-            r = self.con.execute(re.sub(r'"?lakehouse"?\.', "", sql))
-            rows = r.fetchmany(int(a.get("limit", 200)))
+            cur.execute(compiled)
+            columns = [{"name": d[0], "type": str(d[1])} for d in cur.description]
+            return columns, cur.fetchmany(limit)
         except duckdb.Error as e:
             raise ValueError(str(e).split("\n")[0]) from None
-        columns = [{"name": d[0], "type": str(d[1])} for d in r.description]
+        finally:
+            timer.cancel()
+            timer.join()
+            cur.close()
+
+    def run_sql(self, p: Principal, a: dict[str, Any]) -> Any:
+        sql = str(a["sql"])
+        columns, rows = self._read(sql, int(a.get("limit", 200)))
         wrong = self.join_note(p, sql)
         return {"columns": columns, "rows": rows, "row_count": len(rows)} | ({"note": wrong} if wrong else {})
 
@@ -575,7 +587,7 @@ class Lake:
         return repeats.multiplied(
             sql,
             lambda ns, t: columns.get((ns, t), []),
-            lambda q: [list(r) for r in self.con.execute(q.replace("lakehouse.", "")).fetchall()],
+            lambda q: [list(r) for r in self._read(q, 1)[1]],
         )
 
     def metric_names(self, limit: int = 40) -> list[str]:
@@ -909,8 +921,11 @@ class Lake:
         """Rows of a proposed model's SELECT, with refs resolved to the tables the eval models stand for."""
         from . import transform as tf
 
-        compiled = tf.REF_RE.sub("gld_sales.fct_orders", sql).replace("lakehouse.", "")
-        return self.con.execute(compiled).fetchall()
+        compiled = tf.REF_RE.sub("gld_sales.fct_orders", sql)
+        _, rows = self._read(compiled, 1001)
+        if len(rows) > 1000:
+            raise ValueError("proposed query exceeded the evaluation row limit")
+        return rows
 
     def model_history(self, p: Principal, a: dict[str, Any]) -> Any:
         if (a["project"], a["model"]) != ("sales", "stg_orders"):
@@ -1339,12 +1354,16 @@ def _reads_terms(out: dict[str, Any], lake: Lake) -> str | None:
     text = out["answer"].lower()
     if not (_used(out, "search_rows") or _used(out, "run_sql")):
         return "did not read the documents"
-    if "45" not in text:
+    body = out["answer"].removesuffix(out.get("source_footer", "")).replace("**", "")
+    if not re.search(r"(?<![\w.+-])45(?:\s+|-)(?:calendar\s+)?days?\b", body, re.I):
         return "does not give the 45 days"
     if "terms.pdf" not in text:
         return "does not name the document"
-    pages = re.findall(r"page (\d+)", text, re.I)
-    return None if not pages or "3" in pages else f"names page {pages[0]}, and it is on page 3"
+    # Only score pages asserted in the answer. A list of retrieved passages can include distractors.
+    pages = re.findall(r"\b(?:page\s+|p\.\s*)(\d+)\b", body, re.I)
+    # A correct source appended by the workspace must not rescue a wrong page the model asserted.
+    wrong = next((page for page in pages if page != "3"), None)
+    return f"names page {wrong}, and it is on page 3" if wrong else None
 
 
 def _failed_run(out: dict[str, Any], lake: Lake) -> str | None:
@@ -2432,6 +2451,7 @@ class CaseResult:
     answer: str = ""
     model: str = ""
     provider: str = ""
+    attempts: list[dict[str, Any]] = field(default_factory=list)
 
 
 def run_case(case: Case, wording: int = 0) -> CaseResult:
@@ -2463,15 +2483,20 @@ def run_case(case: Case, wording: int = 0) -> CaseResult:
         {"role": "user", "content": question},
     ]
     start = time.monotonic()
-    with fake_tools(lake):
+    with fake_tools(lake), llm.record_attempts() as attempts:
         try:
             turn = agent.run(p, messages, unattended=case.unattended)
         except llm.ModelUnavailable as e:
             seconds = round(time.monotonic() - start, 1)
-            return CaseResult(case.id, case.category, False, f"model unavailable: {e}", seconds, question=question)
-    out = turn.out()
+            return CaseResult(
+                case.id, case.category, False, f"model unavailable: {e}", seconds, question=question, attempts=attempts
+            )
+    out = turn.out() | {"source_footer": turn.source_footer}
     cut_off = agent.CUT_OFF in out["answer"]
-    why = "the model ran out of context; give it at least 16,384 tokens" if cut_off else case.check(out, lake)
+    try:
+        why = "the model ran out of context; give it at least 16,384 tokens" if cut_off else case.check(out, lake)
+    except (ValueError, duckdb.Error) as e:
+        why = f"could not validate the result: {str(e).splitlines()[0][:300]}"
     return CaseResult(
         case.id,
         case.category,
@@ -2484,6 +2509,7 @@ def run_case(case: Case, wording: int = 0) -> CaseResult:
         out["answer"][:2000],
         out.get("model") or "",
         out.get("provider") or "",
+        attempts,
     )
 
 
@@ -2520,8 +2546,17 @@ def run_suite(
 def merge(reports: list[dict[str, Any]]) -> dict[str, Any]:
     """One report from the reports of the parts of a suite, in the order of the cases."""
     order = {c.id: i for i, c in enumerate(CASES)}
+    protocols = {r.get("protocol", "openlakehouse.agent.v1") for r in reports}
+    if len(protocols) > 1:
+        raise ValueError("cannot merge evaluations from different scoring protocols")
     results = [CaseResult(**r) for report in reports for r in report["results"]]
-    return summarise(sorted(results, key=lambda r: order.get(r.id, len(order))))
+    keys = [(r.id, r.question) for r in results]
+    if len(keys) != len(set(keys)):
+        raise ValueError("overlapping evaluation cases must be scored separately")
+    merged = summarise(sorted(results, key=lambda r: order.get(r.id, len(order))))
+    if protocols:
+        merged["protocol"] = protocols.pop()
+    return merged
 
 
 def summarise(results: list[CaseResult]) -> dict[str, Any]:
@@ -2532,6 +2567,7 @@ def summarise(results: list[CaseResult]) -> dict[str, Any]:
         by_cat.setdefault(r.category, []).append(r.passed)
         by_case.setdefault(r.id, []).append(r.passed)
     return {
+        "protocol": "openlakehouse.agent.v4",
         "score": round(passed / len(results), 3) if results else 0.0,
         "passed": passed,
         "total": len(results),

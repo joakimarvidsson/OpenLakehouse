@@ -4,6 +4,10 @@ A data and AI platform that you run yourself, on one computer or server, and tha
 keeps your data in open formats (Apache Iceberg and Parquet), has an assistant that runs on an open model on your own
 machine, and comes with real public data to start with. No accounts with others, no telemetry, no closed parts.
 
+**Try it locally** with `uv sync --frozen` followed by `uv run --frozen openlakehouse-api evidence-demo`.
+Publish six synthetic changes to a temporary Iceberg table. Inspect the query behind the three active accounts,
+a denied viewer request and an unanswered question. See [the walkthrough and measured results](docs/evidence.md).
+
 ![The hurricanes dashboard: seasons since 1950, the track of Katrina and where hurricanes came ashore](docs/images/dashboard-hurricanes.webp)
 
 *One of the dashboards that come with it. The data is that of the US National Hurricane Center.*

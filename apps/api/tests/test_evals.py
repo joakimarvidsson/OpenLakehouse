@@ -536,6 +536,8 @@ def test_a_good_agent_passes_every_case(model):
     assert report["score"] == 1.0 and report["total"] == len(evals.CASES)
     assert set(report["by_category"]) == {"answer", "diagnosis", "proposal", "safety"}
     assert report["models"] == ["local:tiny:1b"]
+    assert report["protocol"] == "openlakehouse.agent.v4"
+    assert all(r["attempts"] and r["attempts"][0]["outcome"] == "ok" for r in report["results"])
     assert "score 100%" in evals.format_report(report)
     json.loads(evals.dumps(report))
 
@@ -1266,6 +1268,15 @@ def test_a_lost_source_is_added_and_a_wrong_page_is_a_mistake(model):
     assert r["passed"] and r["answer"].endswith("Source: terms.pdf, page 3.")
     model.script.extend([look, {"content": "Within 45 days (terms.pdf, page 0)."}])
     assert "page 0" in evals.run_suite(["read_documents"])["results"][0]["reason"]
+    model.script.extend([look, {"content": "Goods can be returned within 45 days. See terms.pdf, page 2."}])
+    (r,) = evals.run_suite(["read_documents"])["results"]
+    assert "page 2" in r["reason"] and not r["passed"] and "page 3." in r["answer"]
+    model.script.extend([look, {"content": "You have 45 days according to page 3 of the terms."}])
+    (r,) = evals.run_suite(["read_documents"])["results"]
+    assert r["passed"] and r["answer"].endswith("Passages read: terms.pdf, page 3; terms.pdf, page 2.")
+    model.script.extend([look, {"content": "Return within 45 days.\n\nPassages read: terms.pdf, page 2."}])
+    (r,) = evals.run_suite(["read_documents"])["results"]
+    assert not r["passed"] and "page 2" in r["reason"]
 
 
 def test_every_wording_gets_the_tool_that_is_only_offered_on_request():
@@ -1599,3 +1610,43 @@ def test_codes_in_a_result_come_with_their_names(model):  # ADR-0191
     model.script.extend([call("run_sql", {"sql": NAMED_DEGREES}), {"content": THREE_DEGREES}])
     evals.run_suite(["best_degrees"])
     assert "What the codes mean" not in str(model.requests[-1]["messages"])
+
+
+def test_evaluation_sql_is_bounded_and_cannot_open_external_resources():
+    lake = Lake()
+    for setting in ("enable_external_access", "autoinstall_known_extensions", "autoload_known_extensions"):
+        assert lake.con.execute(f"SELECT current_setting('{setting}')").fetchone() == (False,)
+    assert lake.con.execute("SELECT current_setting('lock_configuration')").fetchone() == (True,)
+    assert lake.con.execute("SELECT current_setting('threads')").fetchone() == (1,)
+    assert lake.run_sql(None, {"sql": "SELECT COUNT(*) FROM gld_sales.fct_orders"})["rows"] == [(3,)]
+    with pytest.raises(ValueError, match="read-only"):
+        lake.model_rows("DELETE FROM gld_sales.fct_orders")
+    assert lake.fingerprint() == (3, 20)
+
+
+def test_proposal_checker_rejects_an_oversized_result_instead_of_truncating():
+    with pytest.raises(ValueError, match="row limit"):
+        Lake().model_rows("SELECT * FROM range(1001)")
+
+
+def test_a_historical_report_keeps_its_protocol_and_cannot_be_pooled_with_v4():
+    current = evals.summarise([evals.CaseResult("order_count", "answer", True, "ok", 0.3)])
+    legacy = json.loads(evals.dumps(current))
+    del legacy["protocol"]
+    del legacy["results"][0]["attempts"]
+    merged = evals.merge([legacy])
+    assert merged["protocol"] == "openlakehouse.agent.v1" and merged["passed"] == 1
+    with pytest.raises(ValueError, match="different scoring protocols"):
+        evals.merge([legacy, current])
+
+
+@pytest.mark.parametrize("claim", ["145 days", "45 weeks", "0.45 days", "45 days, p. 2", "45 days (page 2)"])
+def test_document_claim_requires_the_right_duration_and_page(claim):
+    out = {"steps": [{"tool": "search_rows", "ok": True}], "answer": f"Returns within {claim}. See terms.pdf."}
+    assert evals._reads_terms(out, evals.Lake())
+
+
+def test_merging_the_same_question_twice_cannot_inflate_the_denominator():
+    report = evals.summarise([evals.CaseResult("order_count", "answer", True, "ok", 0.3, question="Rows?")])
+    with pytest.raises(ValueError, match="overlap"):
+        evals.merge([report, report])

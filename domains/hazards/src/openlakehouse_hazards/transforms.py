@@ -138,8 +138,8 @@ FROM {{storms}}
 WHERE deaths + indirect_deaths > 0 OR coalesce(property_damage_usd, 0) + coalesce(crop_damage_usd, 0) >= {SEVERE_USD}
 """
 QUAKE_SQL = """
-SELECT earthquake_id, happened_at, happened_at::DATE AS day, place_code, magnitude, depth_km, latitude, longitude,
-       place, is_reviewed
+SELECT earthquake_id, happened_at, (happened_at AT TIME ZONE 'UTC')::DATE AS day, place_code, magnitude, depth_km,
+       latitude, longitude, place, is_reviewed
 FROM {quakes}
 """
 STRONG = 6

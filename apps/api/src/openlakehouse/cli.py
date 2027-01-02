@@ -53,6 +53,8 @@ def main(argv: list[str] | None = None) -> None:
     rc.add_argument("--apply", action="store_true", help="register them; without it, they are only listed")
     rp = sub.add_parser("reset-password", help="set a local user's password (read from stdin or a prompt)")
     rp.add_argument("username")
+    demo = sub.add_parser("evidence-demo", help="publish and query synthetic account events on a temporary lake")
+    demo.add_argument("--input", help="a local JSON array of synthetic events (the output includes these rows)")
     ev = sub.add_parser("eval-agent", help="score the configured model on the workspace agent's tasks (ADR-0055)")
     ev.add_argument("--case", action="append", help="run only this case (repeatable)")
     ev.add_argument("--repeat", type=int, default=1, help="run each case N times")
@@ -98,6 +100,16 @@ def main(argv: list[str] | None = None) -> None:
         print(rebuild.format_reports(reports, args.apply))
         if any(r.refused for r in reports):
             raise SystemExit(1)
+    elif args.cmd == "evidence-demo":
+        import json
+        from pathlib import Path
+
+        from . import evidence_demo
+
+        try:
+            print(json.dumps(evidence_demo.run(Path(args.input) if args.input else None), indent=2))
+        except ValueError as e:
+            raise SystemExit(str(e)) from None
     elif args.cmd == "eval-agent":
         from . import evals
 

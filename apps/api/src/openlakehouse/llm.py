@@ -21,12 +21,14 @@ import threading
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
 
+from . import tracing
 from .config import get_settings
 
 log = logging.getLogger(__name__)
@@ -151,6 +153,25 @@ def _request(
     return headers, body
 
 
+_attempts: ContextVar[list[dict[str, Any]] | None] = ContextVar("chat_attempts", default=None)
+
+
+@contextmanager
+def record_attempts() -> Iterator[list[dict[str, Any]]]:
+    """Opt in to request-level measurements for this run only. No prompts, completions, endpoints or keys."""
+    records: list[dict[str, Any]] = []
+    token = _attempts.set(records)
+    try:
+        yield records
+    finally:
+        _attempts.reset(token)
+
+
+def _tokens(usage: Any, name: str) -> int | None:
+    value = usage.get(name) if isinstance(usage, dict) else None
+    return value if type(value) is int and 0 <= value <= 2**63 - 1 else None
+
+
 def _call(
     p: Provider,
     messages: list[dict[str, Any]],
@@ -159,26 +180,59 @@ def _call(
 ) -> Completion:
     s = get_settings()
     headers, body = _request(p, messages, tools, schema)
-    try:
-        r = httpx.post(
-            p.url.rstrip("/") + "/chat/completions", json=body, headers=headers, timeout=s.assistant_timeout_s
-        )
-    except (httpx.RemoteProtocolError, httpx.ReadError) as e:
-        raise ModelStopped(f"{p.name}: the connection ended before the answer ({type(e).__name__})") from None
-    except httpx.HTTPError as e:
-        raise ModelUnavailable(f"{p.name}: endpoint unreachable ({type(e).__name__})") from None
-    if r.status_code >= 500 and STOPPED.search(r.text[:1000]):
-        raise ModelStopped(f"{p.name}: HTTP {r.status_code}: {r.text[:200]}")
-    if r.status_code != 200:
-        raise ModelUnavailable(f"{p.name}: HTTP {r.status_code}: {r.text[:200]}")
-    try:
-        choice = r.json()["choices"][0]
-        msg = choice["message"]
-        calls = msg.get("tool_calls") or []
-        cut_off = choice.get("finish_reason") == "length"
-        return Completion(str(msg.get("content") or ""), p.name, p.model, list(calls), cut_off)
-    except (ValueError, KeyError, IndexError, TypeError, AttributeError):
-        raise ModelUnavailable(f"{p.name}: unexpected response") from None
+    event: dict[str, Any] = {
+        "provider": p.name,
+        "model": p.model,
+        "input_tokens": None,
+        "output_tokens": None,
+        "outcome": "error",
+    }
+    start = time.monotonic()
+    # The provider's error body may echo credentials, data or a question. Never export it.
+    with tracing.tracer().start_as_current_span(
+        "chat completion", record_exception=False, set_status_on_exception=False
+    ) as span:
+        try:
+            r = httpx.post(
+                p.url.rstrip("/") + "/chat/completions", json=body, headers=headers, timeout=s.assistant_timeout_s
+            )
+            if r.status_code >= 500 and STOPPED.search(r.text[:1000]):
+                event["outcome"] = "stopped"
+                raise ModelStopped(f"{p.name}: HTTP {r.status_code}: model stopped")
+            if r.status_code != 200:
+                event["outcome"] = "rate_limited" if r.status_code == 429 else f"http_{r.status_code}"
+                hint = ": tools not in the right form" if "tools are not in the right form" in r.text[:1000] else ""
+                raise ModelUnavailable(f"{p.name}: HTTP {r.status_code}{hint}")
+            event["outcome"] = "invalid_response"
+            try:
+                response = r.json()
+                choice = response["choices"][0]
+                msg = choice["message"]
+                calls = msg.get("tool_calls") or []
+                if not isinstance(calls, list) or not all(isinstance(c, dict) for c in calls):
+                    raise TypeError("malformed tool calls")
+                cut_off = choice.get("finish_reason") == "length"
+                event.update(
+                    outcome="cut_off" if cut_off else "ok",
+                    input_tokens=_tokens(response.get("usage"), "prompt_tokens"),
+                    output_tokens=_tokens(response.get("usage"), "completion_tokens"),
+                )
+                return Completion(str(msg.get("content") or ""), p.name, p.model, calls, cut_off)
+            except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+                raise ModelUnavailable(f"{p.name}: unexpected response") from None
+        except (httpx.RemoteProtocolError, httpx.ReadError) as e:
+            event["outcome"] = "stopped"
+            raise ModelStopped(f"{p.name}: the connection ended before the answer ({type(e).__name__})") from None
+        except httpx.HTTPError as e:
+            event["outcome"] = "timeout" if isinstance(e, httpx.TimeoutException) else "connection_error"
+            raise ModelUnavailable(f"{p.name}: endpoint unreachable ({type(e).__name__})") from None
+        finally:
+            event["elapsed_ms"] = round((time.monotonic() - start) * 1000, 2)
+            if (records := _attempts.get()) is not None:
+                records.append(event)
+            tracing.set_attrs(span, **event)
+            if event["outcome"] != "ok":
+                tracing.fail(span, event["outcome"])
 
 
 # --- warming the local model (ADR-0063) ---------------------------------------------------------------------------
@@ -341,7 +395,7 @@ def embed(texts: list[str]) -> list[list[float]]:
     except httpx.HTTPError as e:
         raise ModelUnavailable(f"local: embeddings endpoint unreachable ({type(e).__name__})") from None
     if r.status_code != 200:
-        raise ModelUnavailable(f"local: embeddings HTTP {r.status_code}: {r.text[:200]}")
+        raise ModelUnavailable(f"local: embeddings HTTP {r.status_code}")
     try:
         data = sorted(r.json()["data"], key=lambda d: d["index"])
         vectors = [[float(x) for x in d["embedding"]] for d in data]
@@ -380,7 +434,7 @@ def read_picture(jpeg: bytes) -> str:
     except httpx.HTTPError as e:
         raise ModelUnavailable(f"local: text recognition unreachable ({type(e).__name__})") from None
     if r.status_code != 200:
-        raise ModelUnavailable(f"local: text recognition HTTP {r.status_code}: {r.text[:200]}")
+        raise ModelUnavailable(f"local: text recognition HTTP {r.status_code}")
     try:
         text = str(r.json()["choices"][0]["message"].get("content") or "")
     except (ValueError, KeyError, IndexError, TypeError, AttributeError):
