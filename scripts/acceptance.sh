@@ -107,6 +107,7 @@ OLH_SEA_ICE_URL=http://synthetic-api:8000/planet/ice
 OLH_SEA_LEVEL_URL=http://synthetic-api:8000/planet/sea_level
 OLH_POPULATION_URL=http://synthetic-api:8000/unpop
 OLH_SPACE_URL=http://synthetic-api:8000/space
+OLH_EXOPLANETS_URL=http://synthetic-api:8000/space/TAP/sync
 OLH_WEALTH_URL=http://synthetic-api:8000/dfa.zip
 OLH_BORDERS_URL=http://synthetic-api:8000/borders.csv
 OLH_HURRICANES_URL=http://synthetic-api:8000/nhc/hurdat

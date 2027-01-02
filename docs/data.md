@@ -2,7 +2,7 @@
 
 <!-- Written by scripts/data_catalog.py from the pipelines themselves. Do not edit it by hand. -->
 
-68 pipelines load real data from its original source into Bronze, Silver and Gold, with 380 Gold tables in all. Nothing is generated, and no source needs an account or a key. Load one on its page under **Pipelines**, or all that are missing with **Load all** on the home page. Each has a schedule that keeps it up to date, and most have a dashboard that is ready to use.
+69 pipelines load real data from its original source into Bronze, Silver and Gold, with 383 Gold tables in all. Nothing is generated, and no source needs an account or a key. Load one on its page under **Pipelines**, or all that are missing with **Load all** on the home page. Each has a schedule that keeps it up to date, and most have a dashboard that is ready to use.
 
 What each source allows stands in [licensing.md](research/licensing.md), and each table names its source. Sizes, times and settings for mirrors stand in [operations.md](operations.md). Some data of the SEC needs a contact in `OLH_SEC_CONTACT`, because the SEC asks programs for one.
 
@@ -91,6 +91,7 @@ What each source allows stands in [licensing.md](research/licensing.md), and eac
 |---|---|---|---|---|---|
 | How the planet changes | [ncei.noaa.gov](https://www.ncei.noaa.gov/products/land-based-station/noaa-global-temp), [gml.noaa.gov](https://gml.noaa.gov/ccgg/trends), [nsidc.org](https://nsidc.org/data/g02135), [star.nesdis.noaa.gov](https://www.star.nesdis.noaa.gov/socd/lsa/SeaLevelRise) | 7 | How the planet changes | How much sea ice is left in the Arctic in September? | `planet_medallion` |
 | Hurricanes since 1851 | [nhc.noaa.gov](https://www.nhc.noaa.gov/data/) | 6 | Hurricanes | Which hurricanes hit Florida as a major hurricane? | `hurricanes_medallion` |
+| Planets around other stars | [exoplanetarchive.ipac.caltech.edu](https://exoplanetarchive.ipac.caltech.edu) | 3 | Planets around other stars | Which telescope found the most planets around other stars? | `exoplanets_medallion` |
 | Rocket launches and satellites | [planet4589.org](https://planet4589.org/space/gcat) | 8 | Rockets, satellites and space debris | How many rockets did SpaceX launch in 2025? | `space_medallion` |
 | Storms, their damage and earthquakes | [ncei.noaa.gov](https://www.ncei.noaa.gov/stormevents/), [earthquake.usgs.gov](https://earthquake.usgs.gov) | 5 | Storms and earthquakes | Which counties had the most damage by hail in the last ten years? | `hazards_medallion` |
 | US air quality | [aqs.epa.gov](https://aqs.epa.gov/aqsweb/airdata) | 7 | Air quality in the USA | Which counties had the most days of unhealthy air last year? | `air_medallion` |

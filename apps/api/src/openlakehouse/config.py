@@ -159,6 +159,8 @@ class Settings(BaseSettings):
     sea_level_url: str = "https://www.star.nesdis.noaa.gov/socd/lsa/SeaLevelRise/slr"
     # GCAT, the catalogue of launches and objects in space (ADR-0241), or a mirror with the same files
     space_url: str = "https://planet4589.org/space/gcat/tsv"
+    # The table service (TAP) of the NASA Exoplanet Archive (ADR-0262), or a mirror that answers the same question
+    exoplanets_url: str = "https://exoplanetarchive.ipac.caltech.edu/TAP/sync"
     # Distributional Financial Accounts of the Federal Reserve (ADR-0244), or a mirror with the same archive
     wealth_url: str = "https://www.federalreserve.gov/releases/z1/dataviz/download/zips/dfa.zip"
     # People, cars and trucks that enter the USA by land (ADR-0247), or a mirror

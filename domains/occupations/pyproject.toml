@@ -1,6 +1,6 @@
 [project]
 name = "openlakehouse-occupations"
-version = "1.90.0"
+version = "1.91.0"
 description = "OpenLakehouse domain plugin: 1,000 occupations with skills, tasks, software and education from O*NET, and where AI and robots are used in them"
 license = "Apache-2.0"
 requires-python = ">=3.12"

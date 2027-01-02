@@ -253,6 +253,7 @@ The same rules apply to Garage (if a user chooses it) and to any legacy MinIO de
 - [GCAT, the General Catalog of Artificial Space Objects](https://planet4589.org/space/gcat/) by J. McDowell: "GCAT is released under the Creative Commons CC-BY licence", CC BY 4.0 on its first page. The citation it asks for, the licence and what was changed stand in the comment of each table.
 - A part of its rows is in the repository for tests (`infra/compose/fixtures/space.zip`): 181 launches, 564 objects, and their sites, rockets and organizations.
 - No new dependency: `openlakehouse-space` uses `openlakehouse-api` and `httpx`, already in use.
+- [NASA Exoplanet Archive](https://exoplanetarchive.ipac.caltech.edu/) (2027-01-02, ADR-0262), operated by Caltech under contract with NASA: its pages state no licence for the table of planets and ask for an acknowledgment, which each table comment gives. The values are facts from published studies. 78 lines of its answer, 1.2% of the table, are in `infra/compose/fixtures/space.zip` for tests; the whole table is not in the repository.
 
 ### Wealth of US households (2026-12-28, ADR-0244)
 - [Distributional Financial Accounts](https://www.federalreserve.gov/releases/z1/dataviz/dfa/) of the Board of Governors of the Federal Reserve System. Its [disclaimer](https://www.federalreserve.gov/disclaimer.htm) says that information on the site is in the public domain unless told otherwise, and asks to be cited. The source stands in the comment of each table.
