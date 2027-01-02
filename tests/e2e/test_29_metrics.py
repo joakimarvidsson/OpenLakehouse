@@ -123,7 +123,14 @@ def test_an_alert_for_something_unusual(users, metric, suffix):  # ADR-0107
             assert goal["status"] == "unknown" and not goal["so_far"], goal
             assert "Too early to say" in review
         else:
-            assert goal["status"] == "reached" and goal["so_far"] > 1 and goal["expected"] >= goal["so_far"], goal
+            assert goal["status"] == "reached" and goal["so_far"] > 1, goal
+            # Nothing is expected for the end while it is further away than twice the history that a forecast
+            # looks at (182 days): on 2 January, with data until the 1st.
+            left = dt.date.fromisoformat(goal["until"]) - dt.date.fromisoformat(goal["data_until"])
+            if left.days > 2 * 182:
+                assert goal["expected"] is None, goal
+            else:
+                assert goal["expected"] >= goal["so_far"], goal
             assert "Reached" in review
     finally:
         if made:
