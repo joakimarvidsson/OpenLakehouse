@@ -9,6 +9,11 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.90.0] - 2027-01-02
+
+### Fixed
+- The first SQL suggestion after ten quiet minutes could take several seconds in a lakehouse with hundreds of tables: the assistant read the tables of its answer one after the other, behind the tables that it reads ahead for the next question. It reads them at once now, and the reading ahead waits (ADR-0261).
+
 ## [1.89.0] - 2026-12-28
 
 ### Added

@@ -145,6 +145,41 @@ def test_only_new_tables_are_read_after_a_run(monkeypatch):
     assert sorted(opened) == ["new", "new", "old"]
 
 
+def test_the_tables_of_an_answer_are_read_at_once_and_before_those_read_ahead(monkeypatch):
+    """ADR-0261: everything was read an hour ago, as after a long run. The eight tables of the answer are read together,
+    and the hundreds that are read again for the next question wait until then."""
+    reading, most, order, lock = [0], [0], [], threading.Lock()
+
+    def load(ns, table):
+        with lock:
+            reading[0] += 1
+            most[0] = max(most[0], reading[0])
+            order.append(threading.current_thread().name.split("_")[0])
+        time.sleep(0.1)
+        with lock:
+            reading[0] -= 1
+        return catalog.remember_columns(ns, table, [("day", "date")])
+
+    tables = [(f"gld_a{i}", "fct_day") for i in range(200)]
+    old = time.monotonic() - 3600
+    monkeypatch.setattr(assistant, "list_all_tables", lambda: tables)
+    monkeypatch.setattr(assistant, "load_columns", load)
+    monkeypatch.setattr(assistant.semantic, "learn", lambda: None)
+    monkeypatch.setattr(assistant.joins, "known", dict)
+    monkeypatch.setattr(catalog, "_columns", {t: (old, [("day", "date")]) for t in tables})
+    ahead = assistant.learn_columns()  # as another question started it a moment ago
+    time.sleep(0.05)
+    started = time.monotonic()
+    picked = assistant.gather_context("rows by day", [], 8)
+    took = time.monotonic() - started
+    assert len(picked) == 8 and took < 0.45, f"{took:.2f} s: one after the other would be 0.8 s"
+    mine = [i for i, who in enumerate(order) if who == "question"]
+    assert len(mine) == 8 and mine == list(range(mine[0], mine[0] + 8)), "nothing read ahead started in between"
+    ahead.join(20)
+    assert all(catalog.is_recent(*t) for t in tables), "the reading ahead goes on after the question"
+    assert assistant._nobody_asks.is_set()
+
+
 def test_a_question_does_not_wait_for_the_columns_of_all_tables(monkeypatch):
     """A few hundred tables that arrived a moment ago: those that fit by their names are read first."""
     go = threading.Event()
