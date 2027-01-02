@@ -335,6 +335,7 @@ def test_template_is_created_on_demand(client):
         "how-americans-live",
         "security-flaws",
         "market-stress",
+        "exoplanets",
         "mortgages",
         "occupations",
         "government-cash",

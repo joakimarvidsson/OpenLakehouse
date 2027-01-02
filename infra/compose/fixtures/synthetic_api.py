@@ -58,6 +58,7 @@ Serves the same 250 generated records through several pagination styles plus two
   /planet/<path>  temperatures, gases, sea ice and sea level of the planet (ADR-0238)
   /unpop/<file>   population of the world to 2100, a part of the UN's files (ADR-0240)
   /space/<path>   rocket launches and objects in orbit, a part of the catalogue GCAT (ADR-0241)
+  /space/TAP/sync planets of 33 stars as the NASA Exoplanet Archive answers, whatever the question (ADR-0262)
   /dfa.zip        who owns the wealth of the USA, files of the Federal Reserve (ADR-0244)
   /borders.csv    who entered the USA at eleven land border crossings since 1996 (ADR-0247)
   /nhc/<path>     tracks of storms since 1975 from the National Hurricane Center (ADR-0248)

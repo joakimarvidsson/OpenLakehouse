@@ -37,3 +37,22 @@ def test_the_ready_made_dashboard_shows_it(users, space, suffix):
     results = eng.ok("POST", f"/dashboards/{board['id']}/refresh", json={})["results"]
     assert {r["status"] for r in results.values()} == {"ok"}, results
     assert all(r["rows"] for r in results.values())
+
+
+def test_planets_around_other_stars(users, suffix):  # ADR-0262
+    eng = users["engineer"]
+    eng.assert_succeeded(eng.ok("POST", "/pipelines/exoplanets_medallion/runs", json={"params": {}})["id"])
+    near = _ask(
+        users["analyst"],
+        "SELECT planet, distance_light_years, size_class FROM lakehouse.gld_space.fct_exoplanet "
+        "WHERE is_temperate AND radius_earths < 1.6 ORDER BY distance_light_years LIMIT 1",
+    )
+    assert near == [["Proxima Cen b", 4.24, "Earth-size or smaller"]]
+    first = _ask(
+        users["analyst"], "SELECT found_by FROM lakehouse.gld_space.fct_exoplanet_finder WHERE finder_rank = 1"
+    )
+    assert first == [["Kepler"]]
+    board = eng.ok("POST", "/dashboard-templates/exoplanets", json={"name": f"Planets {suffix}"})
+    results = eng.ok("POST", f"/dashboards/{board['id']}/refresh", json={})["results"]
+    assert {r["status"] for r in results.values()} == {"ok"}, results
+    assert all(r["rows"] for r in results.values()), results

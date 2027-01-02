@@ -60,6 +60,7 @@ LOADED = {
     "occupations_medallion": "gld_occupations",
     "mortgages_medallion": "gld_mortgages",
     "market_stress_medallion": "gld_funding",
+    "exoplanets_medallion": "gld_space",
     "holders_medallion": "gld_holders",
     "trading_medallion": "gld_trading",
     "insiders_medallion": "gld_insiders",

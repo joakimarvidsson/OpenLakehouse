@@ -9,6 +9,12 @@ A release is cut by adding a `## [X.Y.Z] - YYYY-MM-DD` section, setting every ve
 
 ## [Unreleased]
 
+## [1.91.0] - 2027-01-02
+
+### Added
+- Planets around other stars: the pipeline `exoplanets_medallion` loads every confirmed planet from the NASA Exoplanet Archive into `gld_space.fct_exoplanet`, `fct_exoplanets_year` and `fct_exoplanet_finder`, with its star, when and how it was found, a size class, whether it gets about as much light as Earth, and its distance from us. Dashboard template **Planets around other stars** (ADR-0262). New setting `OLH_EXOPLANETS_URL` for closed networks.
+- When the assistant needs two seconds or more to find the tables for a question, the log of the API says how long each step took.
+
 ## [1.90.0] - 2027-01-02
 
 ### Fixed

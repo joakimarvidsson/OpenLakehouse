@@ -223,6 +223,12 @@ TEMPLATES = [
         "(market_stress_medallion).",
     },
     {
+        "name": "exoplanets",
+        "title": "Planets around other stars",
+        "description": "Every confirmed planet around another star: when and how they were found, their sizes, and "
+        "the nearest that get about as much light as Earth (exoplanets_medallion).",
+    },
+    {
         "name": "mortgages",
         "title": "US mortgages",
         "description": "Home loans by year, purpose and state, how often lenders say no, and the largest lenders "

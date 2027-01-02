@@ -65,6 +65,8 @@ def installed(monkeypatch):
         ("How many satellites does China have?", "space_medallion"),
         ("Which rocket fails most often?", "space_medallion"),
         ("How much space debris is there?", "space_medallion"),
+        ("Which telescope found the most exoplanets?", "exoplanets_medallion"),
+        ("How many planets around other stars are in the habitable zone?", "exoplanets_medallion"),
         ("How much money do you need to be in the top 1%?", "wealth_medallion"),
         ("How much of the wealth do baby boomers own?", "wealth_medallion"),
         ("Who owns stocks in the USA?", "wealth_medallion"),

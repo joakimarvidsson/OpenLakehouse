@@ -631,6 +631,7 @@ _CASH = "lakehouse.gld_government_cash"
 _WORK = "lakehouse.gld_occupations"
 _MORTGAGES = "lakehouse.gld_mortgages"
 _STRESS = "lakehouse.gld_funding.fct_market_stress"
+_PLANETS = "lakehouse.gld_space.fct_exoplanet"
 _AI = "lakehouse.gld_ai"
 _CLIMATE = "lakehouse.gld_climate"
 _NONPROFITS = "lakehouse.gld_nonprofits"
@@ -4751,6 +4752,75 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                 f"FROM {_STRESS}_year ORDER BY highest_stress DESC",
                 "chart": {"type": "table"},
                 "position": {"x": 6, "y": 9, "w": 6, "h": 7},
+            },
+        ],
+    },
+    "exoplanets": {
+        "title": "Planets around other stars",
+        "pipeline": "exoplanets_medallion",
+        "description": "Every confirmed planet around another star: how many there are, when and how they were found, "
+        "how large they are, and the nearest that get about as much light as Earth, from the NASA Exoplanet Archive "
+        "(needs exoplanets_medallion).",
+        "parameters": [],
+        "widgets": [
+            {
+                "title": "Confirmed planets",
+                "sql": f"SELECT count(*) AS planets FROM {_PLANETS}",
+                "chart": {"type": "kpi", "y": ["planets"]},
+                "position": {"x": 0, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Stars with planets",
+                "sql": f"SELECT count(DISTINCT star) AS stars FROM {_PLANETS}",
+                "chart": {"type": "kpi", "y": ["stars"]},
+                "position": {"x": 3, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Found in the newest year",
+                "sql": f"SELECT planets FROM {_PLANETS}s_year ORDER BY discovery_year DESC LIMIT 1",
+                "chart": {"type": "kpi", "y": ["planets"]},
+                "position": {"x": 6, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "Small and temperate",
+                "sql": f"SELECT count(*) AS planets FROM {_PLANETS} WHERE is_temperate AND radius_earths < 1.6",
+                "chart": {"type": "kpi", "y": ["planets"]},
+                "position": {"x": 9, "y": 0, "w": 3, "h": 2},
+            },
+            {
+                "title": "All planets found so far",
+                "sql": f"SELECT discovery_year AS year, planets_so_far AS planets FROM {_PLANETS}s_year ORDER BY 1",
+                "chart": {"type": "line", "x": "year", "y": ["planets"]},
+                "position": {"x": 0, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "Planets found in each year, by method",
+                "sql": "SELECT discovery_year AS year, by_transit AS transit, by_radial_velocity AS radial_velocity, "
+                f"by_other_methods AS other FROM {_PLANETS}s_year ORDER BY 1",
+                "chart": {"type": "bar", "x": "year", "y": ["transit", "radial_velocity", "other"]},
+                "position": {"x": 6, "y": 2, "w": 6, "h": 7},
+            },
+            {
+                "title": "Planets by size",
+                "sql": f"SELECT size_class, count(*) AS planets FROM {_PLANETS} WHERE size_class IS NOT NULL "
+                "GROUP BY 1 ORDER BY min(radius_earths)",
+                "chart": {"type": "bar", "x": "size_class", "y": ["planets"]},
+                "position": {"x": 0, "y": 9, "w": 4, "h": 7},
+            },
+            {
+                "title": "Who found them",
+                "sql": f"SELECT found_by, planets, share_pct, first_year, main_method FROM {_PLANETS}_finder "
+                "ORDER BY finder_rank LIMIT 12",
+                "chart": {"type": "table"},
+                "position": {"x": 4, "y": 9, "w": 4, "h": 7},
+            },
+            {
+                "title": "The nearest small planets that get about as much light as Earth",
+                "sql": "SELECT planet, distance_light_years AS light_years, radius_earths, light_vs_earth, "
+                f"discovery_year AS found FROM {_PLANETS} WHERE is_temperate AND radius_earths < 1.6 "
+                "ORDER BY distance_light_years LIMIT 12",
+                "chart": {"type": "table"},
+                "position": {"x": 8, "y": 9, "w": 4, "h": 7},
             },
         ],
     },

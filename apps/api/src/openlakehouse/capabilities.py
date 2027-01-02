@@ -856,6 +856,14 @@ CAPABILITIES: list[dict[str, Any]] = [
     ),
     _c(
         "domains",
+        "Real data: planets around other stars",
+        "implemented",
+        "M9",
+        "exoplanets_medallion: every confirmed planet around another star from the NASA Exoplanet Archive with its "
+        "star, method, size class and distance, discoveries by year and by telescope; dashboard template (ADR-0262)",
+    ),
+    _c(
+        "domains",
         "Real data: who owns the wealth of the USA",
         "implemented",
         "M9",
