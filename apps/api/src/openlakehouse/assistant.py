@@ -17,7 +17,9 @@ import json
 import logging
 import re
 import threading
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor, wait
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -156,16 +158,46 @@ def gather_context(question: str, pinned: list[str], k: int) -> list[TableContex
     # The ones that fit by their names first, in case there is no time for all.
     unknown = rank_tables(question, [t for t in tables if t not in known], [], len(tables)) if ranked else []
     loaded = _columns_of(unknown, _PATIENCE_S)
-    if not all(is_recent(*t) for t in known):
-        learn_columns()  # for the next question; what we know is good enough to find the tables for this one
     picked = rank_tables(question, tables, pinned, k, known | loaded)
     if ranked:
         picked += _joined(picked, set(tables))
-    # What the model gets is read now: columns from a few minutes ago are only good for finding the tables.
-    return [TableContext(ns, name, loaded.get((ns, name)) or load_columns(ns, name)) for ns, name in picked]
+    # What the model gets is read now: columns from a few minutes ago are only good for finding the tables. All at
+    # once, and before the tables that are read ahead: one after the other behind those, eleven tables took longer
+    # than a person waits (ADR-0261).
+    need = [t for t in dict.fromkeys(picked) if not loaded.get(t)]
+    with _question_reads():
+        if len(need) > 1:
+            with ThreadPoolExecutor(len(need), thread_name_prefix="question") as pool:
+                loaded |= dict(zip(need, pool.map(lambda t: load_columns(*t), need), strict=True))
+        else:
+            loaded |= {t: load_columns(*t) for t in need}
+    if not all(is_recent(*t) for t in known):
+        learn_columns()  # for the next question; what we know was good enough to find the tables for this one
+    return [TableContext(ns, name, loaded[(ns, name)]) for ns, name in picked]
 
 
 _learning = threading.Lock()
+_nobody_asks = threading.Event()  # cleared while a question reads the tables for its answer
+_nobody_asks.set()
+_asking, _asking_lock = [0], threading.Lock()
+_GIVE_WAY_S = 20.0  # at most: a question that hangs must not stop the reading ahead for good
+
+
+@contextmanager
+def _question_reads() -> Iterator[None]:
+    """While this is open, tables that are read ahead wait, so that the question gets the catalog first."""
+    with _asking_lock:
+        _asking[0] += 1
+        _nobody_asks.clear()
+    try:
+        yield
+    finally:
+        with _asking_lock:
+            _asking[0] -= 1
+            if not _asking[0]:
+                _nobody_asks.set()
+
+
 _PATIENCE_S = 1.5  # how long a question waits for the columns of tables nobody opened yet
 
 
@@ -211,6 +243,7 @@ def _columns_of(
     """The columns of ``tables``. After ``timeout_s``, those that were read by then; the others are read behind it."""
 
     def load(t: tuple[str, str]) -> list[tuple[str, str]]:
+        _nobody_asks.wait(_GIVE_WAY_S)
         try:
             return load_columns(*t)
         except Exception:  # noqa: BLE001 - one unreadable table must not stop the answer
