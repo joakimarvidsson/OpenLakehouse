@@ -17,6 +17,7 @@ import json
 import logging
 import re
 import threading
+import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import contextmanager
@@ -152,15 +153,20 @@ def load_columns(namespace: str, table: str) -> list[tuple[str, str]]:
 def gather_context(question: str, pinned: list[str], k: int) -> list[TableContext]:
     from .lakehouse.catalog import is_recent, known_columns
 
+    took = _Phases()
     tables = list_all_tables()
+    took.done("list")
     ranked = len(tables) > k  # else every table goes in, and there is nothing to rank
     known = {t: c for t in tables if (c := known_columns(*t))} if ranked else {}
     # The ones that fit by their names first, in case there is no time for all.
     unknown = rank_tables(question, [t for t in tables if t not in known], [], len(tables)) if ranked else []
+    took.done("known")
     loaded = _columns_of(unknown, _PATIENCE_S)
+    took.done("unknown")
     picked = rank_tables(question, tables, pinned, k, known | loaded)
     if ranked:
         picked += _joined(picked, set(tables))
+    took.done("rank")
     # What the model gets is read now: columns from a few minutes ago are only good for finding the tables. All at
     # once, and before the tables that are read ahead: one after the other behind those, eleven tables took longer
     # than a person waits (ADR-0261).
@@ -171,9 +177,36 @@ def gather_context(question: str, pinned: list[str], k: int) -> list[TableContex
                 loaded |= dict(zip(need, pool.map(lambda t: load_columns(*t), need), strict=True))
         else:
             loaded |= {t: load_columns(*t) for t in need}
+    took.done("read")
+    took.tell(len(tables), len(known), len(unknown), len(need))
     if not all(is_recent(*t) for t in known):
         learn_columns()  # for the next question; what we know was good enough to find the tables for this one
     return [TableContext(ns, name, loaded[(ns, name)]) for ns, name in picked]
+
+
+_SLOW_S = 2.0  # from here on, a person notices the wait before the model has even begun
+
+
+class _Phases:
+    """How long each step of finding the tables for a question took. A slow one is told in the log with its steps:
+    the first suggestion of a release run once waited over five seconds, and nothing said where (ADR-0261)."""
+
+    def __init__(self) -> None:
+        self.start = self.last = time.monotonic()
+        self.steps: dict[str, float] = {}
+
+    def done(self, step: str) -> None:
+        now = time.monotonic()
+        self.steps[step], self.last = now - self.last, now
+
+    def tell(self, tables: int, known: int, unknown: int, read: int) -> None:
+        total = self.last - self.start
+        steps = ", ".join(f"{name} {s:.2f} s" for name, s in self.steps.items())
+        log.log(
+            logging.WARNING if total >= _SLOW_S else logging.DEBUG,
+            "finding the tables for a question took %.2f s (%s): %d tables, %d with known columns, %d without, %d read",
+            total, steps, tables, known, unknown, read,
+        )  # fmt: skip
 
 
 _learning = threading.Lock()

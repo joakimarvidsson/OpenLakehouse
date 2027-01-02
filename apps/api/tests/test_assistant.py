@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -178,6 +179,37 @@ def test_the_tables_of_an_answer_are_read_at_once_and_before_those_read_ahead(mo
     ahead.join(20)
     assert all(catalog.is_recent(*t) for t in tables), "the reading ahead goes on after the question"
     assert assistant._nobody_asks.is_set()
+
+
+def test_a_slow_search_for_the_tables_of_a_question_is_told_with_its_steps(monkeypatch, caplog):
+    """A quick one says nothing above debug. A slow one names the step that took the time."""
+    tables = [(f"gld_a{i}", "fct_day") for i in range(20)]
+    wait = [0.0]
+
+    def load(ns, table):
+        time.sleep(wait[0])
+        return catalog.remember_columns(ns, table, [("day", "date")])
+
+    monkeypatch.setattr(assistant, "list_all_tables", lambda: tables)
+    monkeypatch.setattr(assistant, "load_columns", load)
+    monkeypatch.setattr(assistant.semantic, "learn", lambda: None)
+    monkeypatch.setattr(assistant.joins, "known", dict)
+    monkeypatch.setattr(assistant, "_SLOW_S", 0.3)
+    monkeypatch.setattr(catalog, "_columns", {t: (time.monotonic(), [("day", "date")]) for t in tables})
+    with caplog.at_level("DEBUG", logger=assistant.__name__):
+        assistant.gather_context("rows by day", [], 4)
+        quick = [r for r in caplog.records if "finding the tables" in r.message]
+        assert [r.levelname for r in quick] == ["DEBUG"]
+        caplog.clear()
+        wait[0] = 0.4
+        assistant.gather_context("rows by day", [], 4)
+    (slow,) = [r for r in caplog.records if "finding the tables" in r.message]
+    assert slow.levelname == "WARNING"
+    steps = dict(re.findall(r"(\w+) (\d+\.\d+) s[,)]", slow.getMessage()))
+    assert list(steps) == ["list", "known", "unknown", "rank", "read"], slow.getMessage()
+    assert (
+        float(steps["read"]) >= 0.4 > float(steps["rank"]) and "20 tables, 20 with known columns" in slow.getMessage()
+    )
 
 
 def test_a_question_does_not_wait_for_the_columns_of_all_tables(monkeypatch):
